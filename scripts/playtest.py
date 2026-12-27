@@ -60,6 +60,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from graphics_card import FILM, wait_for_card
 from unohdetut_film import CHROME, FPS, Film, Quiet
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -346,7 +347,7 @@ def film(args):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     width, height = map(int, args.size.split("x"))
     films, failed = [], False
-    with sync_playwright() as pw:
+    with wait_for_card(size=FILM), sync_playwright() as pw:
         browser = pw.chromium.launch(args=CHROME)
         for name in args.scenes or scenes:
             path = out / f"{name}-{args.size}.mp4"

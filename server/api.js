@@ -16,7 +16,7 @@ import { soloSupport } from '../rooms/solo.js';
 //   POST /api/saves/read       {player, game}                -> {group, save: {rev, version, played, log, data} | null}
 //   POST /api/saves            {player, game, version, rev, bases, data, played?} -> {rev}, or 409 when it builds on an older save
 //   POST /api/plays            {game, version}               -> {ok}
-//   GET  /api/plays                                          -> {games: {<slug>: total}}
+//   GET  /api/plays                                          -> {games: {<slug>: total}, recent: {<slug>: the last seven days}}
 //   POST /api/playing          {id, game} | {id, gone: true} -> {ok}, a game page still open (#325)
 //   GET  /api/playing                                        -> {games: {<slug>: open now}}
 //   GET  /api/rooms/<CODE>     (WebSocket)                   -> a live game room (#27, rooms/worker.js)
@@ -423,10 +423,17 @@ async function addPlay(env, url, body) {
 }
 
 async function playTotals(env) {
-  const { results } = await env.DB.prepare('SELECT game, SUM(n) AS n FROM plays GROUP BY game').all();
-  const games = {};
-  for (const r of results) games[r.game] = r.n;
-  return json({ games });
+  // The last seven UTC days, today included, are for the shelf's default order (#1058).
+  const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    'SELECT game, SUM(n) AS n, SUM(CASE WHEN day >= ? THEN n ELSE 0 END) AS recent FROM plays GROUP BY game'
+  ).bind(since).all();
+  const games = {}, recent = {};
+  for (const r of results) {
+    games[r.game] = r.n;
+    if (r.recent) recent[r.game] = r.recent;
+  }
+  return json({ games, recent });
 }
 
 // Who is playing right now (#325): an open game page (back.js) says it is still there every
@@ -1506,7 +1513,27 @@ async function world(request, env, ctx) {
   return new Response(null,{status:101,webSocket:pair[0]});
 }
 
+// The one sheet of Yhteinen paperi (#1063, rooms/paperi.js): phones come by WebSocket, the admin
+// removes strokes with a POST. There is one sheet for good (Eero's choice): every version of the game
+// opens this same one, and nothing ever clears it. Only previews have a sheet of their own.
+async function paper(request, env, admin) {
+  const url = new URL(request.url);
+  if (admin) {
+    if (request.method !== 'POST' || !isAdmin(request, env)) return fail(403, 'admin key needed');
+  } else {
+    if (request.method !== 'GET' || request.headers.get('upgrade') !== 'websocket') return fail(426, 'websocket only');
+    if (request.headers.get('origin') !== url.origin) return fail(403, 'same origin only');
+  }
+  if (!env.ROOMS) return fail(503, 'no paper');
+  const sheet = env.ROOMS.get(env.ROOMS.idFromName(url.hostname.endsWith('.ai-pelit.pages.dev') ? 'paperi-preview' : 'paperi'));
+  if (!admin) return sheet.fetch(request);
+  const body = await readBody(request);
+  return body ? sheet.fetch(new Request(url.origin + url.pathname, { method: 'POST', body: JSON.stringify(body) })) : fail(400, 'bad body');
+}
+
 export async function handle(request, env, ctx) {
+  const sheet = new URL(request.url).pathname.match(/^\/api\/(admin\/)?paperi$/);
+  if (sheet) return paper(request, env, !!sheet[1]);
   if (['/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
   if (/^\/api\/voice\/ice\/?$/.test(new URL(request.url).pathname)) return iceServers(request, env);
   if (/^\/api\/rooms\/?$/.test(new URL(request.url).pathname)) return publicRooms(request, env);

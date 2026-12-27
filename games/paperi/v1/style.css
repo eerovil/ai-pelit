@@ -1,0 +1,36 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #5b6b7a; color: #1d2733;
+  font: 16px/1.3 system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: #fff; touch-action: manipulation; cursor: pointer; }
+svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#ala, #valikko, #oikea button, #yla, #viesti { box-shadow: 0 2px 8px #0005; }
+#ala { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  display: flex; gap: 2px; padding: 4px; border-radius: 16px; background: #fff; }
+#ala button { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; }
+#ala button.on { background: #ffd54a; }
+#ala button:disabled { opacity: .3; }
+#vari i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #0003; }
+#paksuus i, #valikko i { border-radius: 50%; background: #1d2733; display: block; }
+#oikea { position: fixed; right: calc(env(safe-area-inset-right, 0px) + 8px); bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+  display: grid; gap: 8px; }
+#oikea button { width: 44px; height: 44px; border-radius: 50%; font-size: 26px; line-height: 1; display: grid; place-items: center; }
+#yla { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(env(safe-area-inset-right, 0px) + 8px);
+  display: flex; gap: 10px; padding: 5px 12px; border-radius: 14px; background: #fff; font-variant-numeric: tabular-nums; }
+#viesti { position: fixed; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(300px, calc(100% - 24px));
+  padding: 8px 14px; border-radius: 12px; text-align: center; pointer-events: none;
+  top: calc(env(safe-area-inset-top, 0px) + 50px); background: #fff3c4; }
+#valikko { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  padding: 8px; border-radius: 16px; background: #fff; }
+#valikko.varit { display: grid; grid-template-columns: repeat(6, 44px); gap: 6px; }
+#valikko.varit button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid #0003; }
+#valikko.paksuudet { display: flex; gap: 6px; }
+#valikko.paksuudet button { width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; }
+#valikko button.on { outline: 3px solid #ffb300; outline-offset: 1px; }
+#valikko.poistot { display: grid; gap: 8px; width: 250px; }
+#valikko.poistot button { padding: 12px; border-radius: 12px; background: #e9eef3; }
+#valikko.poistot button.vaara { background: #c62828; color: #fff; }
+@media (orientation: landscape) and (max-height: 480px) {
+  #oikea { bottom: auto; top: 50%; transform: translateY(-50%); }
+}

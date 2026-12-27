@@ -55,6 +55,9 @@ first place is in [game-design.md](game-design.md); read that before you choose 
 - **A frame's window outlives its page.** After the frame loads a new page, `contentWindow` is the
   same window with a new document, so anything watching the old one is dead (`w.win.document !==
   w.doc` in `rooms.js`). Test several loads in a row, and that nothing piles up.
+- **A wiping finger jumps.** Two touches of a fast swipe can be 100 px apart, so an eraser that looks only
+  under each touch passes over lines. Wipe every few px of the way between them. The same goes for
+  anything else looked up under the finger, such as what a drawn line crosses (Yhteinen paperi v1).
 - **A pull-back fits on the screen.** A control the finger drags away from (a sling, a throw
   pulled back) needs its whole range between the start point and the screen's edge, plus the
   finger. Curling v1 put the stone 74 px above the bottom for a 190 px pull, so upright only the
@@ -193,6 +196,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   before the host acts. Run a tightly timed change in one `page.evaluate`, seed randomness, and
   assert stable state, never animated pixels. Never weaken an assertion, and treat a browser error
   in a passing test as a failure.
+- **A test's own helpers need names the game does not use.** `window.walk = …` replaces the game's `function walk`, and
+  the game then calls the test (Unohdetut v69): end them with the version, `walk69`.
 - **A test's spy must have heard something.** `window.pill = …` does not replace a top-level
   `const pill`, so the list stayed empty and `all(…)` over it passed (Myrskysaari v13). Assert the
   list is not empty, or listen on the canvas (`cx.roundRect`).

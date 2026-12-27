@@ -70,6 +70,8 @@ CASES = {
     "koulupako": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null"),
         ("KeyE", "usePtr !== null", "usePtr === null", "nearUse = () => ({ id: 'ulko', label: 'Ovi' })")]),
     "labyrintti": ([click("#aloita")], "mode === 'play'", [RIGHT, UP]),
+    "lumikola": ([click("#aloita"), "owned = TOOLS.map(t => t.id); swap(game, 3); hud()"], "mode === 'play' && game.tool === 3", [RIGHT, UP,
+        ("KeyQ", "game.side === -1", None), ("KeyE", "game.tool !== 3", None)]),
     "last-signal": ([click("#uusi"), "if (!G.paused) throw 0; document.querySelector('#panel button').click()"], "G.mode === 'sub' && !G.paused && (r => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))(document.querySelector('#stick').getBoundingClientRect())?.closest('#stick')", [
         ("KeyD", "input.x > 0.9", "input.x === 0"), ("ArrowUp", "input.y < -0.9", "input.y === 0"), ("KeyQ", "G.pingCd > 0", None)]),
     "lattia-on-laavaa": ([GO], "mode === 'play' && world.ph === 'play'", [
@@ -110,7 +112,7 @@ CASES = {
     # Exercise the key bindings in play. A socket without a world snapshot stays on Connecting.
     # No world answers here, and the opening words would wait for it.
     "unohdetut": (["WorldLink.start = () => {}", "Stage.begin = () => {}", GO], "mode === 'play'", [
-        RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
+        RIGHT, UP, ("Space", "hitPress > 0", None, "spotNear = () => null", "Deal.facing = () => null"), ("ShiftLeft", "taps.dodge > 0", None, "game.sword = true"), ("KeyE", "taps.cast > 0", None, "game.fire = true"),
         ("Space", "mode === 'card'", "document.querySelector('#cardText').textContent === 'b'", "cards(['a', 'b']); lineT -= 1000")]),
     "ralli": ([click("#patkat button")], "mode === 'ajo'", [
         ("KeyW", "hands().gas > 0.9", "hands().gas === 0"), ("ArrowDown", "hands().brake > 0.9", "hands().brake === 0"), ("KeyA", "hands().steer < -0.9", "hands().steer === 0"),

@@ -49,6 +49,28 @@
     ]);
   }
 
+  // The ribbon on a game whose newest version came today or yesterday (#1058), by the phone's own
+  // calendar. Two days only: shared changes update every game within a few days, and a ribbon on
+  // each would tell nothing. A game's first version is a new game, not an update. It goes once this
+  // phone has opened that version or the game's page: SEEN_KEY holds each game's last version seen,
+  // written here and in public/back.js.
+  var SEEN_KEY = 'ai-pelit:_hylly:nahdyt';
+  function seenVersions() {
+    try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function markSeen(game) {
+    var seen = seenVersions();
+    seen[game.slug] = latest(game).n;
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+  }
+  function ribbon(game) {
+    var d = new Date();
+    d.setDate(d.getDate() - 1);
+    var since = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(function (n) { return String(n).padStart(2, '0'); }).join('-');
+    if (latest(game).date < since || seenVersions()[game.slug] >= latest(game).n) return null;
+    return el('span', { class: 'ribbon', text: game.versions.length > 1 ? 'Uusi päivitys' : 'Uusi peli' });
+  }
+
   // The shelf (#523): every game is one short row, athletics events too. Above the rows, the
   // games this phone played last, a search box and buttons: Kaikki, Uudet, Päivitetyt, then the
   // categories (CATEGORIES in scripts/build.py). Everything runs on the phone from catalog.json.
@@ -57,7 +79,7 @@
     return el('li', { class: 'shelf-row', 'data-slug': game.slug }, [
       el('a', { class: 'shelf-row-main', href: '#/' + game.slug }, [
         thumb(game, 'thumb small', 36, 48),
-        el('div', {}, [el('h2', { text: game.title }), metaLine(game)]),
+        el('div', {}, [el('div', { class: 'shelf-name' }, [el('h2', { text: game.title }), ribbon(game)]), metaLine(game)]),
       ]),
       el('a', { class: 'button play', href: playUrl(game.slug, v.n), 'aria-label': 'Pelaa ' + game.title, text: '▶' }),
     ]);
@@ -67,7 +89,7 @@
     return (catalog.categories || []).some(function (c) { return c.slug === slug; });
   }
 
-  // The buttons: two orders over every game, then one per category, which lists most played first.
+  // The buttons: two orders over every game, then one per category, in the default order.
   var NEW = 'uudet', UPDATED = 'paivitetyt';
   function shelfButtons() {
     return [['', 'Kaikki'], [NEW, 'Uudet'], [UPDATED, 'Päivitetyt']].concat(
@@ -88,12 +110,29 @@
 
   function playCount(slug) { return plays[slug] || 0; }
 
+  // The default order (#1058): a game gets points for its place among the most played of the last
+  // week and for its place among the latest updated, so both kinds share the top. Places, not
+  // play counts or dates: a week has from tens to thousands of plays, and one shared change can
+  // update every game in two days. A bigger PLACE_SOFTEN makes the first places stand out less.
+  // Counted over every game, so a category or a search keeps the same order.
+  var PLACE_SOFTEN = 10;
+  function defaultPoints(at) {
+    var points = {};
+    catalog.games.slice().sort(function (a, b) {
+      return (recent[b.slug] || 0) - (recent[a.slug] || 0) || playCount(b.slug) - playCount(a.slug) || at[a.slug] - at[b.slug];
+    }).forEach(function (g, i) {
+      points[g.slug] = 1 / (PLACE_SOFTEN + i + 1) + 1 / (PLACE_SOFTEN + at[g.slug] + 1);
+    });
+    return points;
+  }
+
   // The games the chosen button shows, in its order: Uudet by release (the first version, not an
   // update), Päivitetyt by the newest version (the catalog's own order, scripts/build.py), and
-  // the rest most played first. Ties keep the catalog's order.
+  // the rest by the default order below. Ties keep the catalog's order.
   function shelfGames() {
     var at = {};
     catalog.games.forEach(function (g, i) { at[g.slug] = i; });
+    var points = defaultPoints(at);
     var q = find.q.trim().toLocaleLowerCase('fi');
     var games = catalog.games.filter(function (g) {
       if (find.cat && find.cat !== NEW && find.cat !== UPDATED && g.category !== find.cat) return false;
@@ -104,7 +143,7 @@
         var r = (b.released || 0) - (a.released || 0);
         if (r) return r;
       } else if (find.cat !== UPDATED) {
-        var d = playCount(b.slug) - playCount(a.slug);
+        var d = points[b.slug] - points[a.slug];
         if (d) return d;
       }
       return at[a.slug] - at[b.slug];
@@ -124,7 +163,7 @@
     try { slugs = JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) {}
     var tiles = (Array.isArray(slugs) ? slugs : []).map(gameOf).filter(Boolean).slice(0, 8).map(function (g) {
       return el('a', { class: 'recent', href: playUrl(g.slug, latest(g).n), 'data-slug': g.slug, 'aria-label': 'Pelaa ' + g.title }, [
-        el('span', { class: 'recent-pic' }, [thumb(g, 'thumb', 92, 123), el('span', { class: 'recent-play', text: '▶' })]),
+        el('span', { class: 'recent-pic' }, [thumb(g, 'thumb', 92, 123), ribbon(g), el('span', { class: 'recent-play', text: '▶' })]),
         el('span', { class: 'recent-name', text: g.title }),
       ]);
     });
@@ -381,6 +420,10 @@
   var PLAYS_KEY = 'ai-pelit:_pelikerrat:yhteensa';
   var plays = {};
   try { plays = JSON.parse(localStorage.getItem(PLAYS_KEY)) || {}; } catch (e) {}
+  // The same for the last seven days only, for the default order (#1058).
+  var RECENT_PLAYS_KEY = 'ai-pelit:_pelikerrat:viikko';
+  var recent = {};
+  try { recent = JSON.parse(localStorage.getItem(RECENT_PLAYS_KEY)) || {}; } catch (e) {}
 
   function playsText(slug) {
     var n = playCount(slug);
@@ -393,10 +436,15 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (b) {
         if (!b || !b.games) return;
-        var changed = JSON.stringify(b.games) !== JSON.stringify(plays);
+        var week = b.recent || {};
+        var changed = JSON.stringify([b.games, week]) !== JSON.stringify([plays, recent]);
         plays = b.games;
-        try { localStorage.setItem(PLAYS_KEY, JSON.stringify(plays)); } catch (e) {}
-        // New counts can change the most-played order: the shelf follows them.
+        recent = week;
+        try {
+          localStorage.setItem(PLAYS_KEY, JSON.stringify(plays));
+          localStorage.setItem(RECENT_PLAYS_KEY, JSON.stringify(recent));
+        } catch (e) {}
+        // New counts can change the default order: the shelf follows them.
         // Only the list is redrawn, so the search box keeps its text and the keyboard.
         var list = view.querySelector('.shelf-rows');
         if (changed && list && catalog) {
@@ -467,6 +515,7 @@
       return;
     }
     document.title = game.title + ' · AI-pelit';
+    markSeen(game);
     var v = latest(game);
     // Every version's note as the game's history; only the newest is kept and played (#346).
     var versions = el('ol', { class: 'versions', reversed: '' });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-const code=readFileSync(new URL('../../games/unohdetut/v68/strikes.js',import.meta.url),'utf8');
+const code=readFileSync(new URL('../../games/unohdetut/v69/strikes.js',import.meta.url),'utf8');
 const Strikes=vm.runInNewContext(code+';Strikes',{HERO:{hit:.34},Saga:{kind:o=>o.kind},clamp:(v,a,b)=>Math.min(b,Math.max(a,v))});
 const row=o=>({kind:1,hp:5,dodge:0,swing:0,combo:0,swingId:'a',...o});
 const dt=1/60;
