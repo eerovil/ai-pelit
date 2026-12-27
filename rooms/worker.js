@@ -2,6 +2,7 @@ import { soloSupport } from './solo.js';
 
 const savedWorld = room => ['palikkamaa/5','last-signal/21'].includes(room.game+'/'+room.v);
 import { WorldSession } from './unohdetut.js';
+import { PaperSession } from './paperi.js';
 // Live game rooms (#27): one Durable Object per 4-letter room code, holding the phones of one
 // game together over WebSockets. Phones reach it through the site's own address:
 // pelit.vilpponen.fi/api/rooms/<CODE>?key=<key>&name=<name>[&host=1] (server/api.js forwards it).
@@ -162,6 +163,11 @@ export class Room {
       this.world ??= new WorldSession(this.ctx, cleanName);
       return this.world.accept();
     }
+    if (url.pathname === '/api/paperi') return this.paper().accept(url);
+    if (url.pathname === '/api/admin/paperi') {
+      const done = this.paper().admin(await request.json());
+      return Response.json(done || { error: 'bad request' }, { status: done ? 200 : 400 });
+    }
     if (url.pathname === '/lobby') return this.lobby(request, url);
     if (request.headers.get('upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     const code = (url.pathname.split('/').pop() || '').toUpperCase();
@@ -256,7 +262,13 @@ export class Room {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
+  // The shared sheet of Yhteinen paperi, in the one object that keeps it (#1063).
+  paper() {
+    return (this.sheet ??= new PaperSession(this.ctx));
+  }
+
   async webSocketMessage(ws, data) {
+    if (ws.deserializeAttachment()?.paper) return this.paper().message(ws, data);
     if (typeof data !== 'string' || data.length > MSG_MAX) return;
     let msg;
     try { msg = JSON.parse(data); } catch (e) { return; }
@@ -406,6 +418,7 @@ export class Room {
   }
 
   async webSocketClose(ws) {
+    if (ws.deserializeAttachment()?.paper) return this.paper().count(ws);
     await this.settle(ws);
     await this.peers(ws);
     await this.tell(ws);

@@ -55,6 +55,8 @@ first place is in [game-design.md](game-design.md); read that before you choose 
 - **A frame's window outlives its page.** After the frame loads a new page, `contentWindow` is the
   same window with a new document, so anything watching the old one is dead (`w.win.document !==
   w.doc` in `rooms.js`). Test several loads in a row, and that nothing piles up.
+- **A wiping finger jumps.** Two touches of a fast swipe can be 100 px apart, so an eraser that looks only
+  under each touch passes over lines. Wipe every few px of the way between them (Yhteinen paperi v1).
 - **A pull-back fits on the screen.** A control the finger drags away from (a sling, a throw
   pulled back) needs its whole range between the start point and the screen's edge, plus the
   finger. Curling v1 put the stone 74 px above the bottom for a 190 px pull, so upright only the
