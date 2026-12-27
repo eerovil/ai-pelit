@@ -193,6 +193,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   before the host acts. Run a tightly timed change in one `page.evaluate`, seed randomness, and
   assert stable state, never animated pixels. Never weaken an assertion, and treat a browser error
   in a passing test as a failure.
+- **A test's own helpers need names the game does not use.** `window.walk = …` replaces the game's `function walk`, and
+  the game then calls the test (Unohdetut v69): end them with the version, `walk69`.
 - **A test's spy must have heard something.** `window.pill = …` does not replace a top-level
   `const pill`, so the list stayed empty and `all(…)` over it passed (Myrskysaari v13). Assert the
   list is not empty, or listen on the canvas (`cx.roundRect`).
