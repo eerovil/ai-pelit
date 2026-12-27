@@ -11,7 +11,10 @@ let least = 1; // px: the whole paper's height when it just fits
 let cam = Geo.view(512);
 
 // ---- The strokes
-const strokes = new Map(); // key -> stroke
+const strokes = new Map(); // idOf(stroke) -> stroke
+// What the sheet knows a stroke by. The drawer `o` is set by the server, so nobody can send a stroke
+// that passes for another's. One without it, waiting to be sent, is this phone's own.
+const idOf = (s) => s.p + (s.o || me) + s.k;
 let order = []; // the same ones, bottom first
 
 // A stroke from the network or a finger, with what drawing needs.
@@ -30,29 +33,29 @@ function dress(s) {
 const under = (a, b) => a.y - b.y || a.i - b.i || (a.k < b.k ? -1 : 1);
 
 function insert(s) {
-  const old = strokes.get(s.k);
+  const id = idOf(s), old = strokes.get(id);
   if (old) {
-    if (old.i === s.i && old.y === s.y) { old.gen = s.gen; old.o = s.o; return; }
+    if (old.i === s.i && old.y === s.y) { old.gen = s.gen; return; }
     order.splice(order.indexOf(old), 1);
   }
   let a = 0, b = order.length;
   while (a < b) { const m = (a + b) >> 1; if (under(order[m], s) < 0) a = m + 1; else b = m; }
   order.splice(a, 0, s);
-  strokes.set(s.k, s);
+  strokes.set(id, s);
   dirty = true;
   // On top of everything and the picture still fits: only this one is drawn.
   if (!old && a === order.length - 1 && !stale && sameView(shot, cam)) onPaperOnly(shotCx, cam, () => paint(shotCx, s, cam));
   else stale = true;
 }
 function insertMany(list) {
-  for (const s of list) strokes.set(s.k, s);
+  for (const s of list) strokes.set(idOf(s), s);
   order = [...strokes.values()].sort(under);
   stale = true;
 }
-function removeStroke(k) {
-  const s = strokes.get(k);
+function removeStroke(id) {
+  const s = strokes.get(id);
   if (!s) return;
-  strokes.delete(k);
+  strokes.delete(id);
   order.splice(order.indexOf(s), 1);
   stale = true;
 }
@@ -167,7 +170,7 @@ let dirty = true; // the screen needs drawing
 let cost = 0, drawnAt = 0;
 let mine = null; // the stroke under the finger (ui.js)
 let overAt = null; // the layer whose upper strokes are on `over`; null: a new picture was taken
-const others = new Map(); // strokes others are drawing: key -> {p, cell, c, w, pts, at}
+const others = new Map(); // strokes others are drawing: drawer and key -> {p, cell, c, w, pts, at}
 
 const sameView = (a, b) => !!a && a.l === b.l && a.s === b.s && a.fx === b.fx && a.fy === b.fy && a.x === b.x && a.y === b.y;
 const centred = (g) => g.setTransform(dpr, 0, 0, dpr, W / 2 * dpr, H / 2 * dpr);
@@ -177,7 +180,7 @@ function fit() {
   dpr = Math.min(2.5, devicePixelRatio || 1);
   for (const c of [canvas, shotCanvas, overCanvas]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
   const wasHome = atHome();
-  least = Math.max(160, Math.min((W - 16) / Geo.WIDE, H - 130));
+  least = Math.max(Geo.LEAST, Math.min((W - 16) / Geo.WIDE, H - 130));
   if (wasHome) cam = Geo.view(least);
   else if (!cam.l && cam.s < least) cam.s = least;
   shot = null;

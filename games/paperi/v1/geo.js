@@ -22,6 +22,8 @@ globalThis.Geo = (() => {
   const RAISE = 3;
   const COLOURS = 12;
   const POINTS = 400;
+  const THICK = 34; // px: the widest brush
+  const LEAST = 160; // px: the paper's height is never less on a screen
   const SCALE = 512; // a cell of the view's own level is 512-1024 CSS px wide
 
   const pow = (n) => 2 ** n;
@@ -74,12 +76,14 @@ globalThis.Geo = (() => {
   const whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
   const isPath = (p) => typeof p === 'string' && p.length <= DEEP + 10 && /^[0-3]*$/.test(p);
   const isKey = (k) => typeof k === 'string' && /^[a-z0-9]{12}$/.test(k);
+  // The widest line drawn at level `z`, in the units of a home at level `l`.
+  const widest = (z, l) => Math.min(2 * UNIT, Math.ceil(THICK / (z ? SCALE : LEAST) * UNIT * pow(l - z)) + 1);
   // Whether a stroke from the network is one the game could have made. The limits on z keep a
   // changed page from putting a huge stroke on top of everything by calling it a tiny one.
   function valid(s) {
     if (!s || !isKey(s.k) || !isPath(s.p) || !whole(s.z, 0, DEEP) || !whole(s.y, s.z, s.z + RAISE)) return false;
     if (s.p.length < s.z - 3 || s.p.length > s.z + 10) return false;
-    if (!whole(s.c, 0, COLOURS - 1) || !whole(s.w, 1, 2 * UNIT)) return false;
+    if (!whole(s.c, 0, COLOURS - 1) || !whole(s.w, 1, widest(s.z, s.p.length))) return false;
     if (!Array.isArray(s.d) || s.d.length < 2 || s.d.length > 2 * POINTS || s.d.length % 2) return false;
     return s.d.every(Number.isInteger) && unpack(s.d).every((n) => n >= -UNIT && n <= 2 * UNIT);
   }
@@ -203,6 +207,6 @@ globalThis.Geo = (() => {
     return best;
   }
 
-  return { UNIT, WIDE, DEEP, SEE, RAISE, COLOURS, POINTS, SCALE, path, cell, cellsFor, pack, unpack, isPath, isKey,
+  return { UNIT, WIDE, DEEP, SEE, RAISE, COLOURS, POINTS, THICK, LEAST, SCALE, widest, path, cell, cellsFor, pack, unpack, isPath, isKey,
     valid, view, settle, pan, zoom, place, within, edges, home, away };
 })();

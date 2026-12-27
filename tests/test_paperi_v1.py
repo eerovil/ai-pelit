@@ -26,6 +26,8 @@ class Sheet:
         self.strokes, self.phones, self.id, self.adds = {}, {}, 0, 0
         self.deaf = False  # answers to `add` and `del` are lost
         self.full = False
+        self.page = 10 ** 6  # strokes in one answer
+        self.refuse = 0  # questions still to refuse
 
     def attach(self, page):
         page.route_web_socket(re.compile(r".*/api/paperi\?.*"), self.connect)
@@ -56,25 +58,29 @@ class Sheet:
             return ws.send("_pong")
         m = json.loads(text)
         if m["t"] == "see":
+            if self.refuse:
+                self.refuse -= 1
+                return self.say(ws, {"t": "no", "q": m["q"]})
             found = [s for s in self.strokes.values() if len(s["p"]) in m["l"] + m["up"]]
-            self.say(ws, {"t": "seen", "q": m["q"], "s": found, "end": 1, "parts": []})
+            a = m.get("from", 0)
+            rest = {"next": a + self.page} if len(found) > a + self.page else {}
+            self.say(ws, {"t": "seen", "q": m["q"], "s": found[a:a + self.page], "end": 1, **rest})
         elif m["t"] == "live":
-            self.tell(m, ws)
+            self.tell({**m, "o": me}, ws)
         elif m["t"] in ("add", "del") and self.full:
             self.say(ws, {"t": "full", "why": "day"})
         elif m["t"] == "add":
             self.adds += 1
             s = m["s"]
-            if s["k"] not in self.strokes:
+            key = (s["p"], s["k"], me)
+            if key not in self.strokes:
                 self.id += 1
-                self.strokes[s["k"]] = {**s, "i": self.id, "o": me}
+                self.strokes[key] = {**s, "i": self.id, "o": me}
             if not self.deaf:
-                self.tell({"t": "add", "s": self.strokes[s["k"]]})
+                self.tell({"t": "add", "s": self.strokes[key]})
         elif m["t"] == "del" and not self.deaf:
-            if m["k"] in self.strokes and self.strokes[m["k"]]["o"] != me:
-                return self.say(ws, {"t": "no", "k": m["k"]})
-            self.strokes.pop(m["k"], None)
-            self.tell({"t": "gone", "k": m["k"]})
+            self.strokes.pop((m["p"], m["k"], me), None)
+            self.tell({"t": "gone", "p": m["p"], "k": m["k"], "o": me})
 
 
 @pytest.fixture
@@ -217,6 +223,59 @@ def test_p4_a_drawing_of_about_the_same_size_can_be_covered(phone):
         assert pixel(a, 180 + size, 370) == rgb(a, 6), n
 
 
+@pytest.mark.parametrize("wide", [0, 1])
+def test_p4_a_fast_swipe_covers_what_it_crosses(phone, wide):
+    """Two touches 100 px apart, with a slightly deeper line between them that neither is near."""
+    a = phone()
+    zoom(a, 2)
+    a.evaluate("colour = 4; width = 2")
+    settled(a)
+    draw(a, [[180, 200], [180, 370], [180, 540]])
+    zoom(a, -2)
+    a.evaluate("([w]) => { colour = 9; width = w; }", [wide])
+    settled(a)
+    draw(a, [[130, 370], [230, 370]])
+    assert pixel(a, 180, 370) == rgb(a, 9)
+    draw(a, [[100, 390], [130, 390], [230, 390], [260, 390]])
+    assert pixel(a, 180, 390) == rgb(a, 9)
+
+
+def test_p6_a_copied_key_takes_nobodys_stroke_away(phone, sheet):
+    """A changed page sends A's key as its own, before and after, and removes it again."""
+    a, b = phone(), phone()
+    draw(a, [[100, 300], [250, 300]])
+    b.wait_for_function("strokes.size === 1")
+    b.evaluate("""() => { const s = order[0], copy = {k: s.k, z: s.z, y: s.y, c: 4, w: s.w, d: [4000, 4000]};
+        for (const p of [s.p, s.p + '0']) { post({t: 'live', k: s.k, p, c: 4, w: 9, a: [1, 2]}); post({t: 'add', s: {...copy, p}}); } }""")
+    a.wait_for_function("strokes.size === 3")
+    b.evaluate("() => { const s = order.find((o) => o.o !== me); for (const p of [s.p, s.p + '0']) post({t: 'del', p, k: s.k}); }")
+    for p in (a, b):
+        p.wait_for_function("strokes.size === 1")
+        assert pixel(p, 180, 300) == rgb(p, 0)
+        p.reload()
+        p.wait_for_function("online && strokes.size === 1")
+        assert p.evaluate("order[0].o") == a.evaluate("me")
+
+
+def test_p2_a_long_answer_is_read_to_its_end(phone, sheet):
+    a = phone()
+    for y in range(200, 480, 40):
+        draw(a, [[100, y], [250, y]])
+    settled(a)
+    sheet.page = 2
+    a.reload()
+    a.wait_for_function("strokes.size === 7 && !asking")
+
+
+def test_p2_a_refused_question_is_asked_again(phone, sheet):
+    a = phone(before="const wait = setTimeout; window.setTimeout = (f, ms) => wait(f, ms === 10000 ? 50 : ms)")
+    draw(a, [[100, 300], [250, 300]])
+    settled(a)
+    sheet.refuse = 1
+    a.reload()
+    a.wait_for_function("strokes.size === 1 && !asking")
+
+
 def test_p6_undo_and_eraser_take_only_own_strokes(phone, sheet):
     a, b = phone(), phone()
     draw(a, [[100, 300], [250, 300]])
@@ -254,9 +313,9 @@ def test_p7_only_the_admins_phone_has_the_removal_tool(phone, sheet):
     draw(b, [[180, 300]])
     b.get_by_text("Poista tämä viiva").click()
     b.wait_for_function("!document.getElementById('valikko').offsetParent")
-    (k, s), = sheet.strokes.items()
+    s, = sheet.strokes.values()
     b.get_by_text("Poistettu 1 viiva.").wait_for()
-    assert asked[1:] == [("avain", {"op": "one", "p": s["p"], "k": k})]
+    assert asked[1:] == [("avain", {"op": "one", "p": s["p"], "k": s["k"], "o": s["o"]})]
 
 
 def test_p8_online_only_but_no_line_is_lost(phone, sheet):

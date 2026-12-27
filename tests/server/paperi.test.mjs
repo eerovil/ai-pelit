@@ -49,12 +49,14 @@ const offs = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
 function look(ws, v) {
   const at = Geo.path(v.l, v.x, v.y), l = [...Array(9)].map((_, i) => v.l + i), up = [...Array(v.l).keys()];
   const got = [];
-  let r = ws.say({ t: 'see', q: 1, at, c: offs, l, up }).slice();
-  for (;;) {
-    got.push(...r.flatMap((m) => m.s));
-    const { parts } = r.at(-1);
-    if (!parts.length) return got;
-    r = ws.say({ t: 'more', q: 1, parts }).slice();
+  for (let from; ;) {
+    const m = { t: 'see', q: 1, at, c: offs, l, up, from };
+    assert.ok(JSON.stringify(m).length < 20000, 'the question fits');
+    const r = ws.say(m).slice();
+    assert.ok(r.length && r.every((o) => o.t === 'seen'), JSON.stringify(r[0]).slice(0, 80));
+    got.push(...r.flatMap((o) => o.s));
+    from = r.at(-1).next;
+    if (!from) return got;
   }
 }
 
@@ -115,6 +117,38 @@ test('P1 a crowded place comes in pages, with nothing missing or twice', () => {
   assert.equal(new Set(got).size, n);
 });
 
+test('P2 a crowded sheet is read whole from any depth', () => {
+  const { phone, clock } = sheet(), a = phone('a'.repeat(16)), n = ANSWER + 100, keys = new Set();
+  const add = (s) => { clock.t += 600; keys.add(s.k); assert.equal(a.say({ t: 'add', s })[0].t, 'add'); };
+  for (let i = 0; i < n; i++) add(stroke(Geo.view(512), [[0, 0], [50, 50]]));
+  const v = Geo.view(512);
+  for (let l = 1; l <= Geo.DEEP; l++) {
+    Geo.zoom(v, 2, 40, -30, 400);
+    add(stroke(v, [[-90, -90], [80, 60]]));
+    if (![60, 300, Geo.DEEP].includes(l)) continue;
+    clock.t += 60e3;
+    const got = look(a, v).map((s) => s.k);
+    assert.equal(got.length, n + l, `${l} doublings`);
+    assert.deepEqual(new Set(got), keys);
+  }
+});
+
+test('P3 a claimed deep zoom does not carry a wide brush', () => {
+  const { phone } = sheet(), a = phone('a'.repeat(16)), b = phone('b'.repeat(16)), k = key();
+  assert.deepEqual(a.say({ t: 'add', s: { k, p: '', z: 3, y: 6, c: 1, w: 2 * U, d: [U / 2, U / 2] } }), [{ t: 'no', k }]);
+  b.got.length = 0;
+  a.say({ t: 'live', k, p: '000', c: 1, w: 2 * U, a: [1, 2] });
+  assert.deepEqual(b.got, []);
+  // The widest brush of the game itself passes, on the smallest screen and at every size of a stroke.
+  for (const v of [Geo.view(Geo.LEAST), Geo.view(700), deep(1), deep(5), deep(300)]) {
+    for (const far of [0, 5, 60, 350].map((n) => Math.min(n, v.s * 0.4))) {
+      const s = stroke(v, [[-far, 0], [far, 9]], Geo.THICK);
+      assert.ok(Geo.valid(s), `${v.l} ${v.s} ${far}`);
+      if (v.l) assert.ok(!Geo.valid({ ...s, w: 2 * s.w + 2 }));
+    }
+  }
+});
+
 test('P3 P4 the layer keeps much deeper strokes on top', () => {
   const { phone } = sheet(), a = phone('a'.repeat(16)), v = deep(5);
   const s = stroke(v, [[0, 0], [30, 30]]);
@@ -127,18 +161,29 @@ test('P3 P4 the layer keeps much deeper strokes on top', () => {
 test('P6 only its drawer removes a stroke', () => {
   const { phone } = sheet(), a = phone('a'.repeat(16)), b = phone('b'.repeat(16)), v = Geo.view(512), s = stroke(v, [[0, 0]]);
   a.say({ t: 'add', s });
-  assert.deepEqual(b.say({ t: 'del', p: s.p, k: s.k }), [{ t: 'no', k: s.k }]);
+  b.say({ t: 'del', p: s.p, k: s.k, o: 'a'.repeat(16) });
   assert.equal(look(b, v).length, 1);
   a.say({ t: 'del', p: s.p, k: s.k });
-  assert.deepEqual(b.got.at(-1), { t: 'gone', k: s.k });
-  assert.deepEqual(a.say({ t: 'del', p: s.p, k: s.k }), [{ t: 'gone', k: s.k }]); // again: harmless
+  const gone = { t: 'gone', p: s.p, k: s.k, o: 'a'.repeat(16) };
+  assert.deepEqual(b.got.at(-1), gone);
+  assert.deepEqual(a.say({ t: 'del', p: s.p, k: s.k }), [gone]); // again: harmless
   assert.equal(look(b, v).length, 0);
+});
+
+test('P6 a copied key touches nobody else, whichever came first', () => {
+  const { phone } = sheet(), A = 'a'.repeat(16), B = 'b'.repeat(16), a = phone(A), b = phone(B), v = Geo.view(512), s = stroke(v, [[0, 0]]);
+  const other = { ...stroke(deep(2), [[90, 90]]), k: s.k };
+  for (const copy of [s, other]) assert.equal(b.say({ t: 'add', s: copy })[0].s.o, B);
+  assert.equal(a.say({ t: 'add', s })[0].s.o, A);
+  assert.equal(look(a, v).length, 3);
+  for (const copy of [s, other]) assert.deepEqual(b.say({ t: 'del', p: copy.p, k: s.k }), [{ t: 'gone', p: copy.p, k: s.k, o: B }]);
+  assert.deepEqual(look(a, v).map((r) => [r.k, r.o]), [[s.k, A]]);
 });
 
 test('P7 the admin removes one stroke or all of one phone', async () => {
   const { paper, phone } = sheet(), a = phone('a'.repeat(16)), b = phone('b'.repeat(16)), v = deep(6), all = [];
   for (const ws of [a, a, a, b]) { const s = stroke(v, [[0, 0]]); all.push(s); ws.say({ t: 'add', s }); }
-  assert.deepEqual(paper.admin({ op: 'one', p: all[0].p, k: all[0].k }), { ok: true, n: 1 });
+  assert.deepEqual(paper.admin({ op: 'one', p: all[0].p, k: all[0].k, o: 'a'.repeat(16) }), { ok: true, n: 1 });
   assert.deepEqual(paper.admin({ op: 'all', o: 'a'.repeat(16) }), { ok: true, n: 2, more: false });
   assert.deepEqual(b.got.at(-1), { t: 'wipe', o: 'a'.repeat(16) });
   assert.deepEqual(look(b, v).map((s) => s.k), [all[3].k]);
@@ -184,11 +229,15 @@ test('P10 bad and too many messages change nothing', () => {
     { d: [0, 0, 1e6, 0] }, { d: Array(802).fill(0) }, { z: -1 }, { z: 1e9 }]) {
     assert.equal(a.say({ t: 'add', s: { ...s, ...bad } })[0].t, 'no', JSON.stringify(bad).slice(0, 60));
   }
-  for (const text of ['', 'x', 'null', '[]', '{"t":"see"}', '{"t":"see","q":1,"at":"","c":[[0,0]],"l":[99],"up":[]}',
-    '{"t":"more","q":1,"parts":[[0]]}', '{"t":"del"}', '{"t":"live","k":"x"}', 'x'.repeat(30000)]) { a.got.length = 0; paper.message(a, text); assert.deepEqual(a.got, [], text.slice(0, 60)); }
+  for (const text of ['', 'x', 'null', '[]', '{"t":"del"}', '{"t":"live","k":"x"}']) { a.got.length = 0; paper.message(a, text); assert.deepEqual(a.got, [], text.slice(0, 60)); }
+  // A question is always answered, so no phone waits for ever.
+  const ask = { t: 'see', q: 1, at: '', c: [[0, 0]], l: [0], up: [] };
+  assert.equal(a.say(ask)[0].t, 'seen');
+  for (const bad of [{ l: [99] }, { at: 'x' }, { up: [0] }, { from: [0] }, { from: 7 }, { c: [] }]) assert.deepEqual(a.say({ ...ask, ...bad }), [{ t: 'no', q: 1 }]);
+  assert.deepEqual(a.say({ ...ask, up: 'x'.repeat(30000) }), [{ t: 'no' }]);
   b.got.length = 0;
   a.say({ t: 'live', k: s.k, p: '', c: 1, w: 9, a: [1, 2] });
-  assert.deepEqual(b.got, [{ t: 'live', k: s.k, p: '', c: 1, w: 9, a: [1, 2] }]);
+  assert.deepEqual(b.got, [{ t: 'live', o: 'a'.repeat(16), k: s.k, p: '', c: 1, w: 9, a: [1, 2] }]);
   let ok = 0;
   for (let i = 0; i < 200; i++) ok += a.say({ t: 'add', s: stroke(v, [[0, 0]]) })[0].t === 'add';
   assert.equal(ok, 80);

@@ -21,7 +21,7 @@ let socket = null, online = false, tries = 0, here = 1;
 let gen = 0; // grows with each connection: strokes of an older one may have been removed since
 let levels = new Set(); // the levels that have strokes
 const have = new Set(); // 'level|cell' loaded in this connection
-let asking = null, asked = 0; // the question on its way, {q, keys}
+let asking = null, asked = 0; // the question on its way, {q, keys, m: the message}
 let sent = null; // the queue's first one, on its way
 let lastId = 0; // the newest arrival seen
 let waitUntil = 0, why = ''; // the sheet said it is full, and what the player is told
@@ -38,8 +38,8 @@ function addMine(s) {
   flush();
 }
 function removeMine(s) {
-  removeStroke(s.k);
-  const n = queue.findIndex((m) => m.t === 'add' && m.s.k === s.k);
+  removeStroke(idOf(s));
+  const n = queue.findIndex((m) => m.t === 'add' && idOf(m.s) === idOf(s));
   if (n >= 0 && queue[n] !== sent) queue.splice(n, 1); // never sent
   if (n < 0 || queue[n] === sent || s.tried) queue.push({ t: 'del', p: s.p, k: s.k });
   saveQueue();
@@ -49,12 +49,12 @@ const ready = () => online && Date.now() >= waitUntil; // whether one may draw
 function flush() {
   if (!online || sent || !queue.length || Date.now() < waitUntil) return;
   sent = queue[0];
-  const s = sent.t === 'add' && strokes.get(sent.s.k);
+  const s = sent.t === 'add' && strokes.get(idOf(sent.s));
   if (s) s.tried = true;
   post(sent);
 }
-function answered(k) {
-  if (!sent || (sent.s || sent).k !== k) return;
+function answered(id) {
+  if (!sent || idOf(sent.s || sent) !== id) return;
   if (queue[0] === sent) queue.shift();
   sent = null;
   saveQueue();
@@ -95,8 +95,12 @@ setInterval(() => {
 
 function hear(m) {
   if (m.t === 'hi') {
-    if (me !== m.me) store.set('oma', me = m.me);
-    for (const s of strokes.values()) if (s.wait) s.o = me;
+    if (me !== m.me) {
+      const own = [...strokes.values()].filter((s) => s.wait);
+      for (const s of own) removeStroke(idOf(s));
+      store.set('oma', me = m.me);
+      for (const s of own) insert(Object.assign(s, { o: me }));
+    }
     levels = new Set([...m.lv, ...queue.filter((o) => o.s).map((o) => o.s.p.length)]);
     online = true;
     tries = 0;
@@ -113,43 +117,45 @@ function hear(m) {
     showPeople();
   } else if (m.t === 'seen') {
     if (!asking || asking.q !== m.q) return;
-    const known = m.s.length < 40 ? insert : null, list = m.s.filter((s) => !dropped(s.k)).map(arrive);
+    const known = m.s.length < 40 ? insert : null, list = m.s.filter((s) => !dropped(s)).map(arrive);
     if (known) list.forEach(known); else insertMany(list);
     if (!m.end) return;
-    if (m.parts.length) return post({ t: 'more', q: m.q, parts: m.parts });
+    if (m.next) return post({ ...asking.m, from: m.next }); // there is more: go on from there
     for (const k of asking.keys) have.add(k);
     asking = null;
     look();
   } else if (m.t === 'add') {
     const s = m.s;
     levels.add(s.p.length);
-    others.delete(s.k);
-    if (!dropped(s.k)) insert(arrive(s));
-    answered(s.k);
+    others.delete(s.o + s.k);
+    if (!dropped(s)) insert(arrive(s));
+    answered(idOf(s));
   } else if (m.t === 'gone') {
-    removeStroke(m.k);
-    answered(m.k);
+    removeStroke(idOf(m));
+    answered(idOf(m));
   } else if (m.t === 'wipe') {
-    for (const s of [...strokes.values()]) if (s.o === m.o && !s.wait) removeStroke(s.k);
+    for (const s of [...strokes.values()]) if (s.o === m.o && !s.wait) removeStroke(idOf(s));
     look();
   } else if (m.t === 'live') {
-    let o = others.get(m.k);
-    if (m.x) others.delete(m.k);
-    else if (!strokes.has(m.k)) {
-      if (!o) others.set(m.k, o = { p: m.p, cell: Geo.cell(m.p), c: m.c, w: m.w, pts: [] });
+    const id = m.o + m.k;
+    let o = others.get(id);
+    if (m.x) others.delete(id);
+    else {
+      if (!o) others.set(id, o = { p: m.p, cell: Geo.cell(m.p), c: m.c, w: m.w, pts: [] });
       if (o.pts.length < 4000) o.pts.push(...m.a);
       o.at = performance.now();
     }
     dirty = true;
   } else if (m.t === 'no') {
-    // Refused for good: a stroke the sheet does not take, or a removal of someone else's.
-    const add = sent && sent.t === 'add' && sent.s.k === m.k;
-    if (add) removeStroke(m.k);
-    if (sent && sent.t === 'del' && sent.k === m.k) { have.clear(); setTimeout(look, 500); }
-    answered(m.k);
+    // Refused: a question is asked again later, a stroke the sheet does not take goes for good.
+    if (!m.k) return askAgain(10000);
+    if (!sent || !sent.s || sent.s.k !== m.k) return;
+    const id = idOf(sent.s);
+    removeStroke(id);
+    answered(id);
   } else if (m.t === 'slow') {
     if (m.k) setTimeout(() => { sent = null; flush(); }, 1500);
-    else setTimeout(() => { asking = null; look(); }, 1500);
+    else askAgain(1500);
   } else if (m.t === 'full') {
     sent = asking = null;
     waitUntil = Date.now() + 10 * 60e3;
@@ -157,7 +163,11 @@ function hear(m) {
     say(why, true);
   }
 }
-const dropped = (k) => queue.some((o) => o.t === 'del' && o.k === k);
+function askAgain(ms) {
+  const old = asking;
+  setTimeout(() => { if (old && asking === old) { asking = null; look(); } }, ms);
+}
+const dropped = (s) => queue.some((o) => o.t === 'del' && idOf(o) === idOf(s));
 function arrive(s) {
   lastId = Math.max(lastId, s.i);
   s.gen = gen;
@@ -204,16 +214,17 @@ function look() {
   }
   if (!keys.length) { // everything is here: what this connection has not shown is gone from the sheet
     for (const s of [...strokes.values()]) {
-      if (s.gen !== gen && !s.wait && (!levels.has(s.p.length) || loaded(s.p.length, s.p))) removeStroke(s.k);
+      if (s.gen !== gen && !s.wait && (!levels.has(s.p.length) || loaded(s.p.length, s.p))) removeStroke(idOf(s));
     }
     return;
   }
-  asking = { q: ++asked, keys };
   const n = c.split(',').map(Number), lack = [];
   if (c) for (let i = 0; i < n.length; i += 2) lack.push([n[i], n[i + 1]]);
   // The larger strokes are looked for around the whole view, so they get a question of their own.
-  if (up.length) { asking.keys = keys.filter((k) => up.includes(+k.split('|')[0])); post({ t: 'see', q: asked, at, c: offs, l: [], up }); }
-  else post({ t: 'see', q: asked, at, c: lack, l, up: [] });
+  const q = ++asked;
+  asking = up.length ? { q, keys: keys.filter((k) => up.includes(+k.split('|')[0])), m: { t: 'see', q, at, c: offs, l: [], up } }
+    : { q, keys, m: { t: 'see', q, at, c: lack, l, up: [] } };
+  post(asking.m);
 }
 function forget() {
   for (const [k, s] of strokes) if (!s.wait) strokes.delete(k);

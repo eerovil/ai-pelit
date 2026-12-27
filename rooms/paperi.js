@@ -2,17 +2,19 @@
 // (server/api.js names it). Phones reach it at /api/paperi. Its sockets hibernate, so a sheet
 // nobody is drawing on costs nothing.
 //
-// A stroke is one row, found by its level, its home cell's path and a random key its phone made
-// (geo.js says what those are). The key makes sending again harmless: a stroke that is already
-// there is left as it is.
+// A stroke is one row, found by its level, its home cell's path, a random key its phone made and its
+// drawer (geo.js says what the first ones are). The key makes sending again harmless: a stroke that
+// is already there is left as it is. The drawer is what this object knows the socket as, never what
+// a message says, and phones know a stroke by it too: a copied key touches nobody else's stroke.
 //
-// From a phone: {t:'see', q, at, c, l, up} asks for the strokes of some cells and levels ('more'
-// for the rest of a full answer), 'add' and 'del' change the sheet, and 'live' shows a stroke that is
+// From a phone: {t:'see', q, at, c, l, up} asks for the strokes of some cells and levels
+// (with `from`, the rest of a full answer), 'add' and 'del' change the sheet, and 'live' shows a stroke that is
 // still being drawn, which is never stored. To the phones: 'hi', 'n' (how many are here), 'seen',
 // 'add', 'gone', 'wipe', 'live', and when something is refused 'no', 'slow' or 'full'.
 import '../games/paperi/v1/geo.js';
 
-const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor } = globalThis.Geo;
+const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor, widest } = globalThis.Geo;
+const isOwner = (o) => typeof o === 'string' && /^[a-f0-9]{16}$/.test(o);
 const DAY = 86400e3;
 // The whole Cloudflare account has 100,000 written and 5,000,000 read rows a day, and Unohdetut
 // stops at 80 % of them, whoever used them. The sheet's own share leaves the rest for it.
@@ -64,7 +66,7 @@ export class PaperSession {
     this.now = now;
     this.sql.exec('CREATE TABLE IF NOT EXISTS strokes (lvl INTEGER NOT NULL, path TEXT NOT NULL, k TEXT NOT NULL, '
       + 'id INTEGER NOT NULL, owner TEXT NOT NULL, z INTEGER NOT NULL, y INTEGER NOT NULL, c INTEGER NOT NULL, '
-      + 'w INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (lvl, path, k)) WITHOUT ROWID');
+      + 'w INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (lvl, path, k, owner)) WITHOUT ROWID');
     this.share = new Share(ctx.storage.kv, now);
     this.levels = this.readLevels();
     this.last = 0;
@@ -140,7 +142,8 @@ export class PaperSession {
   }
 
   message(ws, text) {
-    if (typeof text !== 'string' || text.length > 20000) return;
+    if (typeof text !== 'string') return;
+    if (text.length > 20000) return this.send(ws, { t: 'no' });
     let m;
     try { m = JSON.parse(text); } catch (e) { return; }
     const { o } = ws.deserializeAttachment() || {};
@@ -148,17 +151,16 @@ export class PaperSession {
     if (m.t === 'add') this.add(ws, o, m.s);
     else if (m.t === 'del') this.del(ws, o, m);
     else if (m.t === 'see') this.see(ws, m);
-    else if (m.t === 'more') this.more(ws, m);
-    else if (m.t === 'live') this.live(ws, m);
+    else if (m.t === 'live') this.live(ws, o, m);
   }
 
-  live(ws, m) {
+  live(ws, o, m) {
     if (!isKey(m.k) || !this.may(ws, 'live')) return;
-    if (m.x) return this.tell({ t: 'live', k: m.k, x: 1 }, ws);
+    if (m.x) return this.tell({ t: 'live', o, k: m.k, x: 1 }, ws);
     const far = 16 * UNIT, whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
-    if (!isPath(m.p) || m.p.length > DEEP || !whole(m.c, 0, COLOURS - 1) || !whole(m.w, 1, 2 * UNIT)) return;
+    if (!isPath(m.p) || m.p.length > DEEP || !whole(m.c, 0, COLOURS - 1) || !whole(m.w, 1, widest(m.p.length, m.p.length))) return;
     if (!Array.isArray(m.a) || !m.a.length || m.a.length > 400 || m.a.length % 2 || !m.a.every((n) => whole(n, -far, far))) return;
-    this.tell({ t: 'live', k: m.k, p: m.p, c: m.c, w: m.w, a: m.a }, ws);
+    this.tell({ t: 'live', o, k: m.k, p: m.p, c: m.c, w: m.w, a: m.a }, ws);
   }
 
   add(ws, o, s) {
@@ -172,7 +174,7 @@ export class PaperSession {
     const [fresh] = this.run('INSERT INTO strokes (lvl, path, k, id, owner, z, y, c, w, d) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       + 'ON CONFLICT DO NOTHING RETURNING id', l, s.p, s.k, this.last, o, s.z, s.y, s.c, s.w, JSON.stringify(s.d));
     if (!fresh) { // sent again: its answer was lost
-      const [row] = this.run('SELECT * FROM strokes WHERE lvl = ? AND path = ? AND k = ?', l, s.p, s.k);
+      const [row] = this.run('SELECT * FROM strokes WHERE lvl = ? AND path = ? AND k = ? AND owner = ?', l, s.p, s.k, o);
       return this.send(ws, { t: 'add', s: strokeOf(row) });
     }
     this.levels.add(l);
@@ -183,16 +185,14 @@ export class PaperSession {
     if (!isKey(m.k) || !isPath(m.p)) return;
     if (!this.may(ws, 'add')) return this.send(ws, { t: 'slow', k: m.k });
     if (!this.share.left('w') || !this.share.left('r')) return this.send(ws, { t: 'full', why: 'day' });
-    const [row] = this.run('SELECT owner FROM strokes WHERE lvl = ? AND path = ? AND k = ?', m.p.length, m.p, m.k);
-    if (!row) return this.send(ws, { t: 'gone', k: m.k }); // removed already
-    if (row.owner !== o) return this.send(ws, { t: 'no', k: m.k });
-    this.remove(m.p, m.k);
+    // Only an own one is ever found; if there is none, it was removed already.
+    if (!this.remove(m.p, m.k, o)) this.send(ws, { t: 'gone', p: m.p, k: m.k, o });
   }
 
   // Takes one stroke away for everyone.
-  remove(p, k) {
-    const [gone] = this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ? RETURNING k', p.length, p, k);
-    if (gone) this.tell({ t: 'gone', k });
+  remove(p, k, o) {
+    const [gone] = this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ? AND owner = ? RETURNING k', p.length, p, k, o);
+    if (gone) this.tell({ t: 'gone', p, k, o });
     return gone ? 1 : 0;
   }
 
@@ -203,57 +203,47 @@ export class PaperSession {
     return m.c.every((c) => Array.isArray(c) && c.length === 2 && c.every(near)) ? m.c : null;
   }
 
+  // Sends the strokes of the cells and levels asked for, up to ANSWER of them. If there are more,
+  // `next` says where it stopped, and the phone asks the same again with that as `from`: the level,
+  // the cell, and the last stroke's path, key and drawer. Every refused question is answered too.
   see(ws, m) {
-    const c = this.asked(m, 120), v = m.at?.length, q = m.q;
-    if (!c || !Number.isSafeInteger(q) || !Array.isArray(m.l) || !Array.isArray(m.up)) return;
-    if (m.l.length > SEE + 1 || !m.l.every((l) => Number.isInteger(l) && l >= v && l <= v + SEE)) return;
-    if (m.up.length > DEEP || !m.up.every((l) => Number.isInteger(l) && l >= 0 && l < v)) return;
+    const c = this.asked(m, 120), v = m.at?.length, q = m.q, from = m.from || [-1];
+    const whole = (list, most, a, b) => Array.isArray(list) && list.length <= most && list.every((l) => Number.isInteger(l) && l >= a && l <= b);
+    if (!c || !Number.isSafeInteger(q) || !whole(m.l, SEE + 1, v, v + SEE) || !whole(m.up, DEEP, 0, v - 1)
+      || (m.from && !(Array.isArray(from) && Number.isInteger(from[0]) && isPath(from[1]) && isPath(from[2]) && isKey(from[3]) && isOwner(from[4])))) {
+      return this.send(ws, { t: 'no', q });
+    }
     if (!this.may(ws, 'see')) return this.send(ws, { t: 'slow', q });
-    const parts = [];
+    let out = [], room = ANSWER;
     for (const l of [...new Set([...m.up, ...m.l])].sort((a, b) => a - b)) {
-      if (this.levels.has(l)) for (const p of cellsFor(m.at, c, l)) parts.push([l, p, '', '']);
-    }
-    this.answer(ws, q, parts);
-  }
-
-  // The rest of a full answer: `parts` as the last one gave them.
-  more(ws, m) {
-    if (!Number.isSafeInteger(m.q) || !Array.isArray(m.parts) || m.parts.length > 2000) return;
-    if (!m.parts.every((r) => Array.isArray(r) && Number.isInteger(r[0]) && isPath(r[1]) && isPath(r[2]) && (r[3] === '' || isKey(r[3])))) return;
-    if (!this.may(ws, 'see')) return this.send(ws, { t: 'slow', q: m.q });
-    this.answer(ws, m.q, m.parts);
-  }
-
-  // Sends the strokes of `parts`, each [level, cell, and the path and key to go on after], up to
-  // ANSWER of them; what did not fit goes back as `parts` for the phone to ask with.
-  answer(ws, q, parts) {
-    let out = [], room = ANSWER, n = 0;
-    for (; n < parts.length && room > 0; n++) {
-      if (!this.share.left('r')) return this.send(ws, { t: 'full', why: 'day' });
-      const [l, p, path, k] = parts[n];
-      const rows = this.run('SELECT * FROM strokes WHERE lvl = ? AND (path, k) > (?, ?) AND path >= ? AND path < ? ORDER BY path, k LIMIT ?',
-        l, path || p, k, p, p + '4', room);
-      room -= rows.length;
-      for (const row of rows) {
-        out.push(strokeOf(row));
-        if (out.length === PIECE) { this.send(ws, { t: 'seen', q, s: out }); out = []; }
+      if (l < from[0] || !this.levels.has(l)) continue;
+      const cells = cellsFor(m.at, c, l), start = l === from[0] ? Math.max(0, cells.indexOf(from[1])) : 0;
+      for (let n = start; n < cells.length; n++) {
+        if (!this.share.left('r')) return this.send(ws, { t: 'full', why: 'day' });
+        const p = cells[n], after = l === from[0] && p === from[1] ? from.slice(2, 5) : [p, '', ''];
+        const rows = this.run('SELECT * FROM strokes WHERE lvl = ? AND (path, k, owner) > (?, ?, ?) AND path >= ? AND path < ? ORDER BY path, k, owner LIMIT ?',
+          l, ...after, p, p + '4', room);
+        room -= rows.length;
+        for (const row of rows) {
+          out.push(strokeOf(row));
+          if (out.length === PIECE) { this.send(ws, { t: 'seen', q, s: out }); out = []; }
+        }
+        const last = rows.at(-1);
+        if (!room) return this.send(ws, { t: 'seen', q, s: out, end: 1, next: [l, p, last.path, last.k, last.owner] });
       }
-      const last = rows.at(-1);
-      if (!room) parts[n--] = [l, p, last.path, last.k];
-      if (!room) break;
     }
-    this.send(ws, { t: 'seen', q, s: out, end: 1, parts: room ? [] : parts.slice(n + 1) });
+    this.send(ws, { t: 'seen', q, s: out, end: 1 });
   }
 
   // The owner of the site removes one stroke, or everything one phone has drawn (WIPE strokes at a
   // time; `more` says to ask again). server/api.js has checked the admin key.
   admin(m) {
-    if (m?.op === 'one' && isKey(m.k) && isPath(m.p)) return { ok: true, n: this.remove(m.p, m.k) };
-    if (m?.op !== 'all' || typeof m.o !== 'string' || !/^[a-f0-9]{16}$/.test(m.o)) return null;
+    if (m?.op === 'one' && isKey(m.k) && isPath(m.p) && isOwner(m.o)) return { ok: true, n: this.remove(m.p, m.k, m.o) };
+    if (m?.op !== 'all' || !isOwner(m.o)) return null;
     let rows;
     this.ctx.storage.transactionSync(() => {
       rows = this.run('SELECT path, k FROM strokes WHERE owner = ? LIMIT ?', m.o, WIPE);
-      for (const r of rows) this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ?', r.path.length, r.path, r.k);
+      for (const r of rows) this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ? AND owner = ?', r.path.length, r.path, r.k, m.o);
     });
     const more = rows.length === WIPE;
     if (!more) this.tell({ t: 'wipe', o: m.o });

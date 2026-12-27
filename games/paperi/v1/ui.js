@@ -1,7 +1,7 @@
 // Fingers, tools and buttons.
 'use strict';
 const $ = (id) => document.getElementById(id);
-const WIDTHS = [2.5, 6, 14, 34]; // px on the screen
+const WIDTHS = [2.5, 6, 14, Geo.THICK]; // px on the screen
 const ADMIN = 'ai-pelit:_yllapito:avain'; // the key public/yllapito/ keeps on the admin's phone
 let tool = 'kyna', colour = store.get('vari') ?? 0, width = store.get('paksuus') ?? 1;
 const undo = []; // keys of this visit's own strokes, newest last
@@ -54,7 +54,7 @@ function begin(x, y) {
   extend(x, y);
 }
 function extend(x, y) {
-  const m = mine, r = m.raw, a = x / cam.s + cam.fx, b = y / cam.s + cam.fy, n = r.length;
+  const m = mine, r = m.raw, a = x / cam.s + cam.fx, b = y / cam.s + cam.fy, n = r.length, was = m.pts.length;
   if (n && Math.hypot(a - r[n - 2], b - r[n - 1]) * cam.s < 1.5) return;
   r.push(a, b);
   if (n < 4) { if (!n) put(a, b); } else {
@@ -66,7 +66,7 @@ function extend(x, y) {
       put(u * u * ax + 2 * u * t * x1 + t * t * bx, u * u * ay + 2 * u * t * y1 + t * t * by);
     }
   }
-  raise(x, y);
+  raise(was);
   share();
   dirty = true;
   if (m.pts.length > 2 * Geo.POINTS - 40) { finish(); begin(x, y); } // a very long line goes on as a new one
@@ -74,14 +74,20 @@ function extend(x, y) {
 const put = (a, b) => mine.pts.push(a * UNIT, b * UNIT);
 
 // A stroke covers what its drawer can see: it rises to the layer of the strokes it touches, but at
-// most RAISE, so a drawing made much deeper stays on top.
-function raise(x, y) {
-  const m = mine, r = WIDTHS[width] / 2;
+// most RAISE, so a drawing made much deeper stays on top. Looks along the line itself from the point
+// before `was`, a brush's width at a time: a fast finger's touches are far apart.
+function raise(was) {
+  const m = mine, r = m.w / UNIT * cam.s / 2, way = [];
+  for (let i = Math.max(0, was - 2); i < m.pts.length; i += 2) {
+    const x = (m.pts[i] / UNIT - cam.fx) * cam.s, y = (m.pts[i + 1] / UNIT - cam.fy) * cam.s, [a, b] = way.at(-1) || [x, y];
+    const n = Math.max(1, Math.ceil(Math.hypot(x - a, y - b) / (2 * r)));
+    for (let j = 1; j <= n; j++) way.push([a + (x - a) * j / n, b + (y - b) * j / n]);
+  }
   for (const s of order) {
     if (s.y <= m.y || s.z > m.z + Geo.RAISE) continue;
     const t = spot(s, cam);
     if (t.inside || Math.max(s.x1 - s.x0, s.y1 - s.y0) * t.k < 24) continue;
-    if (near(s, t, x, y, r)) m.y = Math.min(m.z + Geo.RAISE, s.y);
+    if (way.some(([x, y]) => near(s, t, x, y, r))) m.y = Math.min(m.z + Geo.RAISE, s.y);
   }
 }
 function near(s, t, x, y, r) {
@@ -101,13 +107,15 @@ function share() { // others see the stroke as it grows
 }
 function finish() {
   const m = mine;
+  if (!m) return;
+  const was = m.pts.length;
+  m.pts.push(...m.raw.slice(-2).map((n) => n * UNIT));
+  raise(was);
   mine = null;
   dirty = true;
-  if (!m) return;
-  m.pts.push(...m.raw.slice(-2).map((n) => n * UNIT));
   const h = Geo.home(m.cell, m.pts.map((n) => n / UNIT), m.w / UNIT);
   const s = { k: m.k, p: h.p, z: m.z, y: m.y, c: m.c, w: h.w, d: Geo.pack(h.pts) };
-  if (Geo.valid(s)) { addMine(s); undo.push(s.k); }
+  if (Geo.valid(s)) { addMine(s); undo.push(idOf(s)); }
   buttons();
 }
 function cancel() {
@@ -253,6 +261,7 @@ $('kumoa').onclick = () => {
   buttons();
 };
 function zoomBy(f) {
+  if (fingers.size) return; // the view stays put under a line being drawn
   let left = 12;
   fly = false;
   (function step() {
@@ -263,7 +272,7 @@ function zoomBy(f) {
 }
 $('lahemmas').onclick = () => zoomBy(4);
 $('kauemmas').onclick = () => zoomBy(1 / 4);
-$('koko').onclick = () => { fly = true; };
+$('koko').onclick = () => { fly = !fingers.size; };
 
 // ---- The site's owner removes strokes with the admin key kept on their phone.
 const adminKey = () => { try { return localStorage.getItem(ADMIN); } catch (e) { return null; } };
@@ -279,7 +288,7 @@ function askRemoval(s) {
   let sure = false;
   $('valikko').hidden = true;
   openMenu('poistot', [
-    button('Poista tämä viiva', '', () => { closeMenu(); admin({ op: 'one', p: s.p, k: s.k }); }),
+    button('Poista tämä viiva', '', () => { closeMenu(); admin({ op: 'one', p: s.p, k: s.k, o: s.o }); }),
     button('Poista kaikki tämän piirtäjän viivat', 'vaara', (e) => {
       if (!sure) { sure = true; e.currentTarget.textContent = 'Varmasti kaikki? Näitä ei saa takaisin.'; return; }
       closeMenu();
