@@ -123,8 +123,18 @@ high-score lists (#25), then play counts (#26).
 - A schema change is a new `migrations/<NNNN>_<what>.sql`. Apply it with
   `python3 scripts/cloudflare_setup.py` (needs `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID`; on this host they are in `~/.local/share/ruokalista/cloudflare.env`)
-  once review has passed, right before the change merges: nothing in CI applies it, a merge deploys
-  at once, and the code still live must keep working on the changed schema. It also binds `DB` and `ADMIN_KEY` on the Pages project; the
+  yourself: nothing in CI does, and the deck merges and deploys by itself once review passes, so new
+  code can go live before its tables (#1065).
+  - One that only adds what the live code ignores (a new table, an index on a new table, a new
+    nullable column) goes in before you report Ready, once `npm test` passes on it and, on a
+    draft-only Work, Eero has said go ahead (his choice, #1065). Check the tables in production and
+    preview, check that the live site still answers, and say in the pull request that it is applied.
+    From then on the file never changes: a fix after review is the next migration.
+  - Any other (it changes, renames, fills or deletes something that exists, or adds a rule or index
+    to an existing table) is never applied before review. Before you report Ready, ask Eero how to time it with
+    the merge.
+
+  The code still live must keep working on the changed schema either way. The script also binds `DB` and `ADMIN_KEY` on the Pages project; the
   admin key is kept in `~/.local/share/ai-pelit/admin-key`.
 - `npm test` (Node 22) runs `server/api.js` on SQLite with the migrations. To try the real thing,
   deploy a preview: `npx wrangler pages deploy _site --project-name ai-pelit --branch <branch>`
