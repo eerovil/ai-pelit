@@ -253,7 +253,7 @@ test('a decision on a name the phone has since changed is refused', async () => 
   assert.equal((await call('POST', '/api/admin/players', { id: A, status: 'approved' }, { 'x-admin-key': ADMIN_KEY })).status, 400);
 });
 
-test('plays: each open counts one, totals are per game, and nothing is kept per phone', async () => {
+test('plays: each open counts one, totals are per game, and the counts hold nothing per phone', async () => {
   const { env, call } = setup();
   for (const version of [1, 2, 2]) assert.deepEqual((await call('POST', '/api/plays', { game: 'hiihto', version })).body, { ok: true });
   await call('POST', '/api/plays', { game: 'kirkkis', version: 1 });

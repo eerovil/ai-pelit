@@ -35,8 +35,16 @@ high-score lists (#25), then play counts (#26).
   `adminJoin()`. What a game saves (levels, progress) follows too: "Saves on several phones" below.
 - **Play counts.** `back.js` sends `POST /api/plays` once each time a version opens, and the
   shelf shows each game's all-time total from `GET /api/plays` (#26), whose `recent`, the last seven
-  days, goes into the default order with the latest updates (#1058). Anonymous: only game,
-  version, day and a number are kept. A game needs nothing to be counted.
+  days, goes into the default order with the latest updates (#1058). The counts hold
+  only game, version, day and a number, and no public route says more. A game needs nothing to be counted.
+- **Who plays (#1065, Eero's choice).** For the admin only: `/yllapito/` shows who plays now and who
+  played in the last 30 days (`GET /api/admin/playing`), by nickname or, without one, by a lasting tag
+  ("Nimetön a3f2"), with the phone type and rough town. `back.js` sends the phone's secret player id
+  with each play and "still here" (making one when the phone has none); `phones` and `phone_plays`
+  keep it as the phone sent it, and the read looks up the player through `devices`, so `adminJoin()`
+  has nothing to move. The IP address is never stored. Never put any of this on a public route, an
+  issue or a pull request. Test names and headless browsers are left out: a live check that must see
+  itself there needs an ordinary user agent and no "Testi" name.
 
 - **Outfits (#158).** A version whose player has a figure to dress opts in with
   `<script src="../../../outfits.js" data-game="<slug>"></script>` before its own script, calls
