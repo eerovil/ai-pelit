@@ -92,6 +92,15 @@ def test_the_admin_sees_who_plays_and_who_played(site, context, fake, size):
     assert "poistettu · 1 kerran" in past.nth(0).locator("li").nth(1).inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+    # A long list shows its ten latest first, so the nicknames that wait stay near.
+    fake.who["players"] = [{**fake.who["players"][1], "tag": f"{i:04x}"} for i in range(12)]
+    page.click("#playing-again")
+    page.click("button:text('Näytä kaikki (12)')")
+    assert past.nth(11).is_visible() and page.locator("button:text('Näytä kaikki')").count() == 0
+    page.click("#playing-again")
+    page.wait_for_selector("button:text('Näytä kaikki (12)')")
+    assert past.nth(9).is_visible() and not past.nth(10).is_visible()
+
     # Nobody plays: said so. A read that failed is never that.
     fake.who = {"now": [], "players": []}
     page.click("#playing-again")
