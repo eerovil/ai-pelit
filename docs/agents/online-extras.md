@@ -106,6 +106,8 @@ high-score lists (#25), then play counts (#26).
   a stroke costs a little over one of 100,000 written rows, an opening of the whole sheet one read row per stroke
   in sight. Nothing skips strokes hidden under others yet: past about 10,000 in sight a phone draws slowly
   and the share of reads runs out, so count them (`SELECT count(*)`) before building more on it.
+  Each phone also tells where its screen is (`eye`, v2), which is passed on and never stored; it is told
+  only when it moves or somebody comes, so a still sheet can still sleep.
   To try it whole, run `wrangler dev` in the `node:22` container with a small Worker that exports `Room`,
   sends `/api/` to `handle()` and serves `_site`; wipe its `.wrangler/` after a change to the tables.
 - `public/scores.js`, `public/rooms.js`, `public/kaverit.js`, `public/siirto.js` and `public/outfits.js` are shared by every version that uses them: change them

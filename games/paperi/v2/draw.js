@@ -257,7 +257,9 @@ function frame(now) {
       drawLive(mine);
       if (!dirty) { takeOver(mine.y); cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(overCanvas, 0, 0); }
     });
+    centred(cx);
   }
+  drawEyes(now);
 }
 
 function drawLive(o) {
