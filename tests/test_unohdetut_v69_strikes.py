@@ -1,7 +1,7 @@
 """Unohdetut v68 (#1031): the sword's three strikes, the arc on a friend's sword, and a hero nothing covers."""
 import pytest
 
-from test_unohdetut_v68 import fight54, page, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v69 import fight54, page, start  # noqa: F401  (page is a fixture)
 
 pytestmark = pytest.mark.games("unohdetut")
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])

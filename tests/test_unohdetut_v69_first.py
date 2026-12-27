@@ -1,9 +1,9 @@
 """Unohdetut v68 (#1031): the first minute in the forest is told and shown until it is understood."""
 import pytest
 
-from test_unohdetut_v68 import fight54, page, start  # noqa: F401  (page is a fixture)
-from test_unohdetut_v68_notices import hero  # noqa: F401  (hero is a fixture)
-from test_unohdetut_v68_things import RUNE
+from test_unohdetut_v69 import fight54, page, start  # noqa: F401  (page is a fixture)
+from test_unohdetut_v69_notices import hero  # noqa: F401  (hero is a fixture)
+from test_unohdetut_v69_things import RUNE
 
 pytestmark = pytest.mark.games("unohdetut")
 SIZES = pytest.mark.parametrize("width,height", [(360, 740), (360, 640), (740, 360)])
