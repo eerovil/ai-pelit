@@ -1,0 +1,266 @@
+'use strict';
+// Lumikola: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the round.
+// The camera follows from behind and above and never turns, so "up" on the stick is always away.
+window.G3D = { failed: false, ready: false, draw() {}, resize() {}, dress() {}, puff() {} };
+
+// Many shapes in one, each with its own colour.
+function fuse(T, parts) {
+  const pos = [], nor = [], col = [], C = new T.Color(), v = new T.Vector3(), M = new T.Matrix4(), N = new T.Matrix3();
+  for (const { geo, color, at, rot, size } of parts) {
+    M.compose(new T.Vector3(...at), new T.Quaternion().setFromEuler(new T.Euler(...(rot || [0, 0, 0]))), new T.Vector3(...size));
+    N.getNormalMatrix(M); C.set(color);
+    const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, Q = g.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(M); pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(Q, i).applyMatrix3(N).normalize(); nor.push(v.x, v.y, v.z);
+      col.push(C.r, C.g, C.b);
+    }
+  }
+  const out = new T.BufferGeometry();
+  for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(k, new T.Float32BufferAttribute(a, 3));
+  return out;
+}
+// How high a bank is drawn: packed snow, so the tallest banks do not hide the yard.
+const high = h => (h < 0.5 ? h : 0.5 + (h - 0.5) * 0.45);
+
+window.THREE_LIB.then(T => {
+  const el = document.getElementById('g');
+  let rd;
+  try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
+  let pr = Math.min(devicePixelRatio || 1, 2);
+  rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;
+  // Nothing comes nearer to the camera than some 6 m, so the near distance can be 1 m (sharp depth).
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(55, 1, 1, 140);
+  scene.background = new T.Color('#c4dcec'); scene.fog = new T.Fog('#c4dcec', 26, 70);
+  const hemi = new T.HemisphereLight('#eef5ff', '#8fa3bd', 1.7), sun = new T.DirectionalLight('#ffe6c0', 2);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
+  Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 });
+  scene.add(hemi, sun, sun.target);
+  const lamps = [0, 1].map(() => { const l = new T.PointLight('#ffca7a', 0, 13, 1.4); scene.add(l); return l; });
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#6fa6d8', clouds: 0.4 }) : null;
+  const layer = (m, n) => (gfx ? gfx.layer(m, n) : m);
+
+  const GEO = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 14, 10), cyl: new T.CylinderGeometry(1, 1, 1, 14), cone: new T.ConeGeometry(1, 1, 12) };
+  const paint = new T.MeshLambertMaterial({ vertexColors: true }), white = new T.MeshLambertMaterial({ color: '#eaf4ff' }), sheet = new T.MeshLambertMaterial({ vertexColors: true });
+  const model = parts => { const m = new T.Mesh(fuse(T, parts), paint); m.castShadow = m.receiveShadow = true; return m; };
+  const kit = () => {
+    const parts = [], p = (g, color, at, size, rot) => parts.push({ geo: GEO[g], color, at, size, rot });
+    // A box from corner to corner, standing on y0.
+    const b4 = (b, y0, h, color) => p('box', color, [(b[0] + b[2]) / 2, y0 + h / 2, (b[1] + b[3]) / 2], [b[2] - b[0], h, b[3] - b[1]]);
+    return { parts, p, b4 };
+  };
+
+  // ---- A yard ----
+  const SNOW = '#eaf4ff', RED = '#a8412f', WOOD = '#6e4a32', LIT = '#ffd873';
+  function house({ p, b4 }, b, wall, tall, roof, night, doors) {
+    const [x0, z0, x1, z1] = b, w = x1 - x0, mid = (x0 + x1) / 2;
+    b4([x0, z1 - 2, x1, z1], 0, tall, wall); b4([x0 - 0.02, z1 - 2, x1 + 0.02, z1 + 0.02], 0, 0.3, '#8d8f96');
+    for (const x of [x0, x1 - 0.14]) b4([x, z1 - 0.1, x + 0.14, z1 + 0.04], 0.3, tall - 0.3, '#f5f0e6');
+    // The roof's snow leans toward the yard, over a dark edge.
+    p('box', roof, [mid, tall + 0.2, z1 - 0.75], [w + 0.7, 0.16, 2.6], [0.3, 0, 0]); p('box', SNOW, [mid, tall + 0.38, z1 - 0.8], [w + 0.6, 0.24, 2.4], [0.3, 0, 0]); p('box', roof, [mid, tall + 0.2, z1 - 3], [w + 0.7, 0.16, 2.4], [-0.3, 0, 0]);
+    b4([x1 - 2.2, z1 - 2.1, x1 - 1.6, z1 - 1.5], tall, 1.5, '#8e5a44'); b4([x1 - 2.25, z1 - 2.15, x1 - 1.55, z1 - 1.45], tall + 1.5, 0.12, SNOW);
+    for (let x = x0 + 1.1; x < x1 - 0.8; x += 2.1) if ((doors || [mid]).every(q => Math.abs(x - q) > 1.05)) { b4([x - 0.42, z1, x + 0.42, z1 + 0.05], 1, 0.95, '#f5f0e6'); b4([x - 0.34, z1, x + 0.34, z1 + 0.07], 1.08, 0.79, night || Math.round(x * 3) % 3 ? LIT : '#58708c'); }
+  }
+  const door = ({ b4 }, x, z, color) => { b4([x - 0.55, z, x + 0.55, z + 0.06], 0, 2.05, '#f5f0e6'); b4([x - 0.45, z, x + 0.45, z + 0.1], 0, 1.95, color); b4([x + 0.25, z + 0.1, x + 0.33, z + 0.14], 0.95, 0.08, '#e9c44a'); };
+  function car({ p, b4 }, b, color) {
+    const [x0, z0, x1, z1] = b, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+    b4([x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1], 0.3, 0.55, color); b4([x0 + 0.25, z0 + 1, x1 - 0.25, z1 - 1.1], 0.85, 0.5, '#35465a'); b4([x0 + 0.22, z0 + 1.1, x1 - 0.22, z1 - 1.2], 1.33, 0.1, color);
+    b4([x0 + 0.2, z0 + 1.05, x1 - 0.2, z1 - 1.15], 1.42, 0.16, SNOW); b4([x0 + 0.2, z1 - 1, x1 - 0.2, z1 - 0.25], 0.85, 0.08, SNOW);
+    for (const q of [x0 + 0.15, x1 - 0.15]) for (const r of [z0 + 0.85, z1 - 0.85]) p('cyl', '#22252b', [q, 0.32, r], [0.32, 0.22, 0.32], [0, 0, Math.PI / 2]);
+    for (const q of [x - 0.55, x + 0.55]) p('box', '#fff2c0', [q, 0.62, z1 - 0.1], [0.3, 0.16, 0.06]);
+  }
+  const spruce = ({ p }, x, z, s, lights) => {
+    p('cyl', WOOD, [x, s * 0.3, z], [0.14 * s, s * 0.6, 0.14 * s]);
+    for (const [y, r] of [[0.95, 0.95], [1.65, 0.72], [2.3, 0.48]]) { p('cone', '#2f5d46', [x, y * s, z], [r * s, 1.05 * s, r * s]); p('cone', SNOW, [x, (y + 0.2) * s, z], [r * 0.7 * s, 0.72 * s, r * 0.7 * s]); }
+    if (lights) { for (let i = 0; i < 26; i++) { const a = i * 2.4, y = 0.6 + i * 0.075, r = (1 - (y - 0.4) / 2.9) * 0.98; p('ball', ['#ffd873', '#ff6a4a', '#8fd4ff'][i % 3], [x + Math.sin(a) * r * s, y * s, z + Math.cos(a) * r * s], [0.09, 0.09, 0.09]); } p('ball', '#ffe14a', [x, 2.95 * s, z], [0.22, 0.22, 0.22]); }
+  };
+  const BUILD = {
+    talo: (k, b, Y) => { house(k, b, YARDS.indexOf(Y) ? '#d8b45a' : RED, 2.7, '#3b3f4a', false, [(Y.paved[1][0] + Y.paved[1][2]) / 2]); door(k, (Y.paved[1][0] + Y.paved[1][2]) / 2, b[3], '#3f6f8f'); },
+    talli: (k, b) => { house(k, b, '#c79f4c', 2.4, '#3b3f4a', false, [11, 12, 13, 14, 15]); k.b4([b[0] + 0.8, b[3], b[2] - 0.8, b[3] + 0.1], 0, 2, '#e9e4d8'); for (let y = 0.4; y < 2; y += 0.4) k.b4([b[0] + 0.8, b[3], b[2] - 0.8, b[3] + 0.12], y, 0.03, '#b9b4a8'); },
+    rivi: (k, b, Y) => { house(k, b, '#b9674a', 2.7, '#4a3a3a', false, Y.paved.slice(0, 4).map(q => (q[0] + q[2]) / 2)); Y.paved.slice(0, 4).forEach((q, i) => door(k, (q[0] + q[2]) / 2, b[3], ['#3f6f8f', '#4e8a5a', '#d9a53a', '#8f4a7a'][i])); },
+    kauppa: (k, b) => { house(k, b, '#e6e2d8', 3, '#8f2f2a', false, [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]); k.b4([b[0] + 5, b[3], b[2] - 5, b[3] + 0.1], 0, 2.1, '#a9d4e6'); k.b4([b[0] + 4, b[3], b[2] - 4, b[3] + 0.25], 2.2, 0.6, '#d8432f'); for (let x = b[0] + 5; x < b[2] - 4.9; x += 1.6) k.b4([x - 0.04, b[3], x + 0.04, b[3] + 0.13], 0, 2.1, '#5b6670'); },
+    koulu: (k, b) => { house(k, b, '#d9c08a', 3.4, '#5a3a34'); door(k, (b[0] + b[2]) / 2, b[3], '#8f3a2f'); },
+    kirkko: (k, b) => { house(k, b, '#efe9dc', 3.2, '#54616e', true); door(k, (b[0] + b[2]) / 2, b[3], '#7a4a2a'); const x = b[0] + 1.8; k.b4([x - 1.3, b[3] - 2.8, x + 1.3, b[3] - 0.2], 3, 2.6, '#efe9dc'); k.p('cone', '#54616e', [x, 7, b[3] - 1.5], [1.9, 2.8, 1.9]); },
+    koju: (k, b) => { k.b4([b[0], b[1], b[2], b[3]], 0, 0.95, '#a8412f'); k.b4([b[0] + 0.1, b[1] + 0.1, b[0] + 0.25, b[1] + 0.25], 0.9, 1.3, WOOD); k.b4([b[2] - 0.25, b[1] + 0.1, b[2] - 0.1, b[1] + 0.25], 0.9, 1.3, WOOD); k.b4([b[0] + 0.1, b[3] - 0.25, b[0] + 0.25, b[3] - 0.1], 0.9, 1.3, WOOD); k.b4([b[2] - 0.25, b[3] - 0.25, b[2] - 0.1, b[3] - 0.1], 0.9, 1.3, WOOD); k.p('box', SNOW, [(b[0] + b[2]) / 2, 2.35, (b[1] + b[3]) / 2], [b[2] - b[0] + 0.3, 0.3, b[3] - b[1] + 0.3]); for (let i = 0; i < 6; i++) k.p('ball', LIT, [b[0] + 0.2 + i * 0.32, 2.1, b[3] + 0.12], [0.08, 0.08, 0.08]); },
+    kuusi: (k, b) => spruce(k, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 1.6, true),
+    auto: (k, b, Y) => car(k, b, YARDS.indexOf(Y) === 1 ? '#3f79b5' : '#b5483f'),
+    roskis: (k, b) => { const n = Math.floor((b[2] - b[0]) / 0.72); for (let i = 0; i < n; i++) { const x = b[0] + 0.38 + i * 0.72; k.b4([x - 0.3, b[1] + 0.15, x + 0.3, b[3] - 0.1], 0.05, 0.95, i % 2 ? '#4e7f52' : '#4c5560'); k.b4([x - 0.32, b[1] + 0.12, x + 0.32, b[3] - 0.06], 1, 0.16, SNOW); } },
+    karryt: (k, b) => { for (let x = b[0] + 0.3; x < b[2] - 0.3; x += 0.42) { k.b4([x, b[1] + 0.15, x + 0.05, b[3] - 0.1], 0.35, 0.6, '#aeb8c0'); k.b4([x, b[1] + 0.12, x + 0.32, b[3] - 0.06], 0.35, 0.05, '#8d98a2'); k.b4([x, b[3] - 0.16, x + 0.32, b[3] - 0.08], 0.95, 0.08, '#d8432f'); } },
+    valo: (k, b) => { const x = (b[0] + b[2]) / 2, z = (b[1] + b[3]) / 2; k.p('cyl', '#4c5560', [x, 1.6, z], [0.09, 3.2, 0.09]); k.p('ball', '#ffeec0', [x, 3.3, z], [0.26, 0.26, 0.26]); k.p('ball', SNOW, [x, 3.46, z], [0.25, 0.14, 0.25]); },
+    kiipeily: (k, b) => { for (const x of [b[0] + 0.1, b[2] - 0.1]) for (const z of [b[1] + 0.1, b[3] - 0.1]) k.p('cyl', '#d8a02f', [x, 0.9, z], [0.07, 1.8, 0.07]); for (const y of [0.6, 1.2, 1.8]) { for (const z of [b[1] + 0.1, b[3] - 0.1]) k.b4([b[0], z - 0.05, b[2], z + 0.05], y, 0.09, '#3f79b5'); for (const x of [b[0] + 0.1, b[2] - 0.1]) k.b4([x - 0.05, b[1], x + 0.05, b[3]], y, 0.09, '#d8432f'); } },
+  };
+  let yard = null;   // { key, group, snow }
+  function build(g) {
+    if (yard) { scene.remove(yard.group); yard.group.traverse(o => { if (o.geometry && !Object.values(GEO).includes(o.geometry)) o.geometry.dispose(); }); }
+    const Y = YARDS[g.y], G = new T.Group(), k = kit(), { p, b4 } = k;
+    const flat = (b, y, color, rank) => { const m = new T.Mesh(new T.PlaneGeometry(b[2] - b[0], b[3] - b[1]), new T.MeshLambertMaterial({ color })); m.rotation.x = -Math.PI / 2; m.position.set((b[0] + b[2]) / 2, y, (b[1] + b[3]) / 2); m.receiveShadow = true; G.add(m); return rank ? layer(m, rank) : m; };
+    flat([-50, -40, Y.w + 50, Y.d], -0.3, '#e6eef8');
+    flat([0, 0, Y.w, Y.d], -0.02, '#93a07c', 1);
+    for (const b of Y.paved) { flat(b, 0, '#6d7078', 2); for (let x = b[0]; x < b[2]; x += 1) for (let z = b[1] + ((x | 0) % 2) * 0.5; z < b[3] - 0.4; z += 1) if ((x * 7 + z * 13 | 0) % 3) flat([x + 0.04, z + 0.04, Math.min(b[2], x + 0.96), Math.min(b[3], z + 0.96)], 0, (x + z | 0) % 2 ? '#777b84' : '#73767e', 3); }
+    // The road the plough truck drives, and the far side of it.
+    flat([-50, Y.d, Y.w + 50, Y.d + 5], 0, '#aab2bd', 1); flat([-50, Y.d + 1.1, Y.w + 50, Y.d + 3.7], 0, '#878e99', 2); flat([-50, Y.d + 5, Y.w + 50, Y.d + 40], 0.02, '#eaf1fa', 1);
+    // The deep snow round the yard.
+    b4([-30, -30, 0, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([Y.w, -30, Y.w + 30, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([0, -30, Y.w, 0], -0.3, 0.3 + Y.depth, SNOW);
+    for (const [kind, ...b] of Y.solid) BUILD[kind](k, b, Y);
+    for (let i = 0; i < 9; i++) { const s = 1.1 + (i * 7 % 5) * 0.18; spruce(k, -2.2 - (i * 5 % 4), 1 + i * 2.6, s); spruce(k, Y.w + 2.2 + (i * 3 % 4), 2 + i * 2.5, s * 1.05); }
+    for (let i = 0; i < 12; i++) spruce(k, -4 + i * (Y.w + 8) / 11, -5.5 - (i * 5 % 3), 1.5 + (i * 3 % 4) * 0.15);
+    // Orange plough markers along the edges tell where the yard is under the snow.
+    const poles = [];
+    for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0) {
+      const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL;
+      if (![[CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]].some(([a, c]) => kindAt(g, x + a, z + c) === PAVED) || poles.some(q => Math.hypot(q[0] - x, q[1] - z) < 2.2)) continue;
+      poles.push([x, z]); p('cyl', '#ff7a1f', [x, 0.75, z], [0.045, 1.5, 0.045]); p('cyl', '#ffffff', [x, 1.25, z], [0.05, 0.16, 0.05]);
+    }
+    G.add(model(k.parts));
+    // The snow: one sheet whose points sit on the corners of the cells.
+    const nx = g.nx + 1, nz = g.nz + 1, geo = new T.BufferGeometry(), pos = new Float32Array(nx * nz * 3), nor = new Float32Array(nx * nz * 3), tint = new Float32Array(nx * nz * 3), idx = new Uint32Array(g.nx * g.nz * 6);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = (j * nx + i) * 3; pos[q] = i * CELL; pos[q + 2] = j * CELL; nor[q + 1] = 1; tint.set(kindAt(g, (i - 0.5) * CELL, (j - 0.5) * CELL) === PAVED && kindAt(g, (i + 0.5) * CELL, (j + 0.5) * CELL) === PAVED ? [0.72, 0.84, 1] : [0.94, 0.97, 1], q); }
+    for (let j = 0, q = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) { const a = j * nx + i; idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], q); q += 6; }
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('color', new T.BufferAttribute(tint, 3)); geo.setIndex(new T.BufferAttribute(idx, 1));
+    const snow = new T.Mesh(geo, sheet); snow.receiveShadow = true; snow.frustumCulled = false; G.add(snow);
+    scene.add(G); yard = { of: g, group: G, snow, nx, nz };
+    g.dirty = [0, 0, Y.w, Y.d];
+  }
+  // Moves the points of the sheet whose snow changed. Bare ground: the sheet dips under it.
+  function drift(g) {
+    const d = g.dirty; if (!d) return; g.dirty = null;
+    const { nx, nz, snow } = yard, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
+    const i0 = clamp(Math.floor(d[0] / CELL) - 1, 0, nx - 1), i1 = clamp(Math.ceil(d[2] / CELL) + 1, 0, nx - 1), j0 = clamp(Math.floor(d[1] / CELL) - 1, 0, nz - 1), j1 = clamp(Math.ceil(d[3] / CELL) + 1, 0, nz - 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      let s = 0, n = 0;
+      for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.kind[b * g.nx + a] !== SOLID) { s += g.h[b * g.nx + a]; n++; }
+      const h = n ? s / n : 0;
+      P.array[(j * nx + i) * 3 + 1] = h < 0.006 ? -0.06 : high(h) + (h > 0.05 ? Math.sin(i * 1.9 + j * 0.7) * Math.cos(j * 1.3) * 0.012 : 0);
+    }
+    const y = (i, j) => P.array[(clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)) * 3 + 1];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const a = y(i - 1, j) - y(i + 1, j), c = y(i, j - 1) - y(i, j + 1), b = 2 * CELL, l = Math.hypot(a, b, c), q = (j * nx + i) * 3;
+      N.array[q] = a / l; N.array[q + 1] = b / l; N.array[q + 2] = c / l;
+    }
+    for (const A of [P, N]) { A.clearUpdateRanges(); A.addUpdateRange(j0 * nx * 3, (j1 - j0 + 1) * nx * 3); A.needsUpdate = true; }
+  }
+
+  // ---- The worker and the tools ----
+  const tools = TOOLS.map(t => {
+    const G = new T.Group(), k = kit(), { p, b4 } = k, w = t.w, r = t.reach;
+    if (t.id === 'lapio') { p('cyl', '#b98a55', [0, 0.62, r - 0.42], [0.025, 1.1, 0.025], [-0.72, 0, 0]); p('box', '#3f79b5', [0, 0.18, r], [w, 0.36, 0.04], [0.35, 0, 0]); p('box', '#22252b', [0, 1.02, r - 0.8], [0.22, 0.05, 0.05]); }
+    if (t.id === 'kola' || t.id === 'levea') { const c = t.id === 'kola' ? '#d8432f' : '#e0a02f'; for (const x of [-w * 0.32, w * 0.32]) p('cyl', '#8d98a2', [x, 0.62, r - 0.4], [0.022, 1.05, 0.022], [-0.85, 0, 0]); p('cyl', '#22252b', [0, 0.97, r - 0.8], [0.03, w * 0.7, 0.03], [0, 0, Math.PI / 2]); p('box', c, [0, 0.27, r - 0.02], [w, 0.5, 0.05], [0.25, 0, 0]); p('box', c, [0, 0.03, r + 0.1], [w, 0.04, 0.3]); for (const s of [-1, 1]) p('box', c, [s * w / 2, 0.2, r + 0.08], [0.04, 0.4, 0.3]); }
+    if (t.id === 'linko') { p('box', '#d8432f', [0, 0.32, r - 0.05], [w, 0.55, 0.42]); p('box', '#22252b', [0, 0.25, r + 0.17], [w - 0.12, 0.36, 0.04]); p('box', '#d8432f', [0, 0.6, r - 0.45], [0.5, 0.42, 0.5]); for (const x of [-0.3, 0.3]) { p('cyl', '#22252b', [x, 0.22, r - 0.42], [0.22, 0.14, 0.22], [0, 0, Math.PI / 2]); p('cyl', '#8d98a2', [x, 0.92, r - 0.75], [0.02, 0.5, 0.02], [-1.1, 0, 0]); } }
+    if (t.id === 'traktori') { p('box', '#3f8f4a', [0, 0.85, 0.42], [0.72, 0.5, 1]); p('box', '#3f8f4a', [0, 0.62, -0.35], [0.8, 0.3, 0.9]); p('box', '#22252b', [0, 0.92, -0.42], [0.5, 0.1, 0.45]); p('box', '#22252b', [0, 1.15, -0.68], [0.5, 0.45, 0.08]); p('cyl', '#22252b', [0.24, 1.35, 0.7], [0.04, 0.55, 0.04]); p('cyl', '#22252b', [0, 1.2, 0.02], [0.2, 0.03, 0.2], [0.9, 0, 0]); for (const s of [-1, 1]) { p('cyl', '#22252b', [s * 0.52, 0.48, -0.5], [0.48, 0.24, 0.48], [0, 0, Math.PI / 2]); p('cyl', '#f0c93a', [s * 0.56, 0.48, -0.5], [0.22, 0.24, 0.22], [0, 0, Math.PI / 2]); p('cyl', '#22252b', [s * 0.46, 0.3, 0.62], [0.3, 0.2, 0.3], [0, 0, Math.PI / 2]); p('box', '#fff2c0', [s * 0.24, 0.95, 0.94], [0.14, 0.12, 0.04]); } b4([-0.08, 0.8, 0.08, r], 0.3, 0.12, '#4c5560'); p('box', '#f0c93a', [0, 0.36, r], [w, 0.66, 0.07], [0.2, 0, 0]); }
+    G.add(model(k.parts));
+    if (t.toss) { const c = kit(); c.p('cyl', '#22252b', [0, 0, 0], [0.09, 0.6, 0.09]); c.p('box', '#22252b', [0.16, 0.33, 0], [0.34, 0.16, 0.18], [0, 0, 0.35]); G.userData.pipe = model(c.parts); G.userData.pipe.position.set(0, 0.85, r - 0.05); G.add(G.userData.pipe); }
+    G.visible = false; scene.add(G); return G;
+  });
+  const heap = new T.Mesh(GEO.ball, white); heap.castShadow = true; scene.add(heap);
+  let hero = null;
+  G3D.dress = look => {
+    if (hero) scene.remove(hero);
+    const f = AiPelitAsut3d.figure(T, look); f.scale.setScalar(0.95); f.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    hero = new T.Group(); hero.add(f); hero.userData = { f, J: f.userData.joints, swing: 0 }; scene.add(hero);
+  };
+  G3D.dress(window.OUTFIT || { top: '#d8432f', bottom: '#26324a' });
+  function pose(tool, swing, push) {
+    const { f, J } = hero.userData, sit = !!TOOLS[tool].drive, s = Math.sin(swing) * (sit ? 0 : 0.55);
+    f.position.set(0, sit ? 0.2 : 0, sit ? -0.42 : 0);
+    J.body.rotation.x = sit ? 0 : 0.12 + push * 0.16;
+    J.legL.rotation.x = sit ? -1.45 : s - J.body.rotation.x; J.legR.rotation.x = sit ? -1.45 : -s - J.body.rotation.x;
+    J.kneeL.rotation.x = sit ? 1.3 : Math.max(0, -s) * 0.9; J.kneeR.rotation.x = sit ? 1.3 : Math.max(0, s) * 0.9;
+    J.armL.rotation.x = J.armR.rotation.x = sit ? -1 : -0.62; J.elbL.rotation.x = J.elbR.rotation.x = sit ? -0.35 : -0.5;
+  }
+
+  // ---- The plough truck ----
+  const truck = new T.Group();
+  { const { parts, p, b4 } = kit(); b4([-3.2, -1.1, 1, 1.1], 0.9, 1.3, '#e8862a'); b4([1.1, -1.05, 2.9, 1.05], 0.7, 2, '#e8862a'); b4([2.2, -0.95, 2.95, 0.95], 1.7, 0.75, '#35465a'); b4([-3.2, -1, 2.8, 1], 0.55, 0.3, '#33383f'); for (const x of [-2.4, -1.2, 2]) for (const z of [-1, 1]) p('cyl', '#22252b', [x, 0.5, z], [0.5, 0.35, 0.5], [Math.PI / 2, 0, 0]); p('box', '#d8432f', [3.7, 0.6, -0.1], [0.14, 1.15, 3.1], [0, 0.42, 0.15]); p('box', SNOW, [3.95, 0.35, -0.6], [0.7, 0.6, 1.9], [0, 0.42, 0]); for (const z of [-0.7, 0.7]) p('box', '#fff2c0', [2.93, 1.15, z], [0.05, 0.22, 0.32]); truck.add(model(parts)); }
+  const beacon = new T.Mesh(GEO.ball, new T.MeshBasicMaterial({ color: '#ffb020', toneMapped: false })); beacon.scale.set(0.2, 0.2, 0.2); beacon.position.set(1.6, 2.85, 0); truck.add(beacon); scene.add(truck);
+
+  // ---- Loose snow in the air, and the snowfall ----
+  const BITS = 240, bits = new T.InstancedMesh(new T.IcosahedronGeometry(0.07, 0), white, BITS), bit = Array.from({ length: BITS }, () => ({ t: 9, life: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 1 })), M = new T.Matrix4();
+  bits.frustumCulled = false; scene.add(bits); let next = 0;
+  G3D.puff = (n, x, y, z, vx, vy, vz, wild, size) => { for (let i = 0; i < n; i++) { const b = bit[next = (next + 1) % BITS], r = () => (Math.random() - 0.5) * wild; Object.assign(b, { t: 0, x: x + r() * 0.3, y, z: z + r() * 0.3, vx: vx + r(), vy: vy + r() * 0.6, vz: vz + r(), s: (size || 1) * (0.6 + Math.random()) }); } };
+  const FLAKES = 260, flakeAt = new Float32Array(FLAKES * 3).map(() => Math.random()), flakes = new T.Points(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(FLAKES * 3), 3)), new T.PointsMaterial({ color: '#ffffff', size: 0.11, transparent: true, opacity: 0.9 }));
+  flakes.frustumCulled = false; scene.add(flakes);
+  const arrow = new T.Mesh(GEO.cone, new T.MeshBasicMaterial({ color: '#ff9a1f', toneMapped: false })); arrow.scale.set(0.24, 0.5, 0.24); arrow.rotation.x = Math.PI; scene.add(arrow);
+
+  // A slow phone: the graphics library steps itself down first; then fewer pixels, then no shadows.
+  let tT = 0, tN = 0, tuned = false, warm = false;
+  function tune(dt) {
+    if (tuned || dt <= 0) return;
+    if (gfx && gfx.tier() < 3) { tT = tN = 0; warm = false; return; }
+    tT += dt; tN++;
+    if (tT < 2.5) return;
+    const fps = tN / tT; tT = tN = 0;
+    if (!warm) { warm = true; return; }
+    if (fps > 45) return;
+    warm = false;
+    if (pr > 1.25 || !rd.shadowMap.enabled) { pr = pr > 1.5 ? 1.5 : pr > 1.25 ? 1.25 : 1; tuned = pr === 1; rd.setPixelRatio(pr); G3D.resize(); return; }
+    sun.castShadow = false; rd.shadowMap.enabled = false;
+    scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  }
+  let wide = false;
+  G3D.resize = () => {
+    const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight;
+    rd.setSize(w, h, false); wide = w > h; cam.aspect = w / h; cam.fov = wide ? 42 : clamp(2 * Math.atan(0.36 / cam.aspect) * 57.3, 45, 74); cam.updateProjectionMatrix();
+  };
+
+  const DAY = ['#c4dcec', '#fff1dc', 1.6, 1.75], NIGHT = ['#26345c', '#9db4ff', 1.25, 0.8];
+  let prev = 0, lit = null; const eye = { x: 0, z: 0 };
+  // v: where the worker is between two steps. menu: the camera glides over the yard.
+  G3D.draw = (g, v, clock, menu, snows, find) => {
+    const dt = clamp(clock - prev, 0, 0.1), Y = YARDS[g.y], t = TOOLS[g.tool]; prev = clock;
+    if (!yard || yard.of !== g) { build(g); eye.x = v.x; eye.z = v.z; }
+    drift(g);
+    if (lit !== !!Y.night) { lit = !!Y.night; const [sky, ray, h, s] = lit ? NIGHT : DAY; scene.background.set(sky); scene.fog.color.set(sky); sun.color.set(ray); hemi.intensity = h; sun.intensity = s; if (gfx) gfx.set({ zenith: lit ? '#0d1636' : '#6fa6d8', clouds: lit ? 0 : 0.4 }); }
+    const posts = Y.night ? Y.solid.filter(b => b[0] === 'valo') : [];
+    lamps.forEach((l, i) => { const b = posts[i]; l.intensity = b ? 26 : 0; if (b) l.position.set((b[1] + b[3]) / 2, 3.2, (b[2] + b[4]) / 2 + 0.3); });
+
+    let tx = v.x, tz = v.z;
+    if (menu) { tx = Y.w / 2 + Math.sin(clock * 0.2) * Y.w * 0.18; tz = Y.d * 0.55 + Math.cos(clock * 0.15) * 1.5; } else tune(dt);
+    const m = wide ? 7 : 4; tx = clamp(tx, Math.min(m, Y.w / 2), Math.max(Y.w - m, Y.w / 2)); tz = clamp(tz, 4, Y.d - (wide ? 3 : 2));
+    const far = Math.hypot(tx - eye.x, tz - eye.z), k = far > 14 ? 1 : 1 - Math.exp(-dt * 6);
+    eye.x += (tx - eye.x) * k; eye.z += (tz - eye.z) * k;
+    const lift = t.drive || t.toss ? 1.18 : 1;
+    cam.position.set(eye.x, 9.6 * lift, eye.z + 7.4 * lift); cam.lookAt(eye.x, 0.4, eye.z - 0.7);
+    sun.target.position.set(eye.x, 0, eye.z - 1); sun.position.set(eye.x - 8, 14, eye.z + 7);
+
+    // The worker, sinking a little into the bank it stands on.
+    const i = cellAt(g, v.x, v.z), up = i >= 0 && !t.drive ? Math.min(0.35, high(g.h[i]) * 0.5) : 0, go = Math.abs(g.v), full = t.cap ? clamp(g.load / t.cap, 0, 1) : 0;
+    hero.position.set(v.x, hero.position.y + (up - hero.position.y) * Math.min(1, dt * 10), v.z); hero.rotation.y = v.a;
+    hero.userData.swing = go > 0.25 ? hero.userData.swing + go * dt * 3.6 : 0;
+    pose(g.tool, hero.userData.swing, full);
+    tools.forEach((q, n) => { q.visible = n === g.tool; });
+    const q = tools[g.tool], bx = v.x + Math.sin(v.a) * t.reach, bz = v.z + Math.cos(v.a) * t.reach;
+    q.position.copy(hero.position); q.rotation.y = v.a;
+    if (q.userData.pipe) q.userData.pipe.rotation.y += ((g.side > 0 ? 0 : Math.PI) - q.userData.pipe.rotation.y) * Math.min(1, dt * 12);
+    heap.visible = full > 0.02; heap.position.set(bx + Math.sin(v.a) * 0.18, hero.position.y, bz + Math.cos(v.a) * 0.18); heap.rotation.y = v.a;
+    heap.scale.set(t.w * (0.3 + full * 0.22), 0.12 + full * (t.drive ? 0.7 : 0.45), 0.16 + full * (t.drive ? 0.55 : 0.3));
+
+    truck.visible = !menu && g.plough >= 0 && g.plough < TRUCK;
+    if (truck.visible) { truck.position.set((Y.mouth[0] + Y.mouth[2]) / 2 + (g.plough - TRUCK / 2) * 9, 0, Y.d + 2.2); beacon.scale.setScalar(Math.sin(clock * 14) > 0 ? 0.24 : 0.1); }
+
+    let shown = 0;
+    bit.forEach((b, n) => { if (b.t < 2.5) { b.t += dt; b.vy -= 9 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < 0) b.t = 9; } const s = b.t < 2.5 ? b.s : 0; if (s) shown++; M.makeScale(s, s, s).setPosition(b.x, b.y, b.z); bits.setMatrixAt(n, M); });
+    bits.visible = shown > 0; bits.instanceMatrix.needsUpdate = true;
+    flakes.visible = snows;
+    if (snows) { const P = flakes.geometry.attributes.position; for (let n = 0; n < FLAKES; n++) { P.array[n * 3] = eye.x - 11 + ((flakeAt[n * 3] * 22 + Math.sin(clock + n) * 0.5) % 22); P.array[n * 3 + 1] = 9 - (flakeAt[n * 3 + 1] * 9 + clock * (1.3 + n % 5 * 0.15)) % 9; P.array[n * 3 + 2] = eye.z - 13 + flakeAt[n * 3 + 2] * 20; } P.needsUpdate = true; }
+    arrow.visible = !!find; if (find) arrow.position.set(find[0], 1.3 + Math.sin(clock * 5) * 0.14, find[1]);
+    rd.info.reset(); rd.render(scene, cam);
+  };
+  // Pictures of the tools for the shop, drawn once with the same models.
+  G3D.shots = () => {
+    const S = new T.Scene(), C = new T.PerspectiveCamera(30, 1.5, 0.5, 30), sunny = new T.DirectionalLight('#fff4e0', 2.4), out = [];
+    sunny.position.set(-3, 6, 5); S.add(new T.HemisphereLight('#ffffff', '#9fb0c8', 2), sunny);
+    const old = rd.shadowMap.enabled; rd.shadowMap.enabled = false; rd.setPixelRatio(1); rd.setSize(180, 120, false); rd.setClearColor('#000000', 0);
+    TOOLS.forEach((t, n) => {
+      const q = tools[n].clone(); q.visible = true; q.position.set(0, 0, 0); q.rotation.set(0, 0, 0); S.add(q);
+      const mid = t.drive ? 0.45 : t.reach - 0.35, far = t.drive ? 5.6 : 3.3; C.position.set(far * 0.75, far * 0.55, mid + far * 0.7); C.lookAt(0, t.drive ? 0.6 : 0.42, mid);
+      rd.render(S, C);
+      const c = document.createElement('canvas'); c.width = 180; c.height = 120; c.getContext('2d').drawImage(el, 0, 0); out.push(c.toDataURL()); S.remove(q);
+    });
+    rd.shadowMap.enabled = old; rd.setPixelRatio(pr); G3D.resize();
+    return out;
+  };
+  // Where a spot of the yard is on the screen, in shares of it.
+  const V = new T.Vector3();
+  G3D.at = (x, y, z) => { V.set(x, y, z).project(cam); return [V.x / 2 + 0.5, 0.5 - V.y / 2]; };
+  G3D.resize(); rd.info.autoReset = false; G3D.info = () => rd.info.render; G3D.gfx = gfx; G3D.ready = true;
+}).catch(e => { console.warn(e); G3D.failed = true; });

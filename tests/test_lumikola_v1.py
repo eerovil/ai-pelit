@@ -1,0 +1,306 @@
+"""Lumikola v1 (#1056): clear yards of snow, earn money, buy better tools.
+
+The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
+playing with fingers. Case names (O1, A1...) are the acceptance cases on the issue."""
+import json
+import shutil
+
+import pytest
+
+from conftest import ROOT, turn
+
+pytestmark = pytest.mark.alone
+URL = "games/lumikola/v1/"
+KEY = "ai-pelit:lumikola:"
+ALL = ["lapio", "kola", "levea", "linko", "traktori"]
+BOT = r"""
+// The playing bot. It walks a distance field to the nearest snow, then to the nearest edge.
+function field(g, goal, r) {
+  const n = g.h.length, d = new Float32Array(n).fill(1e9), q = [];
+  if (g.fr !== r) { g.fr = r; g.free = new Uint8Array(n); for (let i = 0; i < n; i++) { const x = (i % g.nx + .5) * CELL, z = (Math.floor(i / g.nx) + .5) * CELL; g.free[i] = g.kind[i] !== SOLID && !g.solid.some(b => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) && x > r && z > r && x < g.nx * CELL - r && z < g.nz * CELL - r ? 1 : 0; } }
+  for (let i = 0; i < n; i++) if (goal(i)) { d[i] = 0; q.push(i); }
+  for (let p = 0; p < q.length; p++) { const i = q[p], k = i % g.nx; for (const [e, ok] of [[1, k < g.nx - 1], [-1, k > 0], [g.nx, 1], [-g.nx, 1]]) { const j = i + e; if (!ok || j < 0 || j >= n || d[j] < 1e9 || g.kind[j] === SOLID) continue; if (!g.free[j] && d[i] > 4) continue; d[j] = d[i] + 1; q.push(j); } }
+  return d;
+}
+function play(g, max = 400, stop = CLEAN) {
+  const T = TOOLS[g.tool], log = g.log = []; let ix = 0, iz = 0, stuck = 0, px = g.x, pz = g.z, wild = 0, mode = 0, rnd = 7, high = 0;
+  const R = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; !g.over && g.t < max; n++) {
+    if (n % 5400 === 0) { if (n && g.best < (g.was || 0) + 0.05) break; g.was = g.best; }
+    if (n % 240 === 0) { if (n && g.best < (g.was2 || 0) + 0.02) { const a = R() * TAU; wild = 60; g.wx = Math.sin(a); g.wz = Math.cos(a); } g.was2 = g.best; }
+    if (n % 9 === 0) {
+      if (share(g) >= stop) finish(g);
+      const all = g.left - g.load < 0.02 * g.tot;
+      if (T.cap) { if (g.load > T.cap * 0.9 || (g.load > 0 && (all || !nearest(g)))) mode = 1; else if (g.load < 1e-6) mode = 0; }
+      let deep = 0; g.df = g.df || field(g, i => g.kind[i] === 0, 0.35);
+      if (T.toss) for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && g.h[i] > SEEN && g.df[i] < 1e8) deep = Math.max(deep, g.df[i] * 0.75);
+      const f = field(g, mode ? (i => g.kind[i] === 0 && g.h[i] < 1.3) : (i => g.kind[i] === PAVED && g.h[i] > SEEN && g.df[i] >= deep), 0.35);
+      const here = cellAt(g, g.x, g.z); let best = 1e9, to = null;
+      const R0 = T.reach + 0.8;
+      for (let a = 0; a < 32; a++) for (const r of [0.6, R0]) { const x = g.x + Math.sin(a * TAU / 32) * r, z = g.z + Math.cos(a * TAU / 32) * r, i = cellAt(g, x, z); if (i < 0 || g.kind[i] === SOLID) continue; const v = f[i] + r * 0.2 + Math.abs(wrap(a * TAU / 32 - g.a)) * (r < 1 ? 1 : 0.8); if (v < best) { best = v; to = a * TAU / 32; } }
+      if (to !== null) { ix = Math.sin(to); iz = Math.cos(to); if (T.drive) { const o = Math.abs(wrap(to - g.a)); if (o > 1.2) g.rev = 5; if (g.rev > 0 && o > 0.35) { g.rev--; ix = -ix; iz = -iz; if (o > 1.3) { const b = g.a + Math.PI + 0.9 * Math.sign(wrap(to - g.a)); ix = Math.sin(b); iz = Math.cos(b); } } else g.rev = 0; } }
+      if (n % 45 === 0) { stuck = Math.hypot(g.x - px, g.z - pz) < 0.25 ? stuck + 1 : 0; px = g.x; pz = g.z; if (stuck > 1) { const a = R() * TAU; wild = 50; ix = Math.sin(a); iz = Math.cos(a); g.wx = ix; g.wz = iz; stuck = 0; } }
+      if (wild > 0) { wild -= 9; ix = g.wx; iz = g.wz; }
+      if (T.toss) { const f2 = g.df = g.df || field(g, i => g.kind[i] === 0, 0.35), c = Math.cos(g.a), s = Math.sin(g.a), at = q => { for (let d = T.toss; d > 0.5; d -= 0.5) { const i = cellAt(g, g.x + s * T.reach + c * d * q, g.z + c * T.reach - s * d * q); if (i >= 0 && g.kind[i] !== SOLID) return f2[i]; } return 99; }; g.side = at(1) <= at(-1) ? 1 : -1; }
+      if (false) { const c = Math.cos(g.a), s = Math.sin(g.a), at = q => kindAt(g, g.x + s + c * T.toss * q, g.z + c - s * T.toss * q); if (at(g.side) !== 0 && at(-g.side) === 0) g.side = -g.side; }
+    }
+    step(g, ix, iz); if (n % 30 === 0) log.push([g.x.toFixed(2), g.z.toFixed(2), g.a.toFixed(2), g.v.toFixed(2), ix.toFixed(2), iz.toFixed(2), g.side, share(g).toFixed(2)].join(' '));
+  }
+  for (const v of g.h) high = Math.max(high, v);
+  return { yard: YARDS[g.y].name, tool: T.id, t: Math.round(g.t), share: +share(g).toFixed(3), over: g.over, tot: +g.tot.toFixed(1), high: +high.toFixed(2) };
+}
+// A player with a plan: lanes from the middle of the lot outward, always throwing outward.
+function lanes(g, x0, z0, x1, z1) {
+  const T = TOOLS[g.tool], mid = (x0 + x1) / 2, w = T.w - 0.15; let up = true, lx = 0, lz = 0;
+  const go = (x, z, dir) => { for (let i = 0; i < 1500 && Math.hypot(x - g.x, z - g.z) > 0.3 && !g.over; i++) { if (i % 60 === 59) { if (Math.hypot(g.x - lx, g.z - lz) < 0.2) break; lx = g.x; lz = g.z; } const c = Math.cos(g.a); if (dir) g.side = c * dir > 0 ? 1 : -1; step(g, x - g.x, z - g.z); } };
+  for (const dir of [-1, 1]) for (let x = mid + dir * w / 2; Math.abs(x - mid) < (x1 - x0) / 2; x += dir * w) { const a = z1 - 0.3, b = z0 + T.reach + 0.3; go(x, up ? a : b, dir); go(x, up ? b : a, dir); up = !up; }
+  return { t: Math.round(g.t), share: +share(g).toFixed(3) };
+}
+"""
+
+
+@pytest.fixture
+def open_game(site, context):
+    if not (site.games / "lumikola").exists():
+        shutil.copytree(ROOT / "games" / "lumikola", site.games / "lumikola")
+        site.build()
+
+    def start(size=(360, 740), **saves):
+        page = context.new_page()
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        page.add_init_script("Element.prototype.requestFullscreen = () => Promise.resolve()")
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(site.url)
+        page.evaluate("s => { for (const k in s) localStorage.setItem(k, s[k]); }", {KEY + k: json.dumps(v) for k, v in saves.items()})
+        page.goto(site.url + URL)
+        page.wait_for_function("window.G3D && G3D.ready")
+        return page
+    return start
+
+
+def rules(page, body):
+    out = page.evaluate("() => { window.HOLD = 1; " + BOT.replace("function play(", "function bot(") + body + "}")
+    assert page.errors == []
+    return out
+
+
+def finger(page, kind, x, y):
+    page.evaluate("""([t, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
+      { pointerId: 5, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))""", [kind, x, y])
+
+
+def saved(page, key):
+    return json.loads(page.evaluate("k => localStorage.getItem(k)", KEY + key) or "null")
+
+
+def test_pushing_snow_off_the_path_earns_money_by_touch(open_game):
+    """O1, O4."""
+    page = open_game()
+    page.click("#aloita")
+    assert page.evaluate("G3D.info().triangles") > 5000, "nothing is drawn in 3D"
+    assert page.evaluate("[money, share(game)]") == [0, 0]
+    # Up the path and out over its left edge, again and again.
+    for _ in range(3):
+        for dx, dy, until in ((0, -60, "game.load > 0.12"), (-60, 0, "game.load === 0 && game.x < 6.4"), (60, 0, "game.x > 6.9")):
+            finger(page, "pointerdown", 180, 560)
+            finger(page, "pointermove", 180 + dx, 560 + dy)
+            page.wait_for_function(until, timeout=15000)
+            finger(page, "pointerup", 180 + dx, 560 + dy)
+    page.wait_for_function("money > 1")
+    assert page.inner_text("#raha") == f"{page.evaluate('money')} €"
+    assert page.evaluate("taught") and page.errors == []
+
+
+def test_the_shop_takes_the_price_and_the_tool_stays(open_game):
+    """O2."""
+    page = open_game(raha=50, valineet=["lapio"])
+    page.click("#kauppaan")
+    row = page.locator("#hylly button")
+    assert row.nth(2).is_disabled(), "240 € with 50 € in the purse"
+    row.nth(1).click()
+    assert page.evaluate("[money, TOOLS[tool].id]") == [5, "kola"]
+    assert page.evaluate("buy(2)") is False and page.evaluate("money") == 5
+    page.reload()
+    page.wait_for_function("G3D.ready")
+    assert page.evaluate("[money, TOOLS[tool].id, owned]") == [5, "kola", ["lapio", "kola"]]
+    page.click("#aloita")
+    assert page.evaluate("game.tool") == 1, "the new round starts with the tool in use"
+    assert page.errors == []
+
+
+def test_each_better_tool_is_faster(open_game):
+    """O3: the walked tools and the tractor on the terrace yard, the blower with a plan on the big lot."""
+    page = open_game()
+    t = rules(page, "return [0, 1, 2, 4].map(t => bot(newRound(2, t, 3), 600)).map(r => r.over ? r.t : 9999);")
+    assert t[0] > t[1] * 1.2 and t[1] > t[2] * 1.2 and t[2] >= t[3], t
+    wide, blower = rules(page, """const b = newRound(3, 3, 3), r = lanes(b, 4, 4, 20, 14), a = newRound(3, 2, 3);
+      bot(a, b.t); return [share(a), r.share];""")
+    assert blower > wide * 1.2, (wide, blower)
+
+
+def test_snow_is_never_made_or_lost(open_game):
+    """A1, and A5: at every step nothing is inside a house, a car or a post."""
+    page = open_game()
+    out = rules(page, """return [0, 1, 2, 3, 4].map(t => {
+      const g = newRound(3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
+      for (let n = 0; n < 5000; n++) {
+        if (n % 70 === 0) a = Math.sin(n * 12.9 + t) * 43758.5 % 7;
+        if (n % 400 === 0) g.side = -g.side;
+        if (g.plough < 0 && share(g) > 0.55) break;
+        const x = g.x, z = g.z; step(g, Math.sin(a), Math.cos(a)); steps++; moved += Math.hypot(g.x - x, g.z - z);
+        if (push(g, g.tool, g.x, g.z, g.a)) inside++;
+      }
+      return { id: TOOLS[t].id, off: Math.abs(allSnow(g) - before) / before, inside, moved, best: g.best, steps };
+    });""")
+    assert [o["id"] for o in out] == ALL
+    for o in out:
+        assert o["off"] < 0.001 and o["inside"] == 0, o
+        assert o["moved"] > 20 and o["best"] > 0.3, o   # it did walk and clear
+
+
+def test_the_same_snow_pays_once(open_game):
+    """A2: snow put back on the path and cleared again brings nothing; standing still earns nothing."""
+    page = open_game()
+    out = rules(page, """const g = newRound(0, 1, 3); for (let i = 0; i < 1200; i++) step(g, 0, 0);
+      const idle = g.paid; bot(g, 20); const first = g.paid, tot = g.tot, left = g.left;
+      // The same snow moved by hand from the bank back to the path.
+      let back = 0; for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0 && back < 1) { back += g.h[i] * AREA; g.h[i] = 0; }
+      const on = cellAt(g, 7, 12); for (const d of [0, 1, -1, g.nx, -g.nx]) g.h[on + d] += back / 5 / AREA;
+      measure(g); const worse = g.left > left; bot(g, 400);
+      return { idle, first, worse, paid: g.paid, most: Math.floor(tot * PAY.snow), over: !!g.over };""")
+    assert out["idle"] == 0 and out["first"] > 5 and out["worse"] and out["over"], out
+    assert out["paid"] <= out["most"], out
+
+
+def test_every_yard_can_be_cleaned_with_the_first_tool(open_game):
+    """A3: every bit of every yard is within the shovel's reach from a spot one can walk to; the bot
+    also plays the first three to the end (the big ones take it 15 minutes or more)."""
+    page = open_game()
+    out = rules(page, """return YARDS.map((Y, y) => {
+      const g = newRound(y, 0, 3), T = TOOLS[0], n = g.h.length, seen = new Uint8Array(n), hit = new Uint8Array(n), at = i => [(i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL];
+      const fits = i => { const [x, z] = at(i), out = []; if (g.kind[i] === SOLID) return out; for (let a = 0; a < 16; a++) if (!push(g, 0, x, z, a * TAU / 16)) out.push(a * TAU / 16); return out; };
+      const q = [cellAt(g, g.x, g.z)]; seen[q[0]] = 1;
+      for (let p = 0; p < q.length; p++) {
+        const as = fits(q[p]); if (!as.length) continue;
+        const [x, z] = at(q[p]);
+        for (const a of as) cells(g, x + Math.sin(a) * T.reach, z + Math.cos(a) * T.reach, a, -0.22, 0.2, -T.w / 2 - 0.06, T.w / 2 + 0.06, i => { hit[i] = 1; });
+        for (const e of [1, -1, g.nx, -g.nx]) { const j = q[p] + e; if (j >= 0 && j < n && !seen[j] && Math.abs(j % g.nx - q[p] % g.nx) < 2) { seen[j] = 1; q.push(j); } }
+      }
+      let all = 0, ok = 0; for (let i = 0; i < n; i++) if (g.kind[i] === PAVED) { all++; ok += hit[i]; }
+      return [Y.name, ok / all];
+    });""")
+    assert len(out) == 6 and all(r == 1 for _, r in out), out
+    done = rules(page, "return [0, 1, 2].map(y => bot(newRound(y, 0, 3), 600)).map(r => [r.share, !!r.over]);")
+    assert all(o for _, o in done), done
+
+
+def test_a_full_tool_spills_and_empties_beside_the_path(open_game):
+    """A4."""
+    page = open_game()
+    out = rules(page, """const g = newRound(3, 1, 3); g.x = 12; g.z = 13; g.a = Math.PI; let spilled = 0, most = 0;
+      for (let i = 0; i < 100; i++) { g.spill = 0; step(g, 0, -1); spilled += g.spill; most = Math.max(most, g.load); }
+      const full = g.load, cap = TOOLS[1].cap; g.h.fill(0); g.x = 5.5; g.z = 6;
+      for (let i = 0; i < 240; i++) step(g, -1, 0);
+      return { spilled, most, full, cap, load: g.load, bank: g.h[cellAt(g, 3.2, 6)] > 0 || g.h[cellAt(g, 2.6, 6)] > 0 };""")
+    assert out["spilled"] > 0 and abs(out["full"] - out["cap"]) < 0.01 and out["most"] <= out["cap"] + 0.01, out
+    assert out["load"] == 0 and out["bank"], out
+
+
+def test_the_plough_truck_and_the_roof_bring_snow_once(open_game):
+    """A6."""
+    page = open_game()
+    out = rules(page, """const g = newRound(2, 2, 3), before = g.tot, seen = []; bot(g, 300, 2);
+      return { over: g.over, tot: g.tot, before, seen: g.fx.map(f => f[0]).filter(f => f !== 'raha' && f !== 'kasa'), paid: g.paid };""")
+    assert out["seen"] == ["katto", "kattolumi", "aura", "valli", "valmis"], out
+    assert out["tot"] > out["before"] * 1.1 and out["paid"] > out["before"] * 9 * 1.1, "the new snow pays too"
+
+
+def test_when_a_yard_is_done(open_game):
+    """A7: the button from 90 %, never under a truck on its way; the stars; the end by itself."""
+    page = open_game(osattu=True)
+    out = rules(page, """const at = (y, left, t, truck) => { const g = newRound(y, 0, 3); if (truck !== undefined) g.plough = truck; for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED) g.h[i] *= left; g.x = 1; g.z = 10; g.a = 0; g.t = t; measure(g); g.best = g.tot - g.left; g.paid = Math.floor(g.best * PAY.snow); return g; };
+      const end = g => { finish(g); return g.over ? g.over.stars : 0; }, own = g => { step(g, 0, 0); return !!g.over; };
+      return [end(at(0, 0.12, 10)), end(at(0, 0.09, 10)), end(at(0, 0.01, 10)), end(at(0, 0.01, 999)), end(at(1, 0.01, 10)), end(at(1, 0.01, 10, 2)), end(at(1, 0.01, 10, 5)), own(at(0, 0.03, 10)), own(at(0, 0.01, 10))];""")
+    assert out == [0, 1, 3, 2, 0, 0, 3, False, True]
+    page.evaluate("window.HOLD = 0")
+    page.click("#aloita")
+    assert page.is_hidden("#valmis")
+    page.evaluate("for (let i = 0; i < game.h.length; i++) if (game.kind[i] === PAVED) game.h[i] *= 0.07")
+    page.click("#valmis")
+    page.wait_for_selector("#end:not([hidden])")
+    money = page.evaluate("money")
+    assert money > 30 and saved(page, "raha") == money and saved(page, "kesken") is None
+    assert saved(page, "pihat") == 2 and saved(page, "tahdet") == {"1": 1}
+    page.click("#seuraava")
+    assert page.evaluate("[mode, game.y, game.over, share(game)]") == ["play", 1, None, 0], "a second round after the first"
+    assert page.errors == []
+
+
+def test_a_reload_goes_on_with_the_same_snow_and_money(open_game):
+    """A8: also a broken save, which costs the round but not the money."""
+    page = open_game(raha=7, osattu=True, pihat=2, valineet=["kola"], valine="kola")
+    page.click("#aloita")
+    rules(page, "bot(game, 40); events_(); keep();")
+    before = page.evaluate("[game.y, game.x, game.paid, money, share(game)]")
+    assert before[3] == 7 + before[2] and before[2] > 5
+    page.reload()
+    page.wait_for_function("G3D.ready")
+    page.click("#jatka")
+    page.evaluate("window.HOLD = 1")
+    after = page.evaluate("[game.y, game.x, game.paid, money, share(game)]")
+    assert after[:4] == pytest.approx(before[:4], abs=0.3) and after[4] == pytest.approx(before[4], abs=0.01)
+    for bad in ('{"y":1}', "[]", '"x"', '{"y":0,"tool":0,"seed":1,"h":"!!"}', "{"):
+        game = page.url
+        page.goto(game.split("games/")[0])   # the game saves as it closes, so break the save from the shelf
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY + "kesken", bad])
+        page.goto(game)
+        page.wait_for_function("G3D.ready")
+        assert page.is_hidden("#jatka") and page.evaluate("[game, money]") == [None, before[3]], bad
+    page.click("#aloita")
+    assert page.evaluate("mode") == "play" and page.errors == []
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_every_screen_fits(open_game, size):
+    """A9."""
+    page = open_game(size, raha=300, pihat=6, valineet=["kola", "linko"], valine="linko", osattu=True)
+    fits = """() => [...document.querySelectorAll('button, h1, .kukkaro, #lasku')].filter(e => e.offsetParent !== null || getComputedStyle(e).position === 'fixed')
+      .map(e => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)).map(([n]) => n)"""
+    seen = "() => [...document.querySelectorAll('button')].filter(e => e.getBoundingClientRect().width).length"
+    page.click("#aloita")
+    assert page.is_visible("#vaihda") and page.is_visible("#puoli") and page.evaluate(fits) == []
+    page.click("#tauko")
+    assert page.is_visible("#jatka") and page.evaluate(seen) >= 10 and page.evaluate(fits) == []
+    page.click("#kauppaan")
+    assert page.evaluate(seen) >= 6 and page.evaluate(fits) == []
+    page.click("#kaupasta")
+    page.click("#jatka")
+    page.evaluate("game.plough = TRUCK; game.roof = 3; game.h.fill(0); game.load = 0")
+    page.wait_for_selector("#end:not([hidden])")
+    assert page.evaluate(seen) >= 3 and page.evaluate(fits) == []
+    assert page.errors == []
+
+
+def test_turning_the_phone_and_changing_tools_keep_the_round(open_game):
+    page = open_game(raha=0, pihat=3, valineet=["kola", "levea", "linko", "traktori"], osattu=True)
+    page.click("#aloita")
+    rules(page, "bot(game, 12); events_();")
+    before = page.evaluate("[game.y, game.paid, allSnow(game)]")
+    turn(page, {"width": 740, "height": 360})
+    ids = []
+    for _ in range(5):
+        page.click("#vaihda")
+        ids.append(page.evaluate("TOOLS[game.tool].id"))
+    assert sorted(ids) == sorted(ALL), ids
+    after = page.evaluate("[game.y, game.paid, allSnow(game)]")
+    assert after == pytest.approx(before, abs=0.01) and page.evaluate("mode") == "play" and page.errors == []
+
+
+def test_a_phone_without_3d_says_so(open_game):
+    """A10."""
+    page = open_game()
+    page.add_init_script("HTMLCanvasElement.prototype.getContext = (f => function (k, ...a) { return /webgl/.test(k) ? null : f.call(this, k, ...a); })(HTMLCanvasElement.prototype.getContext)")
+    page.reload()
+    page.wait_for_selector("#vika:not([hidden])")
+    assert "3D" in page.inner_text("#vika")
