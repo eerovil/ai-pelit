@@ -17,7 +17,7 @@ flowchart TD
   C --> J{Mikä nappi?}
   J -- Uudet --> JU[Julkaisujärjestys: uusin peli ensin]
   J -- Päivitetyt --> JP[Uusin versio ensin]
-  J -- Kaikki tai kategoria --> JS[Suosituimmat ensin]
+  J -- Kaikki tai kategoria --> JS[Viikon suosituimmat ja viimeksi päivitetyt]
   JU --> L
   JP --> L
   JS --> L
@@ -52,7 +52,7 @@ flowchart TD
 - **Napit: Kaikki, Uudet, Päivitetyt, Kaverikaaos, Talvi...**: "Kaikki" (the default), "Uudet", "Päivitetyt", then one button per category that has games, from `catalog.json`'s `categories` (`CATEGORIES` in `scripts/build.py`). They replace the old sort menu.
 - **Julkaisujärjestys: uusin peli ensin**: by the game's `released` in `catalog.json`: its first version's date, ties by when `games/<slug>/game.json` was added to git.
 - **Uusin versio ensin**: the catalog's own order (`scripts/build.py`), as the old Päivitetyt sort.
-- **Suosituimmat ensin**: all-time plays from `GET /api/plays`, ties in catalog order.
+- **Viikon suosituimmat ja viimeksi päivitetyt**: `defaultPoints()` in `public/app.js` (#1058): points for a game's place in the last seven days' plays (`recent` from `GET /api/plays`) plus points for its place in the catalog's update order; ties in catalog order.
 - **Lista: jokainen peli omana rivinään, yleisurheilulajit myös**: no group card any more; `renderShelf()` lists `catalog.games` one row each.
 - **Rivi: kuva, nimi, versio, pelattu N kertaa, ● N, ▶**: a 36 × 48 picture, the name, `v<N> · pelattu N kertaa`, the green "playing now" number, and a round ▶ that opens the newest version. The description and the no. 1 score show on the game's page only.
 - **Vanha osoite #/yleisurheilu**: a group's old address opens the shelf with that category chosen; a grouped game's page goes back with "‹ Kaikki pelit".

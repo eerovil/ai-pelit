@@ -1,7 +1,7 @@
 """The shelf once there are many games (#523): one short row per game, athletics events too, a
 search box, buttons (Kaikki, Uudet, Päivitetyt, then the categories) and the phone's recently
-played games on top. Kaikki and the categories list the most played first (#279's default); the
-old sort menu is gone."""
+played games on top. Kaikki and the categories mix the week's most played with the latest
+updated (#1058); the old sort menu is gone."""
 
 import json
 
@@ -14,7 +14,7 @@ def rows(page):
     return page.eval_on_selector_all(".shelf-rows > .shelf-row", "cs => cs.map(c => c.dataset.slug)")
 
 
-def shelf(site, context, totals):
+def shelf(site, context, totals, week=None):
     # Orava came first but has the newest version: Uudet and Päivitetyt part there.
     make_game(site.games, "orava", [game_page("v1"), game_page("v2")], dates=["2026-01-01", "2026-06-01"],
               title="Orava", category="seikkailu")
@@ -25,7 +25,8 @@ def shelf(site, context, totals):
     site.build()
 
     def api(route):
-        body = {"games": totals} if route.request.url.split("?")[0].endswith("/api/plays") else {}
+        counts = {"games": totals} if week is None else {"games": totals, "recent": week}
+        body = counts if route.request.url.split("?")[0].endswith("/api/plays") else {}
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     context.route("**/api/**", api)
     page = context.new_page()
@@ -46,9 +47,9 @@ def test_each_button_lists_its_games_in_its_own_order(site, context):
     assert page.locator(".top select").count() == 0
     assert page.eval_on_selector_all(".shelf-button", "bs => bs.map(b => b.textContent)") == [
         "Kaikki", "Uudet", "Päivitetyt", "Yleisurheilu", "Pallo ja maali", "Vauhti", "Seikkailu"]
-    # Kaikki: every game its own row, most played first; unplayed ones newest version first.
+    # Kaikki: every game its own row, by its place in plays and its place in updates together.
     assert page.locator('.shelf-button[data-cat=""]').get_attribute("aria-pressed") == "true"
-    assert rows(page) == ["aita", "orava", "keihastesti", "ankka", "zorro"]
+    assert rows(page) == ["orava", "aita", "zorro", "ankka", "keihastesti"]
     press(page, "uudet")
     assert rows(page) == ["zorro", "ankka", "keihastesti", "aita", "orava"]
     press(page, "paivitetyt")
@@ -69,12 +70,40 @@ def test_new_counts_reorder_kaikki_but_not_paivitetyt(site, context):
     assert rows(page) == ["orava", "zorro", "ankka", "keihastesti", "aita"]
     totals["aita"] = 9
     page.reload()
-    page.wait_for_function("document.querySelector('.shelf-rows > .shelf-row')?.dataset.slug === 'aita'")
+    page.wait_for_function("[...document.querySelectorAll('.shelf-rows > .shelf-row')].findIndex(r => r.dataset.slug === 'aita') < 4")
+    assert rows(page) == ["orava", "zorro", "aita", "ankka", "keihastesti"]
     press(page, "paivitetyt")
     totals["zorro"] = 50
     page.reload()
     page.wait_for_selector('.shelf-row[data-slug="zorro"] .plays:text("pelattu 50 kertaa")')
     assert rows(page) == ["orava", "zorro", "ankka", "keihastesti", "aita"]
+
+
+def test_the_default_order_lifts_the_weeks_most_played_and_the_latest_updated(site, context):
+    # Aita was the all-time favourite, but nobody played it this week and its update is the oldest.
+    totals, week = {"aita": 900, "keihastesti": 40, "ankka": 10}, {"keihastesti": 30, "ankka": 5}
+    page = shelf(site, context, totals, week)
+    page.wait_for_selector('.shelf-row[data-slug="aita"] .plays:text("pelattu 900 kertaa")')
+    # Keihäs leads the week, Orava the updates; Aita is last. The row still shows all plays.
+    order = ["orava", "keihastesti", "ankka", "zorro", "aita"]
+    assert rows(page) == order
+    # A category and a search keep the same order.
+    press(page, "yleisurheilu")
+    assert rows(page) == ["keihastesti", "aita"]
+    press(page, "")
+    page.fill(".shelf-search", "a")
+    assert rows(page) == [s for s in order if s in rows(page)] and len(rows(page)) > 2
+    page.fill(".shelf-search", "")
+    # Offline the last known order stays.
+    wait_for_worker(page)
+    context.set_offline(True)
+    try:
+        context.unroute("**/api/**")
+        page.reload()
+        page.wait_for_selector(".shelf-row")
+        assert rows(page) == order
+    finally:
+        context.set_offline(False)
 
 
 def test_search_finds_names_and_descriptions_and_lasts_until_the_app_closes(site, context):

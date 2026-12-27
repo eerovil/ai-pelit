@@ -67,7 +67,7 @@
     return (catalog.categories || []).some(function (c) { return c.slug === slug; });
   }
 
-  // The buttons: two orders over every game, then one per category, which lists most played first.
+  // The buttons: two orders over every game, then one per category, in the default order.
   var NEW = 'uudet', UPDATED = 'paivitetyt';
   function shelfButtons() {
     return [['', 'Kaikki'], [NEW, 'Uudet'], [UPDATED, 'Päivitetyt']].concat(
@@ -88,12 +88,29 @@
 
   function playCount(slug) { return plays[slug] || 0; }
 
+  // The default order (#1058): a game gets points for its place among the most played of the last
+  // week and for its place among the latest updated, so both kinds share the top. Places, not
+  // play counts or dates: a week has from tens to thousands of plays, and one shared change can
+  // update every game in two days. A bigger PLACE_SOFTEN makes the first places stand out less.
+  // Counted over every game, so a category or a search keeps the same order.
+  var PLACE_SOFTEN = 10;
+  function defaultPoints(at) {
+    var points = {};
+    catalog.games.slice().sort(function (a, b) {
+      return (recent[b.slug] || 0) - (recent[a.slug] || 0) || playCount(b.slug) - playCount(a.slug) || at[a.slug] - at[b.slug];
+    }).forEach(function (g, i) {
+      points[g.slug] = 1 / (PLACE_SOFTEN + i + 1) + 1 / (PLACE_SOFTEN + at[g.slug] + 1);
+    });
+    return points;
+  }
+
   // The games the chosen button shows, in its order: Uudet by release (the first version, not an
   // update), Päivitetyt by the newest version (the catalog's own order, scripts/build.py), and
-  // the rest most played first. Ties keep the catalog's order.
+  // the rest by the default order below. Ties keep the catalog's order.
   function shelfGames() {
     var at = {};
     catalog.games.forEach(function (g, i) { at[g.slug] = i; });
+    var points = defaultPoints(at);
     var q = find.q.trim().toLocaleLowerCase('fi');
     var games = catalog.games.filter(function (g) {
       if (find.cat && find.cat !== NEW && find.cat !== UPDATED && g.category !== find.cat) return false;
@@ -104,7 +121,7 @@
         var r = (b.released || 0) - (a.released || 0);
         if (r) return r;
       } else if (find.cat !== UPDATED) {
-        var d = playCount(b.slug) - playCount(a.slug);
+        var d = points[b.slug] - points[a.slug];
         if (d) return d;
       }
       return at[a.slug] - at[b.slug];
@@ -381,6 +398,10 @@
   var PLAYS_KEY = 'ai-pelit:_pelikerrat:yhteensa';
   var plays = {};
   try { plays = JSON.parse(localStorage.getItem(PLAYS_KEY)) || {}; } catch (e) {}
+  // The same for the last seven days only, for the default order (#1058).
+  var RECENT_PLAYS_KEY = 'ai-pelit:_pelikerrat:viikko';
+  var recent = {};
+  try { recent = JSON.parse(localStorage.getItem(RECENT_PLAYS_KEY)) || {}; } catch (e) {}
 
   function playsText(slug) {
     var n = playCount(slug);
@@ -393,10 +414,15 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (b) {
         if (!b || !b.games) return;
-        var changed = JSON.stringify(b.games) !== JSON.stringify(plays);
+        var week = b.recent || {};
+        var changed = JSON.stringify([b.games, week]) !== JSON.stringify([plays, recent]);
         plays = b.games;
-        try { localStorage.setItem(PLAYS_KEY, JSON.stringify(plays)); } catch (e) {}
-        // New counts can change the most-played order: the shelf follows them.
+        recent = week;
+        try {
+          localStorage.setItem(PLAYS_KEY, JSON.stringify(plays));
+          localStorage.setItem(RECENT_PLAYS_KEY, JSON.stringify(recent));
+        } catch (e) {}
+        // New counts can change the default order: the shelf follows them.
         // Only the list is redrawn, so the search box keeps its text and the keyboard.
         var list = view.querySelector('.shelf-rows');
         if (changed && list && catalog) {

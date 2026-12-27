@@ -257,7 +257,7 @@ test('plays: each open counts one, totals are per game, and nothing is kept per 
   const { env, call } = setup();
   for (const version of [1, 2, 2]) assert.deepEqual((await call('POST', '/api/plays', { game: 'hiihto', version })).body, { ok: true });
   await call('POST', '/api/plays', { game: 'kirkkis', version: 1 });
-  assert.deepEqual((await call('GET', '/api/plays')).body, { games: { hiihto: 3, kirkkis: 1 } });
+  assert.deepEqual((await call('GET', '/api/plays')).body, { games: { hiihto: 3, kirkkis: 1 }, recent: { hiihto: 3, kirkkis: 1 } });
   // One row per game, version and day: no phone, no address.
   const rows = env.DB.raw.prepare('SELECT * FROM plays ORDER BY game, version').all();
   assert.deepEqual(rows.map((r) => Object.keys(r).sort()), Array(3).fill(['day', 'game', 'n', 'version']));
@@ -270,7 +270,18 @@ test('plays: a bad game or version is refused', async () => {
   assert.equal((await call('POST', '/api/plays', { game: 'hiihto', version: 0 })).status, 400);
   assert.equal((await call('POST', '/api/plays', { game: 'hiihto', version: 1.5 })).status, 400);
   assert.equal((await call('POST', '/api/plays', 'not json')).status, 400);
-  assert.deepEqual((await call('GET', '/api/plays')).body, { games: {} });
+  assert.deepEqual((await call('GET', '/api/plays')).body, { games: {}, recent: {} });
+});
+
+test('plays: recent counts the last seven days only, all versions together (#1058)', async () => {
+  const { env, call } = setup();
+  const add = (game, version, daysAgo, n) => env.DB.raw.prepare('INSERT INTO plays (game, version, day, n) VALUES (?, ?, ?, ?)')
+    .run(game, version, new Date(Date.now() - daysAgo * 864e5).toISOString().slice(0, 10), n);
+  add('hiihto', 1, 7, 100);
+  add('hiihto', 1, 6, 4);
+  add('hiihto', 2, 0, 2);
+  add('kirkkis', 1, 30, 50);
+  assert.deepEqual((await call('GET', '/api/plays')).body, { games: { hiihto: 106, kirkkis: 50 }, recent: { hiihto: 6 } });
 });
 
 test('each row carries the highest level reached, which can rise without a better score', async () => {

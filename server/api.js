@@ -16,7 +16,7 @@ import { soloSupport } from '../rooms/solo.js';
 //   POST /api/saves/read       {player, game}                -> {group, save: {rev, version, played, log, data} | null}
 //   POST /api/saves            {player, game, version, rev, bases, data, played?} -> {rev}, or 409 when it builds on an older save
 //   POST /api/plays            {game, version}               -> {ok}
-//   GET  /api/plays                                          -> {games: {<slug>: total}}
+//   GET  /api/plays                                          -> {games: {<slug>: total}, recent: {<slug>: the last seven days}}
 //   POST /api/playing          {id, game} | {id, gone: true} -> {ok}, a game page still open (#325)
 //   GET  /api/playing                                        -> {games: {<slug>: open now}}
 //   GET  /api/rooms/<CODE>     (WebSocket)                   -> a live game room (#27, rooms/worker.js)
@@ -423,10 +423,17 @@ async function addPlay(env, url, body) {
 }
 
 async function playTotals(env) {
-  const { results } = await env.DB.prepare('SELECT game, SUM(n) AS n FROM plays GROUP BY game').all();
-  const games = {};
-  for (const r of results) games[r.game] = r.n;
-  return json({ games });
+  // The last seven UTC days, today included, are for the shelf's default order (#1058).
+  const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare(
+    'SELECT game, SUM(n) AS n, SUM(CASE WHEN day >= ? THEN n ELSE 0 END) AS recent FROM plays GROUP BY game'
+  ).bind(since).all();
+  const games = {}, recent = {};
+  for (const r of results) {
+    games[r.game] = r.n;
+    if (r.recent) recent[r.game] = r.recent;
+  }
+  return json({ games, recent });
 }
 
 // Who is playing right now (#325): an open game page (back.js) says it is still there every
