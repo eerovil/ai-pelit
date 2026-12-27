@@ -11,7 +11,7 @@
 // (with `from`, the rest of a full answer), 'add' and 'del' change the sheet, and 'live' shows a stroke that is
 // still being drawn, which is never stored. To the phones: 'hi', 'n' (how many are here), 'seen',
 // 'add', 'gone', 'wipe', 'live', and when something is refused 'no', 'slow' or 'full'.
-import '../games/paperi/v1/geo.js';
+import '../games/paperi/v2/geo.js';
 
 const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor, widest } = globalThis.Geo;
 const isOwner = (o) => typeof o === 'string' && /^[a-f0-9]{16}$/.test(o);
