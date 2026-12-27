@@ -51,12 +51,23 @@
 
   // The ribbon on a game whose newest version came today or yesterday (#1058), by the phone's own
   // calendar. Two days only: shared changes update every game within a few days, and a ribbon on
-  // each would tell nothing. A game's first version is a new game, not an update.
+  // each would tell nothing. A game's first version is a new game, not an update. It goes once this
+  // phone has opened that version or the game's page: SEEN_KEY holds each game's last version seen,
+  // written here and in public/back.js.
+  var SEEN_KEY = 'ai-pelit:_hylly:nahdyt';
+  function seenVersions() {
+    try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function markSeen(game) {
+    var seen = seenVersions();
+    seen[game.slug] = latest(game).n;
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+  }
   function ribbon(game) {
     var d = new Date();
     d.setDate(d.getDate() - 1);
     var since = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(function (n) { return String(n).padStart(2, '0'); }).join('-');
-    if (latest(game).date < since) return null;
+    if (latest(game).date < since || seenVersions()[game.slug] >= latest(game).n) return null;
     return el('span', { class: 'ribbon', text: game.versions.length > 1 ? 'Uusi päivitys' : 'Uusi peli' });
   }
 
@@ -504,6 +515,7 @@
       return;
     }
     document.title = game.title + ' · AI-pelit';
+    markSeen(game);
     var v = latest(game);
     // Every version's note as the game's history; only the newest is kept and played (#346).
     var versions = el('ol', { class: 'versions', reversed: '' });

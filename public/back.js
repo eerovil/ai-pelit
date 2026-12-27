@@ -75,6 +75,14 @@
       recent = [slug].concat(recent.filter(function (s) { return s !== slug && typeof s === 'string'; })).slice(0, 8);
       localStorage.setItem(RECENT, JSON.stringify(recent));
     } catch (e) {}
+    // The version seen on this phone, so the shelf's "Uusi päivitys" ribbon goes (#1058). app.js
+    // writes the same list when the game's page is opened.
+    try {
+      var SEEN = 'ai-pelit:_hylly:nahdyt';
+      var seen = JSON.parse(localStorage.getItem(SEEN)) || {};
+      seen[slug] = Number(version[1]);
+      localStorage.setItem(SEEN, JSON.stringify(seen));
+    } catch (e) {}
   }
   // What this phone alone has found out about itself for this game, such as how fine a picture it can
   // draw (#1017). It is not part of a save, so siirto.js never moves it to a joined phone. Both
