@@ -102,6 +102,11 @@ p { margin: 0 0 6px; }
 .shelf-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-decoration: none; }
 .shelf-row-main > div { min-width: 0; }
 .shelf-row h2 { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-name { display: flex; align-items: center; gap: 8px; }
+.shelf-name h2 { min-width: 0; }
+/* A ribbon with a notched end (#1058). */
+.ribbon { flex: none; background: #d9364f; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; padding: 0 13px 0 7px; clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%); }
+.recent-pic .ribbon { position: absolute; left: 0; top: 8px; }
 .shelf-row .button.play { width: 40px; height: 40px; font-size: 15px; }
 .no-hits { padding: 12px 4px; }
 /* Two devices both played on (#758): the player picks the save that goes on (siirto.js). */

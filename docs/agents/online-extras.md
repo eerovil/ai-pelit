@@ -34,7 +34,8 @@ high-score lists (#25), then play counts (#26).
   route that takes a player id must too, and a new table that holds one must be moved in
   `adminJoin()`. What a game saves (levels, progress) follows too: "Saves on several phones" below.
 - **Play counts.** `back.js` sends `POST /api/plays` once each time a version opens, and the
-  shelf shows each game's all-time total from `GET /api/plays` (#26). Anonymous: only game,
+  shelf shows each game's all-time total from `GET /api/plays` (#26), whose `recent`, the last seven
+  days, goes into the default order with the latest updates (#1058). Anonymous: only game,
   version, day and a number are kept. A game needs nothing to be counted.
 
 - **Outfits (#158).** A version whose player has a figure to dress opts in with
