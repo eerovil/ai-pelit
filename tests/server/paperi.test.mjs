@@ -29,7 +29,7 @@ function sheet(keep = storage(), clock = { t: Date.UTC(2026, 11, 27, 12) }) {
   const phones = [], ctx = { storage: keep, getWebSockets: () => phones };
   const paper = new PaperSession(ctx, () => clock.t);
   const phone = (o) => {
-    const ws = { got: [], send(m) { this.got.push(JSON.parse(m)); }, deserializeAttachment: () => ({ paper: 1, o }),
+    const ws = { got: [], send(m) { this.got.push(JSON.parse(m)); }, deserializeAttachment: () => ({ paper: 1, o, e: 'e' + o.slice(0, 7) }),
       say(m) { this.got.length = 0; paper.message(this, JSON.stringify(m)); return this.got; } };
     phones.push(ws);
     return ws;
@@ -242,4 +242,23 @@ test('P10 bad and too many messages change nothing', () => {
   for (let i = 0; i < 200; i++) ok += a.say({ t: 'add', s: stroke(v, [[0, 0]]) })[0].t === 'add';
   assert.equal(ok, 80);
   assert.equal(look(b, v).length, 80);
+});
+
+test('S1 S4 S5 a screen is shown to the others, never stored, and goes when its phone goes', () => {
+  const { paper, phone, phones, keep } = sheet(), a = phone('a'.repeat(16)), b = phone('b'.repeat(16)), e = 'eaaaaaaa';
+  const eye = { t: 'eye', p: '0'.repeat(Geo.DEEP), f: [0.5, 0.25, 0.7, 1.4] };
+  assert.deepEqual(a.say(eye), []); // not to the phone itself
+  assert.deepEqual(b.got, [{ ...eye, e, o: 'a'.repeat(16) }]);
+  assert.equal(keep.db.prepare('SELECT count(*) n FROM strokes').get().n, 0);
+  b.got.length = 0;
+  for (const bad of [{ p: 'x' }, { p: null }, { p: '0'.repeat(Geo.DEEP + 1) }, { f: null }, { f: [0, 0, 1] }, { f: [0, 0, 0, 1] }, { f: [0, 2, 1, 1] }, { f: [0, 0, 1, 1e9] }, { f: [0, 0, 1, '1'] }]) {
+    a.say({ ...eye, ...bad });
+  }
+  assert.deepEqual(b.got, []);
+  for (let i = 0; i < 100; i++) a.say(eye);
+  assert.ok(b.got.length > 20 && b.got.length <= 40);
+  b.got.length = 0;
+  phones.shift();
+  paper.count(a);
+  assert.deepEqual(b.got, [{ t: 'eye', e, off: 1 }, { t: 'n', n: 1 }]);
 });

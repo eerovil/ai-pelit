@@ -7,10 +7,11 @@
 // is already there is left as it is. The drawer is what this object knows the socket as, never what
 // a message says, and phones know a stroke by it too: a copied key touches nobody else's stroke.
 //
-// From a phone: {t:'see', q, at, c, l, up} asks for the strokes of some cells and levels
-// (with `from`, the rest of a full answer), 'add' and 'del' change the sheet, and 'live' shows a stroke that is
-// still being drawn, which is never stored. To the phones: 'hi', 'n' (how many are here), 'seen',
-// 'add', 'gone', 'wipe', 'live', and when something is refused 'no', 'slow' or 'full'.
+// From a phone: {t:'see', q, at, c, l, up} asks for the strokes of some cells and levels (with
+// `from`, the rest of a full answer), and 'add' and 'del' change the sheet. 'live' shows a stroke that
+// is still being drawn and 'eye' where the phone's screen is; neither is ever stored. To the phones:
+// 'hi', 'n' (how many are here), 'seen', 'add', 'gone', 'wipe', 'live', 'eye', and when something is
+// refused 'no', 'slow' or 'full'.
 import '../games/paperi/v2/geo.js';
 
 const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor, widest } = globalThis.Geo;
@@ -23,7 +24,7 @@ const BLOCK = { w: 20, r: 1000 };
 export const ANSWER = 3000; // strokes in one answer; the phone asks for the rest
 const PIECE = 300; // strokes in one message of it
 const WIPE = 5000; // strokes one removal takes at a time
-const RATES = { add: [2, 80], live: [10, 40], see: [5, 40] }; // per second, and at once
+const RATES = { add: [2, 80], live: [10, 40], see: [5, 40], eye: [10, 40] }; // per second, and at once
 
 export async function ownerOf(key) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('paperi:' + key)));
@@ -109,7 +110,7 @@ export class PaperSession {
     const o = await ownerOf(key);
     if (this.sockets().length >= LIMITS.phones) return refuse(4001, 'full');
     this.ctx.acceptWebSocket(ws);
-    ws.serializeAttachment({ paper: 1, o });
+    ws.serializeAttachment({ paper: 1, o, e: crypto.randomUUID().slice(0, 8) });
     this.send(ws, { t: 'hi', me: o, lv: [...this.levels] });
     this.count();
     return new Response(null, { status: 101, webSocket: client });
@@ -125,6 +126,7 @@ export class PaperSession {
   }
 
   count(closing) {
+    if (closing) this.tell({ t: 'eye', e: closing.deserializeAttachment()?.e, off: 1 }, closing);
     this.tell({ t: 'n', n: this.sockets().filter((ws) => ws !== closing).length }, closing);
   }
 
@@ -146,12 +148,23 @@ export class PaperSession {
     if (text.length > 20000) return this.send(ws, { t: 'no' });
     let m;
     try { m = JSON.parse(text); } catch (e) { return; }
-    const { o } = ws.deserializeAttachment() || {};
+    const { o, e } = ws.deserializeAttachment() || {};
     if (!m || typeof m !== 'object' || !o) return;
     if (m.t === 'add') this.add(ws, o, m.s);
     else if (m.t === 'del') this.del(ws, o, m);
     else if (m.t === 'see') this.see(ws, m);
     else if (m.t === 'live') this.live(ws, o, m);
+    else if (m.t === 'eye') this.eye(ws, o, e, m);
+  }
+
+  // Where one phone's screen is: a cell, and in its widths the screen's middle and size. It is only
+  // passed on; phones tell it again when somebody comes. `off`: the game is not on the screen.
+  eye(ws, o, e, m) {
+    if (!e || !this.may(ws, 'eye')) return;
+    if (m.off) return this.tell({ t: 'eye', e, off: 1 }, ws);
+    if (!isPath(m.p) || m.p.length > DEEP || !Array.isArray(m.f) || m.f.length !== 4) return;
+    if (!m.f.every((n, i) => Number.isFinite(n) && (i < 2 ? n >= 0 && n <= 1 : n > 0 && n <= 64))) return;
+    this.tell({ t: 'eye', e, o, p: m.p, f: m.f }, ws);
   }
 
   live(ws, o, m) {
