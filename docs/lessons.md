@@ -53,6 +53,7 @@ checked for them.
 
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
+| A computer that searches acts like someone searching: it takes the places in turn, goes closer to what looks odd and gives up when it looks right. Making its eyes sharper instead also finds those who hid well. Measure over rounds how many it finds, how often nobody, and that good hiding still beats bad. | Kameleontti v13, 2026-12-27 | games where the computer seeks or guards | not yet |
 | Whoever or whatever carries a mark answers right there: the big button does the thing or says in a line what is still missing. A task that opens only from a menu leaves the player before a mark that does nothing. | Unohdetut v69, 2026-12-27 | games with people, tasks or marks in the world | not yet |
 | A way out looks like one from both sides: nothing is drawn across cells one can walk, and a way still shut has something real in it that breaks in sight. Test with rays across every way at knee and breast height, not by eye alone. | Unohdetut v69, 2026-12-27 | 3D games with rooms, caves or areas | not yet |
 | A wall, a tree or the camera itself never hides the player's own figure: fade what is between. | Myrskysaari v13, 2026-12-26 | 3D games with the camera behind a figure | not yet |

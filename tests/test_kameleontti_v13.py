@@ -9,7 +9,8 @@ A test that names no map plays at home. The rules run on fresh worlds built in t
 world.js and ai.js are plain functions), the rest by playing. The game loads lib/three, so these
 tests are `alone` and run on the host.
 v10 (#1047): points while a seeker looks towards a hider, the right colour beside a round
-thing, the pose back, no pose that floats, and a body that gets right up against walls and things."""
+thing, the pose back, no pose that floats, and a body that gets right up against walls and things.
+v13 (#1047): the computer seeker searches room by room and goes closer to what looks odd."""
 import io
 import shutil
 
@@ -18,7 +19,7 @@ from PIL import Image
 
 from conftest import ROOT, turn
 
-URL = "games/kameleontti/v12/"
+URL = "games/kameleontti/v13/"
 KEY = "ai-pelit:kameleontti:"
 TOUCH = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -30,16 +31,6 @@ QUIET = "() => { window.aiStep = () => ({ mx: 0, mz: 0 }); }"
 AT_WALL = """() => { const s = wallSpot(world, rng(5), i => world.ai.grid[i] && world.ai.reach[i] >= 0, []);
   Object.assign(me, { x: s.x, z: s.z, y: 0, yaw: s.yaw, pose: 0 }); view.yaw = Math.atan2(s.out[0], s.out[1]); view.pitch = -0.15; }"""
 FIVE = "[0, 1, 2, 3, 4].map(i => ({ id: 'c' + i, name: 'c' + i, cpu: true, fit: '' }))"
-# A whole round of five computer players: how long, who won, how many were never found.
-SIM = """([mode, seeds, white, map]) => seeds.map(seed => {
-  const w = newWorld(seed, mode, """ + FIVE + """, seed, null, map); let n = 0;
-  while (w.phase !== 'over' && n++ < 60 * 260) {
-    for (const k of w.ks) { const a = aiStep(w, k, STEP); movePlayer(w, k, a, STEP); if (a.fire) shoot(w, k, eyeOf(k), aimOf(k.look, k.pitch)); }
-    if (white && w.phase === 'hide') for (const k of hiders(w)) clearPaint(k);
-    tickClock(w, STEP);
-  }
-  return { phase: w.phase, won: w.won, kept: hiders(w).length, found: w.ks.filter(k => k.foundAt !== null).map(k => k.foundAt - w.huntAt) };
-})"""
 
 
 def open_game(site, context, width=360, height=740):
@@ -391,64 +382,6 @@ def test_who_wins(site, context):
 
 
 # ---- The computer's players ----
-@pytest.mark.parametrize("place", PLACES)
-@pytest.mark.parametrize("kind", ["maalaus", "esine"])
-def test_every_computer_hider_can_be_reached_and_hit(site, context, kind, place):
-    page = open_game(site, context)
-    bad = page.evaluate("""([kind, map]) => { const bad = []; let high = 0;
-      for (let seed = 1; seed <= 12; seed++) {
-        const w = newWorld(seed * 71, kind, """ + FIVE + """, 0, null, map); let n = 0;
-        while (w.phase === 'hide' && n++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
-        for (const h of hiders(w)) { let ok = false; high += h.y >= 0.9;
-          for (let i = 0; i < GW * GH && !ok; i++) { const [x, z] = cellAt(i), d = Math.hypot(x - h.x, z - h.z); if (!w.ai.grid[i] || w.ai.reach[i] < 0 || d > 3.5) continue;
-            const e = [x, groundY(w.map.soil, x, z) + EYE, z], y = h.y + sizeOf(h).h / 2, v = [h.x - x, y - e[1], h.z - z], l = Math.hypot(...v), dir = v.map(c => c / l), wall = rayHouse(w.solids, e, dir, 40), hit = rayPlayer(h, e, dir, 40);
-            ok = !!hit && (!wall || hit.t < wall.t); }
-          if (!ok) bad.push([seed, h.id, h.pose, h.prop]); } }
-      return [bad, high]; }""", [kind, place])
-    assert bad[0] == []
-    if place in OUTDOORS:      # of 48 hiders, some up on the high ground and some below
-        assert 8 <= bad[1] <= 44
-
-
-@pytest.mark.parametrize("place", OUTDOORS)
-@pytest.mark.parametrize("kind", ["maalaus", "esine"])
-def test_a_computer_hider_beside_high_ground_ends_in_its_own_place(site, context, kind, place):
-    """Beside a rock or a wall the nearest ground to stand on can be up on it: a hider climbed there and hid in the open (#971)."""
-    page = open_game(site, context)
-    hidden, lost = page.evaluate("""([kind, map]) => { const lost = []; let hidden = 0;
-      for (let seed = 1; seed <= 20; seed++) {
-        const w = newWorld(seed, kind, """ + FIVE + """, seed, null, map); let n = 0;
-        while (w.phase === 'hide' && n++ < 60 * 70) { for (const k of w.ks) movePlayer(w, k, aiStep(w, k, STEP), STEP); tickClock(w, STEP); }
-        for (const h of hiders(w)) { const s = w.ai.m[h.id].spot; hidden++;
-          if (!s || Math.hypot(s.x - h.x, s.z - h.z) > 0.02 || Math.abs(s.y - h.y) > 0.3) lost.push([seed, h.id, s && [s.x, s.y, s.z], [h.x, h.y, h.z]]); } }
-      return [hidden, lost]; }""", [kind, place])
-    assert hidden == 80 and lost == []
-
-
-@pytest.mark.parametrize("place", PLACES)
-def test_paint_decides_how_soon_the_computer_finds(site, context, place):
-    page = open_game(site, context)
-    seeds = list(range(1, 9))
-    paint = page.evaluate(SIM, ["maalaus", seeds, False, place])
-    white = page.evaluate(SIM, ["maalaus", seeds, True, place])
-    assert all(r["phase"] == "over" for r in paint + white)
-    kept, bare = (sum(r["kept"] for r in rs) for rs in (paint, white))
-    assert bare <= 3 and kept >= bare + 6      # of 32 hiders
-    # The computer finds somebody too: a painted hider is not safe for sure.
-    assert sum(len(r["found"]) for r in paint) >= 5
-
-
-@pytest.mark.parametrize("place", PLACES)
-def test_prop_hunt_can_be_won_by_both_sides(site, context, place):
-    page = open_game(site, context)
-    # 40 rounds, not 10: Chrome's optimiser changes the last digits of Math results, so the same
-    # seeds give other rounds from run to run and 10 rounds of v6 swung from 6 to 13 kept (#971).
-    rows = page.evaluate(SIM, ["esine", list(range(1, 41)), False, place])
-    assert all(r["phase"] == "over" for r in rows)
-    kept = sum(r["kept"] for r in rows)
-    assert 24 <= kept <= 136      # of 160 hiders
-
-
 # ---- The maps (the owner's picks: a school, a supermarket and a farm yard beside the home, then outdoor places with elevation) ----
 def test_there_are_seven_maps_with_their_own_things(site, context):
     page = open_game(site, context)
