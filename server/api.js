@@ -1513,7 +1513,27 @@ async function world(request, env, ctx) {
   return new Response(null,{status:101,webSocket:pair[0]});
 }
 
+// The one sheet of Yhteinen paperi (#1063, rooms/paperi.js): phones come by WebSocket, the admin
+// removes strokes with a POST. There is one sheet for good (Eero's choice): every version of the game
+// opens this same one, and nothing ever clears it. Only previews have a sheet of their own.
+async function paper(request, env, admin) {
+  const url = new URL(request.url);
+  if (admin) {
+    if (request.method !== 'POST' || !isAdmin(request, env)) return fail(403, 'admin key needed');
+  } else {
+    if (request.method !== 'GET' || request.headers.get('upgrade') !== 'websocket') return fail(426, 'websocket only');
+    if (request.headers.get('origin') !== url.origin) return fail(403, 'same origin only');
+  }
+  if (!env.ROOMS) return fail(503, 'no paper');
+  const sheet = env.ROOMS.get(env.ROOMS.idFromName(url.hostname.endsWith('.ai-pelit.pages.dev') ? 'paperi-preview' : 'paperi'));
+  if (!admin) return sheet.fetch(request);
+  const body = await readBody(request);
+  return body ? sheet.fetch(new Request(url.origin + url.pathname, { method: 'POST', body: JSON.stringify(body) })) : fail(400, 'bad body');
+}
+
 export async function handle(request, env, ctx) {
+  const sheet = new URL(request.url).pathname.match(/^\/api\/(admin\/)?paperi$/);
+  if (sheet) return paper(request, env, !!sheet[1]);
   if (['/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
   if (/^\/api\/voice\/ice\/?$/.test(new URL(request.url).pathname)) return iceServers(request, env);
   if (/^\/api\/rooms\/?$/.test(new URL(request.url).pathname)) return publicRooms(request, env);
