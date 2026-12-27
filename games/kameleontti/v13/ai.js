@@ -4,8 +4,9 @@
 // the worse the hider's colours match, the closer it is and the more it moves.
 // see and pow: how fast it grows sure of bad paint, and how much good paint slows it. prop: the same of a thing somebody
 // is. look: from here it goes closer, for `patience` seconds at most. wrong: seconds between shots at mere things.
+// warm: it starts less sharp and gets sharper, [at first, at most, seconds to grow by one], so nobody well hidden is out at once.
 // keen: a busier place needs a sharper eye, [paint, things]. Tuned over rounds of five computer players (#1047).
-const AI = { see: 13, pow: 2.6, prop: 0.23, move: 0.9, look: 0.3, patience: 7, wrong: 45,
+const AI = { see: 13, pow: 2.6, prop: 0.22, move: 0.9, look: 0.3, patience: 7, warm: [0.3, 1.2, 60], wrong: 45,
   keen: { koti: [0.75, 1], koulu: [1.9, 1.1], kauppa: [2.2, 0.95], maatila: [2.4, 0.95], rotko: [2.4, 0.9], linna: [3.4, 1], satama: [2.7, 0.9] } };
 function aiRound(w) {
   const r = rng(w.seed * 31 + w.round * 7 + 5), grid = newGrid(w.solids, 0.27), reach = flood(grid, START[0], START[1]), taken = [];
@@ -123,7 +124,7 @@ function aiHide(w, k, m, dt) {
 function behind(w, k, eye, i) { const p = pointOf(k, Math.min(i, POINTS - 1)), v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v), d = v.map(c => c / l); return seenColor(w.solids, p, d); }
 function aiSeek(w, k, m, dt) {
   if (w.phase !== 'hunt' || k.freeze > 0) return { mx: 0, mz: 0, look: k.look, pitch: 0 };
-  const r = w.ai.r, e = eyeOf(k), keen = AI.keen[w.map.id] || [1, 1];   // a busier place needs a sharper eye: [paint, things]
+  const r = w.ai.r, e = eyeOf(k), warm = Math.min(AI.warm[1], AI.warm[0] + (w.time - w.huntAt) / AI.warm[2]), keen = (AI.keen[w.map.id] || [1, 1]).map(v => v * warm);
   // Look around twice a second.
   if ((m.think = (m.think || 0) - dt) <= 0) {
     m.think = 0.5;

@@ -63,11 +63,14 @@ def test_paint_decides_how_soon_the_computer_finds(site, context, place):
     # v12 found two of four and nobody at all in every tenth round: "Ai etsijä on aika huono" (the owner).
     assert kept <= 1.75
     assert sum(not r["found"] for r in paint) <= 4
+    # Nor is it too good at once: it warms up, and a round is not over before it began.
+    assert sum(len(r["found"]) == 4 and max(r["found"]) < 20 for r in paint) <= 1
 
 
 # A seeker looks at me from across the open floor; I stand still and match the place only so well.
 LOOKED_AT = """([sus, still]) => { const w = newWorld(3, 'maalaus', """ + FIVE + """, 0, ['c0'], 'koti'), s = w.ks[0], h = w.ks[1];
   w.ks = [s, h]; while (w.phase !== 'hunt') { h.ready = true; tickClock(w, STEP); }
+  w.huntAt = w.time - 60;   // a minute into the hunt: warmed up
   aiRound(w); let spot, far = 0;
   for (let i = 1; i < 60 && far < 4; i++) {   // a wall with open floor before it
     spot = wallSpot(w, rng(i), c => w.ai.grid[c] && w.ai.reach[c] >= 0, []); far = 0;
@@ -111,4 +114,4 @@ def test_prop_hunt_can_be_won_by_both_sides(site, context, place):
     rows = page.evaluate(SIM, ["esine", list(range(1, 41)), False, place])
     assert all(r["phase"] == "over" for r in rows)
     kept = sum(r["kept"] for r in rows)
-    assert 20 <= kept <= 88      # of 160 hiders; about 50 in v13
+    assert 8 <= kept <= 80      # of 160 hiders; about 40 in v13
