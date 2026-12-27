@@ -36,8 +36,9 @@ test('playing: a page not heard from lately is no longer counted, and old rows a
   env.DB.raw.prepare('UPDATE playing SET seen = ? WHERE id = ?').run(Date.now() - 11 * 60e3, 'vanhasivu');
   await call('POST', { id: 'tuoresivu', game: 'hiihto' });
   assert.deepEqual(env.DB.raw.prepare('SELECT id FROM playing').all().map((r) => r.id), ['tuoresivu']);
-  // Nothing about the phone is kept: the random page id, the game and when it was heard from.
-  assert.deepEqual(Object.keys(env.DB.raw.prepare('SELECT * FROM playing').get()).sort(), ['game', 'id', 'seen']);
+  // Kept: the random page id, the game, when it was heard from and, for the admin only, whose
+  // phone it is (#1065, who_plays.test.mjs).
+  assert.deepEqual(Object.keys(env.DB.raw.prepare('SELECT * FROM playing').get()).sort(), ['game', 'id', 'phone', 'seen']);
 });
 
 test('playing: a bad id, a bad game or a game the site does not have is refused', async () => {

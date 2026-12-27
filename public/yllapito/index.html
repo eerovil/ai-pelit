@@ -20,12 +20,24 @@
   button { font-family: inherit; }
   .palaute { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
   .palaute p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pelaaja { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.1); overflow-wrap: anywhere; }
+  .pelaaja summary { cursor: pointer; }
+  .pelaaja .muted, .pelaaja li { font-size: 14px; }
+  .pelaaja ul { margin: 6px 0 0; padding-left: 20px; }
+  #playing h1 button { font-size: 14px; padding: 6px 12px; vertical-align: middle; }
   form input { flex: 1; min-width: 0; padding: 10px; border-radius: 10px; border: 0; font: 16px system-ui, sans-serif; }
 </style>
 </head>
 <body>
 <header class="top"><a class="brand" href="../">AI-pelit</a></header>
 <main>
+  <section id="playing" hidden>
+    <h1>Pelaa nyt <button type="button" class="secondary" id="playing-again">Päivitä</button></h1>
+    <div id="playing-now"></div>
+    <h1>Pelanneet 30 päivän aikana</h1>
+    <p class="muted">Napauta pelaajaa, niin näet pelit. Paikka on arvio verkkoyhteydestä ja voi olla väärä.</p>
+    <div id="playing-past"></div>
+  </section>
   <h1>Nimimerkit</h1>
   <p class="muted">Uusi tai vaihdettu nimimerkki näkyy tuloslistoilla vasta, kun hyväksyt sen.</p>
   <form id="login" hidden>
@@ -40,7 +52,7 @@
   <div id="feedback"></div>
 </main>
 <script>
-// The admin's page for nicknames (#25). The key is the ADMIN_KEY secret on Cloudflare; it is
+// The admin's page for nicknames (#25), who plays (#1065) and feedback (#184). The key is the ADMIN_KEY secret on Cloudflare; it is
 // kept on this phone only, so the shelf can show how many names wait.
 (function () {
   'use strict';
@@ -138,20 +150,86 @@
         list.appendChild(row);
       });
     }, fail);
+    showPlaying();
     showFeedback();
   }
+
+  // The games' names; a game's slug stands in when the catalog cannot be read.
+  function gameTitles() {
+    var titles = {};
+    return fetch('../catalog.json').then(function (r) { return r.json(); }).then(function (c) {
+      c.games.forEach(function (g) { titles[g.slug] = g.title; });
+    }).catch(function () {}).then(function () { return titles; });
+  }
+
+  // Who plays now, and who played in the last 30 days (#1065).
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  function whoIs(p, into) {
+    into.appendChild(el('strong', p.name || (p.tag ? 'Nimetön ' + p.tag : 'Tuntematon')));
+    if (p.name && p.status !== 'approved') {
+      into.appendChild(document.createTextNode(' '));
+      into.appendChild(el('span', LABEL[p.status], 'tag ' + p.status));
+    }
+  }
+  function phoneText(f) { return (f.kind || 'Tuntematon laite') + ' · ' + (f.town || 'paikka ei tiedossa'); }
+  function when(at) {
+    return new Date(at).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function times(n) { return n === 1 ? '1 kerran' : n + ' kertaa'; }
+  var FIRST = 10; // players shown at first, so the nicknames that wait stay near
+  function showPlaying() {
+    var box = document.getElementById('playing'), open = document.getElementById('playing-now'), past = document.getElementById('playing-past');
+    Promise.all([call('GET', undefined, 'playing'), gameTitles()]).then(function (all) {
+      var b = all[0], titles = all[1];
+      box.hidden = false;
+      open.textContent = past.textContent = '';
+      if (!b.now.length) open.appendChild(el('p', 'Kukaan ei pelaa juuri nyt.', 'muted'));
+      b.now.forEach(function (p) {
+        var row = el('div', '', 'pelaaja');
+        whoIs(p, row);
+        row.appendChild(document.createTextNode(' · ' + (titles[p.game] || p.game)));
+        if (p.name || p.tag) row.appendChild(el('div', phoneText(p), 'muted'));
+        open.appendChild(row);
+      });
+      if (!b.players.length) past.appendChild(el('p', 'Ei vielä pelaajia.', 'muted'));
+      b.players.forEach(function (p, i) {
+        var row = el('details', '', 'pelaaja'), head = el('summary'), games = el('ul');
+        whoIs(p, head);
+        head.appendChild(document.createTextNode(' · ' + times(p.n) + ' · viimeksi ' + when(p.at)));
+        p.phones.forEach(function (f) { head.appendChild(el('div', phoneText(f), 'muted')); });
+        p.games.forEach(function (g) {
+          games.appendChild(el('li', (titles[g.game] || g.game) + ' · ' + times(g.n) + ' · viimeksi ' + when(g.at)));
+        });
+        row.appendChild(head); row.appendChild(games);
+        row.hidden = i >= FIRST;
+        past.appendChild(row);
+      });
+      if (b.players.length > FIRST) {
+        var more = plain('Näytä kaikki (' + b.players.length + ')', function () {
+          Array.prototype.forEach.call(past.children, function (row) { row.hidden = false; });
+          more.remove();
+        });
+        past.appendChild(more);
+      }
+    }, function (e) {
+      // A wrong key: the names' list asks for it again. Else say it failed, never "nobody plays".
+      box.hidden = !!e && e.message === 'avain';
+      past.textContent = '';
+      open.textContent = 'Pelaajien haku ei onnistunut.';
+    });
+  }
+  document.getElementById('playing-again').onclick = showPlaying;
 
   // The players' feedback, newest first, with the GitHub issue each was filed in (#184).
   function showFeedback() {
     var box = document.getElementById('feedback');
-    var titles = {};
-    Promise.all([
-      call('GET', undefined, 'feedback'),
-      fetch('../catalog.json').then(function (r) { return r.json(); }).then(function (c) {
-        c.games.forEach(function (g) { titles[g.slug] = g.title; });
-      }).catch(function () {}),
-    ]).then(function (all) {
-      var b = all[0];
+    Promise.all([call('GET', undefined, 'feedback'), gameTitles()]).then(function (all) {
+      var b = all[0], titles = all[1];
       document.getElementById('feedback-title').hidden = false;
       document.getElementById('feedback-note').hidden = false;
       box.textContent = '';
