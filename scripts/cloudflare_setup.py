@@ -3,7 +3,8 @@
 
     CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… python3 scripts/cloudflare_setup.py
 
-Safe to run again; run it after adding a file to migrations/, before that change merges.
+Safe to run again; run it after adding a file to migrations/, before that change merges
+(when exactly: "A schema change" in docs/agents/online-extras.md).
 
 - Makes the D1 databases `ai-pelit` (production) and `ai-pelit-preview` (preview deploys) if
   they are missing, and applies every migrations/*.sql not yet applied, recording each in the
