@@ -7,12 +7,12 @@
 // there is left as it is.
 //
 // From a phone: {t:'see', q, at, c, l, up} asks for the strokes of some cells and levels ('more'
-// for the rest of a full answer), 'glints' where deep drawings are, 'add' and 'del' change the sheet, and 'live' shows a stroke that is
+// for the rest of a full answer), 'add' and 'del' change the sheet, and 'live' shows a stroke that is
 // still being drawn, which is never stored. To the phones: 'hi', 'n' (how many are here), 'seen',
-// 'glints', 'add', 'gone', 'wipe', 'live', and when something is refused 'no', 'slow' or 'full'.
+// 'add', 'gone', 'wipe', 'live', and when something is refused 'no', 'slow' or 'full'.
 import '../games/paperi/v1/geo.js';
 
-const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor, glint, middle } = globalThis.Geo;
+const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor } = globalThis.Geo;
 const DAY = 86400e3;
 // The whole Cloudflare account has 100,000 written and 5,000,000 read rows a day, and Unohdetut
 // stops at 80 % of them, whoever used them. The sheet's own share leaves the rest for it.
@@ -65,7 +65,6 @@ export class PaperSession {
     this.sql.exec('CREATE TABLE IF NOT EXISTS strokes (lvl INTEGER NOT NULL, path TEXT NOT NULL, k TEXT NOT NULL, '
       + 'id INTEGER NOT NULL, owner TEXT NOT NULL, z INTEGER NOT NULL, y INTEGER NOT NULL, c INTEGER NOT NULL, '
       + 'w INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (lvl, path, k)) WITHOUT ROWID');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS glints (path TEXT NOT NULL PRIMARY KEY, at TEXT NOT NULL) WITHOUT ROWID');
     this.share = new Share(ctx.storage.kv, now);
     this.levels = this.readLevels();
     this.last = 0;
@@ -150,7 +149,6 @@ export class PaperSession {
     else if (m.t === 'del') this.del(ws, o, m);
     else if (m.t === 'see') this.see(ws, m);
     else if (m.t === 'more') this.more(ws, m);
-    else if (m.t === 'glints') this.glints(ws, m);
     else if (m.t === 'live') this.live(ws, m);
   }
 
@@ -170,13 +168,9 @@ export class PaperSession {
     if (this.sql.databaseSize > LIMITS.bytes) return this.send(ws, { t: 'full', why: 'size' });
     // Arrival order: the clock in thousandths of a ms, and always more than the one before.
     this.last = Math.max(this.last + 1, this.now() * 1000);
-    const l = s.p.length, g = glint(s.p, s.z);
-    let fresh;
-    this.ctx.storage.transactionSync(() => {
-      fresh = this.run('INSERT INTO strokes (lvl, path, k, id, owner, z, y, c, w, d) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
-        + 'ON CONFLICT DO NOTHING RETURNING id', l, s.p, s.k, this.last, o, s.z, s.y, s.c, s.w, JSON.stringify(s.d))[0];
-      if (fresh && g) this.run('INSERT INTO glints (path, at) VALUES (?, ?) ON CONFLICT DO NOTHING', g, middle(s.p, s.d));
-    });
+    const l = s.p.length;
+    const [fresh] = this.run('INSERT INTO strokes (lvl, path, k, id, owner, z, y, c, w, d) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      + 'ON CONFLICT DO NOTHING RETURNING id', l, s.p, s.k, this.last, o, s.z, s.y, s.c, s.w, JSON.stringify(s.d));
     if (!fresh) { // sent again: its answer was lost
       const [row] = this.run('SELECT * FROM strokes WHERE lvl = ? AND path = ? AND k = ?', l, s.p, s.k);
       return this.send(ws, { t: 'add', s: strokeOf(row) });
@@ -195,27 +189,11 @@ export class PaperSession {
     this.remove(m.p, m.k);
   }
 
-  // Takes one stroke away for everyone, with its glint if it was the last one there.
+  // Takes one stroke away for everyone.
   remove(p, k) {
-    let g = '', gone;
-    this.ctx.storage.transactionSync(() => {
-      [gone] = this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ? RETURNING z', p.length, p, k);
-      if (gone) g = this.dim(glint(p, gone.z));
-    });
-    if (gone) this.tell({ t: 'gone', k, ...(g ? { g } : {}) });
+    const [gone] = this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ? RETURNING k', p.length, p, k);
+    if (gone) this.tell({ t: 'gone', k });
     return gone ? 1 : 0;
-  }
-
-  // Removes a glint that has no stroke left; answers it if it went.
-  dim(g) {
-    if (!g) return '';
-    for (const l of this.levels) {
-      if (l < g.length || l > g.length + 10) continue;
-      if (this.run('SELECT 1 FROM strokes WHERE lvl = ? AND path >= ? AND path < ? AND min(z, lvl) = ? LIMIT 1',
-        l, g, g + '4', g.length).length) return '';
-    }
-    this.run('DELETE FROM glints WHERE path = ?', g);
-    return g;
   }
 
   // The view a message names: its middle cell and the cells around it, or null.
@@ -267,23 +245,6 @@ export class PaperSession {
     this.send(ws, { t: 'seen', q, s: out, end: 1, parts: room ? [] : parts.slice(n + 1) });
   }
 
-  // One deep drawing from each sixteenth of the cells seen.
-  glints(ws, m) {
-    const c = this.asked(m, 60);
-    if (!c) return;
-    if (!this.may(ws, 'see')) return this.send(ws, { t: 'slow', q: 0 });
-    const g = [], least = m.at.length + 4;
-    for (const p of cellsFor(m.at, c, m.at.length)) {
-      for (let n = 0; n < 16; n++) {
-        if (!this.share.left('r')) return;
-        const part = p + (n >> 2) + (n & 3);
-        const [row] = this.run('SELECT path, at FROM glints WHERE path >= ? AND path < ? AND length(path) >= ? LIMIT 1', part, part + '4', least);
-        if (row) g.push([row.path, row.at]);
-      }
-    }
-    this.send(ws, { t: 'glints', at: m.at, g });
-  }
-
   // The owner of the site removes one stroke, or everything one phone has drawn (WIPE strokes at a
   // time; `more` says to ask again). server/api.js has checked the admin key.
   admin(m) {
@@ -291,9 +252,8 @@ export class PaperSession {
     if (m?.op !== 'all' || typeof m.o !== 'string' || !/^[a-f0-9]{16}$/.test(m.o)) return null;
     let rows;
     this.ctx.storage.transactionSync(() => {
-      rows = this.run('SELECT path, k, z FROM strokes WHERE owner = ? LIMIT ?', m.o, WIPE);
+      rows = this.run('SELECT path, k FROM strokes WHERE owner = ? LIMIT ?', m.o, WIPE);
       for (const r of rows) this.run('DELETE FROM strokes WHERE lvl = ? AND path = ? AND k = ?', r.path.length, r.path, r.k);
-      for (const g of new Set(rows.map((r) => glint(r.path, r.z)))) this.dim(g);
     });
     const more = rows.length === WIPE;
     if (!more) this.tell({ t: 'wipe', o: m.o });

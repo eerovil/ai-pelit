@@ -124,20 +124,6 @@ test('P3 P4 the layer keeps much deeper strokes on top', () => {
   }
 });
 
-test('P5 a glint shows from far away and goes with the last stroke of its drawing', () => {
-  const { phone } = sheet(), a = phone('a'.repeat(16)), v = deep(9), far = Geo.view(512);
-  const see = (w) => a.say({ t: 'glints', at: Geo.path(w.l, w.x, w.y), c: [[0, 0]] })[0].g;
-  const one = stroke(v, [[0, 0], [30, 30]]), two = stroke(v, [[10, 0], [5, 30]]);
-  for (const s of [one, two, stroke(far, [[0, 0]])]) a.say({ t: 'add', s });
-  const g = Geo.glint(one.p, 9);
-  assert.deepEqual(see(far), [[g, Geo.middle(one.p, one.d)]]);
-  assert.deepEqual(see(deep(6)), []); // near enough to see the drawing itself
-  assert.equal(a.say({ t: 'del', p: one.p, k: one.k })[0].g, undefined);
-  assert.deepEqual(see(far), [[g, Geo.middle(one.p, one.d)]]);
-  assert.equal(a.say({ t: 'del', p: two.p, k: two.k })[0].g, g);
-  assert.deepEqual(see(far), []);
-});
-
 test('P6 only its drawer removes a stroke', () => {
   const { phone } = sheet(), a = phone('a'.repeat(16)), b = phone('b'.repeat(16)), v = Geo.view(512), s = stroke(v, [[0, 0]]);
   a.say({ t: 'add', s });
@@ -156,7 +142,6 @@ test('P7 the admin removes one stroke or all of one phone', async () => {
   assert.deepEqual(paper.admin({ op: 'all', o: 'a'.repeat(16) }), { ok: true, n: 2, more: false });
   assert.deepEqual(b.got.at(-1), { t: 'wipe', o: 'a'.repeat(16) });
   assert.deepEqual(look(b, v).map((s) => s.k), [all[3].k]);
-  assert.equal(b.say({ t: 'glints', at: '', c: [[0, 0]] })[0].g.length, 1);
   assert.equal(paper.admin({ op: 'all', o: 'x' }), null);
 
   const seen = [];
@@ -199,7 +184,7 @@ test('P10 bad and too many messages change nothing', () => {
     { d: [0, 0, 1e6, 0] }, { d: Array(802).fill(0) }, { z: -1 }, { z: 1e9 }]) {
     assert.equal(a.say({ t: 'add', s: { ...s, ...bad } })[0].t, 'no', JSON.stringify(bad).slice(0, 60));
   }
-  for (const text of ['', 'x', 'null', '[]', '{"t":"see"}', '{"t":"see","q":1,"at":"","c":[[0,0]],"l":[99],"up":[]}', '{"t":"glints","at":"","c":[[0,1e9]]}',
+  for (const text of ['', 'x', 'null', '[]', '{"t":"see"}', '{"t":"see","q":1,"at":"","c":[[0,0]],"l":[99],"up":[]}',
     '{"t":"more","q":1,"parts":[[0]]}', '{"t":"del"}', '{"t":"live","k":"x"}', 'x'.repeat(30000)]) { a.got.length = 0; paper.message(a, text); assert.deepEqual(a.got, [], text.slice(0, 60)); }
   b.got.length = 0;
   a.say({ t: 'live', k: s.k, p: '', c: 1, w: 9, a: [1, 2] });

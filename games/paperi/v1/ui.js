@@ -142,13 +142,13 @@ function wipe(x, y) {
 // ---- Fingers
 const fingers = new Map(); // id -> {x, y} from the middle of the screen
 let moving = false; // two fingers are, or were, down: nothing is drawn until all are up
-let tap = null; // where the hand tool's finger came down
+let tap = null; // where a single finger came down
 const at = (e) => ({ x: e.clientX - W / 2, y: e.clientY - H / 2 });
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a test's own event */ }
-  fly = null;
+  fly = false;
   closeMenu();
   const p = at(e);
   fingers.set(e.pointerId, p);
@@ -194,12 +194,7 @@ canvas.addEventListener('pointermove', (e) => {
 function up(e) {
   if (!fingers.delete(e.pointerId)) return;
   if (mine) finish();
-  if (tap && tap.far < 8 && !moving) {
-    if (tool === 'kasi') {
-      const g = shownGlints().find((o) => Math.hypot(o.x - tap.x, o.y - tap.y) < 26);
-      if (g) flyTo(g.g);
-    } else if (tool === 'poisto') askRemoval(topmost(tap.x, tap.y, 6, () => true));
-  }
+  if (tap && tap.far < 8 && !moving && tool === 'poisto') askRemoval(topmost(tap.x, tap.y, 6, () => true));
   if (!fingers.size) { moving = false; tap = null; }
 }
 canvas.addEventListener('pointerup', up);
@@ -208,7 +203,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (mine) return;
-  fly = null;
+  fly = false;
   const p = at(e);
   Geo.zoom(cam, 2 ** (-e.deltaY / 300), p.x, p.y, least);
   moved();
@@ -259,7 +254,7 @@ $('kumoa').onclick = () => {
 };
 function zoomBy(f) {
   let left = 12;
-  fly = null;
+  fly = false;
   (function step() {
     Geo.zoom(cam, f ** (1 / 12), 0, 0, least);
     moved();
@@ -268,7 +263,7 @@ function zoomBy(f) {
 }
 $('lahemmas').onclick = () => zoomBy(4);
 $('kauemmas').onclick = () => zoomBy(1 / 4);
-$('koko').onclick = () => flyTo(null);
+$('koko').onclick = () => { fly = true; };
 
 // ---- The site's owner removes strokes with the admin key kept on their phone.
 const adminKey = () => { try { return localStorage.getItem(ADMIN); } catch (e) { return null; } };

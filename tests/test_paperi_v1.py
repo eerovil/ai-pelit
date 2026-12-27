@@ -19,18 +19,6 @@ FINGER = """async ([pts, id, end]) => {
 }"""
 
 
-def middle(s):
-    """Geo.middle(): the cell in the middle of a stroke, 4 levels inside its home."""
-    at = []
-    for i in (0, 1):
-        n, seen = 0, []
-        for step in s["d"][i::2]:
-            n += step
-            seen.append(n)
-        at.append(max(0, min(15, math.floor((min(seen) + max(seen)) / 2 / 8192 * 16))))
-    return s["p"] + "".join(str((2 if at[1] & b else 0) + (1 if at[0] & b else 0)) for b in (8, 4, 2, 1))
-
-
 class Sheet:
     """What the server does, as far as a phone sees it."""
 
@@ -70,10 +58,6 @@ class Sheet:
         if m["t"] == "see":
             found = [s for s in self.strokes.values() if len(s["p"]) in m["l"] + m["up"]]
             self.say(ws, {"t": "seen", "q": m["q"], "s": found, "end": 1, "parts": []})
-        elif m["t"] == "glints":
-            v = len(m["at"])
-            self.say(ws, {"t": "glints", "at": m["at"], "g": [[s["p"][:s["z"]], middle(s)] for s in self.strokes.values()
-                                                              if min(s["z"], len(s["p"])) >= v + 4]})
         elif m["t"] == "live":
             self.tell(m, ws)
         elif m["t"] in ("add", "del") and self.full:
@@ -183,8 +167,6 @@ def test_p2_draws_at_any_depth(phone, deep):
     a.click("#koko")
     settled(a)
     assert a.evaluate("atHome()")
-    a.evaluate("tool = 'kasi'")
-    assert len(a.evaluate("shownGlints().map(g => g.x)")) == 1
 
 
 def test_p2_the_edge_of_a_line_stays_put_when_it_grows_huge(phone):
@@ -202,14 +184,14 @@ def test_p2_the_edge_of_a_line_stays_put_when_it_grows_huge(phone):
         assert pixel(a, 180, y + 12) == WHITE, n
 
 
-def test_p3_p5_a_tiny_drawing_stays_on_top_and_glints(phone):
+def test_p3_a_tiny_drawing_stays_on_top(phone):
     a, b = phone(), phone()
     zoom(a, 5)
     a.evaluate("colour = 4; width = 2")
     settled(a)
     draw(a, ring(180, 370, 60))
     settled(a)
-    b.wait_for_function("strokes.size === 1 && shownGlints().length === 1")
+    b.wait_for_function("strokes.size === 1")
     b.evaluate("colour = 6; width = 3")
     for y in (350, 370, 390):
         draw(b, [[120, y], [180, y], [240, y]])
@@ -217,14 +199,6 @@ def test_p3_p5_a_tiny_drawing_stays_on_top_and_glints(phone):
     a.wait_for_function("strokes.size === 4")
     assert pixel(a, 240, 370) == rgb(a, 4)
     assert pixel(a, 180, 370) == rgb(a, 6)
-    assert len(b.evaluate("shownGlints().map(g => g.x)")) == 1
-    b.click("#kasi")
-    x, y = b.evaluate("(() => { const g = shownGlints()[0]; return [g.x + W / 2, g.y + H / 2]; })()")
-    draw(b, [[x, y]])
-    settled(b)
-    assert b.evaluate("cam.l") == a.evaluate("cam.l")
-    t = b.evaluate("(() => { const s = order.at(-1), t = spot(s, cam); return [t.x + (s.x0 + s.x1) / 2 * t.k, t.y + (s.y0 + s.y1) / 2 * t.k]; })()")
-    assert abs(t[0]) < 30 and abs(t[1]) < 30
 
 
 def test_p4_a_drawing_of_about_the_same_size_can_be_covered(phone):

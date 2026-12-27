@@ -84,19 +84,6 @@ globalThis.Geo = (() => {
     return s.d.every(Number.isInteger) && unpack(s.d).every((n) => n >= -UNIT && n <= 2 * UNIT);
   }
 
-  // A glint marks where something was drawn deep: the cell its drawer was looking at. '' = none.
-  const glint = (p, z) => (Math.min(p.length, z) > RAISE ? p.slice(0, Math.min(p.length, z)) : '');
-
-  // The cell at the middle of a stroke, 4 levels inside its home, for a glint to point at.
-  function middle(p, d) {
-    const pts = unpack(d), mid = [0, 1].map((i) => {
-      const all = pts.filter((_, n) => n % 2 === i);
-      return Math.max(0, Math.min(15, Math.floor((Math.min(...all) + Math.max(...all)) / 2 / UNIT * 16)));
-    });
-    for (let b = 8; b; b >>= 1) p += (mid[1] & b ? 2 : 0) + (mid[0] & b ? 1 : 0);
-    return p;
-  }
-
   // ---- The view: the point at the middle of the screen is `fx, fy` (0..1) inside the cell
   // `l, x, y`, and that cell is `s` px wide.
   const view = (s) => settle({ l: 0, x: 0n, y: 0n, fx: WIDE / 2, fy: 0.5, s });
@@ -217,5 +204,5 @@ globalThis.Geo = (() => {
   }
 
   return { UNIT, WIDE, DEEP, SEE, RAISE, COLOURS, POINTS, SCALE, path, cell, cellsFor, pack, unpack, isPath, isKey,
-    valid, glint, middle, view, settle, pan, zoom, place, within, edges, home, away };
+    valid, view, settle, pan, zoom, place, within, edges, home, away };
 })();

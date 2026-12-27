@@ -103,7 +103,7 @@ high-score lists (#25), then play counts (#26).
   its tables must carry the old strokes along. The game is always online (Eero's choice, an exception to
   rule 2). `rooms/paperi.js` keeps it in the rooms Worker and imports the newest version's `geo.js`, so a
   new version changes that path too. It has its own daily share of the free Cloudflare plan (`LIMITS`):
-  a stroke costs about 1.2 of 100,000 written rows, an opening of the whole sheet one read row per stroke
+  a stroke costs a little over one of 100,000 written rows, an opening of the whole sheet one read row per stroke
   in sight. Nothing skips strokes hidden under others yet: past about 10,000 in sight a phone draws slowly
   and the share of reads runs out, so count them (`SELECT count(*)`) before building more on it.
   To try it whole, run `wrangler dev` in the `node:22` container with a small Worker that exports `Room`,

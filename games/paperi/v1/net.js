@@ -25,7 +25,6 @@ let asking = null, asked = 0; // the question on its way, {q, keys}
 let sent = null; // the queue's first one, on its way
 let lastId = 0; // the newest arrival seen
 let waitUntil = 0, why = ''; // the sheet said it is full, and what the player is told
-let glintsFor = '';
 
 function saveQueue() {
   if (!store.set('jono', queue)) say('Puhelimen muisti on täynnä. Uudet viivat eivät ehkä tallennu.');
@@ -103,7 +102,6 @@ function hear(m) {
     tries = 0;
     gen++;
     have.clear();
-    glintsFor = '';
     waitUntil = 0;
     why = '';
     say(hint);
@@ -122,24 +120,17 @@ function hear(m) {
     for (const k of asking.keys) have.add(k);
     asking = null;
     look();
-  } else if (m.t === 'glints') {
-    glints = m.g.map(shine);
-    dirty = true;
   } else if (m.t === 'add') {
     const s = m.s;
     levels.add(s.p.length);
     others.delete(s.k);
     if (!dropped(s.k)) insert(arrive(s));
-    const g = Geo.glint(s.p, s.z);
-    if (g && glints.length < 400 && !glints.some((o) => o.p === g)) glints.push(shine([g, Geo.middle(s.p, s.d)]));
     answered(s.k);
   } else if (m.t === 'gone') {
     removeStroke(m.k);
-    if (m.g) { glints = glints.filter((g) => g.p !== m.g); dirty = true; }
     answered(m.k);
   } else if (m.t === 'wipe') {
     for (const s of [...strokes.values()]) if (s.o === m.o && !s.wait) removeStroke(s.k);
-    glintsFor = '';
     look();
   } else if (m.t === 'live') {
     let o = others.get(m.k);
@@ -158,7 +149,7 @@ function hear(m) {
     answered(m.k);
   } else if (m.t === 'slow') {
     if (m.k) setTimeout(() => { sent = null; flush(); }, 1500);
-    else setTimeout(() => { asking = null; glintsFor = ''; look(); }, 1500);
+    else setTimeout(() => { asking = null; look(); }, 1500);
   } else if (m.t === 'full') {
     sent = asking = null;
     waitUntil = Date.now() + 10 * 60e3;
@@ -166,7 +157,6 @@ function hear(m) {
     say(why, true);
   }
 }
-const shine = ([p, at]) => ({ p, at: Geo.cell(at) });
 const dropped = (k) => queue.some((o) => o.t === 'del' && o.k === k);
 function arrive(s) {
   lastId = Math.max(lastId, s.i);
@@ -175,8 +165,8 @@ function arrive(s) {
 }
 
 // ---- Loading what the view shows
-function seenCells(more) {
-  const out = [], a = Math.floor(cam.fx - W / 2 / cam.s) - more, b = Math.floor(cam.fx + W / 2 / cam.s) + more;
+function seenCells() { // and one cell more on each side
+  const more = 1, out = [], a = Math.floor(cam.fx - W / 2 / cam.s) - more, b = Math.floor(cam.fx + W / 2 / cam.s) + more;
   const c = Math.floor(cam.fy - H / 2 / cam.s) - more, d = Math.floor(cam.fy + H / 2 / cam.s) + more, size = 1n << BigInt(cam.l);
   for (let y = Math.max(c, -9); y <= Math.min(d, 9); y++) {
     for (let x = Math.max(a, -9); x <= Math.min(b, 9); x++) {
@@ -193,9 +183,7 @@ function loaded(l, p) {
 function look() {
   if (!online || asking || Date.now() < waitUntil) return;
   if (strokes.size > 40000) forget();
-  const at = Geo.path(cam.l, cam.x, cam.y), offs = seenCells(1), paths = offs.map((o) => Geo.cellsFor(at, [o], cam.l)[0]);
-  const now = seenCells(0), eye = at + '|' + now.join(' ');
-  if (eye !== glintsFor && now.length <= 60) { glintsFor = eye; post({ t: 'glints', at, c: now }); }
+  const at = Geo.path(cam.l, cam.x, cam.y), offs = seenCells(), paths = offs.map((o) => Geo.cellsFor(at, [o], cam.l)[0]);
   // Levels that lack the same cells are asked for together; the rest in the next question.
   let c = '', l = [];
   const up = [], keys = [];

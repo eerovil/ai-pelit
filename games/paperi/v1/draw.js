@@ -39,6 +39,7 @@ function insert(s) {
   while (a < b) { const m = (a + b) >> 1; if (under(order[m], s) < 0) a = m + 1; else b = m; }
   order.splice(a, 0, s);
   strokes.set(s.k, s);
+  dirty = true;
   // On top of everything and the picture still fits: only this one is drawn.
   if (!old && a === order.length - 1 && !stale && sameView(shot, cam)) onPaperOnly(shotCx, cam, () => paint(shotCx, s, cam));
   else stale = true;
@@ -167,7 +168,6 @@ let cost = 0, drawnAt = 0;
 let mine = null; // the stroke under the finger (ui.js)
 let overAt = null; // the layer whose upper strokes are on `over`; null: a new picture was taken
 const others = new Map(); // strokes others are drawing: key -> {p, cell, c, w, pts, at}
-let glints = []; // {p: the path of a cell with a deep drawing, at: the cell in the middle of a stroke of it}
 
 const sameView = (a, b) => !!a && a.l === b.l && a.s === b.s && a.fx === b.fx && a.fy === b.fy && a.x === b.x && a.y === b.y;
 const centred = (g) => g.setTransform(dpr, 0, 0, dpr, W / 2 * dpr, H / 2 * dpr);
@@ -228,12 +228,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (fly) flyOn();
   for (const [k, o] of others) if (now - o.at > 5000) { others.delete(k); dirty = true; }
-  const shining = glints.length && now - drawnFrame > 50;
-  if (!dirty && !stale && !shining) return;
+  if (!dirty && !stale) return;
   const moved = !sameView(shot, cam);
   if (stale || moved) if (!shot || cost < 9 || now - drawnAt > cost * 5) takeShot();
   dirty = stale || !sameView(shot, cam);
-  drawnFrame = now;
   if (dirty) { // the old picture, stretched to where it belongs
     cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.fillStyle = '#5b6b7a';
@@ -257,9 +255,7 @@ function frame(now) {
       if (!dirty) { takeOver(mine.y); cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(overCanvas, 0, 0); }
     });
   }
-  drawGlints(now);
 }
-let drawnFrame = 0;
 
 function drawLive(o) {
   const p = Geo.place(cam, o.cell), k = p.w / UNIT;
@@ -268,56 +264,14 @@ function drawLive(o) {
   line(cx, o.pts, p.x, p.y, k, o.w * k);
 }
 
-// Where the glints to show are on the screen, one for each spot of 34 px.
-function shownGlints() {
-  const out = [];
-  for (const g of glints) {
-    if (g.p.length <= cam.l + Geo.RAISE) continue;
-    const q = Geo.place(cam, g.at), x = q.x + q.w / 2, y = q.y + q.w / 2;
-    if (Math.abs(x) > W / 2 || Math.abs(y) > H / 2 || out.some((o) => Math.hypot(o.x - x, o.y - y) < 34)) continue;
-    out.push({ x, y, g });
-  }
-  return out;
-}
-function drawGlints(now) {
-  for (const { x, y, g } of shownGlints()) {
-    const t = Math.sin(now / 450 + g.p.length * 2 + x / 40), r = 7 + 3 * t;
-    cx.save();
-    cx.translate(x, y);
-    cx.fillStyle = '#ffb300';
-    cx.lineJoin = 'round';
-    cx.beginPath();
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? r * 0.32 : r; cx.lineTo(q * Math.sin(a), -q * Math.cos(a)); }
-    cx.closePath();
-    for (const [c, w] of [['#26323d', 6], ['#fff', 3]]) { cx.strokeStyle = c; cx.lineWidth = w; cx.stroke(); } // seen on any colour
-    cx.fill();
-    cx.restore();
-  }
-}
-
-// ---- Flying to a glint, as large as its drawer saw it (null: the whole paper).
-let fly = null;
-function flyTo(g) {
-  fly = g ? { at: g.at, l: g.p.length } : { home: true };
-}
+// ---- Flying back to the whole paper.
+let fly = false;
 function flyOn() {
   dirty = true;
-  if (fly.home) {
-    const deep = cam.l + Math.log2(cam.s / least);
-    if (deep < 0.02) { cam = Geo.view(least); fly = null; return moved(); }
-    Geo.zoom(cam, 2 ** -Math.min(deep, Math.max(0.05, deep * 0.08)), 0, 0, least);
-    const x = Geo.edges(cam, 1e6), near = Math.min(1, 0.25 / Math.max(0.25, deep));
-    if (cam.l < 3) Geo.pan(cam, -(x[0] + x[2]) / 2 * near, -(x[1] + x[3]) / 2 * near);
-    return moved();
-  }
-  const want = 1.2 * Geo.SCALE, p = Geo.place(cam, fly.at);
-  const dx = p.x + p.w / 2, dy = p.y + p.w / 2, off = Math.hypot(dx, dy);
-  const rest = fly.l - cam.l + Math.log2(want / cam.s);
-  const step = off < 2 ? 1 : 0.3;
-  Geo.pan(cam, -dx * step, -dy * step);
-  if (rest < 0.02 && off < 2) { fly = null; return moved(); }
-  // Never zoom so fast that the target slips off the screen.
-  const most = off < 2 ? 3 : Math.max(0, Math.log2(Math.min(W, H) / 2 / (off * 0.7)));
-  Geo.zoom(cam, 2 ** Math.min(rest, most, Math.max(0.05, rest * 0.08)), 0, 0, least);
+  const deep = cam.l + Math.log2(cam.s / least);
+  if (deep < 0.02) { cam = Geo.view(least); fly = false; return moved(); }
+  Geo.zoom(cam, 2 ** -Math.min(deep, Math.max(0.05, deep * 0.08)), 0, 0, least);
+  const x = Geo.edges(cam, 1e6), near = Math.min(1, 0.25 / Math.max(0.25, deep));
+  if (cam.l < 3) Geo.pan(cam, -(x[0] + x[2]) / 2 * near, -(x[1] + x[3]) / 2 * near);
   moved();
 }
