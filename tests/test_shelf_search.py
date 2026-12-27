@@ -4,6 +4,7 @@ played games on top. Kaikki and the categories mix the week's most played with t
 updated (#1058); the old sort menu is gone."""
 
 import json
+from datetime import date, timedelta
 
 import pytest
 
@@ -104,6 +105,27 @@ def test_the_default_order_lifts_the_weeks_most_played_and_the_latest_updated(si
         assert rows(page) == order
     finally:
         context.set_offline(False)
+
+
+def test_a_ribbon_tells_a_fresh_update_and_a_new_game(site, context):
+    ago = lambda n: str(date.today() - timedelta(days=n))
+    make_game(site.games, "tuore", [game_page("v1"), game_page("v2")], dates=["2026-01-01", ago(0)])
+    make_game(site.games, "eilinen", [game_page("v1"), game_page("v2")], dates=["2026-01-01", ago(1)])
+    make_game(site.games, "vanhempi", [game_page("v1"), game_page("v2")], dates=["2026-01-01", ago(2)])
+    make_game(site.games, "uutuus", [game_page("v1")], dates=[ago(0)], title="Uutuus jolla on oikein pitkä nimi hyllyssä")
+    page = shelf(site, context, {})
+    page.set_viewport_size({"width": 360, "height": 740})
+    seen = page.eval_on_selector_all(".shelf-row", "rs => Object.fromEntries(rs.map(r => [r.dataset.slug, r.querySelector('.ribbon')?.textContent]).filter(r => r[1]))")
+    assert seen == {"tuore": "Uusi päivitys", "eilinen": "Uusi päivitys", "uutuus": "Uusi peli"}
+    # A long name gives way: the ribbon stays whole, left of the play button.
+    tag = page.locator('.shelf-row[data-slug="uutuus"] .ribbon').bounding_box()
+    assert tag["x"] + tag["width"] <= page.locator('.shelf-row[data-slug="uutuus"] a.play').bounding_box()["x"]
+    # Under Viimeksi pelatut too.
+    page.evaluate("localStorage.setItem('ai-pelit:_hylly:viimeksi', JSON.stringify(['tuore', 'vanhempi']))")
+    page.reload()
+    page.wait_for_selector(".recent-games")
+    assert page.locator('.recent[data-slug="tuore"] .ribbon').inner_text() == "Uusi päivitys"
+    assert page.locator('.recent[data-slug="vanhempi"] .ribbon').count() == 0
 
 
 def test_search_finds_names_and_descriptions_and_lasts_until_the_app_closes(site, context):

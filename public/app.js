@@ -49,6 +49,17 @@
     ]);
   }
 
+  // The ribbon on a game whose newest version came today or yesterday (#1058), by the phone's own
+  // calendar. Two days only: shared changes update every game within a few days, and a ribbon on
+  // each would tell nothing. A game's first version is a new game, not an update.
+  function ribbon(game) {
+    var d = new Date();
+    d.setDate(d.getDate() - 1);
+    var since = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(function (n) { return String(n).padStart(2, '0'); }).join('-');
+    if (latest(game).date < since) return null;
+    return el('span', { class: 'ribbon', text: game.versions.length > 1 ? 'Uusi päivitys' : 'Uusi peli' });
+  }
+
   // The shelf (#523): every game is one short row, athletics events too. Above the rows, the
   // games this phone played last, a search box and buttons: Kaikki, Uudet, Päivitetyt, then the
   // categories (CATEGORIES in scripts/build.py). Everything runs on the phone from catalog.json.
@@ -57,7 +68,7 @@
     return el('li', { class: 'shelf-row', 'data-slug': game.slug }, [
       el('a', { class: 'shelf-row-main', href: '#/' + game.slug }, [
         thumb(game, 'thumb small', 36, 48),
-        el('div', {}, [el('h2', { text: game.title }), metaLine(game)]),
+        el('div', {}, [el('div', { class: 'shelf-name' }, [el('h2', { text: game.title }), ribbon(game)]), metaLine(game)]),
       ]),
       el('a', { class: 'button play', href: playUrl(game.slug, v.n), 'aria-label': 'Pelaa ' + game.title, text: '▶' }),
     ]);
@@ -141,7 +152,7 @@
     try { slugs = JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) {}
     var tiles = (Array.isArray(slugs) ? slugs : []).map(gameOf).filter(Boolean).slice(0, 8).map(function (g) {
       return el('a', { class: 'recent', href: playUrl(g.slug, latest(g).n), 'data-slug': g.slug, 'aria-label': 'Pelaa ' + g.title }, [
-        el('span', { class: 'recent-pic' }, [thumb(g, 'thumb', 92, 123), el('span', { class: 'recent-play', text: '▶' })]),
+        el('span', { class: 'recent-pic' }, [thumb(g, 'thumb', 92, 123), ribbon(g), el('span', { class: 'recent-play', text: '▶' })]),
         el('span', { class: 'recent-name', text: g.title }),
       ]);
     });
