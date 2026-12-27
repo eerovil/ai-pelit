@@ -13,7 +13,7 @@ const Deal=(()=>{
     !(q===3 && asked.q!==3 || asked.sent && q===asked.q));
   // Everybody and everything of the side tasks the hero could turn to here, the nearest first.
   function around(h) {
-    if(!game.sword || h.path.danger || Satchel.danger(h)) return [];
+    if(h.path.danger || Satchel.danger(h)) return [];
     const out=[];
     for(const e of Saga.local(game)) {
       const j=Saga.job(e,h.path,h.lvl), t=j.target;

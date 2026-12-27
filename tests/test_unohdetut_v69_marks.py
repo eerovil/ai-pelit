@@ -14,13 +14,13 @@ TOOLS = r"""async()=>{
   AiPelitAsut3d.figure=(...a)=>one??=make(...a); G3D.dress(null); AiPelitAsut3d.figure=make;
   window.beat69=(n=1)=>{ for(let i=0;i<n;i++) { if(peace) game.foes=[]; IlpoScene.frame(1/30); G3D.draw(game,1/30,performance.now()); hud(1/30,true); } };
   beat69(); let scene=one; while(scene.parent) scene=scene.parent; window.scene69=scene; window.figure69=one; window.T69=T;
-  window.goto69=async(area,x,z,{chapter,q=0}={})=>{
+  window.goto69=async(area,x,z,{chapter,q=0,sword=true}={})=>{
     for(let n=2;n<=Math.max(chapter,Land.chapter(area));n++) await Chapters.load(n);
     if(mode==='talk') { mode='play'; talkTo=null; $('talk').hidden=true; Deal.check(); }
     sim.change(player,()=>{
       const g=player.g, b=player.h.path, outside=Land.outside(area), o=outside?Land.point({area,x:x*CELL,z:z*CELL}):{x:x*CELL,z:z*CELL};
       for(const k of ['mill','sun','field','thread']) delete g[k];
-      Object.assign(g,{chapter,q,sword:true,fire:true,open:true,through:13,sampo:true,...(chapter>4?{first:1,seen:1}:{first:0,seen:0}),...(chapter>=9?{mill:1}:{}),...(chapter>=13?{sun:1}:{})});
+      Object.assign(g,{chapter,q,sword,fire:true,open:true,through:13,sampo:true,...(chapter>4?{first:1,seen:1}:{first:0,seen:0}),...(chapter>=9?{mill:1}:{}),...(chapter>=13?{sun:1}:{})});
       delete b.branches; delete b.witnesses;
       if(chapter===9) { b.branches={9:q>1?[7,7,7,0,0]:[0,0,0,0,0]}; if(q===5) b.witnesses=7; }
       if(chapter>9) Object.assign(b,{branches:{9:[7,7,7,0,0]},witnesses:7});
@@ -181,6 +181,25 @@ def test_the_story_and_the_weapon_come_first(hero):
     assert got["then"] == "giver0" and got["side"] == "Martta"
     assert got["calm"] == "giver3" and got["open"] == "talk"
     assert got["danger"] == ["play", None, None, 0] and got["blow"] == 1
+
+
+@pytest.mark.parametrize("q", [0, 1, 2, 3])
+def test_before_the_sword_the_marked_two_answer_too(hero, q):
+    """A new player's first minutes: the story talk first, then the side task, on the same button."""
+    p = hero()
+    got = p.evaluate(r"""async q=>{ const out=[];
+      for(const [who,i] of [['martta',0],['lyyli',1]]) {
+        const e=Saga.tasks(1)[i]; let told=false;
+        await goto69('kyla',e.giver.x,e.giver.z+.5,{chapter:1,q,sword:false}); Stage.settled(); pass69(1100); beat69(12);
+        const o=Land.point({area:'kyla',x:e.giver.x*CELL,z:e.giver.z*CELL}), mark=marks69().some(([x,z])=>Math.hypot(x-o.x,z-o.z)<.1);
+        // Hearing one may move the story on, and then there is a second thing to hear.
+        for(let n=0;n<3 && offer===who;n++) { press69(); told=mode==='talk' && !Deal.open; read69(); Stage.settled(); pass69(1100); beat69(12); }
+        const side=offer, label=Deal.facing(game.heroes[0])?.label; press69(); const words=said69(); choose69('Ota tehtävä');
+        out.push([game.sword,mark,told,side,label,words[0],words[2].join(),job69(i).q]); }
+      return out; }""", q)
+    for i, (name, row) in enumerate(zip(("Martta", "Lyyli"), got)):
+        assert row == [False, True, True, f"giver{i}", "Puhu", name, "Ota tehtävä,Ei nyt", 1], got
+    assert not p.errors
 
 
 def test_a_full_bag_waits_and_choices_are_asked_in_the_talk(hero):
