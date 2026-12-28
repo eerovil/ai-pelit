@@ -427,7 +427,7 @@ def test_the_back_chip_goes_up_past_the_room_page(phones):
     host, code = make_room(phones)
     game(host).locator("#ai-pelit-back").click()
     game(host).locator("#ai-pelit-takaisin").click()
-    host.wait_for_url(re.compile(r"/#/?$|/#/huonetesti$"))
+    host.wait_for_url(re.compile(r"/#/?$|/huonetesti$"))
     host.wait_for_timeout(300)
     # Alone in it, the host's room went with it.
     assert code not in phones.relay.rooms

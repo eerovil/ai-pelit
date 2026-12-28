@@ -1,7 +1,7 @@
 {
-  "name": "AI-pelit",
+  "name": "Pelit",
   "short_name": "Pelit",
-  "description": "Tekoälyn tekemiä kännykkäpelejä. Jokainen versio on pelattavissa.",
+  "description": "Suomenkielisiä pelejä kännykälle, yksin tai kavereiden kanssa. Avaa linkki ja pelaa heti.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

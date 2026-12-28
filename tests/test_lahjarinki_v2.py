@@ -138,7 +138,7 @@ def test_solo(site, context, width, height):
     context.set_offline(False)
     p.tap("#ai-pelit-back")
     p.tap("#ai-pelit-takaisin")
-    p.wait_for_url("**/#/lahjarinki")
+    p.wait_for_url("**/lahjarinki")
     p.go_back()
     p.wait_for_selector('.shelf-row[data-slug="lahjarinki"]')
     assert not errors

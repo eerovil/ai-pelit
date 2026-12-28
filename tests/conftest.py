@@ -309,6 +309,8 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         local = super().translate_path(path)
+        if not os.path.exists(local) and os.path.isfile(local + ".html"):
+            return local + ".html"  # as Cloudflare Pages serves a game's own address (#1073)
         if local.startswith(os.path.join(self.directory, "lib", "")) and not os.path.exists(
                 os.path.join(self.directory, "lib")):
             return str(ROOT / "public") + local[len(self.directory):]

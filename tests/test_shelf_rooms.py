@@ -36,7 +36,7 @@ def test_the_shelf_lists_open_rooms_on_the_newest_version_and_a_tap_joins(site, 
     page.click('.room[data-code="PELI"] a')
     page.wait_for_url("**/games/pallopeli/v2/?huone=PELI")
     page.go_back()
-    page.wait_for_url(f"{site.url}#/pallopeli")
+    page.wait_for_url(f"{site.url}pallopeli")
     page.go_back()
     page.wait_for_url(site.url)
 
@@ -80,7 +80,7 @@ def test_the_list_updates_while_the_shelf_shows_and_after_a_round_trip(site, con
     # Away on a game's page the list is not read; back on the shelf it is read again at once,
     # and only one refresh keeps going (no second timer from the earlier shelf).
     page.click('.shelf-row[data-slug="pallopeli"] .shelf-row-main')
-    page.wait_for_url(f"{site.url}#/pallopeli")
+    page.wait_for_url(f"{site.url}pallopeli")
     before = len(reads)
     page.clock.run_for(30_000)
     assert len(reads) == before
