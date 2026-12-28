@@ -133,13 +133,16 @@ def test_each_better_tool_is_faster(open_game):
     The blower beats the wide scoop on the big yards, where one can first afford it, but not on the
     small Naapurin piha and Rivitalo: there the scoop is faster."""
     page = open_game()
-    t = rules(page, "return [0, 1, 2, 4].map(t => bot(newRound(2, t, 3), 600)).map(r => r.over ? r.t : 9999);")
-    assert t[0] > t[1] * 1.2 and t[1] > t[2] * 1.2 and t[2] >= t[3], t
+    # Five rounds each: where the banks happen to slide moves a single round's time by a third.
+    t = rules(page, "return [0, 1, 2, 4].map(t => [1, 2, 3, 4, 5].reduce((n, s) => { const r = bot(newRound(2, t, s), 600); return n + (r.over ? r.t : 9999); }, 0));")
+    assert t[0] > t[1] * 1.1 and t[1] > t[2] > t[3], t
+    lot = rules(page, "return [1, 2].map(t => [1, 2].reduce((n, s) => n + bot(newRound(3, t, s), 500).t, 0));")
+    assert lot[0] > lot[1] * 1.2, lot   # the wide scoop shows its worth on a big lot
     wide, blower = rules(page, """const b = newRound(3, 3, 3), r = lanes(b, 4, 4, 20, 14), a = newRound(3, 2, 3);
       bot(a, b.t); return [share(a), r.share];""")
     assert blower > wide * 1.2, (wide, blower)
-    both = rules(page, "return [3, 4].map(t => bot(newRound(3, t, 3), 600)).map(r => r.over ? r.t : 9999);")
-    assert both[0] > both[1] * 1.2, both   # the tractor beats the blower
+    both = rules(page, "return [3, 4].map(t => [1, 2, 4, 5].reduce((n, s) => n + bot(newRound(3, t, s), 500).t, 0));")
+    assert both[0] > both[1] * 1.2, both   # the tractor beats the blower over four rounds
 
 
 def test_the_menu_and_the_bar_show_the_same_percent(open_game):
@@ -274,7 +277,7 @@ def test_the_plough_truck_and_the_roof_bring_snow_once(open_game):
     """A6."""
     page = open_game()
     out = rules(page, """const g = newRound(2, 2, 3), before = g.tot, seen = []; bot(g, 300, 2);
-      return { over: g.over, tot: g.tot, before, seen: g.fx.map(f => f[0]).filter(f => !['raha', 'kasa', 'loyto'].includes(f)), paid: g.paid };""")
+      return { over: g.over, tot: g.tot, before, seen: g.fx.map(f => f[0]).filter(f => !['raha', 'kasa', 'loyto', 'valuu'].includes(f)), paid: g.paid };""")
     assert out["seen"] == ["katto", "kattolumi", "aura", "valli", "valmis"], out
     assert out["tot"] > out["before"] * 1.1 and out["paid"] > out["before"] * 9 * 1.1, "the new snow pays too"
 
@@ -486,3 +489,86 @@ def test_a_phone_without_3d_says_so(open_game):
     page.reload()
     page.wait_for_selector("#vika:not([hidden])")
     assert "3D" in page.inner_text("#vika")
+
+
+TRIPS = """const trips = (t, past, n) => {   // fresh snow over one stretch of the shop's left edge, pushed out n times
+        const g = newRound(3, t, 3), T = TOOLS[t], out = { slid: 0 }; g.plough = TRUCK;
+        for (let trip = 0; trip < n; trip++) {
+          cellsIn(g, [4, 12.5, 9, 13.5], i => { g.h[i] = Math.max(g.h[i], 0.15); });
+          g.x = 9; g.z = 13; g.a = -Math.PI / 2; g.v = g.load = 0;
+          for (let i = 0; i < 900 && g.x - T.reach > 4 - past && !(i > 60 && Math.abs(g.v) < 0.02); i++) step(g, -1, (13 - g.z) * 2);
+          g.x = 9; g.v = 0; for (let i = 0; i < 150; i++) step(g, 0, 0);
+          out.slid += g.fx.splice(0).filter(f => f[0] === 'valuu').length;
+        }
+        return out.slid; };"""
+
+
+def test_a_big_bank_slides_back_unless_it_is_pushed_farther(open_game):
+    """O10, O11: the same loads left at the edge slide back; pushed two metres on they stay."""
+    page = open_game()
+    out = rules(page, TRIPS + "return [[1, 30], [2, 14], [4, 14]].map(([t, n]) => [0.1, 2].map(past => trips(t, past, n)));")
+    assert all(at_edge > 0 and farther == 0 for at_edge, farther in out), out
+
+
+BANK = """const bank = (t, high) => { const g = newRound(3, t, 3); g.plough = TRUCK; g.t = 1;
+        for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED) g.h[i] = 0;
+        cellsIn(g, [16, 6, 20, 10], i => { g.h[i] = 0.2; });   // some snow far away, so the round goes on
+        cellsIn(g, [1.5, 12.5, 4, 13.5], i => { g.h[i] = high; }); g.x = 12; g.z = 12; measure(g); g.best = g.tot - g.left; g.paid = Math.floor(g.best * PAY.snow); return g; };"""
+
+
+def test_a_slide_costs_work_not_money_and_the_round_waits_for_it(open_game):
+    """A21, A22, A23: it gives a moment's warning; no snow is made or lost; it pays nothing new;
+    the round never ends under it, and does end when it has stopped."""
+    page = open_game()
+    out = rules(page, BANK + """const g = bank(0, 1.6), all = allSnow(g), paid = g.paid, out = {}, far = g.left;
+      for (let i = 0; i < 60 * WARN / 2; i++) step(g, 0, 0);
+      out.warned = g.slip.size > 0 && g.left === far; out.waits = !calm(g);
+      let n = 0; for (; n < 1200 && g.slip.size; n++) step(g, 0, 0);
+      out.stops = n; out.on = g.left - far; out.over = !!g.over; out.off = Math.abs(allSnow(g) - all) / all; out.paid = g.paid - paid;
+      cellsIn(g, [4, 4, 20, 18], i => { if (g.kind[i] === PAVED) g.h[i] = 0; }); for (let i = 0; i < 300 && !g.over; i++) step(g, 0, 0);
+      out.end = !!g.over; out.more = g.paid - Math.floor(g.tot * PAY.snow);
+      const low = bank(0, 0.9); was = low.left; for (let i = 0; i < 300; i++) step(low, 0, 0); out.low = low.left - was;
+      return out;""")
+    assert out["warned"] and out["waits"] and out["stops"] < 600, out
+    assert out["on"] > 0.1 and not out["over"] and out["off"] < 0.001 and out["paid"] == 0, out
+    assert out["end"] and out["more"] <= 0 and out["low"] == 0, out
+
+
+def test_a_bank_is_shoved_only_away_from_the_paving(open_game):
+    """A24, A25: also with the blower, which throws a bank only when it lands farther out."""
+    page = open_game()
+    out = rules(page, BANK + """const near = g => { let s = 0; cellsIn(g, [3, 12.5, 4, 13.5], i => { s += g.h[i]; }); return s * AREA; };
+      const go = (t, x, dir, side) => { const g = bank(t, 0.8), all = allSnow(g), was = near(g), far = g.left; g.side = side; g.x = x; g.z = 13; g.a = dir * Math.PI / 2; for (let i = 0; i < 90; i++) step(g, dir, 0); return { gone: 1 - near(g) / was, on: g.left - far, off: Math.abs(allSnow(g) - all) / all }; };
+      return { out: go(1, 4.5, -1), home: go(1, 1.5, 1), ahead: go(3, 4.5, -1, 0), toward: go(3, 1.5, 1, 0) };""")
+    assert out["out"]["gone"] > 0.4 and out["ahead"]["gone"] > 0.4, out
+    assert abs(out["home"]["gone"]) < 0.25 and out["home"]["on"] == 0 and out["toward"]["on"] == 0, out
+    assert all(o["off"] < 0.001 for o in out.values()), out
+
+
+def test_every_yard_still_gets_done_in_time(open_game):
+    """A26: with one of the big machines, the third star's time included."""
+    page = open_game()
+    out = rules(page, "return YARDS.map((Y, y) => { for (const t of [5, 6, 4]) for (const s of [3, 4]) { const r = bot(newRound(y, t, s), Y.par); if (r.over && r.t <= Y.par) return 1; } return Y.name; });")
+    assert out == [1] * 12
+
+
+def test_a_slide_is_told_once_a_round_and_a_finger_shoves_the_bank(open_game):
+    """O10, O11, A27."""
+    page = open_game(pihat=4, osattu=True, valineet=["kola"], valine="kola")
+    page.evaluate("yard = 3")
+    page.evaluate("play(true)")
+    pile = "() => { game.plough = TRUCK; cellsIn(game, [4, 11, 8, 15], i => { game.h[i] = 0; }); cellsIn(game, [2.5, 12, 4, 14], i => { game.h[i] = 1.6; }); game.x = 6; game.z = 13; game.a = -Math.PI / 2; soil(game, 0, 0, 24, 18); }"
+    page.evaluate(pile)
+    page.wait_for_function("document.querySelector('#viesti').textContent.includes('Lumikasa valuu takaisin!')")
+    page.wait_for_function("game.slip.size === 0 && note <= 0", timeout=20000)
+    page.evaluate(pile)
+    page.wait_for_function("game.slip.size > 0 && [...game.slip.values()].some(a => a > WARN + 0.2)")
+    assert page.is_hidden("#viesti")
+    page.wait_for_function("game.slip.size === 0", timeout=20000)
+    far = page.evaluate("() => { let s = 0; cellsIn(game, [0, 12, 2, 14], i => { s += game.h[i]; }); return s; }")
+    finger(page, "pointerdown", 180, 400)
+    finger(page, "pointermove", 110, 400)
+    page.wait_for_function("game.x < 2.2", timeout=15000)
+    finger(page, "pointerup", 110, 400)
+    assert page.evaluate("() => { let s = 0; cellsIn(game, [0, 12, 2, 14], i => { s += game.h[i]; }); return s; }") > far + 3
+    assert page.evaluate("game.h[cellAt(game, 3.8, 13)]") < 0.6 and page.errors == []

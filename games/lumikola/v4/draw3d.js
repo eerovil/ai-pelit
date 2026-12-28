@@ -20,8 +20,10 @@ function fuse(T, parts) {
   for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) out.setAttribute(k, new T.Float32BufferAttribute(a, 3));
   return out;
 }
-// How high a bank is drawn: packed snow, so the tallest banks do not hide the yard.
-const high = h => (h < 0.5 ? h : 0.5 + (h - 0.5) * 0.45);
+// How high a bank is drawn: true up to the height where it slides, lower above it, so the tallest do not hide the yard.
+const high = h => (h < TALL ? h : TALL + (h - TALL) * 0.45);
+// A bank beside the paving gets a blue shade as it nears the height where it slides.
+const heavy = h => clamp((h - 0.45) / (TALL - 0.45), 0, 1);
 
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
@@ -136,26 +138,28 @@ window.THREE_LIB.then(T => {
     }
     G.add(model(k.parts));
     // The snow: one sheet whose points sit on the corners of the cells.
-    const nx = g.nx + 1, nz = g.nz + 1, geo = new T.BufferGeometry(), pos = new Float32Array(nx * nz * 3), nor = new Float32Array(nx * nz * 3), tint = new Float32Array(nx * nz * 3), idx = new Uint32Array(g.nx * g.nz * 6);
+    const nx = g.nx + 1, nz = g.nz + 1, geo = new T.BufferGeometry(), pos = new Float32Array(nx * nz * 3), nor = new Float32Array(nx * nz * 3), tint = new Float32Array(nx * nz * 3), bank = new Uint8Array(nx * nz), idx = new Uint32Array(g.nx * g.nz * 6);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = (j * nx + i) * 3; pos[q] = i * CELL; pos[q + 2] = j * CELL; nor[q + 1] = 1; tint.set(kindAt(g, (i - 0.5) * CELL, (j - 0.5) * CELL) === PAVED && kindAt(g, (i + 0.5) * CELL, (j + 0.5) * CELL) === PAVED ? [0.72, 0.84, 1] : [0.94, 0.97, 1], q); }
+    for (let q = 0; q < bank.length; q++) bank[q] = tint[q * 3] > 0.9 ? 1 : 0;
     for (let j = 0, q = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) { const a = j * nx + i; idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], q); q += 6; }
     geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('color', new T.BufferAttribute(tint, 3)); geo.setIndex(new T.BufferAttribute(idx, 1));
     const snow = new T.Mesh(geo, sheet); snow.receiveShadow = true; snow.frustumCulled = false; G.add(snow);
     // The cars stand in the middle of their own group, their front toward the road; a visitor comes in front first.
     const cars = Y.cars ? Y.cars.map((q, i) => { const c = kit(); car(c, [-1, -2, 1, 2], ['#3f79b5', '#e8c22a'][i % 2]); const m = model(c.parts); m.position.set((q.box[0] + q.box[2]) / 2, 0, 0); if (q.visit) m.rotation.y = Math.PI; G.add(m); return m; }) : [];
-    scene.add(G); yard = { of: g, group: G, snow, nx, nz, cars, packed: null };
+    scene.add(G); yard = { of: g, group: G, snow, nx, nz, bank, cars, packed: null, shade: new Float32Array(nx * nz) };
     g.dirty = [0, 0, Y.w, Y.d];
   }
   // Moves the points of the sheet whose snow changed. Bare ground: the sheet dips under it.
   function drift(g) {
     const d = g.dirty; if (!d) return; g.dirty = null;
-    const { nx, nz, snow } = yard, C = g.hard && snow.geometry.attributes.color, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
+    const { nx, nz, snow } = yard, C = snow.geometry.attributes.color, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
     const i0 = clamp(Math.floor(d[0] / CELL) - 1, 0, nx - 1), i1 = clamp(Math.ceil(d[2] / CELL) + 1, 0, nx - 1), j0 = clamp(Math.floor(d[1] / CELL) - 1, 0, nz - 1), j1 = clamp(Math.ceil(d[3] / CELL) + 1, 0, nz - 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       let s = 0, n = 0, firm = 0;
-      for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.kind[b * g.nx + a] !== SOLID) { s += g.h[b * g.nx + a]; n++; if (C && g.hard[b * g.nx + a] > 0) firm++; }
-      if (C && (yard.packed || (yard.packed = new Uint8Array(nx * nz)))[j * nx + i] !== firm) { yard.packed[j * nx + i] = firm; C.setXYZ(j * nx + i, 0.72 - firm * 0.09, 0.84 - firm * 0.05, 1); C.needsUpdate = true; }
-      const h = n ? s / n : 0;
+      for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.kind[b * g.nx + a] !== SOLID) { s += g.h[b * g.nx + a]; n++; if (g.hard && g.hard[b * g.nx + a] > 0) firm++; }
+      if (g.hard && (yard.packed || (yard.packed = new Uint8Array(nx * nz)))[j * nx + i] !== firm) { yard.packed[j * nx + i] = firm; C.setXYZ(j * nx + i, 0.72 - firm * 0.09, 0.84 - firm * 0.05, 1); C.needsUpdate = true; }
+      const h = n ? s / n : 0, q = j * nx + i, dark = yard.bank[q] ? heavy(h) : 0;
+      if (Math.abs(dark - yard.shade[q]) > 0.03 || (!dark && yard.shade[q])) { yard.shade[q] = dark; C.setXYZ(q, 0.94 - dark * 0.42, 0.97 - dark * 0.32, 1 - dark * 0.1); C.needsUpdate = true; }
       P.array[(j * nx + i) * 3 + 1] = h < 0.006 ? -0.06 : high(h) + (h > 0.05 ? Math.sin(i * 1.9 + j * 0.7) * Math.cos(j * 1.3) * 0.012 : 0);
     }
     const y = (i, j) => P.array[(clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)) * 3 + 1];

@@ -71,7 +71,7 @@ function stickInput() {
 }
 
 // ---- The round ----
-let acc = 0, last = null, note = 0, stride = 0, find = null, findT = 0, coins = [], grit = 0;
+let acc = 0, last = null, note = 0, stride = 0, find = null, findT = 0, coins = [], grit = 0, slid = -9, warned = null;
 const show = (id, on) => { if ($(id).hidden === on) $(id).hidden = !on; };
 const put_ = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 function tell(big, small, t) { const [b, s] = $('viesti').children; put_(b, big); put_(s, small || ''); note = t || 3; show('viesti', true); }
@@ -81,7 +81,7 @@ function play(fresh) {
 }
 function events_() {
   const g = game, Y = YARDS[g.y], T = TOOLS[g.tool], bx = g.x + Math.sin(g.a) * T.reach, bz = g.z + Math.cos(g.a) * T.reach;
-  for (const [f, n, x, z] of g.fx.splice(0)) {
+  for (const [f, n, x, z, w] of g.fx.splice(0)) {
     if (f === 'raha') { money += n; const q = coins[coins.length - 1]; if (q && q.t < 0.35) q.n += n; else coins.push({ n, t: 0, x: bx, z: bz }); }
     if (f === 'kasa') { sfx('hiekka', 0.22, 1.1); G3D.puff(10, bx, 0.3, bz, Math.sin(g.a) * 1.6, 1.8, Math.cos(g.a) * 1.6, 2); }
     if (f === 'aura') { tell('Aura-auto tulee!', 'Kohta pihan suulla on valli'); if (S && !roar) roar = S.loop('moottori', { vol: 0.12, rate: 0.6 }); }
@@ -93,6 +93,10 @@ function events_() {
     if (f === 'autotulee') { tell('Auto tulee!', 'Se käy vain nopeasti', 2.5); sfx('moottori', 0.2, 0.8); }
     if (f === 'tuut') sfx('torvi', 0.2, 1.3);
     if (f === 'autolumi') { const b = Y.cars[n].box; sfx('tomahdys', 0.25, 1); G3D.puff(26, (b[0] + b[2]) / 2, 1.5, (b[1] + b[3]) / 2, 0, 0.6, -1, 2.6, 1.3); }
+    if (f === 'valuu') {   // n, x: the bank's place; z, w: toward the paving
+      G3D.puff(5, n, 0.8, x, z * 7, 1, w * 7, 1.6, 1.4); if (g.t - slid > 1 || g.t < slid) { slid = g.t; sfx('tomahdys', 0.3, 0.7); }
+      if (warned !== g) { warned = g; tell('Lumikasa valuu takaisin!', 'Työnnä kasa kauemmas reunan yli', 4); }
+    }
     if (f === 'loyto') found(g, n, x, z);
     if (f === 'valmis') { over(); return; }
   }
@@ -225,6 +229,9 @@ function tick() {
   // The thrown snow flies in an arc to where the rules put it.
   if (g.toss > 0.0008 && g.land && Math.random() < 0.9) { const t = 0.85; G3D.puff(3, bx, 1.2, bz, (g.land[0] - bx) / t, 2.5, (g.land[1] - bz) / t, 1.4, 1.1); }
   if (g.load > 0 && Math.abs(g.v) > 1) { grit += STEP; if (grit > 0.5) { grit = 0; sfx('hiekka', 0.05, 0.6); } }
+  // A bank shoved farther out rolls ahead of the tool; one about to slide drops crumbs first.
+  if (g.shove > 0.002) { if (Math.random() < 0.3) G3D.puff(1, bx + s * 0.4, 0.5, bz + k * 0.4, s * 1.4, 1.5, k * 1.4, 1.6, 1); if ((grit += STEP) > 0.4) { grit = 0; sfx('hiekka', 0.12, 0.8); } }
+  for (const [i, age] of g.slip) if (Math.random() < (age < WARN ? 0.12 : 0.2)) G3D.puff(1, (i % g.nx + 0.5) * CELL, 0.75, (Math.floor(i / g.nx) + 0.5) * CELL, 0, 0.8, 0, 1.4, 0.8);
   if (g.grind && Math.random() < 0.06) { sfx('rouske', 0.12); G3D.puff(3, bx, 0.3, bz, 0, 1.4, 0, 2, 0.7); }
   if (!taught && g.best > 0.3) { taught = true; save('osattu', true); }
   if (T.toss) motor('humina', 0.1 + Math.min(0.1, g.toss * 10), 1.1 + Math.min(0.4, g.toss * 25)); else if (T.drive) motor('moottori', 0.08 + Math.abs(g.v) * 0.015, 0.7 + Math.abs(g.v) * 0.16); else motor('', 0, 1);
