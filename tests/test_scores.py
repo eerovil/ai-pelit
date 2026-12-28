@@ -256,6 +256,40 @@ def test_the_admin_approves_names_and_the_shelf_says_how_many_wait(site, context
     page.wait_for_selector(".player")
 
 
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+def test_the_header_links_to_the_admin_page_on_the_admins_phone_only(site, context, fake, size):
+    site.build(ROOT / "games")
+    page = context.new_page()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.goto(site.url)
+    page.wait_for_selector(".shelf-row")
+    assert page.locator(".admin-link").count() == 0
+
+    # The key saved on the admin's page: the link is there with no name waiting, and on a game's page.
+    page.goto(f"{site.url}yllapito/#avain={ADMIN_KEY}")
+    page.wait_for_function("localStorage.getItem('ai-pelit:_yllapito:avain')")
+    page.goto(site.url)
+    page.wait_for_selector(".admin-link")
+    assert page.locator(".waiting-names").count() == 0
+    assert page.locator(".admin-link").get_attribute("aria-label") == "Ylläpito"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    link, friends = page.locator(".admin-link").bounding_box(), page.locator(".friends-link").bounding_box()
+    assert link["x"] + link["width"] <= friends["x"] and friends["x"] + friends["width"] <= size[0]
+    assert link["height"] >= 36
+    page.goto(f"{site.url}#/hiihto")
+    page.wait_for_selector(".game-head")
+    page.click(".admin-link")
+    page.wait_for_url("**/yllapito/")
+
+    # A key the server refuses is dropped, and Back shows the shelf without the link.
+    page.evaluate("localStorage.setItem('ai-pelit:_yllapito:avain', 'vanha')")
+    page.reload()
+    page.wait_for_function("!localStorage.getItem('ai-pelit:_yllapito:avain')")
+    page.go_back()
+    page.wait_for_selector(".game-head")
+    page.wait_for_function("!document.querySelector('.admin-link')")
+
+
 def test_the_shelf_shows_no_admin_link_without_the_key(site, context, fake):
     site.build(ROOT / "games")
     fake.players = {"a" * 32: {"name": "Aino", "status": "pending"}}

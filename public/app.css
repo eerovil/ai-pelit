@@ -64,6 +64,7 @@ p { margin: 0 0 6px; }
 /* Friends (#324, #1024): the header's link, grey while no friend plays, the page "Liity kaverin
    peliin" and the front page's list. */
 .friends-link { flex: none; margin-left: 10px; font-size: 15px; font-weight: 700; white-space: nowrap; text-decoration: none; padding: 9px 12px; border-radius: 10px; background: var(--card); line-height: 1.2; }
+.admin-link { flex: none; margin-left: 10px; font-size: 15px; text-decoration: none; padding: 9px 12px; border-radius: 10px; background: var(--card); line-height: 1.2; }
 .friends-link.none { filter: grayscale(1); opacity: .5; }
 .top .brand { margin-right: auto; }
 .friends-playing { margin: 0 0 18px; }

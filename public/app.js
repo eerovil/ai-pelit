@@ -505,10 +505,23 @@
       });
   }
 
+  // The key yllapito/ saved on the admin's phone, null on every other phone.
+  function adminKey() {
+    try { return localStorage.getItem('ai-pelit:_yllapito:avain'); } catch (e) { return null; }
+  }
+
+  // The header's link to yllapito/, on the admin's phone only (#1073).
+  function showAdminLink() {
+    var link = document.querySelector('.admin-link');
+    if (!adminKey()) { if (link) link.remove(); return; }
+    if (link) return;
+    var friends = document.querySelector('.friends-link');
+    friends.parentNode.insertBefore(el('a', { class: 'admin-link', href: 'yllapito/', 'aria-label': 'Ylläpito', title: 'Ylläpito', text: '⚙️' }), friends);
+  }
+
   // On the admin's phone only (it holds the key yllapito/ saved): how many nicknames wait.
   function showWaitingNames() {
-    var key = null;
-    try { key = localStorage.getItem('ai-pelit:_yllapito:avain'); } catch (e) {}
+    var key = adminKey();
     if (!key) return;
     fetch('api/admin/players', { headers: { 'x-admin-key': key } })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -899,6 +912,8 @@
     });
   }
   window.addEventListener('pageshow', function (e) { if (e.persisted) { openFromRoom(); render(); } });
+  // Every showing of the page, also Back from yllapito/, where the key may have been saved or dropped.
+  window.addEventListener('pageshow', showAdminLink);
   // Only once the page has loaded: a page still loading would open the game in place of B's page.
   if (document.readyState === 'complete') openFromRoom();
   else window.addEventListener('load', function () { setTimeout(openFromRoom); });
