@@ -23,6 +23,13 @@
       "note": "Kuusi uutta pihaa, kaksi uutta konetta, polanne, tuuli ja autot sekä lumen alta löytyvät aarteet.",
       "request": "Sitten tee lisää kenttiä tähän ja lisää kontenttia.",
       "issue": "eerovil/ai-pelit#1056"
+    },
+    {
+      "n": 4,
+      "date": "2026-12-28",
+      "note": "Liian korkea lumikasa valuu takaisin pihalle: työnnä se kauemmas reunan yli.",
+      "request": "Lisätään sellainen ominaisuus, että kun se lumikasaa, mitä sä työntelet, niin kun se kasvaa isoksi, niin se valuu sitten siihen tielle ja sun pitää jotenkin saada työnnettyä se sinne pitemmälle se lumi. Siis tarkoitan se, mikä on siellä rajojen ulkopuolella.",
+      "issue": "eerovil/ai-pelit#1056"
     }
   ]
 }
