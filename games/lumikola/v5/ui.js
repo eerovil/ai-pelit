@@ -20,7 +20,7 @@ const KEY = 'ai-pelit:lumikola:';
 function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
 const whole = (v, d) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : d);
-let money = whole(load('raha', 0), 0), open_ = clamp(whole(load('pihat', 1), 1), 1, YARDS.length), taught = load('osattu', false) === true;
+let money = whole(load('raha', 0), 0), open_ = clamp(whole(load('pihat', 1), 1), 1, YARDS.length), taught = load('osattu', false) === true, brushed = load('harjattu', false) === true;
 let owned = load('valineet', []); owned = TOOLS.map(t => t.id).filter((id, i) => !i || (Array.isArray(owned) && owned.includes(id)));
 let tool = Math.max(0, TOOLS.findIndex(t => t.id === load('valine', 'lapio'))); if (!owned.includes(TOOLS[tool].id)) tool = 0;
 let things = load('loydot', []); things = FINDS.map((f, i) => i).filter(i => Array.isArray(things) && things.includes(i));
@@ -49,21 +49,31 @@ window.OUTFIT = window.AiPelitAsut3d && AiPelitAsut3d.setup({ default: 'punainen
 
 // ---- The finger: a thumb anywhere on the picture steers ----
 const STICK = 50;
-let stick = null;
-function letGo() { stick = null; }
+let stick = null, hand = null;   // hand: the finger that brushes a car, and where on the car it was last
+function letGo() { stick = hand = null; }
+function sweep(e) {
+  const at = G3D.pick(e.clientX / W, e.clientY / H), was = hand.at || at; hand.at = at;
+  const off = wipe(game, ...was, ...at); if (!off) return;
+  hand.used = true; hand.off = (hand.off || 0) + off; const dx = clamp((at[0] - was[0]) * 12, -3, 3), dz = clamp((at[1] - was[1]) * 12, -3, 3);
+  G3D.puff(2, at[0], 1.5, at[1], dx, 1.4, dz, 1.4, 0.7);
+  if (hand.off > ROOF / 12) { hand.off = 0; sfx('lumi', 0.16, 1.2 + Math.random() * 0.3); }
+}
+function brush(n) { game.brush = n; letGo(); hud(); }
 c.addEventListener('pointerdown', e => {
-  if (mode !== 'play' || stick) return;
+  if (mode !== 'play' || stick || hand) return;
   e.preventDefault();
   try { c.setPointerCapture(e.pointerId); } catch (_) {}
+  if (game.brush >= 0) { hand = { id: e.pointerId, at: null }; sweep(e); return; }
   stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
 });
 c.addEventListener('pointermove', e => {
+  if (hand && e.pointerId === hand.id && mode === 'play' && game.brush >= 0) { sweep(e); return; }
   if (!stick || e.pointerId !== stick.id) return;
   stick.x = e.clientX; stick.y = e.clientY;
   const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), m = STICK * 1.5;
   if (d > m) { stick.x0 = stick.x - dx / d * m; stick.y0 = stick.y - dy / d * m; }
 });
-for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, e => { if (stick && e.pointerId === stick.id) stick = null; });
+for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, e => { if (stick && e.pointerId === stick.id) stick = null; if (hand && e.pointerId === hand.id) hand = null; });
 function stickInput() {
   if (!stick) return [0, 0];
   const dx = (stick.x - stick.x0) / STICK, dy = (stick.y - stick.y0) / STICK, m = Math.hypot(dx, dy);
@@ -77,7 +87,7 @@ const put_ = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 function tell(big, small, t) { const [b, s] = $('viesti').children; put_(b, big); put_(s, small || ''); note = t || 3; show('viesti', true); }
 function play(fresh) {
   if (fresh || !game || game.over) { game = newRound(yard, tool, Math.floor(Math.random() * 1000)); tell(YARDS[yard].name, YARDS[yard].news, 4); }
-  mode = 'play'; last = null; acc = 0; find = null; findT = 0; coins = []; letGo(); hideAll(); keep(); hud();
+  game.brush = -1; mode = 'play'; last = null; acc = 0; find = null; findT = 0; coins = []; letGo(); hideAll(); keep(); hud();
 }
 function events_() {
   const g = game, Y = YARDS[g.y], T = TOOLS[g.tool], bx = g.x + Math.sin(g.a) * T.reach, bz = g.z + Math.cos(g.a) * T.reach;
@@ -89,8 +99,10 @@ function events_() {
     if (f === 'katto') tell('Kattolumet putoavat!', 'Seinän vieressä on pian lunta');
     if (f === 'kattolumi') { sfx('tomahdys', 0.4, 0.6); const b = Y.roof; for (let i = 0; i < 14; i++) G3D.puff(6, b[0] + (b[2] - b[0]) * (i + 0.5) / 14, 1.6, b[1] + 0.6, 0, 0.5, 1.6, 2.4, 1.6); }
     if (f === 'tuuli') { tell('Tuulenpuuska!', 'Lunta tuiskuaa takaisin', 2.5); sfx('tuuli', 0.3); }
-    if (f === 'autolahtee') { tell('Auto lähtee', 'Katolta putoaa lunta', 2.5); sfx('moottori', 0.2, 0.8); }
+    if (f === 'autolahtee') { tell('Auto lähtee', n > 0 ? 'Katolta putoaa lunta' : 'Harjatulta katolta ei putoa mitään', 2.5); sfx('moottori', 0.2, 0.8); }
     if (f === 'autotulee') { tell('Auto tulee!', 'Se käy vain nopeasti', 2.5); sfx('moottori', 0.2, 0.8); }
+    if (f === 'autolumessa') tell('Auto on vielä luminen', 'Harjaa se, niin saat lisää rahaa', 3);
+    if (f === 'autopuhdas') { tell('Auto on puhdas!', '+' + brushPay(g.y) + ' € pihan laskuun', 3); sfx('onnistui', 0.3); brushed = true; save('harjattu', true); letGo(); keep(); }
     if (f === 'tuut') sfx('torvi', 0.2, 1.3);
     if (f === 'autolumi') { const b = Y.cars[n].box; sfx('tomahdys', 0.25, 1); G3D.puff(26, (b[0] + b[2]) / 2, 1.5, (b[1] + b[3]) / 2, 0, 0.6, -1, 2.6, 1.3); }
     if (f === 'valuu') {   // n, x: the bank's place; z, w: toward the paving
@@ -112,7 +124,7 @@ function found(g, n, x, z) {
 }
 function over() {
   const g = game, o = g.over, first = g.y + 2 > open_ && g.y + 1 < YARDS.length;
-  money += o.clean + o.fast; if (first) { open_ = g.y + 2; save('pihat', open_); }
+  money += o.clean + o.fast + o.cars; if (first) { open_ = g.y + 2; save('pihat', open_); }
   if (o.stars > (stars[g.y + 1] || 0)) { stars[g.y + 1] = o.stars; save('tahdet', stars); }
   tool = g.tool; save('valine', TOOLS[tool].id); keep();
   mode = 'end'; letGo(); quiet(); hideAll(); show('end', true); hud(); sfx('voitto', 0.3);
@@ -120,7 +132,7 @@ function over() {
   $('endTahdet').textContent = '⭐'.repeat(o.stars) + '☆'.repeat(3 - o.stars);
   $('endNote').textContent = o.stars === 3 ? YARDS[g.y].who + ' kiittää: puhdasta ja nopeasti!' : o.stars === 2 ? 'Puhdasta tuli! Kolmas tähti tulee ajasta ' + clock_(YARDS[g.y].par) + '.' : 'Toinen tähti tulee, kun piha on aivan puhdas.';
   const box = $('lasku'); box.textContent = '';
-  for (const [k, v] of [['Kolattu lumi', o.base], ...(g.extra ? [['Löydöt', g.extra]] : []), ['Puhdas piha', o.clean], ['Aika ' + clock_(g.t), o.fast], ['Rahaa nyt', money]]) { const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = (k === 'Rahaa nyt' ? '' : '+') + v + ' €'; d.append(a, b); box.append(d); }
+  for (const [k, v] of [['Kolattu lumi', o.base], ...(g.extra ? [['Löydöt', g.extra]] : []), ...(g.roofs.length ? [['Harjatut autot', o.cars]] : []), ['Puhdas piha', o.clean], ['Aika ' + clock_(g.t), o.fast], ['Rahaa nyt', money]]) { const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = (k === 'Rahaa nyt' ? '' : '+') + v + ' €'; d.append(a, b); box.append(d); }
   $('seuraava').textContent = lastYard ? 'Uusi lumi: ' + YARDS[yard].name : 'Seuraava: ' + YARDS[yard].name;
   const next = TOOLS.find(t => !owned.includes(t.id)), can = next && money >= next.price;
   $('endKauppa').textContent = !next ? '🛒 Kauppa' : can ? '🛒 Osta ' + next.name.toLowerCase() + '!' : '🛒 ' + next.name + ': puuttuu ' + (next.price - money) + ' €';
@@ -135,6 +147,7 @@ const purse = () => { for (const e of document.querySelectorAll('.kukkaro')) put
 let page = null;   // the half of the yards the menu shows; null: the one with the chosen yard
 function showMenu() {
   if (game && game.over) game = null;
+  if (game) game.brush = -1;
   keep(); mode = 'menu'; letGo(); quiet(); hideAll(); show('menu', true); hud(); purse();
   show('jatka', !!game); if (game) $('jatka').textContent = 'Jatka: ' + YARDS[game.y].name + ' ' + Math.min(100, Math.floor(share(game) / CLEAN * 100)) + ' %';
   const box = $('pihat'), at = page === null ? Math.floor(yard / 6) : page; box.textContent = '';
@@ -191,14 +204,16 @@ tap('aarteille', showThings); tap('aarteista', showMenu);
 tap('kaupasta', () => { if (back === 'end') { hideAll(); show('end', true); put_($('lasku').lastChild.lastChild, money + ' €'); $('endKauppa').textContent = '🛒 Kauppa'; $('endKauppa').style.background = ''; } else showMenu(); });
 tap('seuraava', () => play(true)); tap('valikko', showMenu); tap('valmis', () => { if (mode === 'play') { finish(game); events_(); } });
 $('vaihda').addEventListener('click', change);
+$('harjaa').addEventListener('click', () => { if (mode !== 'play') return; sfx('naksu', 0.3); brush(game.brush >= 0 ? -1 : carNear(game)); });
 $('puoli').addEventListener('click', () => { if (mode === 'play') { game.side = game.side === 1 ? 0 : game.side === 0 ? -1 : 1; sfx('naksu', 0.3); hud(); } });
 
 // ---- What the screen tells: written only when it changes ----
 let face = -1;
 function hud() {
-  const g = game, on = mode === 'play' && !!g;
-  show('hud', on); show('tauko', on); show('vaihda', on && owned.length > 1); show('puoli', on && !!TOOLS[g.tool].toss); show('valmis', on && share(g) >= DONE && calm(g));
-  if (!on) return;
+  const g = game, play_ = mode === 'play' && !!g, busy = play_ && g.brush >= 0, on = play_ && !busy, car = on ? carNear(g) : -1;
+  show('hud', play_); show('tauko', play_); show('harjaa', busy || car >= 0); show('vaihda', on && owned.length > 1); show('puoli', on && !!TOOLS[g.tool].toss); show('valmis', on && share(g) >= DONE && calm(g));
+  if (!play_) return;
+  if (busy || car >= 0) { const [b, t] = $('harjaa').children; $('harjaa').classList.toggle('kesken', busy); put_(b, busy ? '✕' : '🧹'); put_(t, busy ? 'Lopeta' : 'Harjaa'); }
   const p = Math.floor(share(g) / CLEAN * 100); put_($('raha'), money + ' €'); put_($('osuus'), Math.min(100, p) + ' %'); $('palkki').firstChild.style.width = Math.min(100, p) + '%';
   if (face !== g.tool && owned.length > 1) { const src = picture(g.tool); if (src) { $('vaihda').firstChild.src = src; face = g.tool; } }
   if (TOOLS[g.tool].toss) { const [x, z] = toward(g), [b, t] = $('puoli').children; b.style.transform = 'rotate(' + Math.round(Math.atan2(x, -z) * 180 / Math.PI) + 'deg)'; put_(t, g.side ? 'Sivulle' : 'Eteen'); }
@@ -206,8 +221,10 @@ function hud() {
 const text = (t, x, y, size, col) => { cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(16,40,72,.9)'; cx.strokeText(t, x, y); cx.fillStyle = col || '#fff'; cx.fillText(t, x, y); };
 const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };
 function overlay(g, dt) {
+  if (g.brush >= 0) { if (!brushed && !(hand && hand.used)) text('Pyyhi lumi pois sormella', W / 2, H * (LAND ? 0.9 : 0.86), 20); }
+  else autos(YARDS[g.y]).forEach((b, n) => { if (!dirty(g, n)) return; const [u, v] = G3D.at((b[0] + b[2]) / 2, 2.1, (b[1] + b[3]) / 2); text('🧹 +' + brushPay(g.y) + ' €', u * W, v * H, 17, '#ffd23f'); });
   if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(24,52,88,.5)'; cx.lineWidth = 3; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(24,52,88,.55)'); }
-  else if (!taught) { text('Vedä sormella', W / 2, H * 0.78, 22); text('ja työnnä lumi reunan yli', W / 2, H * 0.78 + 25, 16); }
+  else if (!taught && g.brush < 0) { text('Vedä sormella', W / 2, H * 0.78, 22); text('ja työnnä lumi reunan yli', W / 2, H * 0.78 + 25, 16); }
   coins = coins.filter(q => (q.t += dt) < 1.1);
   for (const q of coins) { const [u, v] = G3D.at(q.x, 0.9, q.z); cx.globalAlpha = clamp(2.4 - q.t * 2.2, 0, 1); text('+' + q.n + ' €', u * W, v * H - q.t * 46, 21, '#ffd23f'); if (q.pic) text(q.pic, u * W, v * H - q.t * 46 - 34, 38); cx.globalAlpha = 1; }
   // Near the end an arrow at the edge points to the snow left out of sight.
@@ -222,7 +239,7 @@ let prevT = 0;
 const demos = {}, lerp = (a, b, k) => a + (b - a) * k;
 function tick() {
   const g = game, T = TOOLS[g.tool]; last = { x: g.x, z: g.z, a: g.a }; g.spill = 0; g.land = null;
-  step(g, ...stickInput());
+  step(g, ...(g.brush < 0 ? stickInput() : [0, 0]));
   const s = Math.sin(g.a), k = Math.cos(g.a), bx = g.x + s * T.reach, bz = g.z + k * T.reach;
   stride += Math.hypot(g.x - last.x, g.z - last.z); if (stride > 1) { stride = 0; if (!T.drive) sfx('lumi', 0.12, 0.9 + Math.random() * 0.2); }
   if (g.spill > 0.0015 && Math.random() < 0.5) for (const q of [-1, 1]) G3D.puff(1, bx + k * q * T.w / 2, 0.25, bz - s * q * T.w / 2, k * q * 1.2, 1.3, -s * q * 1.2, 1, 0.8);
@@ -234,7 +251,7 @@ function tick() {
   for (const [i, age] of g.slip) if (Math.random() < (age < WARN ? 0.12 : 0.2)) G3D.puff(1, (i % g.nx + 0.5) * CELL, 0.75, (Math.floor(i / g.nx) + 0.5) * CELL, 0, 0.8, 0, 1.4, 0.8);
   if (g.grind && Math.random() < 0.06) { sfx('rouske', 0.12); G3D.puff(3, bx, 0.3, bz, 0, 1.4, 0, 2, 0.7); }
   if (!taught && g.best > 0.3) { taught = true; save('osattu', true); }
-  if (T.toss) motor('humina', 0.1 + Math.min(0.1, g.toss * 10), 1.1 + Math.min(0.4, g.toss * 25)); else if (T.drive) motor('moottori', 0.08 + Math.abs(g.v) * 0.015, 0.7 + Math.abs(g.v) * 0.16); else motor('', 0, 1);
+  if (T.toss) motor('humina', 0.1 + Math.min(0.1, g.toss * 10), 1.1 + Math.min(0.4, g.toss * 25)); else if (T.drive && g.brush < 0) motor('moottori', 0.08 + Math.abs(g.v) * 0.015, 0.7 + Math.abs(g.v) * 0.16); else motor('', 0, 1);
   if (roar && (g.plough >= TRUCK || g.plough < 0)) { roar.stop(); roar = null; } else if (roar) roar.set({ vol: 0.2 * (1 - Math.abs(g.plough / TRUCK * 2 - 1)) + 0.03, rate: 0.6 });
   if (g.fx.length) events_();
 }
@@ -252,6 +269,7 @@ function frame(now) {
   if (!G3D.ready) return;
   // Behind the menu lies the chosen yard, as it is before the work.
   const menu = mode === 'menu', g = menu && !(game && game.y === yard) ? demos[yard] || (demos[yard] = newRound(yard, tool, 7)) : game, k = last && !menu ? clamp(acc / STEP, 0, 1) : 1, o = menu ? g : last || g;
+  G3D.brush = mode === 'play' && g.brush >= 0 && hand ? hand.at : null;
   G3D.draw(g, { x: lerp(o.x, g.x, k), z: lerp(o.z, g.z, k), a: o.a + wrap(g.a - o.a) * k }, t, menu, !!YARDS[g.y].falls && (menu || g.fallen < YARDS[g.y].falls), mode === 'play' ? find : null);
   if (mode === 'play') overlay(g, dt);
 }

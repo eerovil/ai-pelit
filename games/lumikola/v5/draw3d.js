@@ -31,7 +31,7 @@ window.THREE_LIB.then(T => {
   try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
   let pr = Math.min(devicePixelRatio || 1, 2);
   rd.setPixelRatio(pr); rd.shadowMap.enabled = true; rd.shadowMap.type = T.PCFShadowMap;
-  // Nothing comes nearer to the camera than some 6 m, so the near distance can be 1 m (sharp depth).
+  // Nothing comes nearer to the camera than some 3 m, so the near distance can be 1 m (sharp depth).
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(55, 1, 1, 140);
   scene.background = new T.Color('#c4dcec'); scene.fog = new T.Fog('#c4dcec', 26, 70);
   const hemi = new T.HemisphereLight('#eef5ff', '#8fa3bd', 1.7), sun = new T.DirectionalLight('#ffe6c0', 2);
@@ -67,9 +67,19 @@ window.THREE_LIB.then(T => {
   function car({ p, b4 }, b, color) {
     const [x0, z0, x1, z1] = b, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
     b4([x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1], 0.3, 0.55, color); b4([x0 + 0.25, z0 + 1, x1 - 0.25, z1 - 1.1], 0.85, 0.5, '#35465a'); b4([x0 + 0.22, z0 + 1.1, x1 - 0.22, z1 - 1.2], 1.33, 0.1, color);
-    b4([x0 + 0.2, z0 + 1.05, x1 - 0.2, z1 - 1.15], 1.42, 0.16, SNOW); b4([x0 + 0.2, z1 - 1, x1 - 0.2, z1 - 0.25], 0.85, 0.08, SNOW);
     for (const q of [x0 + 0.15, x1 - 0.15]) for (const r of [z0 + 0.85, z1 - 0.85]) p('cyl', '#22252b', [q, 0.32, r], [0.32, 0.22, 0.32], [0, 0, Math.PI / 2]);
     for (const q of [x - 0.55, x + 0.55]) p('box', '#fff2c0', [q, 0.62, z1 - 0.1], [0.3, 0.16, 0.06]);
+  }
+  // The snow on a car: a sheet over its hood, cabin and boot, one point for each square; a clean point hides inside the car.
+  function roofSheet() {
+    const m = new T.Mesh(new T.PlaneGeometry((ROOFX - 1) * CELL + 0.3, (ROOFZ - 1) * CELL + 0.24, ROOFX - 1, ROOFZ - 1).rotateX(-Math.PI / 2), white); m.receiveShadow = true; m.userData.seen = -1; return m;
+  }
+  const carTop = (x, z) => (Math.abs(x) < 0.7 && z > -0.95 && z < 0.85 ? 1.43 : 0.85);
+  function snowCar(m, roof) {
+    const sum = snowOn(roof); if (m.userData.seen === sum) return; m.userData.seen = sum;
+    const P = m.geometry.attributes.position;
+    roof.forEach((v, i) => { const k = i % ROOFX, j = Math.floor(i / ROOFX), edge = k === 0 || k === ROOFX - 1 || j === 0 || j === ROOFZ - 1; P.setY(i, v > 0 ? carTop(P.getX(i), P.getZ(i)) + (edge ? 0.02 : 0.05 + 0.2 * v + 0.025 * Math.sin(i * 2.3)) : 0.5); });
+    P.needsUpdate = true; m.geometry.computeVertexNormals();
   }
   const spruce = ({ p }, x, z, s, lights) => {
     p('cyl', WOOD, [x, s * 0.3, z], [0.14 * s, s * 0.6, 0.14 * s]);
@@ -146,7 +156,8 @@ window.THREE_LIB.then(T => {
     const snow = new T.Mesh(geo, sheet); snow.receiveShadow = true; snow.frustumCulled = false; G.add(snow);
     // The cars stand in the middle of their own group, their front toward the road; a visitor comes in front first.
     const cars = Y.cars ? Y.cars.map((q, i) => { const c = kit(); car(c, [-1, -2, 1, 2], ['#3f79b5', '#e8c22a'][i % 2]); const m = model(c.parts); m.position.set((q.box[0] + q.box[2]) / 2, 0, 0); if (q.visit) m.rotation.y = Math.PI; G.add(m); return m; }) : [];
-    scene.add(G); yard = { of: g, group: G, snow, nx, nz, bank, cars, packed: null, shade: new Float32Array(nx * nz) };
+    const roofs = autos(Y).map(b => { const m = roofSheet(); m.position.set((b[0] + b[2]) / 2, 0, (b[1] + b[3]) / 2); G.add(m); return m; });
+    scene.add(G); yard = { of: g, roofs, group: G, snow, nx, nz, bank, cars, packed: null, shade: new Float32Array(nx * nz) };
     g.dirty = [0, 0, Y.w, Y.d];
   }
   // Moves the points of the sheet whose snow changed. Bare ground: the sheet dips under it.
@@ -204,6 +215,9 @@ window.THREE_LIB.then(T => {
     J.armL.rotation.x = J.armR.rotation.x = sit ? -1 : -0.62; J.elbL.rotation.x = J.elbR.rotation.x = sit ? -0.35 : -0.5;
   }
 
+  // ---- The car brush, under the finger ----
+  const broom = (() => { const { parts, p } = kit(); p('box', '#2f6fb0', [0, 0.1, 0], [0.62, 0.1, 0.12]); p('box', '#22252b', [0, 0.01, 0], [0.58, 0.12, 0.09]); p('cyl', '#e0a02f', [0.3, 0.36, 0.5], [0.028, 1.2, 0.028], [1.15, 0, -0.5]); const m = model(parts); m.visible = false; scene.add(m); return m; })();
+
   // ---- The plough truck ----
   const truck = new T.Group();
   { const { parts, p, b4 } = kit(); b4([-3.2, -1.1, 1, 1.1], 0.9, 1.3, '#e8862a'); b4([1.1, -1.05, 2.9, 1.05], 0.7, 2, '#e8862a'); b4([2.2, -0.95, 2.95, 0.95], 1.7, 0.75, '#35465a'); b4([-3.2, -1, 2.8, 1], 0.55, 0.3, '#33383f'); for (const x of [-2.4, -1.2, 2]) for (const z of [-1, 1]) p('cyl', '#22252b', [x, 0.5, z], [0.5, 0.35, 0.5], [Math.PI / 2, 0, 0]); p('box', '#d8432f', [3.7, 0.6, -0.1], [0.14, 1.15, 3.1], [0, 0.42, 0.15]); p('box', SNOW, [3.95, 0.35, -0.6], [0.7, 0.6, 1.9], [0, 0.42, 0]); for (const z of [-0.7, 0.7]) p('box', '#fff2c0', [2.93, 1.15, z], [0.05, 0.22, 0.32]); truck.add(model(parts)); }
@@ -239,7 +253,7 @@ window.THREE_LIB.then(T => {
   };
 
   const DAY = ['#c4dcec', '#fff1dc', 1.6, 1.75], NIGHT = ['#26345c', '#9db4ff', 1.25, 0.8];
-  let prev = 0, lit = null, gale = 0; const eye = { x: 0, z: 0 };
+  let prev = 0, lit = null, gale = 0, close = 0, spot = [0, 0]; const eye = { x: 0, z: 0 };
   // v: where the worker is between two steps. menu: the camera glides over the yard.
   G3D.draw = (g, v, clock, menu, snows, find) => {
     const dt = clamp(clock - prev, 0, 0.1), Y = YARDS[g.y], t = TOOLS[g.tool]; prev = clock;
@@ -255,7 +269,11 @@ window.THREE_LIB.then(T => {
     const far = Math.hypot(tx - eye.x, tz - eye.z), k = far > 14 ? 1 : 1 - Math.exp(-dt * 6);
     eye.x += (tx - eye.x) * k; eye.z += (tz - eye.z) * k;
     const lift = t.w > 2 ? 1.35 : t.drive || t.toss ? 1.18 : 1;
-    cam.position.set(eye.x, 9.6 * lift, eye.z + 7.4 * lift); cam.lookAt(eye.x, 0.4, eye.z - 0.7);
+    cam.position.set(eye.x, 9.6 * lift, eye.z + 7.4 * lift);
+    // While a car is brushed the camera comes down to it.
+    const car = !menu && g.brush >= 0 ? autos(Y)[g.brush] : null; if (car) spot = [(car[0] + car[2]) / 2, (car[1] + car[3]) / 2];
+    close = menu ? 0 : clamp(close + (car ? dt : -dt) * 2.5, 0, 1); const e = close * close * (3 - 2 * close), mix = (a, b) => a + (b - a) * e, d = wide ? 7 : 5.8;
+    cam.position.set(mix(cam.position.x, spot[0]), mix(cam.position.y, 0.9 + d * 0.88), mix(cam.position.z, spot[1] + d * 0.47)); cam.lookAt(mix(eye.x, spot[0]), mix(0.4, 0.9), mix(eye.z - 0.7, spot[1]));
     sun.target.position.set(eye.x, 0, eye.z - 1); sun.position.set(eye.x - 8, 14, eye.z + 7);
 
     // The worker, sinking a little into the bank it stands on.
@@ -268,6 +286,8 @@ window.THREE_LIB.then(T => {
     q.position.copy(hero.position); q.rotation.y = v.a;
     if (q.userData.pipe) q.userData.pipe.rotation.y += ((g.side - 1) * Math.PI / 2 - q.userData.pipe.rotation.y) * Math.min(1, dt * 12);
     yard.cars.forEach((m, n) => { const c = g.cars[n]; m.visible = c.ph > 0 && c.ph < 4; m.position.z = (Y.cars[n].box[1] + Y.cars[n].box[3]) / 2 + c.s; m.position.y = c.ph === 2 && c.t > 0 ? Math.sin(clock * 60) * 0.012 : 0; });
+    yard.roofs.forEach((m, n) => { const q = moving(g, n), c = q && yard.cars[n - (yard.roofs.length - yard.cars.length)]; snowCar(m, g.roofs[n]); if (c) { m.visible = c.visible; m.position.y = c.position.y; m.position.z = c.position.z; } });
+    broom.visible = !!G3D.brush; if (broom.visible) broom.position.set(G3D.brush[0], carTop(G3D.brush[0] - spot[0], G3D.brush[1] - spot[1]) + 0.12, G3D.brush[1]);
     heap.visible = full > 0.02; heap.position.set(bx + Math.sin(v.a) * 0.18, hero.position.y, bz + Math.cos(v.a) * 0.18); heap.rotation.y = v.a;
     heap.scale.set(t.w * (0.3 + full * 0.22), 0.12 + full * (t.drive ? 0.7 : 0.45), 0.16 + full * (t.drive ? 0.55 : 0.3));
 
@@ -300,5 +320,11 @@ window.THREE_LIB.then(T => {
   // Where a spot of the yard is on the screen, in shares of it.
   const V = new T.Vector3();
   G3D.at = (x, y, z) => { V.set(x, y, z).project(cam); return [V.x / 2 + 0.5, 0.5 - V.y / 2]; };
+  // The spot of the car being brushed that lies under a point of the screen: on its cabin, else on its hood.
+  G3D.pick = (u, v) => {
+    V.set(u * 2 - 1, 1 - v * 2, 0.5).unproject(cam).sub(cam.position);
+    const on = y => { const k = (y - cam.position.y) / V.y; return [cam.position.x + V.x * k, cam.position.z + V.z * k]; }, top = on(1.55);
+    return carTop(top[0] - spot[0], top[1] - spot[1]) > 1 ? top : on(0.95);
+  };
   G3D.resize(); rd.info.autoReset = false; G3D.info = () => rd.info.render; G3D.gfx = gfx; G3D.ready = true;
 }).catch(e => { console.warn(e); G3D.failed = true; });
