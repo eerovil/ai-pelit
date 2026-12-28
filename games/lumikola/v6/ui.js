@@ -50,7 +50,8 @@ window.OUTFIT = window.AiPelitAsut3d && AiPelitAsut3d.setup({ default: 'punainen
 // ---- The finger: a thumb anywhere on the picture steers ----
 const STICK = 50;
 let stick = null, hand = null;   // hand: the finger that brushes a car, and where on the car it was last
-function letGo() { stick = hand = null; }
+let aim = null;   // the finger on the pipe's stick: { id, x, z }, x and z the way it points on the ground
+function letGo() { stick = hand = aim = null; }
 function sweep(e) {
   const at = G3D.pick(e.clientX / W, e.clientY / H), was = hand.at || at; hand.at = at;
   const off = wipe(game, ...was, ...at); if (!off) return;
@@ -74,6 +75,23 @@ c.addEventListener('pointermove', e => {
   if (d > m) { stick.x0 = stick.x - dx / d * m; stick.y0 = stick.y - dy / d * m; }
 });
 for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, e => { if (stick && e.pointerId === stick.id) stick = null; if (hand && e.pointerId === hand.id) hand = null; });
+// The pipe's own stick, for another finger. The picture never turns, so the snow flies the way the thumb points.
+// Let go, the pipe stays as it is on the machine.
+const nozzle = $('suutin');
+function aimed(e) {
+  const r = nozzle.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, z = e.clientY - r.top - r.height / 2;
+  if (Math.hypot(x, z) > 10) { aim.x = x; aim.z = z; }
+}
+nozzle.addEventListener('pointerdown', e => {
+  if (mode !== 'play' || aim) return;
+  try { nozzle.setPointerCapture(e.pointerId); } catch (_) {}
+  aim = { id: e.pointerId, x: 0, z: 0 }; aimed(e);
+});
+nozzle.addEventListener('pointermove', e => { if (aim && e.pointerId === aim.id) aimed(e); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) nozzle.addEventListener(t, e => { if (aim && e.pointerId === aim.id) { turnPipe(); aim = null; } });
+function turnPipe() { if (aim && (aim.x || aim.z) && mode === 'play') point(game, aim.x, aim.z); }
+// For the keys (nappaimet.js): the push that turns the pipe a sixth of its way to the left (1) or right (-1).
+function pipePush(way) { const q = game.a + clamp(game.side + way / 3, -1, 1) * Math.PI / 2; return [Math.sin(q) * 40, Math.cos(q) * 40]; }
 function stickInput() {
   if (!stick) return [0, 0];
   const dx = (stick.x - stick.x0) / STICK, dy = (stick.y - stick.y0) / STICK, m = Math.hypot(dx, dy);
@@ -205,18 +223,17 @@ tap('kaupasta', () => { if (back === 'end') { hideAll(); show('end', true); put_
 tap('seuraava', () => play(true)); tap('valikko', showMenu); tap('valmis', () => { if (mode === 'play') { finish(game); events_(); } });
 $('vaihda').addEventListener('click', change);
 $('harjaa').addEventListener('click', () => { if (mode !== 'play') return; sfx('naksu', 0.3); brush(game.brush >= 0 ? -1 : carNear(game)); });
-$('puoli').addEventListener('click', () => { if (mode === 'play') { game.side = game.side === 1 ? 0 : game.side === 0 ? -1 : 1; sfx('naksu', 0.3); hud(); } });
 
 // ---- What the screen tells: written only when it changes ----
-let face = -1;
+let face = -1, pipeAt = '';
 function hud() {
   const g = game, play_ = mode === 'play' && !!g, busy = play_ && g.brush >= 0, on = play_ && !busy, car = on ? carNear(g) : -1;
-  show('hud', play_); show('tauko', play_); show('harjaa', busy || car >= 0); show('vaihda', on && owned.length > 1); show('puoli', on && !!TOOLS[g.tool].toss); show('valmis', on && share(g) >= DONE && calm(g));
+  show('hud', play_); show('tauko', play_); show('harjaa', busy || car >= 0); show('vaihda', on && owned.length > 1); show('suutin', on && !!TOOLS[g.tool].toss); show('valmis', on && share(g) >= DONE && calm(g));
   if (!play_) return;
   if (busy || car >= 0) { const [b, t] = $('harjaa').children; $('harjaa').classList.toggle('kesken', busy); put_(b, busy ? '✕' : '🧹'); put_(t, busy ? 'Lopeta' : 'Harjaa'); }
   const p = Math.floor(share(g) / CLEAN * 100); put_($('raha'), money + ' €'); put_($('osuus'), Math.min(100, p) + ' %'); $('palkki').firstChild.style.width = Math.min(100, p) + '%';
   if (face !== g.tool && owned.length > 1) { const src = picture(g.tool); if (src) { $('vaihda').firstChild.src = src; face = g.tool; } }
-  if (TOOLS[g.tool].toss) { const [x, z] = toward(g), [b, t] = $('puoli').children; b.style.transform = 'rotate(' + Math.round(Math.atan2(x, -z) * 180 / Math.PI) + 'deg)'; put_(t, g.side ? 'Sivulle' : 'Eteen'); }
+  if (TOOLS[g.tool].toss) { const deg = (x, z) => Math.round(Math.atan2(x, -z) * 180 / Math.PI), to = deg(...toward(g)), front = deg(Math.sin(g.a), Math.cos(g.a)), at = to + ' ' + front; if (at !== pipeAt) { pipeAt = at; nozzle.firstChild.style.transform = 'rotate(' + to + 'deg) translateY(-30px)'; nozzle.style.setProperty('--eteen', front - 90 + 'deg'); } }
 }
 const text = (t, x, y, size, col) => { cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(16,40,72,.9)'; cx.strokeText(t, x, y); cx.fillStyle = col || '#fff'; cx.fillText(t, x, y); };
 const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };
@@ -239,6 +256,7 @@ let prevT = 0;
 const demos = {}, lerp = (a, b, k) => a + (b - a) * k;
 function tick() {
   const g = game, T = TOOLS[g.tool]; last = { x: g.x, z: g.z, a: g.a }; g.spill = 0; g.land = null;
+  if (T.toss) turnPipe();
   step(g, ...(g.brush < 0 ? stickInput() : [0, 0]));
   const s = Math.sin(g.a), k = Math.cos(g.a), bx = g.x + s * T.reach, bz = g.z + k * T.reach;
   stride += Math.hypot(g.x - last.x, g.z - last.z); if (stride > 1) { stride = 0; if (!T.drive) sfx('lumi', 0.12, 0.9 + Math.random() * 0.2); }

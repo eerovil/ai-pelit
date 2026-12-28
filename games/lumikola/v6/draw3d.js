@@ -40,7 +40,6 @@ window.THREE_LIB.then(T => {
   scene.add(hemi, sun, sun.target);
   const lamps = [0, 1].map(() => { const l = new T.PointLight('#ffca7a', 0, 13, 1.4); scene.add(l); return l; });
   const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#6fa6d8', clouds: 0.4 }) : null;
-  const layer = (m, n) => (gfx ? gfx.layer(m, n) : m);
 
   const GEO = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 14, 10), cyl: new T.CylinderGeometry(1, 1, 1, 14), cone: new T.ConeGeometry(1, 1, 12) };
   const paint = new T.MeshLambertMaterial({ vertexColors: true }), white = new T.MeshLambertMaterial({ color: '#eaf4ff' }), sheet = new T.MeshLambertMaterial({ vertexColors: true });
@@ -128,12 +127,14 @@ window.THREE_LIB.then(T => {
   function build(g) {
     if (yard) { scene.remove(yard.group); yard.group.traverse(o => { if (o.geometry && !Object.values(GEO).includes(o.geometry)) o.geometry.dispose(); }); }
     const Y = YARDS[g.y], G = new T.Group(), k = kit(), { p, b4 } = k;
-    const flat = (b, y, color, rank) => { const m = new T.Mesh(new T.PlaneGeometry(b[2] - b[0], b[3] - b[1]), new T.MeshLambertMaterial({ color })); m.rotation.x = -Math.PI / 2; m.position.set((b[0] + b[2]) / 2, y, (b[1] + b[3]) / 2); m.receiveShadow = true; G.add(m); return rank ? layer(m, rank) : m; };
+    // The flat grounds lie a centimetre or so apart. No gfx.layer here: its pull toward the camera is some
+    // 5 cm, and it drew the stones over thin snow. The top of the stones is 0, where the snow begins.
+    const flat = (b, y, color) => { const m = new T.Mesh(new T.PlaneGeometry(b[2] - b[0], b[3] - b[1]), new T.MeshLambertMaterial({ color })); m.rotation.x = -Math.PI / 2; m.position.set((b[0] + b[2]) / 2, y, (b[1] + b[3]) / 2); m.receiveShadow = true; G.add(m); };
     flat([-50, -40, Y.w + 50, Y.d], -0.3, '#e6eef8');
-    flat([0, 0, Y.w, Y.d], -0.02, '#93a07c', 1);
-    for (const b of Y.paved) { flat(b, 0, '#6d7078', 2); for (let x = b[0]; x < b[2]; x += 1) for (let z = b[1] + ((x | 0) % 2) * 0.5; z < b[3] - 0.4; z += 1) if ((x * 7 + z * 13 | 0) % 3) flat([x + 0.04, z + 0.04, Math.min(b[2], x + 0.96), Math.min(b[3], z + 0.96)], 0, (x + z | 0) % 2 ? '#777b84' : '#73767e', 3); }
+    flat([0, 0, Y.w, Y.d], -0.03, '#93a07c');
+    for (const b of Y.paved) { flat(b, -0.012, '#6d7078'); for (let x = b[0]; x < b[2]; x += 1) for (let z = b[1] + ((x | 0) % 2) * 0.5; z < b[3] - 0.4; z += 1) if ((x * 7 + z * 13 | 0) % 3) flat([x + 0.04, z + 0.04, Math.min(b[2], x + 0.96), Math.min(b[3], z + 0.96)], 0, (x + z | 0) % 2 ? '#777b84' : '#73767e'); }
     // The road the plough truck drives, and the far side of it.
-    flat([-50, Y.d, Y.w + 50, Y.d + 5], 0, '#aab2bd', 1); flat([-50, Y.d + 1.1, Y.w + 50, Y.d + 3.7], 0, '#878e99', 2); flat([-50, Y.d + 5, Y.w + 50, Y.d + 40], 0.02, '#eaf1fa', 1);
+    flat([-50, Y.d, Y.w + 50, Y.d + 5], -0.012, '#aab2bd'); flat([-50, Y.d + 1.1, Y.w + 50, Y.d + 3.7], 0, '#878e99'); flat([-50, Y.d + 5, Y.w + 50, Y.d + 40], 0.02, '#eaf1fa');
     // The deep snow round the yard.
     b4([-30, -30, 0, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([Y.w, -30, Y.w + 30, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([0, -30, Y.w, 0], -0.3, 0.3 + Y.depth, SNOW);
     for (const [kind, ...b] of Y.solid) BUILD[kind](k, b, Y);

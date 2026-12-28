@@ -19,10 +19,10 @@ const TOOLS = [
   { id: 'lapio', name: 'Lumilapio', price: 0, w: 0.55, cap: 0.16, speed: 2.3, turn: 9, weigh: 0.2, reach: 0.75, bite: 2, tell: 'Kapea ja kevyt. Mahtuu joka paikkaan.' },
   { id: 'kola', name: 'Lumikola', price: 45, w: 0.8, cap: 0.42, speed: 2.4, turn: 7.5, weigh: 0.3, reach: 0.85, bite: 2, tell: 'Vetää lähes kolme lapiollista.' },
   { id: 'levea', name: 'Leveä kola', price: 240, w: 1.2, cap: 0.95, speed: 2.5, turn: 6.5, weigh: 0.35, reach: 0.9, bite: 2, tell: 'Isoille pihoille. Ahtaissa väleissä hankala.' },
-  { id: 'linko', name: 'Lumilinko', price: 650, w: 1.4, cap: 0, speed: 3, turn: 4.5, weigh: 0, reach: 0.95, bite: 3, toss: 10, tell: 'Heittää lumen sivulle tai eteen.' },
+  { id: 'linko', name: 'Lumilinko', price: 650, w: 1.4, cap: 0, speed: 3, turn: 4.5, weigh: 0, reach: 0.95, bite: 3, toss: 10, tell: 'Lumi lentää, minne käännät putken.' },
   { id: 'traktori', name: 'Pikkutraktori', price: 1600, w: 1.9, cap: 2.6, speed: 4, turn: 2.6, weigh: 0.25, reach: 1.55, bite: 4, drive: true, tell: 'Leveä aura. Vedä sormi taakse, niin se peruuttaa.' },
   { id: 'kuormaaja', name: 'Pyöräkuormaaja', price: 2200, w: 2.6, cap: 7, speed: 5.4, turn: 3.2, weigh: 0.2, reach: 2.1, bite: 20, drive: true, tell: 'Valtava kauha. Murtaa polanteen kerralla.' },
-  { id: 'linkokone', name: 'Linkokone', price: 4200, w: 3, cap: 0, speed: 5.8, turn: 3.4, weigh: 0, reach: 2, bite: 20, toss: 14, drive: true, tell: 'Ajettava jättilinko. Heittää minne haluat.' },
+  { id: 'linkokone', name: 'Linkokone', price: 4200, w: 3, cap: 0, speed: 5.8, turn: 3.4, weigh: 0, reach: 2, bite: 20, toss: 14, drive: true, tell: 'Ajettava jättilinko. Käännä putkea tatista.' },
 ];
 const PAY = { snow: 9, clean: 0.2, fast: 0.2 };   // euros for a cubic metre, and the shares on top
 
@@ -291,8 +291,14 @@ function step(g, ix, iz) {
   if (got > g.best) { g.best = got; const e = Math.floor(g.best * PAY.snow); if (e > g.paid) { g.fx.push(['raha', e - g.paid]); g.paid = e; } }
   if (g.brush < 0 && share(g) >= CLEAN && calm(g)) finish(g);
 }
-// Where a blower throws, as a direction on the ground. g.side: 1 the machine's left, 0 forward, -1 its right.
-const toward = g => { const s = Math.sin(g.a), c = Math.cos(g.a); return g.side ? [c * g.side, -s * g.side] : [s, c]; };
+// Where a blower throws, as a direction on the ground. g.side: 1 the machine's left, 0 forward, -1 its right, and all between.
+const toward = g => { const q = g.a + g.side * Math.PI / 2; return [Math.sin(q), Math.cos(q)]; };
+// Turns the pipe toward a direction on the ground. It cannot throw backward: it stops at the nearer side, and
+// straight behind it stays on the side it is on, so it does not jump to and fro.
+function point(g, x, z) {
+  const off = wrap(Math.atan2(x, z) - g.a), w = Math.abs(off);
+  g.side = w > 2.6 && g.side ? Math.sign(g.side) : clamp(off / (Math.PI / 2), -1, 1);
+}
 function dig(g, T) {
   const s = Math.sin(g.a), c = Math.cos(g.a), bx = g.x + s * T.reach, bz = g.z + c * T.reach, half = T.w / 2 + 0.06;
   let got = 0; g.grind = 0;

@@ -48,13 +48,18 @@ h1{margin:0;font-size:38px;font-weight:900;text-align:center;line-height:1.05;te
 #palkki i{position:absolute;left:0;top:0;bottom:0;width:0;background:#3fa85c}
 #palkki span{position:relative;display:block;font-size:12.5px;font-weight:800;line-height:17px}
 #tauko{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:46px;height:46px;padding:0;font-size:22px}
-#vaihda,#puoli,#harjaa{position:fixed;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:84px;height:84px;padding:0;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px}
+#vaihda,#harjaa{position:fixed;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:84px;height:84px;padding:0;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px}
 #vaihda img{width:72px;height:48px;object-fit:contain}
-#puoli{bottom:calc(env(safe-area-inset-bottom,0px) + 122px);background:#d8432f}
-#harjaa{bottom:calc(env(safe-area-inset-bottom,0px) + 216px);background:#2f7d46}
-#puoli[hidden]+#harjaa{bottom:calc(env(safe-area-inset-bottom,0px) + 122px)}
-#harjaa.kesken,#puoli[hidden]+#harjaa.kesken{bottom:calc(env(safe-area-inset-bottom,0px) + 28px)}
-#puoli b,#harjaa b{font-size:34px;line-height:1}
+/* The pipe's stick: the bright half is where the pipe can throw, the knob where it throws. */
+#suutin{position:fixed;right:calc(env(safe-area-inset-right,0px) + 4px);bottom:calc(env(safe-area-inset-bottom,0px) + 120px);width:112px;height:112px;padding:0;border-radius:50%;border:3px solid rgba(16,40,72,.85);touch-action:none;background:conic-gradient(from var(--eteen,-90deg),rgba(216,67,47,.8) 180deg,rgba(16,40,72,.5) 0)}
+#suutin[hidden]{display:none}
+#suutin b{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(16,40,72,.5);pointer-events:none}
+#suutin b::before{content:'';position:absolute;inset:9px;background:#d8432f;clip-path:polygon(50% 0,100% 55%,66% 55%,66% 100%,34% 100%,34% 55%,0 55%)}
+#harjaa{bottom:calc(env(safe-area-inset-bottom,0px) + 240px);background:#2f7d46}
+body.land #suutin:not([hidden])+#harjaa{right:calc(env(safe-area-inset-right,0px) + 126px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px)}
+#suutin[hidden]+#harjaa{bottom:calc(env(safe-area-inset-bottom,0px) + 122px)}
+#harjaa.kesken,#suutin[hidden]+#harjaa.kesken{bottom:calc(env(safe-area-inset-bottom,0px) + 28px)}
+#harjaa b{font-size:34px;line-height:1}
 #valmis{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 74px);padding:9px 24px}
 #viesti{position:fixed;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;max-width:calc(100% - 24px);padding:6px 16px;border-radius:14px;background:rgba(16,40,72,.85);top:calc(env(safe-area-inset-top,0px) + 132px);text-align:center;pointer-events:none}
 #viesti b{display:block;font-size:21px;color:#ffd23f}#viesti span{font-size:16px;font-weight:700}

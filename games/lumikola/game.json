@@ -37,6 +37,13 @@
       "note": "Lumisen auton voi harjata puhtaaksi autoharjalla: siitä saa lisää rahaa.",
       "request": "Lisätään mahdollisuus puhdistaa autoharjalla auto. Ei pakollista mutta saa lisää rahaa",
       "issue": "eerovil/ai-pelit#1056"
+    },
+    {
+      "n": 6,
+      "date": "2026-12-28",
+      "note": "Lingon putkea käännetään tatista ajon aikana, ja ohutkin lumi näkyy: kivet eivät paista läpi.",
+      "request": "Graafinen bugi (video: laatat näkyvät ohuen lumen läpi). Tehdään samalla niin että lumilingon suutinta voi säätää samalla kuin ajaa. Säätö voisi olla tatti, että on portaaton. Taaksepäin ei pysty kuitenkaan.",
+      "issue": "eerovil/ai-pelit#1056"
     }
   ]
 }

@@ -114,6 +114,8 @@ V3.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene
     camera. The library gives the offset in normal-depth form; three.js flips it for reversed depth, so
     never flip it yourself. A colour that could be in the ground's own vertex colours goes there instead:
     no second surface, nothing to fight.
+  - Never `gfx.layer` a surface that something thin lies on: rank 3 is pulled about 5 cm toward the camera,
+    so Lumikola's paving stones hid 2 cm of snow (#1056, v6). Set such surfaces 1 cm apart instead.
   - Anything placed at the far end by hand (`gl_Position.z = w`) needs both depth modes: with reversed
     depth the far end is 0 (`#ifdef USE_REVERSED_DEPTH_BUFFER`); the library's sky does this.
 - `tests/fixtures/grafiikka-3-demo.html` and `tests/test_lib_grafiikka_3.py` show and check every part

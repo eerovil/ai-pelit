@@ -85,7 +85,7 @@
   // it is Space's button. A Space that is a spot on the canvas needs none: a click is a finger there.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
   /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, thumbTop, layout, mode, L,
-     G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D */
+     G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D, pipePush */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
   function first() {
@@ -146,7 +146,7 @@
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
     koulupako: { sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },
     labyrintti: { sticks: stick, hint: 'WASD: liiku' + mouse, look: { on: inPlay, mine: function () { return eye; } } },
-    lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { at: '#puoli', click: true } }, hint: 'WASD: liiku · E: vaihda työväline · Q: lingon heittosuunta' },
+    lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { pick: function () { return { at: '#suutin', swipe: pipePush(1) }; } }, KeyR: { pick: function () { return { at: '#suutin', swipe: pipePush(-1) }; } } }, hint: 'WASD: liiku · E: vaihda työväline · Q R: käännä lingon putkea' },
     'last-signal': {
       sticks: [{ at: '#stick' }],
       keys: { Space: { at: '#act', click: true }, KeyE: { at: '#act2', click: true }, KeyQ: { at: '#ping', click: true }, KeyF: { at: '#harp', click: true },
