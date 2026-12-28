@@ -242,25 +242,66 @@ def test_the_blower_throws_forward_too(open_game):
     assert max(wall) < 0.001, wall
 
 
-def test_the_throw_button_goes_round_and_its_arrow_tells_the_truth(open_game):
-    """A11, A12, A14."""
-    page = open_game(pihat=6, valineet=["kola", "linko"], valine="linko", osattu=True)
-    page.click("#aloita")
-    look = """() => { hud(); const b = document.querySelector('#puoli b'), m = new DOMMatrix(getComputedStyle(b).transform), [x, z] = toward(game);
-      return { side: game.side, text: document.querySelector('#puoli small').textContent, off: Math.hypot(m.c * -1 - x, m.d * -1 - z) }; }"""
-    seen = [page.evaluate(look)]
-    for _ in range(3):
-        page.click("#puoli")
-        seen.append(page.evaluate(look))
-    assert [(s["side"], s["text"]) for s in seen] == [(1, "Sivulle"), (0, "Eteen"), (-1, "Sivulle"), (1, "Sivulle")], seen
-    for a in (0, 0.8, 1.6, 3, -2):
-        seen.append(page.evaluate(f"() => {{ game.a = {a}; return ({look})(); }}"))
-    assert all(s["off"] < 0.03 for s in seen), seen
-    page.click("#puoli")
+def thumb(page, kind, dx, dy):
+    """Another finger, on the pipe's stick, dx and dy from its middle."""
+    page.evaluate("""([t, dx, dy]) => { const s = document.getElementById('suutin'), r = s.getBoundingClientRect();
+      s.dispatchEvent(new PointerEvent(t, { pointerId: 6, clientX: r.left + r.width / 2 + dx, clientY: r.top + r.height / 2 + dy, bubbles: true, pointerType: 'touch' })); }""", [kind, dx, dy])
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+@pytest.mark.parametrize("tool", ["linko", "linkokone"])
+def test_the_pipe_turns_by_a_stick_while_driving(open_game, size, tool):
+    """O15, O16, A38, A39: one finger drives, another aims, in any direction but backward."""
+    page = open_game(size, pihat=6, valineet=["kola", tool], valine=tool, osattu=True)
+    page.evaluate("yard = 5")
+    page.evaluate("play(true)")
+    page.evaluate("Object.assign(game, { x: 7, z: 11, a: Math.PI / 2 })")
+    x, y = size[0] * 0.3, size[1] * 0.7
+    finger(page, "pointerdown", x, y)
+    finger(page, "pointermove", x + 60, y)
+    page.wait_for_function("game.v > 1")
+    thumb(page, "pointerdown", 0, -40)
+    sides = set()
+    for dx, dy in ((0, -40), (15, -37), (28, -28), (37, -15), (40, 0), (28, 28), (0, 40)):
+        thumb(page, "pointermove", dx, dy)
+        page.evaluate("() => new Promise(done => setTimeout(done, 120))")
+        now = page.evaluate("() => ({ to: toward(game), side: game.side, v: game.v, a: game.a, stick: !!stick })")
+        long = (dx * dx + dy * dy) ** 0.5
+        assert abs(now["to"][0] - dx / long) < 0.05 and abs(now["to"][1] - dy / long) < 0.05, (dx, dy, now)
+        assert now["stick"] and now["v"] > 0.5, now
+        sides.add(round(now["side"], 2))
+    assert len(sides) == 7, sides
+    # Backward: it stops at the nearer side, and straight behind it stays there.
+    for dx, dy, side in ((-20, 35, -1), (-40, 1, -1), (-40, -1, -1), (-20, -35, 1), (-40, 1, 1)):
+        thumb(page, "pointermove", dx, dy)
+        page.wait_for_function("s => game.side === s", arg=side, timeout=3000)
+    # The knob shows where it throws, and the pipe stays when the thumb leaves.
+    thumb(page, "pointermove", 28, -28)
+    page.wait_for_function("Math.abs(game.side - 0.5) < 0.06")
+    thumb(page, "pointerup", 28, -28)
+    knob = page.evaluate("() => { hud(); const r = nozzle.getBoundingClientRect(), b = nozzle.firstChild.getBoundingClientRect(), [x, z] = toward(game); return [(b.left + b.width / 2 - r.left - r.width / 2) / 30 - x, (b.top + b.height / 2 - r.top - r.height / 2) / 30 - z]; }")
+    assert max(map(abs, knob)) < 0.06, knob
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/pipe-{tool}-{size[0]}.png")
+    was = page.evaluate("game.side")
+    finger(page, "pointermove", x, y + 60)
+    page.wait_for_function("Math.abs(wrap(game.a)) < 0.3")
+    assert page.evaluate("[game.side, aim]") == [was, None]
+    finger(page, "pointerup", x, y + 60)
     page.evaluate("keep()")
     page.reload()
     page.wait_for_function("G3D.ready")
-    assert page.evaluate("game.side") == 0 and page.errors == []
+    assert page.evaluate("game.side") == was and page.errors == []
+
+
+def test_no_snow_is_lost_at_any_angle_of_the_pipe(open_game):
+    """A13, A40: the snow lands where the pipe points, a third or two of the way to the side too."""
+    page = open_game()
+    out = rules(page, """return [0.33, -0.33, 0.7, -0.7].map(side => { const g = newRound(3, 3, 3), before = allSnow(g); g.side = side; g.x = 12; g.z = 11; g.a = -Math.PI / 2; let off = 0, n = 0;
+      for (let i = 0; i < 300; i++) { const [tx, tz] = toward(g), x = g.x + Math.sin(g.a) * TOOLS[3].reach, z = g.z + Math.cos(g.a) * TOOLS[3].reach; g.land = null; step(g, -1, 0);
+        if (g.land && i < 60) { n++; const dx = g.land[0] - x, dz = g.land[1] - z; off = Math.max(off, Math.abs(dx * tz - dz * tx)); } }
+      return { n, off, lost: Math.abs(allSnow(g) - before) / before, paid: g.paid }; });""")
+    assert all(o["n"] > 5 and o["off"] < 0.3 and o["lost"] < 0.001 and o["paid"] > 0 for o in out), out
 
 
 def test_a_full_tool_spills_and_empties_beside_the_path(open_game):
@@ -438,7 +479,7 @@ def test_every_screen_fits(open_game, size):
       .map(e => [e.id || e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)).map(([n]) => n)"""
     seen = "() => [...document.querySelectorAll('button')].filter(e => e.getBoundingClientRect().width).length"
     page.click("#aloita")
-    assert page.is_visible("#vaihda") and page.is_visible("#puoli") and page.evaluate(fits) == []
+    assert page.is_visible("#vaihda") and page.is_visible("#suutin") and page.evaluate(fits) == []
     page.click("#tauko")
     assert page.is_visible("#jatka") and page.evaluate(seen) >= 10 and page.evaluate(fits) == []
     page.click("#kauppaan")
@@ -677,7 +718,7 @@ def test_a_finger_brushes_the_car(open_game, size):
     assert page.is_hidden("#harjaa"), "far from the car"
     page.evaluate("game.x = 6.7; game.z = 10.5; game.a = Math.PI")
     page.wait_for_selector("#harjaa:not([hidden])")
-    boxes = page.evaluate("['harjaa', 'puoli', 'vaihda', 'tauko'].map(i => document.getElementById(i).getBoundingClientRect()).map(r => [r.top, r.bottom, r.left, r.right])")
+    boxes = page.evaluate("['harjaa', 'suutin', 'vaihda', 'tauko'].map(i => document.getElementById(i).getBoundingClientRect()).map(r => [r.top, r.bottom, r.left, r.right])")
     assert all(b[0] >= 0 and b[1] <= size[1] and b[3] <= size[0] for b in boxes), boxes
     assert all(boxes[0][1] <= b[0] or b[1] <= boxes[0][0] or boxes[0][2] >= b[3] or b[2] >= boxes[0][3] for b in boxes[1:]), boxes
     page.click("#harjaa")

@@ -71,7 +71,7 @@ CASES = {
         ("KeyE", "usePtr !== null", "usePtr === null", "nearUse = () => ({ id: 'ulko', label: 'Ovi' })")]),
     "labyrintti": ([click("#aloita")], "mode === 'play'", [RIGHT, UP]),
     "lumikola": ([click("#aloita"), "owned = TOOLS.map(t => t.id); swap(game, 3); hud()"], "mode === 'play' && game.tool === 3", [RIGHT, UP,
-        ("KeyQ", "game.side === 0", None), ("KeyE", "game.tool !== 3", None)]),
+        ("KeyR", "game.side < 0.9 && game.side > 0.5", "!aim"), ("KeyQ", "game.side > 0.99", "!aim"), ("KeyE", "game.tool !== 3", None)]),
     "last-signal": ([click("#uusi"), "if (!G.paused) throw 0; document.querySelector('#panel button').click()"], "G.mode === 'sub' && !G.paused && (r => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))(document.querySelector('#stick').getBoundingClientRect())?.closest('#stick')", [
         ("KeyD", "input.x > 0.9", "input.x === 0"), ("ArrowUp", "input.y < -0.9", "input.y === 0"), ("KeyQ", "G.pingCd > 0", None)]),
     "lattia-on-laavaa": ([GO], "mode === 'play' && world.ph === 'play'", [

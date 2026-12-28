@@ -50,6 +50,8 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Points teach the player how to play.** Whatever scores is what people do, so score the fun and
   skilful way. Yöajo v4: nothing rewarded the high beams and a dangerous overtake gave points, so
   one was ignored and the other paid off. Look for the dullest way to win and close it.
+- **Aim while moving: a second stick, not a button that steps.** Lumikola v6: Eero wanted the snow blower's pipe turned
+  steplessly while driving. The stick points where the snow flies on the screen, its bright half shows what is allowed.
 - **An optional job pays on the round's bill, not at once.** Lumikola v5: brushing a car takes seconds, so paid
   at once, "brush, start again" would have earned more than clearing the yard.
 - **Give a control its full range.** Minigolf v3: a really soft putt could not be hit at all.
