@@ -169,6 +169,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   360 × 740, with the screenshots on the issue, before you mark the pull request ready.
 - A review finding in one game or trip is checked in every sibling game and trip, and fixed in
   the same pull request.
+- Test a site-wide wording rule against every real game's data and every public page, not a made-up
+  game.
 - See a new test fail without the fix, from the owner's exact state. Run each new parametrized
   case alone before you queue the suite.
 
