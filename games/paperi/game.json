@@ -1,0 +1,21 @@
+{
+  "title": "Yhteinen paperi",
+  "description": "Yksi valkoinen paperi, jolle kaikki piirtävät yhtä aikaa. Zoomaa loputtomasti ja piirrä aina vain pienemmällä.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-27",
+      "note": "Ensimmäinen versio: kaikille yhteinen paperi, loputon zoomaus, ja pieni piirros jää aina isompien päälle.",
+      "request": "Tehdään semmonen peli, missä on kaikille sama alue. Kaikki on samassa maailmassa taas. Ja siinä on sellainen idea, että. Siinä vaan piirretään. Eli se on valkoinen maa, semmonen tyyli A4-paperin kokoinen. Ja sitten siihen voi piirrellä. Liväänä kaikki näkee toistensa piirrokset. Ja. Siinä on sitten semmonen vielä, että sä pystyt zoomaamaan. Äärettömästi. Ja se pystyt piirtämään äärettömän pienellä. Mitä pitemmälle vaan zoomaat, niin pystyt aina piirtämään. Sitten yksi asia vaan pitää keksiä, että miten estetään sellainen tilanne, että joku on piirtänyt jonkun jutun. Se on niin pienellä, että kukaan ei huomaa sitä ja sitten ne vaan maalaa sen päältä. En ole varma. Sitä voi miettiä.",
+      "issue": "eerovil/ai-pelit#1063"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-27",
+      "note": "Näet, missä kohdassa paperia muiden ruudut ovat.",
+      "request": "Näytä missä toisen pelaajan ruutu on",
+      "issue": "eerovil/ai-pelit#1063"
+    }
+  ]
+}

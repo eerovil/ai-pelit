@@ -85,7 +85,7 @@ only in ways all of those keep working with. Read the file before you use or cha
 
 - When a game or change uses one of these, [docs/agents/online-extras.md](docs/agents/online-extras.md): high scores (`scores.js`), play
   counts, outfits (`outfits.js`), feedback, friends, a schema change (a new migration, applied by
-  hand right before the merge), `npm test` (only in the `node:22` container) and a preview deploy.
+  hand before Ready if it only adds), `npm test` (only in the `node:22` container) and a preview deploy.
 - Before you design, build or change a game played with friends,
   [docs/agents/rooms.md](docs/agents/rooms.md): "Live rooms" (the whole `rooms.js` API, the room
   page, voice, public rooms, turns, switching games), smooth movement (`lib/sulava-*`), and what

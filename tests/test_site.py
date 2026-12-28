@@ -36,6 +36,8 @@ def test_every_real_version_loads_without_errors(site, context, changed_games_on
     context.route("**/api/playing*", lambda route: route.fulfill(
         status=200, content_type="application/json",
         body='{"ok": true}' if route.request.method == "POST" else '{"games": {}}'))
+    # ...and the sheet everybody draws on (#1063), which takes the connection and says nothing.
+    context.route_web_socket("**/api/paperi*", lambda ws: None)
     page = context.new_page()
     found = errors_on(page)
     for game in catalog["games"]:

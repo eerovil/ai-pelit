@@ -48,8 +48,22 @@
   // Both /games/<slug>/v<N>/ and /games/<slug>/v<N>/index.html.
   var match = location.pathname.match(/\/games\/([^/]+)\/v\d+\//);
   var slug = match ? match[1] : '';
-  // One play of this version for the shelf's play counts (#26): anonymous, sent once per page
-  // open, and lost when offline. The game never waits for it. A game that reloads its own page to
+  // This phone's secret player id, the one scores.js and kaverit.js use, made here when it has none
+  // yet: the admin sees who plays (#1065), a phone without a nickname too. Undefined, and so left
+  // out of the message, when nothing can be kept on this phone.
+  function playerId() {
+    try {
+      var ID = 'ai-pelit:_pelaaja:id', id = null;
+      try { id = JSON.parse(localStorage.getItem(ID)); } catch (e) {}
+      if (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id)) return id;
+      // From crypto, not Math.random(), which games' tests seed (#330).
+      id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (n) { return ('0' + n.toString(16)).slice(-2); }).join('');
+      localStorage.setItem(ID, JSON.stringify(id));
+      return id;
+    } catch (e) { return undefined; }
+  }
+  // One play of this version for the shelf's play counts (#26), sent once per page open, and lost
+  // when offline. The game never waits for it. A game that reloads its own page to
   // go on (Ottelu v3 between events, #168) marks it in sessionStorage first: that load is the same
   // play, not a new one.
   var version = location.pathname.match(/\/games\/[^/]+\/v(\d+)\//);
@@ -60,7 +74,7 @@
   } catch (e) {}
   if (slug && version && !again && /^https?:$/.test(location.protocol)) {
     try {
-      var body = JSON.stringify({ game: slug, version: Number(version[1]) });
+      var body = JSON.stringify({ game: slug, version: Number(version[1]), player: playerId() });
       var sent = navigator.sendBeacon && navigator.sendBeacon(shelf + 'api/plays', new Blob([body], { type: 'application/json' }));
       if (!sent) fetch(shelf + 'api/plays', { method: 'POST', body: body, headers: { 'content-type': 'application/json' }, keepalive: true }).catch(function () {});
     } catch (e) {}
@@ -74,6 +88,14 @@
       if (!Array.isArray(recent)) recent = [];
       recent = [slug].concat(recent.filter(function (s) { return s !== slug && typeof s === 'string'; })).slice(0, 8);
       localStorage.setItem(RECENT, JSON.stringify(recent));
+    } catch (e) {}
+    // The version seen on this phone, so the shelf's "Uusi päivitys" ribbon goes (#1058). app.js
+    // writes the same list when the game's page is opened.
+    try {
+      var SEEN = 'ai-pelit:_hylly:nahdyt';
+      var seen = JSON.parse(localStorage.getItem(SEEN)) || {};
+      seen[slug] = Number(version[1]);
+      localStorage.setItem(SEEN, JSON.stringify(seen));
     } catch (e) {}
   }
   // What this phone alone has found out about itself for this game, such as how fine a picture it can
@@ -106,7 +128,7 @@
     var beat = 0;
     var tell = function (gone) {
       try {
-        var msg = JSON.stringify(gone ? { id: pageId, gone: true } : { id: pageId, game: slug });
+        var msg = JSON.stringify(gone ? { id: pageId, gone: true } : { id: pageId, game: slug, player: playerId() });
         var told = navigator.sendBeacon && navigator.sendBeacon(shelf + 'api/playing', new Blob([msg], { type: 'application/json' }));
         if (!told) fetch(shelf + 'api/playing', { method: 'POST', body: msg, headers: { 'content-type': 'application/json' }, keepalive: true }).catch(function () {});
       } catch (e) {}
