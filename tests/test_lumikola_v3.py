@@ -442,10 +442,6 @@ def test_every_screen_fits(open_game, size):
     assert page.evaluate(in_view, 2), "the next tool to buy is in view"
     page.evaluate("document.querySelector('#hylly').scrollTop = 9999")
     assert page.evaluate(in_view, 6) and page.evaluate("document.querySelector('#kaupasta').getBoundingClientRect().bottom <= innerHeight")
-    page.evaluate("document.querySelector('#hylly').scrollTop = 0")
-    page.locator("#hylly button").nth(0).click()
-    assert page.evaluate("[document.querySelector('#hylly').scrollTop, TOOLS[tool].id]") == [0, "lapio"], "a tap does not move the list"
-    page.locator("#hylly button").nth(3).click()
     page.click("#kaupasta")
     page.click("#aarteille")
     assert page.evaluate(fits) == [] and page.evaluate("document.querySelector('#loydot').getBoundingClientRect().top >= 0")
@@ -455,6 +451,17 @@ def test_every_screen_fits(open_game, size):
     page.wait_for_selector("#end:not([hidden])")
     assert page.evaluate(seen) >= 3 and page.evaluate(fits) == []
     assert page.errors == []
+
+
+@pytest.mark.parametrize("size", [(360, 640), (740, 360)])
+def test_a_tap_in_the_shop_does_not_move_the_list(open_game, size):
+    """A20: the shop opens at the next tool to buy, but stays put when a tool is taken into use."""
+    page = open_game(size, raha=300, pihat=6, valineet=ALL[1:6], valine="linko", osattu=True)
+    page.click("#kauppaan")
+    assert page.evaluate("document.querySelector('#hylly').scrollTop") > 50
+    page.evaluate("document.querySelector('#hylly').scrollTop = 0")
+    page.locator("#hylly button").nth(0).click()
+    assert page.evaluate("[document.querySelector('#hylly').scrollTop, TOOLS[tool].id]") == [0, "lapio"]
 
 
 def test_turning_the_phone_and_changing_tools_keep_the_round(open_game):
