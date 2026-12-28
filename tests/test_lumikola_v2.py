@@ -10,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/lumikola/v1/"
+URL = "games/lumikola/v2/"
 KEY = "ai-pelit:lumikola:"
 ALL = ["lapio", "kola", "levea", "linko", "traktori"]
 BOT = r"""
@@ -159,7 +159,7 @@ def test_snow_is_never_made_or_lost(open_game):
       const g = newRound(3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
       for (let n = 0; n < 5000; n++) {
         if (n % 70 === 0) a = Math.sin(n * 12.9 + t) * 43758.5 % 7;
-        if (n % 400 === 0) g.side = -g.side;
+        if (n % 200 === 0) g.side = (g.side + 2) % 3 - 1;
         if (g.plough < 0 && share(g) > 0.55) break;
         const x = g.x, z = g.z; step(g, Math.sin(a), Math.cos(a)); steps++; moved += Math.hypot(g.x - x, g.z - z);
         if (push(g, g.tool, g.x, g.z, g.a)) inside++;
@@ -206,6 +206,48 @@ def test_every_yard_can_be_cleaned_with_the_first_tool(open_game):
     assert len(out) == 6 and all(r == 1 for _, r in out), out
     done = rules(page, "return [0, 1, 2].map(y => bot(newRound(y, 0, 3), 600)).map(r => [r.share, !!r.over]);")
     assert all(o for _, o in done), done
+
+
+def test_the_blower_throws_forward_too(open_game):
+    """O5, A13: the snow lands straight ahead, the path gets clear and pays; against a house none is lost."""
+    page = open_game()
+    out = rules(page, """return [1, 0, -1].map(side => {
+      const g = newRound(3, 3, 3), before = allSnow(g); g.side = side; g.x = 12; g.z = 10; g.a = -Math.PI / 2; let ahead = 0, across = 0, n = 0;
+      for (let i = 0; i < 400; i++) {
+        const x = g.x + Math.sin(g.a) * TOOLS[3].reach, z = g.z + Math.cos(g.a) * TOOLS[3].reach; g.land = null; step(g, -1, 0);
+        if (g.land && i < 60) { n++; ahead += x - g.land[0]; across += z - g.land[1]; }
+      }
+      return { ahead: ahead / n, across: across / n, off: Math.abs(allSnow(g) - before) / before, best: g.best, paid: g.paid };
+    });""")
+    left, front, right = out
+    assert front["ahead"] > 6 and abs(front["across"]) < 0.5, out
+    assert right["across"] > 5 and left["across"] < -5 and abs(right["ahead"]) < 0.5, out
+    assert front["paid"] > 0 and all(o["off"] < 0.001 for o in out), out
+    wall = rules(page, """return YARDS.map((Y, y) => { const g = newRound(y, 3, 3), before = allSnow(g); g.side = 0;
+      g.plough = TRUCK; g.roof = 3; g.fallen = 1e9;
+      for (let i = 0; i < 1500; i++) step(g, 0, -1); return Math.abs(allSnow(g) - before) / before; });""")
+    assert max(wall) < 0.001, wall
+
+
+def test_the_throw_button_goes_round_and_its_arrow_tells_the_truth(open_game):
+    """A11, A12, A14."""
+    page = open_game(pihat=6, valineet=["kola", "linko"], valine="linko", osattu=True)
+    page.click("#aloita")
+    look = """() => { hud(); const b = document.querySelector('#puoli b'), m = new DOMMatrix(getComputedStyle(b).transform), [x, z] = toward(game);
+      return { side: game.side, text: document.querySelector('#puoli small').textContent, off: Math.hypot(m.c * -1 - x, m.d * -1 - z) }; }"""
+    seen = [page.evaluate(look)]
+    for _ in range(3):
+        page.click("#puoli")
+        seen.append(page.evaluate(look))
+    assert [(s["side"], s["text"]) for s in seen] == [(1, "Sivulle"), (0, "Eteen"), (-1, "Sivulle"), (1, "Sivulle")], seen
+    for a in (0, 0.8, 1.6, 3, -2):
+        seen.append(page.evaluate(f"() => {{ game.a = {a}; return ({look})(); }}"))
+    assert all(s["off"] < 0.03 for s in seen), seen
+    page.click("#puoli")
+    page.evaluate("keep()")
+    page.reload()
+    page.wait_for_function("G3D.ready")
+    assert page.evaluate("game.side") == 0 and page.errors == []
 
 
 def test_a_full_tool_spills_and_empties_beside_the_path(open_game):

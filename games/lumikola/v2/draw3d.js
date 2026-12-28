@@ -230,7 +230,7 @@ window.THREE_LIB.then(T => {
     tools.forEach((q, n) => { q.visible = n === g.tool; });
     const q = tools[g.tool], bx = v.x + Math.sin(v.a) * t.reach, bz = v.z + Math.cos(v.a) * t.reach;
     q.position.copy(hero.position); q.rotation.y = v.a;
-    if (q.userData.pipe) q.userData.pipe.rotation.y += ((g.side > 0 ? 0 : Math.PI) - q.userData.pipe.rotation.y) * Math.min(1, dt * 12);
+    if (q.userData.pipe) q.userData.pipe.rotation.y += ((g.side - 1) * Math.PI / 2 - q.userData.pipe.rotation.y) * Math.min(1, dt * 12);
     heap.visible = full > 0.02; heap.position.set(bx + Math.sin(v.a) * 0.18, hero.position.y, bz + Math.cos(v.a) * 0.18); heap.rotation.y = v.a;
     heap.scale.set(t.w * (0.3 + full * 0.22), 0.12 + full * (t.drive ? 0.7 : 0.45), 0.16 + full * (t.drive ? 0.55 : 0.3));
 

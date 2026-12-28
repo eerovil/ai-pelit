@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: kuusi pihaa, viisi työvälinettä ja kauppa.",
       "request": "3d lumen kolaus peli. Lunta kolaamalla saa rahaa jolla voi ostaa parempia työvälineitä.",
       "issue": "eerovil/ai-pelit#1056"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-28",
+      "note": "Lumilinko heittää lunta myös eteenpäin: suunta vaihtuu napista.",
+      "request": "Tuohon tarvitaan tuohon lumilinkoon mahdollisuus myös eteenpäin. Tuutata sitä lunta, eikä pelkästään sivulle.",
+      "issue": "eerovil/ai-pelit#1056"
     }
   ]
 }

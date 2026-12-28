@@ -146,7 +146,7 @@
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
     koulupako: { sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },
     labyrintti: { sticks: stick, hint: 'WASD: liiku' + mouse, look: { on: inPlay, mine: function () { return eye; } } },
-    lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { at: '#puoli', click: true } }, hint: 'WASD: liiku · E: vaihda työväline · Q: lingon heittopuoli' },
+    lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { at: '#puoli', click: true } }, hint: 'WASD: liiku · E: vaihda työväline · Q: lingon heittosuunta' },
     'last-signal': {
       sticks: [{ at: '#stick' }],
       keys: { Space: { at: '#act', click: true }, KeyE: { at: '#act2', click: true }, KeyQ: { at: '#ping', click: true }, KeyF: { at: '#harp', click: true },
