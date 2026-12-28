@@ -360,7 +360,7 @@ function events(g) {
     if (g.blow <= 0 && g.gusts < Y.wind.length && g.t > GUST * (g.gusts + 1) && p < 0.85) { g.blow = BLOW; g.fx.push(['tuuli']); }
     if (g.blow > 0) { g.blow -= STEP; fall(g, Y.wind[g.gusts], 0.13 * STEP / BLOW); if (g.blow <= 0) { g.blow = 0; g.gusts++; } }
   }
-  if (!g.told && p > 0.6 && g.roofs.some((q, n) => !moving(g, n) && dirty(g, n))) { g.told = true; g.fx.push(['autolumessa']); }
+  if (!g.told && p > 0.6 && (!Y.mouth || g.plough >= TRUCK) && g.roofs.some((q, n) => !moving(g, n) && dirty(g, n))) { g.told = true; g.fx.push(['autolumessa']); }
   if (g.cars.length) traffic(g, p);
   if (g.plough >= 0 && g.plough < TRUCK) { const was = g.plough; g.plough += STEP; if (was < TRUCK / 2 && g.plough >= TRUCK / 2) { fall(g, Y.mouth, 0.34); g.fx.push(['valli']); } }
 }

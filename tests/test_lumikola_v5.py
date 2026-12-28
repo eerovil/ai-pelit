@@ -312,8 +312,8 @@ def test_a_reload_goes_on_with_the_same_snow_and_money(open_game):
     assert before[3] == 7 + before[2] + page.evaluate("game.extra") and before[2] > 5
     page.reload()
     page.wait_for_function("G3D.ready")
+    page.evaluate("window.HOLD = 1")   # before the round goes on: its first steps may earn the next euro
     page.click("#jatka")
-    page.evaluate("window.HOLD = 1")
     after = page.evaluate("[game.y, game.x, game.paid, money, share(game)]")
     assert after[:4] == pytest.approx(before[:4], abs=0.3) and after[4] == pytest.approx(before[4], abs=0.01)
     for bad in ('{"y":1}', "[]", '"x"', '{"y":0,"tool":0,"seed":1,"h":"!!"}', "{"):
@@ -705,3 +705,32 @@ def test_a_finger_brushes_the_car(open_game, size):
     page.wait_for_selector("#end:not([hidden])")
     assert "Harjatut autot+33 €" in page.evaluate("document.querySelector('#lasku').textContent")
     assert saved(page, "raha") == page.evaluate("money") >= 33 and page.errors == []
+
+
+def test_the_reminder_of_a_snowy_car_does_not_hide_the_plough_trucks_warning(open_game):
+    """Both are due at 60 %: the truck's warning comes first, the reminder when the truck has passed."""
+    page = open_game()
+    out = rules(page, """return [1, 3].map(y => { const g = newRound(y, 0, 3), at = {}; g.t = 1;
+      for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && i % 12) g.h[i] = 0;
+      for (let n = 0; n < 60 * (TRUCK + 2); n++) { step(g, 0, 0); for (const [f] of g.fx.splice(0)) if (!(f in at)) at[f] = n / 60; }
+      return [at.aura, at.autolumessa, TRUCK]; });""")
+    assert all(aura is not None and told is not None and told - aura >= truck - 0.1 for aura, told, truck in out), out
+
+
+def test_turning_the_phone_while_brushing_keeps_the_car_under_the_brush(open_game):
+    """A35."""
+    page = open_game(pihat=4, osattu=True)
+    page.evaluate("yard = 3")
+    page.evaluate("play(true)")
+    page.evaluate("game.x = 6.7; game.z = 10.5; game.a = Math.PI")
+    page.click("#harjaa")
+    page.wait_for_timeout(900)
+    strokes(page, [0.2])
+    half = page.evaluate("snowOn(game.roofs[0])")
+    turn(page, {"width": 740, "height": 360})
+    page.wait_for_timeout(300)
+    assert half < 1 and page.evaluate("[game.brush, snowOn(game.roofs[0])]") == [0, half]
+    for _ in range(4):
+        if page.evaluate("game.brush") >= 0:
+            strokes(page, [0.1, 0.35, 0.6, 0.9])
+    assert page.evaluate("[game.brush, game.washed]") == [-1, 33] and page.errors == []
