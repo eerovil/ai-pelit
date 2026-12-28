@@ -3,6 +3,7 @@
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
 playing with fingers. Case names (O1, A1...) are the acceptance cases on the issue."""
 import json
+import os
 import shutil
 
 import pytest
@@ -12,6 +13,7 @@ from conftest import ROOT, turn
 pytestmark = pytest.mark.alone
 URL = "games/lumikola/v6/"
 KEY = "ai-pelit:lumikola:"
+SHOTS = os.environ.get("SHOTS")
 ALL = ["lapio", "kola", "levea", "linko", "traktori", "kuormaaja", "linkokone"]
 BOT = r"""
 // The playing bot. It walks a distance field to the nearest snow, then to the nearest edge.
@@ -734,3 +736,28 @@ def test_turning_the_phone_while_brushing_keeps_the_car_under_the_brush(open_gam
         if page.evaluate("game.brush") >= 0:
             strokes(page, [0.1, 0.35, 0.6, 0.9])
     assert page.evaluate("[game.brush, game.washed]") == [-1, 33] and page.errors == []
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+@pytest.mark.parametrize("y, x, z", [(3, 8.5, 6.5), (5, 12, 12)])
+def test_no_stone_shows_through_thin_snow(open_game, y, x, z, size):
+    """O14: Eero's recording from Tori. Snow is drawn wherever there is any, however thin, and nowhere else."""
+    page = open_game(size, pihat=12, osattu=True)
+    page.evaluate("([y, x, z]) => { yard = y; play(true); window.HOLD = 1; last = null; Object.assign(game, { x, z, a: Math.PI }); }", [y, x, z])
+
+    def dark(depth):
+        """The share of the paving in front of the camera, clear of things and the worker, drawn as dark as stone."""
+        return page.evaluate("""async h => { for (let i = 0; i < game.h.length; i++) if (game.kind[i] === PAVED) game.h[i] = h;
+          soil(game, 0, 0, game.nx * CELL, game.nz * CELL);
+          for (let n = 0; n < 40; n++) await new Promise(requestAnimationFrame);
+          const gl = document.getElementById('g'), c = document.createElement('canvas'), w = c.width = gl.width, H = c.height = gl.height, q = c.getContext('2d'); q.drawImage(gl, 0, 0);
+          const d = q.getImageData(w * 0.35 | 0, H * 0.66 | 0, w * 0.3 | 0, H * 0.14 | 0).data;
+          let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 420) n++; return n / (d.length / 4); }""", depth)
+
+    shares = {depth: round(dark(depth), 3) for depth in (0, 0.007, 0.02, 0.05, 0.3)}
+    if SHOTS:
+        for depth in (0.02, 0):
+            dark(depth)
+            page.screenshot(path=f"{SHOTS}/thin-{y}-{size[0]}-{depth}.png")
+    assert shares[0] > 0.9 and max(shares[d] for d in shares if d) < 0.02, shares
+    assert page.errors == []

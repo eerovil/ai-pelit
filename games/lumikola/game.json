@@ -37,6 +37,13 @@
       "note": "Lumisen auton voi harjata puhtaaksi autoharjalla: siitä saa lisää rahaa.",
       "request": "Lisätään mahdollisuus puhdistaa autoharjalla auto. Ei pakollista mutta saa lisää rahaa",
       "issue": "eerovil/ai-pelit#1056"
+    },
+    {
+      "n": 6,
+      "date": "2026-12-28",
+      "note": "Ohutkin lumi näkyy kokonaan: kivet eivät enää paista sen läpi.",
+      "request": "Graafinen bugi (video: laatat näkyvät ohuen lumen läpi)",
+      "issue": "eerovil/ai-pelit#1056"
     }
   ]
 }
