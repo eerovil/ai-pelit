@@ -149,6 +149,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   big button to play again; the round's high-score list if the game has one.
 - **Tell players apart.** The player's own character must stand out from the computer's
   (Kaahari: the yellow driver was too like the player's own kart).
+- **One message at a time.** Before adding an on-screen message, check which others fire at the same
+  moment: in games with one message line (`tell()`) the later text replaces the earlier, which nobody
+  gets to read.
 
 ## Playing with friends
 
