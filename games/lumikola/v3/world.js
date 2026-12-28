@@ -97,7 +97,7 @@ function hide(g) {
   g.finds = [];
   for (let n = 0; n < 4000 && g.finds.length < 3; n++) {
     const x = rnd() * Y.w, z = rnd() * Y.d;
-    if (kindAt(g, x, z) === PAVED && Math.hypot(x - Y.start[0], z - Y.start[1]) > 3 && g.finds.every(f => Math.hypot(x - f[0], z - f[1]) > 3)) g.finds.push([x, z]);
+    if (kindAt(g, x, z) === PAVED && !(Y.cars || []).some(q => !q.visit && inBox(q.box, x, z)) && Math.hypot(x - Y.start[0], z - Y.start[1]) > 3 && g.finds.every(f => Math.hypot(x - f[0], z - f[1]) > 3)) g.finds.push([x, z]);
   }
 }
 const cellAt = (g, x, z) => x < 0 || z < 0 || x >= g.nx * CELL || z >= g.nz * CELL ? -1 : Math.floor(z / CELL) * g.nx + Math.floor(x / CELL);

@@ -162,7 +162,8 @@ function showThings() {
   hideAll(); show('aarteet', true); const box = $('loydot'); box.textContent = '';
   FINDS.forEach(([pic, name], i) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), have = things.includes(i); b.textContent = have ? pic : '❔'; s.textContent = have ? name : YARDS[i].name; d.className = have ? 'on' : ''; d.append(b, s); box.append(d); });
 }
-function showShopAgain() { const b = back; showShop(); back = b; }
+// After a tap in the shop the list stays where it was.
+function showShopAgain() { const b = back, y = $('hylly').scrollTop; showShop(); $('hylly').scrollTop = y; back = b; }
 // Takes a tool to use, and pays for it first when it is new. False: too little money.
 function buy(i) {
   const t = TOOLS[i];

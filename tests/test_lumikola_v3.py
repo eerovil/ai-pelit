@@ -389,6 +389,9 @@ def test_finds_pay_once_and_fill_the_collection(open_game):
     # Every yard hides three things on its paving, for any seed; again found, the own thing pays like a coin.
     assert rules(page, """return YARDS.every((Y, y) => [1, 7, 500, 999].every(s => { const g = newRound(y, 0, s); return g.finds.length === 3 && g.finds.every(f => kindAt(g, ...f) === PAVED); }))
       && FINDS.length === YARDS.length && worth(0, false) < worth(0, true);""")
+    # None lies under a parked car, where there is no snow to clear.
+    assert rules(page, """const bare = []; for (const y of [6, 10]) { const g = newRound(y, 0, 1); for (let s = 1; s < 1000; s++) { g.seed = s; hide(g); if (g.finds.length !== 3 || g.finds.some(f => g.h[cellAt(g, ...f)] < SEEN)) bare.push([y, s]); } }
+      return bare;""") == []
 
 
 def test_an_older_players_save_goes_on(open_game):
@@ -439,6 +442,10 @@ def test_every_screen_fits(open_game, size):
     assert page.evaluate(in_view, 2), "the next tool to buy is in view"
     page.evaluate("document.querySelector('#hylly').scrollTop = 9999")
     assert page.evaluate(in_view, 6) and page.evaluate("document.querySelector('#kaupasta').getBoundingClientRect().bottom <= innerHeight")
+    page.evaluate("document.querySelector('#hylly').scrollTop = 0")
+    page.locator("#hylly button").nth(0).click()
+    assert page.evaluate("[document.querySelector('#hylly').scrollTop, TOOLS[tool].id]") == [0, "lapio"], "a tap does not move the list"
+    page.locator("#hylly button").nth(3).click()
     page.click("#kaupasta")
     page.click("#aarteille")
     assert page.evaluate(fits) == [] and page.evaluate("document.querySelector('#loydot').getBoundingClientRect().top >= 0")
