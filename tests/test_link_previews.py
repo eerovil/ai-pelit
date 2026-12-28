@@ -46,7 +46,7 @@ def test_the_site_does_not_present_itself_as_ai_made(site, context):
         got = tags(site.url + path)
         assert got["og:site_name"] == "Pelit" and got["og:image"]
         assert not re.search(r"\bAI\b|tekoäly", " ".join(got.values()), re.I)
-    for name in ("index.html", "404.html", "manifest.webmanifest", "huone/index.html", "app.js"):
+    for name in ("index.html", "404.html", "manifest.webmanifest", "huone/index.html", "yllapito/index.html", "app.js"):
         assert not re.search(r"AI-pelit|tekoäly", (ROOT / "public" / name).read_text(), re.I if name == "manifest.webmanifest" else 0), name
     page = context.new_page()
     page.goto(site.url)
@@ -106,6 +106,7 @@ def test_a_game_cannot_take_an_address_of_the_sites_own(tmp_path, slug):
 def test_every_real_game_gets_its_tags(tmp_path):
     catalog = build.build(ROOT / "games", ROOT / "public", tmp_path / "out", with_lib=False)
     for g in catalog["games"]:
+        assert not re.search(r"\bAI\b|tekoäly", g["title"] + " " + g["description"], re.I), g["slug"]
         for path in (f"{g['slug']}.html", f"games/{g['slug']}/v{g['versions'][-1]['n']}/index.html"):
             page = (tmp_path / "out" / path).read_text()
             assert page.count('property="og:image"') == 1 and f'og:url" content="https://pelit.vilpponen.fi/{g["slug"]}"' in page, path
