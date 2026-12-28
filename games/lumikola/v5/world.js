@@ -72,7 +72,7 @@ const worth = (y, own) => (own ? 15 + y * 10 : 3 + y * 2);
 // ---- The cars' own snow, for the car brush ----
 // Each car of a yard, those standing as things first, then the moving ones, carries ROOFX * ROOFZ squares of
 // snow, 1 full, 0 clean. ROOF: m³ on one car, which falls beside it; WIPE: how much a metre of brushing takes off.
-const ROOFX = 7, ROOFZ = 15, ROOF = 0.4, WIPE = 2, BRUSH = 0.34, NEAR = 1.5;
+const ROOFX = 7, ROOFZ = 15, ROOF = 0.4, WIPE = 1.1, BRUSH = 0.34, NEAR = 1.5;
 const parked = Y => Y.solid.filter(s => s[0] === 'auto').map(s => s.slice(1));
 const autos = Y => parked(Y).concat((Y.cars || []).map(q => q.box));
 const brushPay = y => 15 + y * 6;   // euros for a clean car, on the yard's bill
