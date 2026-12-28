@@ -276,6 +276,11 @@ def test_the_header_links_to_the_admin_page_on_the_admins_phone_only(site, conte
     link, friends = page.locator(".admin-link").bounding_box(), page.locator(".friends-link").bounding_box()
     assert link["x"] + link["width"] <= friends["x"] and friends["x"] + friends["width"] <= size[0]
     assert link["height"] >= 36
+    # Offline the link gives its room to "Ei verkkoa".
+    page.evaluate("{ const s = document.getElementById('status'); s.hidden = false; s.textContent = 'Ei verkkoa'; }")
+    assert page.locator(".admin-link").is_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.evaluate("document.getElementById('status').hidden = true")
     page.goto(f"{site.url}#/hiihto")
     page.wait_for_selector(".game-head")
     page.click(".admin-link")
