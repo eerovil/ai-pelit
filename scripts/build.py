@@ -20,6 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import link_previews
 from removed_games import REMOVED
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -225,6 +226,11 @@ def build_catalog(games_dir: Path, lib_dir: Path = LIB_DIR, removed=REMOVED) -> 
     if taken:
         raise GameError(f"{', '.join(sorted(taken))}: a game's slug is a group's or a category's address "
                         "(GROUPS and CATEGORIES in scripts/build.py)")
+    # /<slug> is the game's own address (#1073), beside the site's own files and folders.
+    own = link_previews.TAKEN | {p.stem for p in (ROOT / "public").iterdir()}
+    clash = {g["slug"] for g in games} & own
+    if clash:
+        raise GameError(f"{', '.join(sorted(clash))}: a game's slug is an address of the site's own")
     # The shelf's Uudet (#523): a rank, 1 for the first game released, by the first version's day,
     # then by when its game.json came to git, then by slug. The shelf shows the highest first.
     added = {g["slug"]: added_at(games_dir / g["slug"]) for g in games}
@@ -300,6 +306,7 @@ def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED, wit
     (out_dir / "thumbs").mkdir()
     for game in catalog["games"]:
         shutil.copyfile(games_dir / game["slug"] / THUMB, out_dir / game["thumb"])
+    link_previews.write(out_dir, catalog["games"])
     catalog_text = json.dumps(catalog, ensure_ascii=False, indent=1) + "\n"
     (out_dir / "catalog.json").write_text(catalog_text)
 

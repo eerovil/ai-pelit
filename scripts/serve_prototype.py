@@ -84,6 +84,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if game and (page := Path(self.translate_path(game[1] + "index.html"))).is_file():
             html = page.read_text(encoding="utf-8")
             return self.answer(re.sub(r"(<head[^>]*>|<meta charset[^>]*>)", r'\1<script src="/nauhuri.js"></script>', html, count=1).encode(), "text/html; charset=utf-8")
+        if re.fullmatch(r"/[a-z0-9-]+", path) and (SITE / f"{path[1:]}.html").is_file():
+            self.path = path + ".html"  # as Cloudflare Pages serves a game's own address (#1073)
         super().do_GET()
 
     def answer(self, body, kind="text/plain", code=200):
