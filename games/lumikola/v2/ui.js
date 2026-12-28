@@ -157,7 +157,7 @@ tap('jatka', () => play(false)); tap('aloita', () => play(true)); tap('tauko', s
 tap('kaupasta', () => { if (back === 'end') { hideAll(); show('end', true); put_($('lasku').lastChild.lastChild, money + ' €'); $('endKauppa').textContent = '🛒 Kauppa'; $('endKauppa').style.background = ''; } else showMenu(); });
 tap('seuraava', () => play(true)); tap('valikko', showMenu); tap('valmis', () => { if (mode === 'play') { finish(game); events_(); } });
 $('vaihda').addEventListener('click', change);
-$('puoli').addEventListener('click', () => { if (mode === 'play') { game.side = -game.side; sfx('naksu', 0.3); hud(); } });
+$('puoli').addEventListener('click', () => { if (mode === 'play') { game.side = game.side === 1 ? 0 : game.side === 0 ? -1 : 1; sfx('naksu', 0.3); hud(); } });
 
 // ---- What the screen tells: written only when it changes ----
 let face = -1;
@@ -167,7 +167,7 @@ function hud() {
   if (!on) return;
   const p = Math.floor(share(g) / CLEAN * 100); put_($('raha'), money + ' €'); put_($('osuus'), Math.min(100, p) + ' %'); $('palkki').firstChild.style.width = Math.min(100, p) + '%';
   if (face !== g.tool && owned.length > 1) { const src = picture(g.tool); if (src) { $('vaihda').firstChild.src = src; face = g.tool; } }
-  if (TOOLS[g.tool].toss) put_($('puoli').firstChild, Math.cos(g.a) * g.side > 0.38 ? '→' : Math.cos(g.a) * g.side < -0.38 ? '←' : Math.sin(g.a) * g.side > 0 ? '↑' : '↓');
+  if (TOOLS[g.tool].toss) { const [x, z] = toward(g), [b, t] = $('puoli').children; b.style.transform = 'rotate(' + Math.round(Math.atan2(x, -z) * 180 / Math.PI) + 'deg)'; put_(t, g.side ? 'Sivulle' : 'Eteen'); }
 }
 const text = (t, x, y, size, col) => { cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(16,40,72,.9)'; cx.strokeText(t, x, y); cx.fillStyle = col || '#fff'; cx.fillText(t, x, y); };
 const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } else cx.stroke(); };

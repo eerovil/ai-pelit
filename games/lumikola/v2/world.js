@@ -9,12 +9,12 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Everything that sets the difficulty and the money is in TOOLS, YARDS and PAY.
 // w: width, cap: how much it holds (m³), speed: m/s, turn: rad/s, weigh: how much a full load slows,
-// reach: from the worker to the blade. toss: a blower holds nothing and throws this far to its side.
+// reach: from the worker to the blade. toss: a blower holds nothing and throws this far, to where toward() says.
 const TOOLS = [
   { id: 'lapio', name: 'Lumilapio', price: 0, w: 0.55, cap: 0.16, speed: 2.3, turn: 9, weigh: 0.2, reach: 0.75, tell: 'Kapea ja kevyt. Mahtuu joka paikkaan.' },
   { id: 'kola', name: 'Lumikola', price: 45, w: 0.8, cap: 0.42, speed: 2.4, turn: 7.5, weigh: 0.3, reach: 0.85, tell: 'Vetää lähes kolme lapiollista.' },
   { id: 'levea', name: 'Leveä kola', price: 240, w: 1.2, cap: 0.95, speed: 2.5, turn: 6.5, weigh: 0.35, reach: 0.9, tell: 'Isoille pihoille. Ahtaissa väleissä hankala.' },
-  { id: 'linko', name: 'Lumilinko', price: 650, w: 1.4, cap: 0, speed: 3, turn: 4.5, weigh: 0, reach: 0.95, toss: 10, tell: 'Heittää lumen sivulle. Katso, minne se lentää!' },
+  { id: 'linko', name: 'Lumilinko', price: 650, w: 1.4, cap: 0, speed: 3, turn: 4.5, weigh: 0, reach: 0.95, toss: 10, tell: 'Heittää lumen sivulle tai eteen.' },
   { id: 'traktori', name: 'Pikkutraktori', price: 1600, w: 1.9, cap: 2.6, speed: 4, turn: 2.6, weigh: 0.25, reach: 1.55, drive: true, tell: 'Leveä aura. Vedä sormi taakse, niin se peruuttaa.' },
 ];
 const PAY = { snow: 9, clean: 0.2, fast: 0.2 };   // euros for a cubic metre, and the shares on top
@@ -153,6 +153,8 @@ function step(g, ix, iz) {
   if (got > g.best) { g.best = got; const e = Math.floor(g.best * PAY.snow); if (e > g.paid) { g.fx.push(['raha', e - g.paid]); g.paid = e; } }
   if (share(g) >= CLEAN && calm(g)) finish(g);
 }
+// Where a blower throws, as a direction on the ground. g.side: 1 the machine's left, 0 forward, -1 its right.
+const toward = g => { const s = Math.sin(g.a), c = Math.cos(g.a); return g.side ? [c * g.side, -s * g.side] : [s, c]; };
 function dig(g, T) {
   const s = Math.sin(g.a), c = Math.cos(g.a), bx = g.x + s * T.reach, bz = g.z + c * T.reach, half = T.w / 2 + 0.06;
   let got = 0;
@@ -161,8 +163,9 @@ function dig(g, T) {
   if (T.toss) {
     g.toss = got;
     if (got > 0) {
+      const [tx, tz] = toward(g);
       for (let d = T.toss; ; d -= 0.5) {
-        const x = bx + c * d * g.side, z = bz - s * d * g.side;
+        const x = bx + d * tx, z = bz + d * tz;
         if (d <= 0.5 || kindAt(g, x, z) !== SOLID) { if (!put(g, got, x, z, 0, [-0.5, 0.5, -0.5, 0.5])) g.load += got; slump(g, x, z, 1.5); g.land = [x, z]; break; }
       }
     }
