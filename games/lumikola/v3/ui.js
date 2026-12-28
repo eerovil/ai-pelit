@@ -23,7 +23,10 @@ const whole = (v, d) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : d);
 let money = whole(load('raha', 0), 0), open_ = clamp(whole(load('pihat', 1), 1), 1, YARDS.length), taught = load('osattu', false) === true;
 let owned = load('valineet', []); owned = TOOLS.map(t => t.id).filter((id, i) => !i || (Array.isArray(owned) && owned.includes(id)));
 let tool = Math.max(0, TOOLS.findIndex(t => t.id === load('valine', 'lapio'))); if (!owned.includes(TOOLS[tool].id)) tool = 0;
+let things = load('loydot', []); things = FINDS.map((f, i) => i).filter(i => Array.isArray(things) && things.includes(i));
 let stars = load('tahdet', {}); if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+// The last yard of an older version is done already: the next one opens.
+while (open_ < YARDS.length && stars[open_] > 0) open_++;
 let game = unpack(load('kesken', null)), yard = game ? Math.min(game.y, open_ - 1) : open_ - 1, mode = 'menu', saveT = 0;
 if (game && !owned.includes(TOOLS[game.tool].id)) game = null;
 // The money and the round are written together, so a reload can never pay for the same snow twice.
@@ -33,7 +36,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { kee
 
 // ---- Sounds (aanet-5): only after the first tap, quiet ----
 const S = window.AiPelitAanet;
-if (S) S.load(['lumi', 'hiekka', 'valinta', 'onnistui', 'voitto', 'tomahdys', 'humina', 'moottori', 'jarru', 'naksu', 'puu']);
+if (S) S.load(['lumi', 'hiekka', 'valinta', 'onnistui', 'voitto', 'tomahdys', 'humina', 'moottori', 'jarru', 'naksu', 'puu', 'tuuli', 'torvi', 'kello', 'rouske']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
 let engine = null, engineName = '', roar = null;
 function motor(name, vol, rate) {
@@ -78,15 +81,30 @@ function play(fresh) {
 }
 function events_() {
   const g = game, Y = YARDS[g.y], T = TOOLS[g.tool], bx = g.x + Math.sin(g.a) * T.reach, bz = g.z + Math.cos(g.a) * T.reach;
-  for (const [f, n] of g.fx.splice(0)) {
+  for (const [f, n, x, z] of g.fx.splice(0)) {
     if (f === 'raha') { money += n; const q = coins[coins.length - 1]; if (q && q.t < 0.35) q.n += n; else coins.push({ n, t: 0, x: bx, z: bz }); }
     if (f === 'kasa') { sfx('hiekka', 0.22, 1.1); G3D.puff(10, bx, 0.3, bz, Math.sin(g.a) * 1.6, 1.8, Math.cos(g.a) * 1.6, 2); }
     if (f === 'aura') { tell('Aura-auto tulee!', 'Kohta pihan suulla on valli'); if (S && !roar) roar = S.loop('moottori', { vol: 0.12, rate: 0.6 }); }
     if (f === 'valli') { sfx('tomahdys', 0.35, 0.8); const b = Y.mouth; for (let i = 0; i < 8; i++) G3D.puff(7, b[0] + (b[2] - b[0]) * (i + 0.5) / 8, 0.6, b[3], 1.2, 2.6, -2.2, 3, 1.6); }
     if (f === 'katto') tell('Kattolumet putoavat!', 'Seinän vieressä on pian lunta');
     if (f === 'kattolumi') { sfx('tomahdys', 0.4, 0.6); const b = Y.roof; for (let i = 0; i < 14; i++) G3D.puff(6, b[0] + (b[2] - b[0]) * (i + 0.5) / 14, 1.6, b[1] + 0.6, 0, 0.5, 1.6, 2.4, 1.6); }
+    if (f === 'tuuli') { tell('Tuulenpuuska!', 'Lunta tuiskuaa takaisin', 2.5); sfx('tuuli', 0.3); }
+    if (f === 'autolahtee') { tell('Auto lähtee', 'Katolta putoaa lunta', 2.5); sfx('moottori', 0.2, 0.8); }
+    if (f === 'autotulee') { tell('Auto tulee!', 'Se käy vain nopeasti', 2.5); sfx('moottori', 0.2, 0.8); }
+    if (f === 'tuut') sfx('torvi', 0.2, 1.3);
+    if (f === 'autolumi') { const b = Y.cars[n].box; sfx('tomahdys', 0.25, 1); G3D.puff(26, (b[0] + b[2]) / 2, 1.5, (b[1] + b[3]) / 2, 0, 0.6, -1, 2.6, 1.3); }
+    if (f === 'loyto') found(g, n, x, z);
     if (f === 'valmis') { over(); return; }
   }
+}
+// A find pays at once. The yard's own thing goes to the collection the first time, and is worth less after.
+function found(g, n, x, z) {
+  const own = n === 0, fresh = own && !things.includes(g.y), pay = worth(g.y, fresh);
+  money += pay; g.extra += pay;
+  if (fresh) { things.push(g.y); save('loydot', things); }
+  coins.push({ n: pay, t: -0.5, x, z, pic: own ? FINDS[g.y][0] : '🪙' });
+  if (fresh) tell(FINDS[g.y][1] + ' löytyi!', 'Kokoelma ' + things.length + '/' + FINDS.length, 3);
+  sfx(own ? 'onnistui' : 'kello', own ? 0.3 : 0.2); keep();
 }
 function over() {
   const g = game, o = g.over, first = g.y + 2 > open_ && g.y + 1 < YARDS.length;
@@ -98,7 +116,7 @@ function over() {
   $('endTahdet').textContent = '⭐'.repeat(o.stars) + '☆'.repeat(3 - o.stars);
   $('endNote').textContent = o.stars === 3 ? YARDS[g.y].who + ' kiittää: puhdasta ja nopeasti!' : o.stars === 2 ? 'Puhdasta tuli! Kolmas tähti tulee ajasta ' + clock_(YARDS[g.y].par) + '.' : 'Toinen tähti tulee, kun piha on aivan puhdas.';
   const box = $('lasku'); box.textContent = '';
-  for (const [k, v] of [['Kolattu lumi', o.base], ['Puhdas piha', o.clean], ['Aika ' + clock_(g.t), o.fast], ['Rahaa nyt', money]]) { const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = (k === 'Rahaa nyt' ? '' : '+') + v + ' €'; d.append(a, b); box.append(d); }
+  for (const [k, v] of [['Kolattu lumi', o.base], ...(g.extra ? [['Löydöt', g.extra]] : []), ['Puhdas piha', o.clean], ['Aika ' + clock_(g.t), o.fast], ['Rahaa nyt', money]]) { const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = (k === 'Rahaa nyt' ? '' : '+') + v + ' €'; d.append(a, b); box.append(d); }
   $('seuraava').textContent = lastYard ? 'Uusi lumi: ' + YARDS[yard].name : 'Seuraava: ' + YARDS[yard].name;
   const next = TOOLS.find(t => !owned.includes(t.id)), can = next && money >= next.price;
   $('endKauppa').textContent = !next ? '🛒 Kauppa' : can ? '🛒 Osta ' + next.name.toLowerCase() + '!' : '🛒 ' + next.name + ': puuttuu ' + (next.price - money) + ' €';
@@ -108,14 +126,18 @@ const clock_ = t => Math.floor(t / 60) + '.' + String(Math.floor(t % 60)).padSta
 
 // ---- Menus and the shop ----
 let back = 'menu', shots = null;
-function hideAll() { for (const id of ['menu', 'end', 'kauppa', 'viesti']) show(id, false); note = 0; }
+function hideAll() { for (const id of ['menu', 'end', 'kauppa', 'aarteet', 'viesti']) show(id, false); note = 0; }
 const purse = () => { for (const e of document.querySelectorAll('.kukkaro')) put_(e, money + ' €'); };
+let page = null;   // the half of the yards the menu shows; null: the one with the chosen yard
 function showMenu() {
   if (game && game.over) game = null;
   keep(); mode = 'menu'; letGo(); quiet(); hideAll(); show('menu', true); hud(); purse();
   show('jatka', !!game); if (game) $('jatka').textContent = 'Jatka: ' + YARDS[game.y].name + ' ' + Math.min(100, Math.floor(share(game) / CLEAN * 100)) + ' %';
-  const box = $('pihat'); box.textContent = '';
+  const box = $('pihat'), at = page === null ? Math.floor(yard / 6) : page; box.textContent = '';
+  [...$('sivut').children].forEach((b, i) => b.classList.toggle('on', i === at));
+  put_($('aarteille'), '🔍 ' + things.length + '/' + FINDS.length);
   YARDS.forEach((Y, i) => {
+    if (Math.floor(i / 6) !== at) return;
     const b = document.createElement('button'), s = document.createElement('small');
     b.textContent = Y.name; s.textContent = i >= open_ ? '🔒' : '⭐'.repeat(stars[i + 1] || 0) + '☆'.repeat(3 - (stars[i + 1] || 0)); b.append(s);
     b.disabled = i >= open_; b.className = i === yard ? 'on' : '';
@@ -134,6 +156,11 @@ function showShop() {
     b.className = i === tool ? 'on' : have ? '' : money >= t.price ? 'voi' : 'kallis'; b.disabled = !have && money < t.price; b.append(m, s, p);
     b.addEventListener('click', () => { if (!buy(i)) return; sfx(have ? 'valinta' : 'onnistui', 0.3); showShopAgain(); }); box.append(b);
   });
+  const next = TOOLS.findIndex(t => !owned.includes(t.id)); if (next > 0) box.scrollTop = box.children[next].offsetTop - box.offsetTop - box.clientHeight + box.children[next].offsetHeight + 6;
+}
+function showThings() {
+  hideAll(); show('aarteet', true); const box = $('loydot'); box.textContent = '';
+  FINDS.forEach(([pic, name], i) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), have = things.includes(i); b.textContent = have ? pic : '❔'; s.textContent = have ? name : YARDS[i].name; d.className = have ? 'on' : ''; d.append(b, s); box.append(d); });
 }
 function showShopAgain() { const b = back; showShop(); back = b; }
 // Takes a tool to use, and pays for it first when it is new. False: too little money.
@@ -154,6 +181,8 @@ function change() {
 }
 const tap = (id, f) => $(id).addEventListener('click', () => { sfx('valinta', 0.3); f(); });
 tap('jatka', () => play(false)); tap('aloita', () => play(true)); tap('tauko', showMenu); tap('kauppaan', showShop); tap('endKauppa', showShop);
+tap('aarteille', showThings); tap('aarteista', showMenu);
+[...$('sivut').children].forEach((b, i) => b.addEventListener('click', () => { sfx('valinta', 0.3); page = i; showMenu(); page = null; }));
 tap('kaupasta', () => { if (back === 'end') { hideAll(); show('end', true); put_($('lasku').lastChild.lastChild, money + ' €'); $('endKauppa').textContent = '🛒 Kauppa'; $('endKauppa').style.background = ''; } else showMenu(); });
 tap('seuraava', () => play(true)); tap('valikko', showMenu); tap('valmis', () => { if (mode === 'play') { finish(game); events_(); } });
 $('vaihda').addEventListener('click', change);
@@ -175,7 +204,7 @@ function overlay(g, dt) {
   if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(24,52,88,.5)'; cx.lineWidth = 3; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(24,52,88,.55)'); }
   else if (!taught) { text('Vedä sormella', W / 2, H * 0.78, 22); text('ja työnnä lumi reunan yli', W / 2, H * 0.78 + 25, 16); }
   coins = coins.filter(q => (q.t += dt) < 1.1);
-  for (const q of coins) { const [u, v] = G3D.at(q.x, 0.9, q.z); cx.globalAlpha = clamp(2.4 - q.t * 2.2, 0, 1); text('+' + q.n + ' €', u * W, v * H - q.t * 46, 21, '#ffd23f'); cx.globalAlpha = 1; }
+  for (const q of coins) { const [u, v] = G3D.at(q.x, 0.9, q.z); cx.globalAlpha = clamp(2.4 - q.t * 2.2, 0, 1); text('+' + q.n + ' €', u * W, v * H - q.t * 46, 21, '#ffd23f'); if (q.pic) text(q.pic, u * W, v * H - q.t * 46 - 34, 38); cx.globalAlpha = 1; }
   // Near the end an arrow at the edge points to the snow left out of sight.
   if (!find) return;
   const [u, v] = G3D.at(find[0], 0.3, find[1]), x = u * W, y = v * H, m = 30, top = LAND ? 70 : 130;
@@ -195,6 +224,7 @@ function tick() {
   // The thrown snow flies in an arc to where the rules put it.
   if (g.toss > 0.0008 && g.land && Math.random() < 0.9) { const t = 0.85; G3D.puff(3, bx, 1.2, bz, (g.land[0] - bx) / t, 2.5, (g.land[1] - bz) / t, 1.4, 1.1); }
   if (g.load > 0 && Math.abs(g.v) > 1) { grit += STEP; if (grit > 0.5) { grit = 0; sfx('hiekka', 0.05, 0.6); } }
+  if (g.grind && Math.random() < 0.06) { sfx('rouske', 0.12); G3D.puff(3, bx, 0.3, bz, 0, 1.4, 0, 2, 0.7); }
   if (!taught && g.best > 0.3) { taught = true; save('osattu', true); }
   if (T.toss) motor('humina', 0.1 + Math.min(0.1, g.toss * 10), 1.1 + Math.min(0.4, g.toss * 25)); else if (T.drive) motor('moottori', 0.08 + Math.abs(g.v) * 0.015, 0.7 + Math.abs(g.v) * 0.16); else motor('', 0, 1);
   if (roar && (g.plough >= TRUCK || g.plough < 0)) { roar.stop(); roar = null; } else if (roar) roar.set({ vol: 0.2 * (1 - Math.abs(g.plough / TRUCK * 2 - 1)) + 0.03, rate: 0.6 });

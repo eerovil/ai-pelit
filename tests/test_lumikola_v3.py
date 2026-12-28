@@ -1,4 +1,4 @@
-"""Lumikola v1 (#1056): clear yards of snow, earn money, buy better tools.
+"""Lumikola v3 (#1056): clear yards of snow, earn money, buy better tools.
 
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
 playing with fingers. Case names (O1, A1...) are the acceptance cases on the issue."""
@@ -10,14 +10,14 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/lumikola/v2/"
+URL = "games/lumikola/v3/"
 KEY = "ai-pelit:lumikola:"
-ALL = ["lapio", "kola", "levea", "linko", "traktori"]
+ALL = ["lapio", "kola", "levea", "linko", "traktori", "kuormaaja", "linkokone"]
 BOT = r"""
 // The playing bot. It walks a distance field to the nearest snow, then to the nearest edge.
 function field(g, goal, r) {
   const n = g.h.length, d = new Float32Array(n).fill(1e9), q = [];
-  if (g.fr !== r) { g.fr = r; g.free = new Uint8Array(n); for (let i = 0; i < n; i++) { const x = (i % g.nx + .5) * CELL, z = (Math.floor(i / g.nx) + .5) * CELL; g.free[i] = g.kind[i] !== SOLID && !g.solid.some(b => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) && x > r && z > r && x < g.nx * CELL - r && z < g.nz * CELL - r ? 1 : 0; } }
+  if (g.fr !== r || g.fs !== g.solid.length) { g.fr = r; g.fs = g.solid.length; g.free = new Uint8Array(n); for (let i = 0; i < n; i++) { const x = (i % g.nx + .5) * CELL, z = (Math.floor(i / g.nx) + .5) * CELL; g.free[i] = g.kind[i] !== SOLID && !g.solid.some(b => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r) && x > r && z > r && x < g.nx * CELL - r && z < g.nz * CELL - r ? 1 : 0; } }
   for (let i = 0; i < n; i++) if (goal(i)) { d[i] = 0; q.push(i); }
   for (let p = 0; p < q.length; p++) { const i = q[p], k = i % g.nx; for (const [e, ok] of [[1, k < g.nx - 1], [-1, k > 0], [g.nx, 1], [-g.nx, 1]]) { const j = i + e; if (!ok || j < 0 || j >= n || d[j] < 1e9 || g.kind[j] === SOLID) continue; if (!g.free[j] && d[i] > 4) continue; d[j] = d[i] + 1; q.push(j); } }
   return d;
@@ -33,7 +33,7 @@ function play(g, max = 400, stop = CLEAN) {
       const all = g.left - g.load < 0.02 * g.tot;
       if (T.cap) { if (g.load > T.cap * 0.9 || (g.load > 0 && (all || !nearest(g)))) mode = 1; else if (g.load < 1e-6) mode = 0; }
       let deep = 0; g.df = g.df || field(g, i => g.kind[i] === 0, 0.35);
-      if (T.toss) for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && g.h[i] > SEEN && g.df[i] < 1e8) deep = Math.max(deep, g.df[i] * 0.75);
+      if (T.toss && !T.drive) for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && g.h[i] > SEEN && g.df[i] < 1e8) deep = Math.max(deep, g.df[i] * 0.75);
       const f = field(g, mode ? (i => g.kind[i] === 0 && g.h[i] < 1.3) : (i => g.kind[i] === PAVED && g.h[i] > SEEN && g.df[i] >= deep), 0.35);
       const here = cellAt(g, g.x, g.z); let best = 1e9, to = null;
       const R0 = T.reach + 0.8;
@@ -41,7 +41,7 @@ function play(g, max = 400, stop = CLEAN) {
       if (to !== null) { ix = Math.sin(to); iz = Math.cos(to); if (T.drive) { const o = Math.abs(wrap(to - g.a)); if (o > 1.2) g.rev = 5; if (g.rev > 0 && o > 0.35) { g.rev--; ix = -ix; iz = -iz; if (o > 1.3) { const b = g.a + Math.PI + 0.9 * Math.sign(wrap(to - g.a)); ix = Math.sin(b); iz = Math.cos(b); } } else g.rev = 0; } }
       if (n % 45 === 0) { stuck = Math.hypot(g.x - px, g.z - pz) < 0.25 ? stuck + 1 : 0; px = g.x; pz = g.z; if (stuck > 1) { const a = R() * TAU; wild = 50; ix = Math.sin(a); iz = Math.cos(a); g.wx = ix; g.wz = iz; stuck = 0; } }
       if (wild > 0) { wild -= 9; ix = g.wx; iz = g.wz; }
-      if (T.toss) { const f2 = g.df = g.df || field(g, i => g.kind[i] === 0, 0.35), c = Math.cos(g.a), s = Math.sin(g.a), at = q => { for (let d = T.toss; d > 0.5; d -= 0.5) { const i = cellAt(g, g.x + s * T.reach + c * d * q, g.z + c * T.reach - s * d * q); if (i >= 0 && g.kind[i] !== SOLID) return f2[i]; } return 99; }; g.side = at(1) <= at(-1) ? 1 : -1; }
+      if (T.toss) { const f2 = g.df = g.df || field(g, i => g.kind[i] === 0, 0.35), c = Math.cos(g.a), s = Math.sin(g.a), at = q => { for (let d = T.toss; d > 0.5; d -= 0.5) { const i = cellAt(g, g.x + s * T.reach + c * d * q, g.z + c * T.reach - s * d * q); if (i >= 0 && g.kind[i] !== SOLID) return f2[i]; } return 99; }; const af = (() => { for (let d = T.toss; d > 0.5; d -= 0.5) { const i = cellAt(g, g.x + s * (T.reach + d), g.z + c * (T.reach + d)); if (i >= 0 && g.kind[i] !== SOLID) return f2[i]; } return 99; })(), L = at(1), Q = at(-1); g.side = T.drive && af < Math.min(L, Q) ? 0 : L <= Q ? 1 : -1; }
     }
     step(g, ix, iz); if (n % 30 === 0) log.push([g.x.toFixed(2), g.z.toFixed(2), g.a.toFixed(2), g.v.toFixed(2), ix.toFixed(2), iz.toFixed(2), g.side, share(g).toFixed(2)].join(' '));
   }
@@ -152,10 +152,18 @@ def test_the_menu_and_the_bar_show_the_same_percent(open_game):
     assert len({bar for bar, _ in out}) == 5 and all(menu.endswith(" " + bar) for bar, menu in out), out
 
 
+def test_the_two_big_machines_beat_the_tractor(open_game):
+    """O7: three of the new yards together, each played to the end."""
+    page = open_game()
+    out = rules(page, "return [6, 8, 9].map(y => [4, 5, 6].map(t => { const r = bot(newRound(y, t, 3), 700); return r.over ? r.t : 9999; }));")
+    tractor, loader, blower = (sum(row[t] for row in out) for t in range(3))
+    assert loader < tractor * 0.95 and blower < tractor * 0.95, out
+
+
 def test_snow_is_never_made_or_lost(open_game):
     """A1, and A5: at every step nothing is inside a house, a car or a post."""
     page = open_game()
-    out = rules(page, """return [0, 1, 2, 3, 4].map(t => {
+    out = rules(page, """return TOOLS.map((T, t) => {
       const g = newRound(3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
       for (let n = 0; n < 5000; n++) {
         if (n % 70 === 0) a = Math.sin(n * 12.9 + t) * 43758.5 % 7;
@@ -191,7 +199,7 @@ def test_every_yard_can_be_cleaned_with_the_first_tool(open_game):
     also plays the first three to the end (the big ones take it 15 minutes or more)."""
     page = open_game()
     out = rules(page, """return YARDS.map((Y, y) => {
-      const g = newRound(y, 0, 3), T = TOOLS[0], n = g.h.length, seen = new Uint8Array(n), hit = new Uint8Array(n), at = i => [(i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL];
+      const g = newRound(y, 0, 3); g.cars.forEach(q => { q.ph = 4; }); solids(g); const T = TOOLS[0], n = g.h.length, seen = new Uint8Array(n), hit = new Uint8Array(n), at = i => [(i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL];
       const fits = i => { const [x, z] = at(i), out = []; if (g.kind[i] === SOLID) return out; for (let a = 0; a < 16; a++) if (!push(g, 0, x, z, a * TAU / 16)) out.push(a * TAU / 16); return out; };
       const q = [cellAt(g, g.x, g.z)]; seen[q[0]] = 1;
       for (let p = 0; p < q.length; p++) {
@@ -203,7 +211,7 @@ def test_every_yard_can_be_cleaned_with_the_first_tool(open_game):
       let all = 0, ok = 0; for (let i = 0; i < n; i++) if (g.kind[i] === PAVED) { all++; ok += hit[i]; }
       return [Y.name, ok / all];
     });""")
-    assert len(out) == 6 and all(r == 1 for _, r in out), out
+    assert len(out) == 12 and all(r == 1 for _, r in out), out
     done = rules(page, "return [0, 1, 2].map(y => bot(newRound(y, 0, 3), 600)).map(r => [r.share, !!r.over]);")
     assert all(o for _, o in done), done
 
@@ -224,7 +232,7 @@ def test_the_blower_throws_forward_too(open_game):
     assert right["across"] > 5 and left["across"] < -5 and abs(right["ahead"]) < 0.5, out
     assert front["paid"] > 0 and all(o["off"] < 0.001 for o in out), out
     wall = rules(page, """return YARDS.map((Y, y) => { const g = newRound(y, 3, 3), before = allSnow(g); g.side = 0;
-      g.plough = TRUCK; g.roof = 3; g.fallen = 1e9;
+      g.plough = TRUCK; g.roof = 3; g.fallen = 1e9; g.gusts = 9; g.cars.forEach(q => { q.ph = 4; }); solids(g);
       for (let i = 0; i < 1500; i++) step(g, 0, -1); return Math.abs(allSnow(g) - before) / before; });""")
     assert max(wall) < 0.001, wall
 
@@ -266,7 +274,7 @@ def test_the_plough_truck_and_the_roof_bring_snow_once(open_game):
     """A6."""
     page = open_game()
     out = rules(page, """const g = newRound(2, 2, 3), before = g.tot, seen = []; bot(g, 300, 2);
-      return { over: g.over, tot: g.tot, before, seen: g.fx.map(f => f[0]).filter(f => f !== 'raha' && f !== 'kasa'), paid: g.paid };""")
+      return { over: g.over, tot: g.tot, before, seen: g.fx.map(f => f[0]).filter(f => !['raha', 'kasa', 'loyto'].includes(f)), paid: g.paid };""")
     assert out["seen"] == ["katto", "kattolumi", "aura", "valli", "valmis"], out
     assert out["tot"] > out["before"] * 1.1 and out["paid"] > out["before"] * 9 * 1.1, "the new snow pays too"
 
@@ -298,7 +306,7 @@ def test_a_reload_goes_on_with_the_same_snow_and_money(open_game):
     page.click("#aloita")
     rules(page, "bot(game, 40); events_(); keep();")
     before = page.evaluate("[game.y, game.x, game.paid, money, share(game)]")
-    assert before[3] == 7 + before[2] and before[2] > 5
+    assert before[3] == 7 + before[2] + page.evaluate("game.extra") and before[2] > 5
     page.reload()
     page.wait_for_function("G3D.ready")
     page.click("#jatka")
@@ -316,6 +324,104 @@ def test_a_reload_goes_on_with_the_same_snow_and_money(open_game):
     assert page.evaluate("mode") == "play" and page.errors == []
 
 
+def test_packed_snow_takes_two_passes_by_hand_and_one_by_a_big_machine(open_game):
+    """O8: the strip under the tool after each pass over the ski centre's packed snow."""
+    page = open_game()
+    out = rules(page, """return [0, 2, 3, 4, 5, 6].map(t => {
+      const g = newRound(8, t, 3), left = [];
+      for (let pass = 0; pass < 2; pass++) {
+        g.x = 15; g.z = 19.5; g.a = Math.PI; g.v = 0; g.load = 0;
+        for (let i = 0; i < 900 && g.z > 13; i++) step(g, 0, -1);
+        let s = 0, n = 0; cellsIn(g, [14.8, 14.6, 15.2, 17], i => { n++; if (g.hard[i] > 0) s++; }); left.push(s / n);
+      }
+      return left; });""")
+    assert all(first > 0.9 and second == 0 for first, second in out[:4]), out
+    assert all(first == 0 for first, _ in out[4:]), out
+
+
+def test_the_wind_blows_snow_back_and_it_pays(open_game):
+    """O8, A17."""
+    page = open_game()
+    out = rules(page, """const g = newRound(7, 0, 3), before = [g.left, g.tot], seen = [];
+      for (let i = 0; i < 60 * 23; i++) step(g, 0, i < 30 ? 1 : 0);
+      const blowing = g.blow > 0; g.plough = TRUCK; const mid = calm(g);
+      for (let i = 0; i < 60 * 4; i++) step(g, 0, 0);
+      return { blowing, mid, after: calm(g), more: g.left - before[0], tot: g.tot - before[1], gusts: g.gusts };""")
+    assert out["blowing"] and not out["mid"] and out["after"] and out["gusts"] == 1, out
+    assert out["more"] > 2 and abs(out["more"] - out["tot"]) < 0.01, out
+
+
+def test_cars_leave_come_and_never_hit_the_worker(open_game):
+    """O8, A16, A17: the parked car waits for a worker in front of it, then goes and drops its snow."""
+    page = open_game()
+    out = rules(page, """const g = newRound(6, 0, 3), out = {}, run = s => { for (let i = 0; i < s * 60; i++) { step(g, 0, 0); if (push(g, g.tool, g.x, g.z, g.a)) out.hit = 1; } };
+      const clear = p => { for (let i = 0; i < g.h.length && share(g) < p; i++) if (g.kind[i] === PAVED) { g.h[i] = 0; if (i % 50 === 0) measure(g); } measure(g); };
+      g.x = 7.5; g.z = 13; g.a = Math.PI / 2; g.t = 1; run(1); out.parked = g.cars[0].ph === 2 && !calm(g);
+      clear(0.4); run(5); out.waits = g.cars[0].ph === 3 && g.cars[0].s < 0.5; out.hoots = g.fx.filter(f => f[0] === 'tuut').length;
+      out.snow = g.h[cellAt(g, 7.5, 9)] > 0.2;
+      g.x = 14; g.z = 13; run(6); out.gone = g.cars[0].ph === 4 && g.solid.length === 4;
+      clear(0.6); run(1); out.comes = g.cars[1].ph === 1; run(5); out.stands = g.cars[1].ph === 2 && !calm(g);
+      out.wall = !!push(g, 0, 20.5, 10, 0); run(16); out.left = g.cars[1].ph === 4 && calm(g);
+      // One driving round at random among the cars is never inside one.
+      const q = newRound(6, 5, 3); let a = 0; for (let i = 0; i < 9000 && !q.over; i++) { if (i % 80 === 0) a = i * 2.7; step(q, Math.sin(a), Math.cos(a)); if (push(q, 5, q.x, q.z, q.a) && !(out.deep = Math.max(out.deep || 0, Math.hypot(...push(q, 5, q.x, q.z, q.a))))) break; }
+      return out;""")
+    assert "hit" not in out and out["hoots"] == 1 and out.get("deep", 0) < 0.12, out
+    assert all(out[k] for k in ("parked", "waits", "snow", "gone", "comes", "stands", "wall", "left")), out
+
+
+def test_finds_pay_once_and_fill_the_collection(open_game):
+    """O9, A18."""
+    page = open_game(raha=0, pihat=1, osattu=True)
+    page.click("#aloita")
+    show = """() => { const [x, z] = game.finds[0]; game.plough = TRUCK; game.x = x; game.z = z + 1; cellsIn(game, [x - 1, z - 1, x + 1, z + 1], i => { if (game.kind[i] === PAVED) game.h[i] = 0; }); }"""
+    page.evaluate(show)
+    page.wait_for_function("things.length === 1")
+    assert page.evaluate("game.extra") >= 15 and saved(page, "loydot") == [0]
+    assert "Mummon lapanen" in page.inner_text("#viesti")
+    money = page.evaluate("mode = 'x', money")
+    page.evaluate("keep()")
+    page.reload()
+    page.wait_for_function("G3D.ready")
+    assert page.evaluate("[money, game.found & 1, game.extra > 0]") == [money, 1, True]
+    page.click("#aarteille")
+    assert page.locator("#loydot .on").count() == 1 and page.locator("#loydot div").count() == 12
+    page.click("#aarteista")
+    # Every yard hides three things on its paving, for any seed; again found, the own thing pays like a coin.
+    assert rules(page, """return YARDS.every((Y, y) => [1, 7, 500, 999].every(s => { const g = newRound(y, 0, s); return g.finds.length === 3 && g.finds.every(f => kindAt(g, ...f) === PAVED); }))
+      && FINDS.length === YARDS.length && worth(0, false) < worth(0, true);""")
+
+
+def test_an_older_players_save_goes_on(open_game):
+    """A15: Joulutori done in v2 opens the next yard; a v2 round without the new fields goes on."""
+    page = open_game(raha=77, pihat=6, valineet=["kola"], valine="kola", osattu=True, tahdet={str(i): 2 for i in range(1, 7)})
+    assert page.evaluate("[open_, money, TOOLS[tool].id, YARDS[yard].name]") == [7, 77, "kola", "Huoltoasema"]
+    old = page.evaluate("""() => { const g = newRound(3, 1, 5); for (let i = 0; i < 300; i++) step(g, 0, -1); const o = pack(g); for (const k of [...LATER, 'cars', 'hard']) delete o[k]; return [o, g.left]; }""")
+    page = open_game(raha=5, pihat=5, valineet=["kola"], valine="kola", osattu=True, kesken=old[0])
+    assert page.evaluate("[game.y, game.tool]") == [3, 1] and abs(page.evaluate("game.left") - old[1]) < 0.1
+
+
+def test_a_reload_keeps_the_hard_snow_the_cars_and_the_wind(open_game):
+    """A18; and a broken part of it is refused."""
+    page = open_game()
+    out = rules(page, """return [9, 11].map(y => { const fresh = newRound(y, 5, 3).hard, g = newRound(y, 5, 3); for (let i = 0; i < 60 * 26; i++) step(g, Math.sin(i / 200), -1); g.found = 5; g.extra = 30;
+      const q = unpack(JSON.parse(JSON.stringify(pack(g)))), bad = [o => { o.hard = 'x'; }, o => { delete o.cars; }, o => { o.cars = [[1, 2]]; }].map(f => { const o = pack(g); f(o); return unpack(o) === null; });
+      return { same: q.gusts === g.gusts && q.blow === g.blow && q.found === 5 && q.extra === 30 && JSON.stringify(q.cars) === JSON.stringify(g.cars) && g.hard.every((v, i) => v > 0 === q.hard[i] > 0),
+        broke: g.hard.some((v, i) => v <= 0 && fresh[i] > 0), gusts: g.gusts, bad }; });""")
+    assert all(o["same"] and o["broke"] and o["bad"][0] for o in out) and all(out[1]["bad"]) and out[1]["gusts"] == 1, out
+
+
+def test_the_yards_are_on_two_pages(open_game):
+    """O6."""
+    page = open_game(pihat=8, osattu=True)
+    names = "() => [...document.querySelectorAll('#pihat button')].map(b => b.firstChild.data)"
+    assert page.evaluate(names) == ["Huoltoasema", "Satama", "Hiihtokeskus", "Maatila", "Rautatieasema", "Lentokenttä"]
+    page.locator("#sivut button").nth(0).click()
+    assert page.evaluate(names)[0] == "Mummon polku"
+    page.locator("#pihat button").nth(2).click()
+    page.click("#aloita")
+    assert page.evaluate("game.y") == 2 and page.errors == []
+
+
 @pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
 def test_every_screen_fits(open_game, size):
     """A9."""
@@ -328,8 +434,15 @@ def test_every_screen_fits(open_game, size):
     page.click("#tauko")
     assert page.is_visible("#jatka") and page.evaluate(seen) >= 10 and page.evaluate(fits) == []
     page.click("#kauppaan")
-    assert page.evaluate(seen) >= 6 and page.evaluate(fits) == []
+    in_view = "i => { const b = document.querySelectorAll('#hylly button')[i].getBoundingClientRect(), s = document.querySelector('#hylly').getBoundingClientRect(); return b.top >= s.top - 1 && b.bottom <= s.bottom + 1; }"
+    assert page.evaluate(seen) >= 8 and page.evaluate("getComputedStyle(document.querySelector('#hylly')).touchAction") == "pan-y"
+    assert page.evaluate(in_view, 2), "the next tool to buy is in view"
+    page.evaluate("document.querySelector('#hylly').scrollTop = 9999")
+    assert page.evaluate(in_view, 6) and page.evaluate("document.querySelector('#kaupasta').getBoundingClientRect().bottom <= innerHeight")
     page.click("#kaupasta")
+    page.click("#aarteille")
+    assert page.evaluate(fits) == [] and page.evaluate("document.querySelector('#loydot').getBoundingClientRect().top >= 0")
+    page.click("#aarteista")
     page.click("#jatka")
     page.evaluate("game.plough = TRUCK; game.roof = 3; game.h.fill(0); game.load = 0")
     page.wait_for_selector("#end:not([hidden])")
@@ -347,7 +460,7 @@ def test_turning_the_phone_and_changing_tools_keep_the_round(open_game):
     for _ in range(5):
         page.click("#vaihda")
         ids.append(page.evaluate("TOOLS[game.tool].id"))
-    assert sorted(ids) == sorted(ALL), ids
+    assert sorted(ids) == sorted(ALL[:5]), ids
     after = page.evaluate("[game.y, game.paid, allSnow(game)]")
     assert after == pytest.approx(before, abs=0.01) and page.evaluate("mode") == "play" and page.errors == []
 

@@ -1,6 +1,6 @@
 {
   "title": "Lumikola",
-  "description": "Kolaa pihat puhtaaksi lumesta, tienaa rahaa ja osta parempia työvälineitä lapiosta pikkutraktoriin.",
+  "description": "Kolaa pihat puhtaaksi lumesta, tienaa rahaa ja osta parempia työvälineitä lapiosta jättilinkoon.",
   "category": "talvi",
   "versions": [
     {
@@ -15,6 +15,13 @@
       "date": "2026-12-28",
       "note": "Lumilinko heittää lunta myös eteenpäin: suunta vaihtuu napista.",
       "request": "Tuohon tarvitaan tuohon lumilinkoon mahdollisuus myös eteenpäin. Tuutata sitä lunta, eikä pelkästään sivulle.",
+      "issue": "eerovil/ai-pelit#1056"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-28",
+      "note": "Kuusi uutta pihaa, kaksi uutta konetta, polanne, tuuli ja autot sekä lumen alta löytyvät aarteet.",
+      "request": "Sitten tee lisää kenttiä tähän ja lisää kontenttia.",
       "issue": "eerovil/ai-pelit#1056"
     }
   ]

@@ -89,6 +89,29 @@ window.THREE_LIB.then(T => {
     valo: (k, b) => { const x = (b[0] + b[2]) / 2, z = (b[1] + b[3]) / 2; k.p('cyl', '#4c5560', [x, 1.6, z], [0.09, 3.2, 0.09]); k.p('ball', '#ffeec0', [x, 3.3, z], [0.26, 0.26, 0.26]); k.p('ball', SNOW, [x, 3.46, z], [0.25, 0.14, 0.25]); },
     kiipeily: (k, b) => { for (const x of [b[0] + 0.1, b[2] - 0.1]) for (const z of [b[1] + 0.1, b[3] - 0.1]) k.p('cyl', '#d8a02f', [x, 0.9, z], [0.07, 1.8, 0.07]); for (const y of [0.6, 1.2, 1.8]) { for (const z of [b[1] + 0.1, b[3] - 0.1]) k.b4([b[0], z - 0.05, b[2], z + 0.05], y, 0.09, '#3f79b5'); for (const x of [b[0] + 0.1, b[2] - 0.1]) k.b4([x - 0.05, b[1], x + 0.05, b[3]], y, 0.09, '#d8432f'); } },
   };
+  // The far yards' things.
+  Object.assign(BUILD, {
+    huolto: (k, b) => { house(k, b, '#f2f0ea', 3, '#2f6fb0', false, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]); k.b4([b[0], b[3], b[2], b[3] + 0.2], 2.3, 0.6, '#2f6fb0'); k.b4([9.2, b[3], 13, b[3] + 0.1], 0, 2.2, '#c9d2da'); for (let y = 0.4; y < 2.2; y += 0.4) k.b4([9.2, b[3], 13, b[3] + 0.12], y, 0.03, '#98a4ae'); k.b4([15, b[3], 20, b[3] + 0.1], 0.5, 1.6, '#a9d4e6'); door(k, 14, b[3], '#d8432f'); },
+    mittari: (k, b) => { k.b4(b, 0, 0.18, '#c9ccd2'); for (const z of [b[1] + 0.9, b[3] - 0.9]) { const x = (b[0] + b[2]) / 2; k.b4([x - 0.35, z - 0.3, x + 0.35, z + 0.3], 0.18, 1.45, '#d8432f'); k.b4([x - 0.26, z + 0.3, x + 0.26, z + 0.33], 1.05, 0.4, '#dff0f8'); k.b4([x - 0.38, z - 0.33, x + 0.38, z + 0.33], 1.63, 0.14, SNOW); k.p('cyl', '#22252b', [x + 0.4, 0.85, z], [0.04, 0.9, 0.04]); } },
+    renkaat: (k, b) => { for (const z of [b[1] + 0.4, b[3] - 0.4]) for (let y = 0; y < 4; y++) k.p('cyl', y % 2 ? '#33383f' : '#22252b', [(b[0] + b[2]) / 2, 0.13 + y * 0.25, z], [0.36, 0.24, 0.36]); },
+    varasto: (k, b) => { house(k, b, '#7d8f9c', 3.4, '#3b4650', false, [4, 5, 6, 7, 8, 9, 10, 11, 12]); for (const x of [4, 8, 12]) { k.b4([x - 1.3, b[3], x + 1.3, b[3] + 0.1], 0, 2.5, '#e0a02f'); for (let y = 0.5; y < 2.5; y += 0.5) k.b4([x - 1.3, b[3], x + 1.3, b[3] + 0.12], y, 0.04, '#b57d1c'); } },
+    laiva: (k, b) => { const [x0, z0, x1, z1] = b; k.b4([x0 - 1, z0 - 6, x1 + 8, z1 - 0.3], -0.28, 0.32, '#3f7396'); k.b4([x0 + 1, z0 + 0.6, x1 - 1, z1 - 0.5], 0, 1.5, '#a8332a'); k.b4([x0 + 0.6, z0 + 0.5, x1 - 0.4, z1 - 0.4], 1.5, 0.5, '#22303c'); k.b4([x1 - 5.5, z0 + 0.8, x1 - 1.6, z1 - 0.9], 2, 1.7, '#f2f0ea'); k.b4([x1 - 5.2, z1 - 0.95, x1 - 1.9, z1 - 0.85], 2.7, 0.55, '#35465a'); k.b4([x1 - 5.6, z0 + 0.7, x1 - 1.5, z1 - 0.8], 3.7, 0.2, SNOW); k.p('cyl', '#e0a02f', [x1 - 3.4, 4.3, z0 + 1.7], [0.45, 1.3, 0.45]); for (let x = x0 + 1.6; x < x1 - 7; x += 2.2) k.b4([x, z0 + 0.9, x + 2, z1 - 0.9], 2, 1, ['#3f79b5', '#4e8a5a', '#d9a53a'][Math.round(x) % 3]); for (let x = x0 + 1; x < x1; x += 3) k.p('cyl', '#22252b', [x, 0.3, z1 - 0.2], [0.16, 0.6, 0.16]); },
+    kontti: (k, b, Y) => { const long = b[2] - b[0] > b[3] - b[1], col = long ? '#3f79b5' : '#4e8a5a'; k.b4(b, 0, 1.9, col); k.b4(b, 1.9, 0.16, SNOW); for (let q = (long ? b[0] : b[1]) + 0.4; q < (long ? b[2] : b[3]) - 0.2; q += 0.5) k.b4(long ? [q, b[3], q + 0.12, b[3] + 0.05] : [b[2], q, b[2] + 0.05, q + 0.12], 0.1, 1.7, long ? '#2f6090' : '#3c6f47'); },
+    maja: (k, b) => { house(k, b, '#8a5a38', 3, '#4a2f22', true, [10]); door(k, 10, b[3], '#d9a53a'); for (let y = 0.5; y < 3; y += 0.45) k.b4([b[0] - 0.03, b[3] - 2, b[2] + 0.03, b[3] + 0.03], y, 0.05, '#6e4329'); },
+    hissi: (k, b) => { const x = (b[0] + b[2]) / 2; k.b4([b[0], b[1], b[2], b[3] - 1.4], 0, 1.2, '#4c5560'); k.b4([b[0] + 0.3, b[1] + 0.3, b[2] - 0.3, b[3] - 1.7], 1.2, 1.1, '#d8432f'); k.b4([b[0], b[1], b[2], b[3] - 1.4], 2.3, 0.25, SNOW); for (const z of [b[1] + 1, -4, -10]) { k.p('cyl', '#8d98a2', [x, 2.2, z], [0.16, 4.4, 0.16]); k.b4([x - 1.3, z - 0.08, x + 1.3, z + 0.08], 4.2, 0.16, '#8d98a2'); } for (const q of [x - 1.2, x + 1.2]) { k.b4([q - 0.03, -12, q + 0.03, b[1] + 1], 4.35, 0.05, '#22252b'); for (const z of [-7, -1.5, 3.5]) { k.b4([q - 0.03, z, q + 0.03, z + 0.06], 3.1, 1.25, '#22252b'); k.b4([q - 0.45, z - 0.2, q + 0.45, z + 0.2], 2.9, 0.12, '#e0a02f'); k.b4([q - 0.45, z - 0.25, q + 0.45, z - 0.15], 2.95, 0.5, '#e0a02f'); } } },
+    sukset: (k, b) => { k.b4([b[0], b[1] + 0.3, b[2], b[1] + 0.4], 0.75, 0.1, WOOD); for (const x of [b[0] + 0.05, b[2] - 0.15]) k.b4([x, b[1] + 0.25, x + 0.1, b[1] + 0.45], 0, 0.85, WOOD); for (let i = 0, x = b[0] + 0.4; x < b[2] - 0.3; x += 0.36, i++) k.p('box', ['#d8432f', '#3f79b5', '#e0a02f', '#4e8a5a'][i % 4], [x, 0.8, b[1] + 0.45], [0.09, 1.6, 0.04], [-0.16, 0, 0]); },
+    navetta: (k, b) => { house(k, b, RED, 3.3, '#3b3f4a', false, [8, 9, 10, 11]); k.b4([8, b[3], 11, b[3] + 0.1], 0, 2.4, '#f5f0e6'); k.b4([8.12, b[3], 9.44, b[3] + 0.13], 0.12, 2.16, RED); k.b4([9.56, b[3], 10.88, b[3] + 0.13], 0.12, 2.16, RED); },
+    siilo: (k, b) => { const x = (b[0] + b[2]) / 2, z = (b[1] + b[3]) / 2; k.p('cyl', '#b9c2ca', [x, 2.4, z], [1.4, 4.8, 1.4]); for (const y of [1, 2.2, 3.4]) k.p('cyl', '#98a4ae', [x, y, z], [1.43, 0.08, 1.43]); k.p('ball', SNOW, [x, 4.75, z], [1.42, 0.8, 1.42]); },
+    aitta: (k, b) => { house(k, b, '#d8b45a', 2.7, '#3b3f4a'); door(k, (b[0] + b[2]) / 2, b[3], '#4e8a5a'); },
+    paalit: (k, b) => { const w = (b[2] - b[0]) / Math.max(1, Math.round((b[2] - b[0]) / 1.5)), d = (b[3] - b[1]) / Math.max(1, Math.round((b[3] - b[1]) / 1.5)); for (let x = b[0] + w / 2; x < b[2]; x += w) for (let z = b[1] + d / 2; z < b[3]; z += d) { k.p('cyl', '#eef0ea', [x, 0.62, z], [0.62, d * 0.94, 0.62], [Math.PI / 2, 0, 0]); k.p('cyl', '#cfd6c4', [x, 0.62, z], [0.4, d * 0.96, 0.4], [Math.PI / 2, 0, 0]); k.p('ball', SNOW, [x, 1.16, z], [0.5, 0.14, d * 0.45]); } },
+    juna: (k, b) => { const z0 = b[1] + 0.7, z1 = b[3] - 0.35; k.b4([-30, b[1], 70, b[3] - 0.1], -0.2, 0.25, '#6d6258'); for (let x = b[0]; x < b[2] - 3; x += 11.4) { const e = Math.min(x + 11, b[2]); k.b4([x, z0, e, z1], 0.45, 2.1, '#3f8f5a'); k.b4([x, z0 - 0.02, e, z1 + 0.02], 0.45, 0.4, '#f2f0ea'); k.b4([x + 0.1, z0 + 0.1, e - 0.1, z1 - 0.1], 2.55, 0.28, SNOW); for (let q = x + 0.8; q < e - 1; q += 1.5) k.b4([q, z1, q + 1, z1 + 0.05], 1.45, 0.7, LIT); for (const q of [x + 1.4, e - 1.4]) k.b4([q - 0.7, z0 + 0.1, q + 0.7, z1 - 0.1], 0.05, 0.42, '#22252b'); } },
+    penkki: (k, b) => { k.b4([b[0], b[1] + 0.2, b[2], b[3]], 0.42, 0.09, WOOD); k.b4([b[0], b[1] + 0.12, b[2], b[1] + 0.2], 0.5, 0.5, WOOD); for (const x of [b[0] + 0.2, b[2] - 0.3]) k.b4([x, b[1] + 0.2, x + 0.1, b[3] - 0.05], 0, 0.42, '#22252b'); k.b4([b[0], b[1] + 0.2, b[2], b[3]], 0.51, 0.1, SNOW); },
+    terminaali: (k, b) => { house(k, b, '#e3e8ec', 3.2, '#3f5f7a', false, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]); k.b4([3.5, b[3], b[2] - 1.5, b[3] + 0.1], 0.3, 1.9, '#8fc0da'); for (let x = 3.5; x < b[2] - 1.4; x += 1.3) k.b4([x - 0.05, b[3], x + 0.05, b[3] + 0.14], 0, 2.3, '#5b6670'); door(k, 10, b[3], '#3f79b5'); },
+    torni: (k, b) => { const x = (b[0] + b[2]) / 2, z = (b[1] + b[3]) / 2; k.p('cyl', '#dfe4e8', [x, 2, z], [0.85, 4, 0.85]); k.p('cyl', '#58a0c4', [x, 4.4, z], [1.5, 0.9, 1.5]); k.p('cyl', '#3f5f7a', [x, 3.9, z], [1.55, 0.16, 1.55]); k.p('cyl', SNOW, [x, 4.95, z], [1.6, 0.22, 1.6]); },
+    // The plane points at the runway's side: its body lies along x, its wings along z.
+    kone: (k, b) => { const z = (b[1] + b[3]) / 2, x0 = b[0] + 0.3, x1 = b[2] - 0.3; k.p('cyl', '#f2f4f6', [(x0 + x1) / 2, 1.15, z], [0.75, x1 - x0 - 1.6, 0.75], [0, 0, Math.PI / 2]); k.p('ball', '#f2f4f6', [x0 + 0.85, 1.15, z], [0.95, 0.75, 0.75]); k.p('cone', '#f2f4f6', [x1 - 0.3, 1.25, z], [0.7, 1.4, 0.7], [0, 0, -Math.PI / 2]); k.b4([x0 + 0.55, z - 0.5, x0 + 1.05, z + 0.5], 1.4, 0.35, '#35465a'); k.b4([x0 + 3, b[1] + 0.1, x0 + 4.7, b[3] - 0.1], 0.95, 0.14, '#c9d2da'); k.b4([x0 + 3.1, b[1] + 0.2, x0 + 4.6, b[3] - 0.2], 1.09, 0.08, SNOW); k.b4([x1 - 1.3, z - 0.07, x1 - 0.2, z + 0.07], 1.5, 1.5, '#d8432f'); k.b4([x1 - 1.2, z - 1.4, x1 - 0.4, z + 1.4], 1.5, 0.1, '#c9d2da'); for (const q of [z - 1.8, z + 1.8]) { k.p('cyl', '#4c5560', [x0 + 3.2, 0.75, q], [0.36, 1.5, 0.36], [0, 0, Math.PI / 2]); } for (const [x, q] of [[x0 + 1.4, z], [x0 + 4.4, z - 0.9], [x0 + 4.4, z + 0.9]]) k.p('cyl', '#22252b', [x, 0.28, q], [0.28, 0.2, 0.28], [Math.PI / 2, 0, 0]); for (let x = x0 + 1.9; x < x1 - 2; x += 0.55) k.b4([x, z + 0.68, x + 0.26, z + 0.77], 1.25, 0.26, '#35465a'); },
+    laukut: (k, b) => { k.b4([b[0], b[1], b[2], b[3]], 0.3, 0.1, '#4c5560'); for (let z = b[1] + 0.1, i = 0; z < b[3] - 0.6; z += 0.72, i++) for (let x = b[0] + 0.12; x < b[2] - 0.6; x += 0.9, i++) k.b4([x, z, x + 0.75, z + 0.6], 0.4, 0.4 + (i % 3) * 0.16, ['#a8412f', '#3f79b5', '#6e4a32', '#4e8a5a', '#d9a53a'][i % 5]); for (const x of [b[0] + 0.1, b[2] - 0.1]) for (const z of [b[1] + 0.4, b[3] - 0.4]) k.p('cyl', '#22252b', [x, 0.2, z], [0.2, 0.12, 0.2], [0, 0, Math.PI / 2]); },
+  });
   let yard = null;   // { key, group, snow }
   function build(g) {
     if (yard) { scene.remove(yard.group); yard.group.traverse(o => { if (o.geometry && !Object.values(GEO).includes(o.geometry)) o.geometry.dispose(); }); }
@@ -118,17 +141,20 @@ window.THREE_LIB.then(T => {
     for (let j = 0, q = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) { const a = j * nx + i; idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], q); q += 6; }
     geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('color', new T.BufferAttribute(tint, 3)); geo.setIndex(new T.BufferAttribute(idx, 1));
     const snow = new T.Mesh(geo, sheet); snow.receiveShadow = true; snow.frustumCulled = false; G.add(snow);
-    scene.add(G); yard = { of: g, group: G, snow, nx, nz };
+    // The cars stand in the middle of their own group, their front toward the road; a visitor comes in front first.
+    const cars = Y.cars ? Y.cars.map((q, i) => { const c = kit(); car(c, [-1, -2, 1, 2], ['#3f79b5', '#e8c22a'][i % 2]); const m = model(c.parts); m.position.set((q.box[0] + q.box[2]) / 2, 0, 0); if (q.visit) m.rotation.y = Math.PI; G.add(m); return m; }) : [];
+    scene.add(G); yard = { of: g, group: G, snow, nx, nz, cars, packed: null };
     g.dirty = [0, 0, Y.w, Y.d];
   }
   // Moves the points of the sheet whose snow changed. Bare ground: the sheet dips under it.
   function drift(g) {
     const d = g.dirty; if (!d) return; g.dirty = null;
-    const { nx, nz, snow } = yard, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
+    const { nx, nz, snow } = yard, C = g.hard && snow.geometry.attributes.color, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
     const i0 = clamp(Math.floor(d[0] / CELL) - 1, 0, nx - 1), i1 = clamp(Math.ceil(d[2] / CELL) + 1, 0, nx - 1), j0 = clamp(Math.floor(d[1] / CELL) - 1, 0, nz - 1), j1 = clamp(Math.ceil(d[3] / CELL) + 1, 0, nz - 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      let s = 0, n = 0;
-      for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.kind[b * g.nx + a] !== SOLID) { s += g.h[b * g.nx + a]; n++; }
+      let s = 0, n = 0, firm = 0;
+      for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.kind[b * g.nx + a] !== SOLID) { s += g.h[b * g.nx + a]; n++; if (C && g.hard[b * g.nx + a] > 0) firm++; }
+      if (C && (yard.packed || (yard.packed = new Uint8Array(nx * nz)))[j * nx + i] !== firm) { yard.packed[j * nx + i] = firm; C.setXYZ(j * nx + i, 0.72 - firm * 0.09, 0.84 - firm * 0.05, 1); C.needsUpdate = true; }
       const h = n ? s / n : 0;
       P.array[(j * nx + i) * 3 + 1] = h < 0.006 ? -0.06 : high(h) + (h > 0.05 ? Math.sin(i * 1.9 + j * 0.7) * Math.cos(j * 1.3) * 0.012 : 0);
     }
@@ -147,8 +173,10 @@ window.THREE_LIB.then(T => {
     if (t.id === 'kola' || t.id === 'levea') { const c = t.id === 'kola' ? '#d8432f' : '#e0a02f'; for (const x of [-w * 0.32, w * 0.32]) p('cyl', '#8d98a2', [x, 0.62, r - 0.4], [0.022, 1.05, 0.022], [-0.85, 0, 0]); p('cyl', '#22252b', [0, 0.97, r - 0.8], [0.03, w * 0.7, 0.03], [0, 0, Math.PI / 2]); p('box', c, [0, 0.27, r - 0.02], [w, 0.5, 0.05], [0.25, 0, 0]); p('box', c, [0, 0.03, r + 0.1], [w, 0.04, 0.3]); for (const s of [-1, 1]) p('box', c, [s * w / 2, 0.2, r + 0.08], [0.04, 0.4, 0.3]); }
     if (t.id === 'linko') { p('box', '#d8432f', [0, 0.32, r - 0.05], [w, 0.55, 0.42]); p('box', '#22252b', [0, 0.25, r + 0.17], [w - 0.12, 0.36, 0.04]); p('box', '#d8432f', [0, 0.6, r - 0.45], [0.5, 0.42, 0.5]); for (const x of [-0.3, 0.3]) { p('cyl', '#22252b', [x, 0.22, r - 0.42], [0.22, 0.14, 0.22], [0, 0, Math.PI / 2]); p('cyl', '#8d98a2', [x, 0.92, r - 0.75], [0.02, 0.5, 0.02], [-1.1, 0, 0]); } }
     if (t.id === 'traktori') { p('box', '#3f8f4a', [0, 0.85, 0.42], [0.72, 0.5, 1]); p('box', '#3f8f4a', [0, 0.62, -0.35], [0.8, 0.3, 0.9]); p('box', '#22252b', [0, 0.92, -0.42], [0.5, 0.1, 0.45]); p('box', '#22252b', [0, 1.15, -0.68], [0.5, 0.45, 0.08]); p('cyl', '#22252b', [0.24, 1.35, 0.7], [0.04, 0.55, 0.04]); p('cyl', '#22252b', [0, 1.2, 0.02], [0.2, 0.03, 0.2], [0.9, 0, 0]); for (const s of [-1, 1]) { p('cyl', '#22252b', [s * 0.52, 0.48, -0.5], [0.48, 0.24, 0.48], [0, 0, Math.PI / 2]); p('cyl', '#f0c93a', [s * 0.56, 0.48, -0.5], [0.22, 0.24, 0.22], [0, 0, Math.PI / 2]); p('cyl', '#22252b', [s * 0.46, 0.3, 0.62], [0.3, 0.2, 0.3], [0, 0, Math.PI / 2]); p('box', '#fff2c0', [s * 0.24, 0.95, 0.94], [0.14, 0.12, 0.04]); } b4([-0.08, 0.8, 0.08, r], 0.3, 0.12, '#4c5560'); p('box', '#f0c93a', [0, 0.36, r], [w, 0.66, 0.07], [0.2, 0, 0]); }
+    if (t.id === 'kuormaaja') { p('box', '#f0b41a', [0, 1.05, -0.75], [1.3, 0.75, 1.3]); p('box', '#f0b41a', [0, 0.8, 0.55], [0.9, 0.5, 1.2]); p('box', '#22252b', [0, 0.72, -0.3], [0.7, 0.12, 0.5]); for (const x of [-0.5, 0.5]) for (const z of [-0.75, 0.05]) p('cyl', '#22252b', [x, 1.6, z], [0.04, 1, 0.04]); p('box', '#f0b41a', [0, 2.12, -0.35], [1.2, 0.1, 1]); for (const s of [-1, 1]) { for (const z of [-0.85, 0.85]) { p('cyl', '#22252b', [s * 0.78, 0.55, z], [0.55, 0.34, 0.55], [0, 0, Math.PI / 2]); p('cyl', '#f0b41a', [s * 0.82, 0.55, z], [0.24, 0.34, 0.24], [0, 0, Math.PI / 2]); } p('box', '#4c5560', [s * 0.36, 0.78, 1.45], [0.12, 0.16, 1.3], [0.35, 0, 0]); p('box', '#33383f', [s * w / 2, 0.45, r + 0.12], [0.06, 0.8, 0.6]); } p('box', '#33383f', [0, 0.48, r - 0.12], [w, 0.92, 0.08], [0.18, 0, 0]); p('box', '#4c5560', [0, 0.06, r + 0.12], [w, 0.07, 0.6]); }
+    if (t.id === 'linkokone') { p('box', '#e8862a', [0, 1.05, -0.4], [1.3, 0.85, 1.9]); p('box', '#22252b', [0, 0.72, -0.35], [0.7, 0.12, 0.5]); for (const x of [-0.5, 0.5]) for (const z of [-0.85, 0.05]) p('cyl', '#22252b', [x, 1.75, z], [0.04, 0.8, 0.04]); p('box', '#e8862a', [0, 2.16, -0.4], [1.2, 0.1, 1.1]); p('box', '#33383f', [0, 0.6, 0.9], [0.9, 0.5, 1]); for (const s of [-1, 1]) { for (const z of [-0.95, 0.75]) { p('cyl', '#22252b', [s * 0.74, 0.5, z], [0.5, 0.32, 0.5], [0, 0, Math.PI / 2]); p('cyl', '#c9d2da', [s * 0.78, 0.5, z], [0.22, 0.32, 0.22], [0, 0, Math.PI / 2]); } p('box', '#d8432f', [s * w / 2, 0.55, r], [0.08, 1.05, 0.75]); } p('box', '#d8432f', [0, 0.95, r - 0.05], [w, 0.24, 0.7]); p('box', '#d8432f', [0, 0.5, r - 0.3], [w, 0.9, 0.08]); p('cyl', '#c9d2da', [0, 0.42, r + 0.05], [0.32, w - 0.15, 0.32], [0, 0, Math.PI / 2]); for (let x = -1.1; x <= 1.1; x += 0.44) p('cyl', '#8d98a2', [x, 0.42, r + 0.05], [0.4, 0.06, 0.4], [0, 0, Math.PI / 2 + 0.25]); }
     G.add(model(k.parts));
-    if (t.toss) { const c = kit(); c.p('cyl', '#22252b', [0, 0, 0], [0.09, 0.6, 0.09]); c.p('box', '#22252b', [0.16, 0.33, 0], [0.34, 0.16, 0.18], [0, 0, 0.35]); G.userData.pipe = model(c.parts); G.userData.pipe.position.set(0, 0.85, r - 0.05); G.add(G.userData.pipe); }
+    if (t.toss) { const c = kit(); c.p('cyl', '#22252b', [0, 0, 0], [0.09, 0.6, 0.09]); c.p('box', '#22252b', [0.16, 0.33, 0], [0.34, 0.16, 0.18], [0, 0, 0.35]); G.userData.pipe = model(c.parts); G.userData.pipe.position.set(0, t.drive ? 1.35 : 0.85, r - 0.05); if (t.drive) G.userData.pipe.scale.setScalar(1.7); G.add(G.userData.pipe); }
     G.visible = false; scene.add(G); return G;
   });
   const heap = new T.Mesh(GEO.ball, white); heap.castShadow = true; scene.add(heap);
@@ -161,7 +189,7 @@ window.THREE_LIB.then(T => {
   G3D.dress(window.OUTFIT || { top: '#d8432f', bottom: '#26324a' });
   function pose(tool, swing, push) {
     const { f, J } = hero.userData, sit = !!TOOLS[tool].drive, s = Math.sin(swing) * (sit ? 0 : 0.55);
-    f.position.set(0, sit ? 0.2 : 0, sit ? -0.42 : 0);
+    f.position.set(0, sit ? (tool > 4 ? 0.02 : 0.2) : 0, sit ? -0.42 : 0);
     J.body.rotation.x = sit ? 0 : 0.12 + push * 0.16;
     J.legL.rotation.x = sit ? -1.45 : s - J.body.rotation.x; J.legR.rotation.x = sit ? -1.45 : -s - J.body.rotation.x;
     J.kneeL.rotation.x = sit ? 1.3 : Math.max(0, -s) * 0.9; J.kneeR.rotation.x = sit ? 1.3 : Math.max(0, s) * 0.9;
@@ -203,7 +231,7 @@ window.THREE_LIB.then(T => {
   };
 
   const DAY = ['#c4dcec', '#fff1dc', 1.6, 1.75], NIGHT = ['#26345c', '#9db4ff', 1.25, 0.8];
-  let prev = 0, lit = null; const eye = { x: 0, z: 0 };
+  let prev = 0, lit = null, gale = 0; const eye = { x: 0, z: 0 };
   // v: where the worker is between two steps. menu: the camera glides over the yard.
   G3D.draw = (g, v, clock, menu, snows, find) => {
     const dt = clamp(clock - prev, 0, 0.1), Y = YARDS[g.y], t = TOOLS[g.tool]; prev = clock;
@@ -218,7 +246,7 @@ window.THREE_LIB.then(T => {
     const m = wide ? 7 : 4; tx = clamp(tx, Math.min(m, Y.w / 2), Math.max(Y.w - m, Y.w / 2)); tz = clamp(tz, 4, Y.d - (wide ? 3 : 2));
     const far = Math.hypot(tx - eye.x, tz - eye.z), k = far > 14 ? 1 : 1 - Math.exp(-dt * 6);
     eye.x += (tx - eye.x) * k; eye.z += (tz - eye.z) * k;
-    const lift = t.drive || t.toss ? 1.18 : 1;
+    const lift = t.w > 2 ? 1.35 : t.drive || t.toss ? 1.18 : 1;
     cam.position.set(eye.x, 9.6 * lift, eye.z + 7.4 * lift); cam.lookAt(eye.x, 0.4, eye.z - 0.7);
     sun.target.position.set(eye.x, 0, eye.z - 1); sun.position.set(eye.x - 8, 14, eye.z + 7);
 
@@ -231,6 +259,7 @@ window.THREE_LIB.then(T => {
     const q = tools[g.tool], bx = v.x + Math.sin(v.a) * t.reach, bz = v.z + Math.cos(v.a) * t.reach;
     q.position.copy(hero.position); q.rotation.y = v.a;
     if (q.userData.pipe) q.userData.pipe.rotation.y += ((g.side - 1) * Math.PI / 2 - q.userData.pipe.rotation.y) * Math.min(1, dt * 12);
+    yard.cars.forEach((m, n) => { const c = g.cars[n]; m.visible = c.ph > 0 && c.ph < 4; m.position.z = (Y.cars[n].box[1] + Y.cars[n].box[3]) / 2 + c.s; m.position.y = c.ph === 2 && c.t > 0 ? Math.sin(clock * 60) * 0.012 : 0; });
     heap.visible = full > 0.02; heap.position.set(bx + Math.sin(v.a) * 0.18, hero.position.y, bz + Math.cos(v.a) * 0.18); heap.rotation.y = v.a;
     heap.scale.set(t.w * (0.3 + full * 0.22), 0.12 + full * (t.drive ? 0.7 : 0.45), 0.16 + full * (t.drive ? 0.55 : 0.3));
 
@@ -240,8 +269,9 @@ window.THREE_LIB.then(T => {
     let shown = 0;
     bit.forEach((b, n) => { if (b.t < 2.5) { b.t += dt; b.vy -= 9 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < 0) b.t = 9; } const s = b.t < 2.5 ? b.s : 0; if (s) shown++; M.makeScale(s, s, s).setPosition(b.x, b.y, b.z); bits.setMatrixAt(n, M); });
     bits.visible = shown > 0; bits.instanceMatrix.needsUpdate = true;
-    flakes.visible = snows;
-    if (snows) { const P = flakes.geometry.attributes.position; for (let n = 0; n < FLAKES; n++) { P.array[n * 3] = eye.x - 11 + ((flakeAt[n * 3] * 22 + Math.sin(clock + n) * 0.5) % 22); P.array[n * 3 + 1] = 9 - (flakeAt[n * 3 + 1] * 9 + clock * (1.3 + n % 5 * 0.15)) % 9; P.array[n * 3 + 2] = eye.z - 13 + flakeAt[n * 3 + 2] * 20; } P.needsUpdate = true; }
+    if (g.blow > 0) gale = (gale + dt * 16) % 22;
+    flakes.visible = snows || g.blow > 0; snows = flakes.visible;
+    if (snows) { const P = flakes.geometry.attributes.position; for (let n = 0; n < FLAKES; n++) { P.array[n * 3] = eye.x - 11 + ((flakeAt[n * 3] * 22 + Math.sin(clock + n) * 0.5 + gale + 22) % 22); P.array[n * 3 + 1] = 9 - (flakeAt[n * 3 + 1] * 9 + clock * (1.3 + n % 5 * 0.15)) % 9; P.array[n * 3 + 2] = eye.z - 13 + flakeAt[n * 3 + 2] * 20; } P.needsUpdate = true; }
     arrow.visible = !!find; if (find) arrow.position.set(find[0], 1.3 + Math.sin(clock * 5) * 0.14, find[1]);
     rd.info.reset(); rd.render(scene, cam);
   };
@@ -252,7 +282,7 @@ window.THREE_LIB.then(T => {
     const old = rd.shadowMap.enabled; rd.shadowMap.enabled = false; rd.setPixelRatio(1); rd.setSize(180, 120, false); rd.setClearColor('#000000', 0);
     TOOLS.forEach((t, n) => {
       const q = tools[n].clone(); q.visible = true; q.position.set(0, 0, 0); q.rotation.set(0, 0, 0); S.add(q);
-      const mid = t.drive ? 0.45 : t.reach - 0.35, far = t.drive ? 5.6 : 3.3; C.position.set(far * 0.75, far * 0.55, mid + far * 0.7); C.lookAt(0, t.drive ? 0.6 : 0.42, mid);
+      const mid = t.drive ? 0.45 : t.reach - 0.35, far = t.w > 2 ? 7.6 : t.drive ? 5.6 : 3.3; C.position.set(far * 0.75, far * 0.55, mid + far * 0.7); C.lookAt(0, t.drive ? 0.6 : 0.42, mid);
       rd.render(S, C);
       const c = document.createElement('canvas'); c.width = 180; c.height = 120; c.getContext('2d').drawImage(el, 0, 0); out.push(c.toDataURL()); S.remove(q);
     });
