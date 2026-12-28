@@ -595,3 +595,113 @@ def test_no_bank_lies_where_it_cannot_be_shoved(open_game):
       for (let j = 0; j < g.nz - 1; j++) for (let k = 0; k < g.nx; k++) { const at = k => k < 0 || k >= g.nx ? SOLID : g.kind[j * g.nx + k];
         if (at(k) || g.kind[(j + 1) * g.nx + k] !== PAVED || at(k - 1) !== SOLID) continue;
         let n = 0; while (at(k + n) === 0) n++; if (at(k + n) === SOLID && n * CELL < 3) bad.push([Y.name, k * CELL, j * CELL, n * CELL]); } }); return bad;""") == []
+
+
+CARS = [[1, 0], [3, 0], [6, 0], [6, 1], [10, 0], [10, 1], [11, 0]]   # yard and car
+CAR = """const beside_ = (y, n, tool) => { const g = newRound(y, tool || 0, 3), b = autos(YARDS[y])[n], q = moving(g, n); g.t = 1; if (q) { q.ph = 2; q.s = 0; q.t = q.t < 0 && YARDS[y].cars[n].visit ? STAY : q.t; solids(g); }
+        for (const [x, z, a] of [[b[0] - 0.6, b[1] + 2, 0], [b[2] + 0.6, b[1] + 2, 0], [(b[0] + b[2]) / 2, b[3] + 0.6, 0]]) if (!push(g, g.tool, x, z, a)) { g.x = x; g.z = z; g.a = a; break; } return g; };
+      const scrub = (g, part) => { const b = autos(YARDS[g.y])[g.brush]; for (let k = 0; k < 40 * (part || 1) && g.brush >= 0; k++) { const x = b[0] + 0.1 + k % 8 * 0.26; wipe(g, x, b[1], x, b[3]); } };"""
+
+
+def test_every_car_can_be_brushed_and_pays_once_on_the_bill(open_game):
+    """O12, A30, A31, A32: no snow is lost, what lands on the paving pays when it is cleared."""
+    page = open_game()
+    assert rules(page, "return YARDS.flatMap((Y, y) => autos(Y).map((b, n) => [y, n]));") == CARS
+    out = rules(page, CAR + """return %s.map(([y, n]) => { const g = beside_(y, n), near = carNear(g), all = allSnow(g), tot = g.tot, best = g.best, left = g.left;
+      g.brush = n; const still = wipe(g, 5, 5, 5, 5); scrub(g); measure(g); const pay = g.washed, again = carNear(g); g.brush = n; scrub(g);
+      return { near, n, still, clean: snowOn(g.roofs[n]), again, pay, want: 15 + 6 * y, twice: g.washed - pay, fell: allSnow(g) - all, known: Math.abs((g.tot - tot) - (g.left - left)), out: g.brush }; });""" % CARS)
+    for o in out:
+        assert o["near"] == o["n"] and o["again"] != o["n"] and o["still"] == 0 and o["clean"] == 0, o
+        assert o["pay"] == o["want"] and o["twice"] == 0 and o["fell"] == pytest.approx(0.4, abs=0.001) and o["known"] < 1e-4, o
+
+
+def test_brushing_is_optional_and_brings_more_money(open_game):
+    """O13, A31: the same yard without and with a clean car; both get done, with the same stars."""
+    page = open_game()
+    bare, washed = rules(page, CAR + """return [0, 1].map(on => { const g = beside_(3, 0, 4); if (on) { g.brush = 0; scrub(g); } g.x = 12; g.z = 16; g.a = Math.PI; const r = bot(g, 500); return { over: g.over, paid: g.paid, t: g.t }; });""")
+    assert bare["over"]["cars"] == 0 and washed["over"]["cars"] == 33, (bare, washed)
+    assert bare["over"]["stars"] >= 2 and washed["over"]["stars"] >= 2 and washed["paid"] >= bare["paid"], (bare, washed)
+
+
+def test_a_car_waits_for_the_brush_and_a_clean_roof_drops_nothing(open_game):
+    """A33, A34."""
+    page = open_game()
+    out = rules(page, CAR + """const leave = part => { const g = beside_(6, 0), b = autos(YARDS[6])[0], under = () => { let s = 0; cellsIn(g, b, i => { s += g.h[i]; }); return s * AREA; };
+        for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && i % 2) g.h[i] = 0; measure(g); g.brush = 0; const t = g.t;
+        for (let i = 0; i < 900; i++) step(g, 0, 0); const waited = g.cars[0].ph === 2, clock = g.t - t;
+        if (part) scrub(g, part); g.brush = -1; const was = under(); for (let i = 0; i < 240 && g.cars[0].ph === 2; i++) step(g, 0, 0); step(g, 0, 0);
+        return { waited, clock, gone: g.cars[0].ph === 3, dropped: under() - was, tells: g.fx.filter(f => f[0] === 'autolumi').length }; };
+      const visit = beside_(6, 1); visit.brush = 1; for (let i = 0; i < 1200; i++) step(visit, 0, 0); const stays = visit.cars[1].ph; visit.brush = -1; for (let i = 0; i < 600; i++) step(visit, 0, 0);
+      return { snowy: leave(0), clean: leave(1), stays, then: visit.cars[1].ph };""")
+    for o in (out["snowy"], out["clean"]):
+        assert o["waited"] and o["gone"] and o["clock"] == pytest.approx(15, abs=0.1), out
+    assert out["snowy"]["dropped"] > 1.5 and out["snowy"]["tells"] == 1, out
+    assert out["clean"]["dropped"] < 0.05 and out["clean"]["tells"] == 0, out
+    assert out["stays"] == 2 and out["then"] == 3, out
+
+
+def test_a_half_brushed_car_is_saved_and_an_old_round_has_snowy_cars(open_game):
+    """A35."""
+    page = open_game()
+    out = rules(page, CAR + """const g = beside_(3, 0); g.brush = 0; const b = autos(YARDS[3])[0]; wipe(g, 4.4, 8, 4.4, 12); wipe(g, 4.4, 12, 4.4, 8);
+      const o = JSON.parse(JSON.stringify(pack(g))), back = unpack(o), old = { ...o }; delete old.roofs; delete old.washed;
+      const bad = ['x', [], ['12'], ['z'.repeat(105)]].map(v => snowOn(unpack({ ...o, roofs: v }).roofs[0]));
+      const paid = unpack(o); paid.brush = 0; scrub(paid); const again = unpack(JSON.parse(JSON.stringify(pack(paid))));
+      return { part: snowOn(g.roofs[0]), back: snowOn(back.roofs[0]), brush: back.brush, zeros: back.roofs[0].filter(v => !v).length === g.roofs[0].filter(v => !v).length,
+        old: snowOn(unpack(old).roofs[0]), money: unpack(old).washed, bad, washed: again.washed, near: carNear(again) };""")
+    assert 0.3 < out["part"] < 0.95 and out["back"] == pytest.approx(out["part"], abs=0.06) and out["zeros"], out
+    assert out["brush"] == -1 and out["old"] == 1 and out["money"] == 0 and out["bad"] == [1, 1, 1, 1], out
+    assert out["washed"] == 33 and out["near"] == -1, out
+
+
+def strokes(page, spots):
+    """Drags the brush along the car from end to end, at the given shares of its width."""
+    for q in spots:
+        ends = page.evaluate("""q => { const b = autos(YARDS[game.y])[game.brush], x = b[0] + (b[2] - b[0]) * q; return [b[1], b[3]].map(z => { const [u, v] = G3D.at(x, 1.1, z); return [u * W, v * H]; }); }""", q)
+        (x0, y0), (x1, y1) = ends
+        finger(page, "pointerdown", x0, y0)
+        for k in range(1, 13):
+            finger(page, "pointermove", x0 + (x1 - x0) * k / 12, y0 + (y1 - y0) * k / 12)
+        finger(page, "pointerup", x1, y1)
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_a_finger_brushes_the_car(open_game, size):
+    """O12, A29, A35: the button comes beside the car, the finger wipes, one can leave half way."""
+    page = open_game(size, pihat=4, osattu=True, valineet=["kola", "linko"], valine="linko")
+    page.evaluate("yard = 3")
+    page.evaluate("play(true)")
+    page.wait_for_function("document.querySelector('#raha').textContent")
+    assert page.is_hidden("#harjaa"), "far from the car"
+    page.evaluate("game.x = 6.7; game.z = 10.5; game.a = Math.PI")
+    page.wait_for_selector("#harjaa:not([hidden])")
+    boxes = page.evaluate("['harjaa', 'puoli', 'vaihda', 'tauko'].map(i => document.getElementById(i).getBoundingClientRect()).map(r => [r.top, r.bottom, r.left, r.right])")
+    assert all(b[0] >= 0 and b[1] <= size[1] and b[3] <= size[0] for b in boxes), boxes
+    assert all(boxes[0][1] <= b[0] or b[1] <= boxes[0][0] or boxes[0][2] >= b[3] or b[2] >= boxes[0][3] for b in boxes[1:]), boxes
+    page.click("#harjaa")
+    page.wait_for_timeout(900)
+    corners = page.evaluate("() => { const b = autos(YARDS[3])[0]; return [[0, 1], [2, 1], [0, 3], [2, 3]].map(([i, j]) => G3D.at(b[i], 1, b[j])); }")
+    assert all(0.02 < u < 0.98 and 0.02 < v < 0.98 for u, v in corners), corners
+    under = page.evaluate("""() => { const b = autos(YARDS[3])[0], r = document.querySelector('#harjaa').getBoundingClientRect(), [u, v] = G3D.at(b[2], 1, b[3]); return u * W > r.left && v * H > r.top; }""")
+    assert not under, "the button covers the car"
+    at = page.evaluate("[game.x, game.z]")
+    strokes(page, [0.2, 0.5])
+    half = page.evaluate("snowOn(game.roofs[0])")
+    assert 0.1 < half < 0.9 and page.inner_text("#harjaa small") == "Lopeta" and page.is_hidden("#vaihda")
+    page.click("#harjaa")
+    page.click("#tauko")
+    page.click("#jatka")
+    assert page.evaluate("[game.brush, snowOn(game.roofs[0])]") == [-1, half]
+    page.wait_for_selector("#harjaa:not([hidden])")
+    page.click("#harjaa")
+    page.wait_for_timeout(900)
+    for _ in range(4):
+        if page.evaluate("game.brush") >= 0:
+            strokes(page, [0.1, 0.35, 0.6, 0.9])
+    page.wait_for_function("document.querySelector('#viesti').textContent.includes('+33 € pihan laskuun')")
+    assert page.evaluate("[game.brush, game.washed]") == [-1, 33] and page.is_hidden("#harjaa")
+    assert page.evaluate("[game.x, game.z]") == pytest.approx(at, abs=0.05) and saved(page, "harjattu") is True
+    page.evaluate("game.plough = TRUCK; game.h.fill(0); game.load = 0")
+    page.wait_for_selector("#end:not([hidden])")
+    assert "Harjatut autot+33 €" in page.evaluate("document.querySelector('#lasku').textContent")
+    assert saved(page, "raha") == page.evaluate("money") >= 33 and page.errors == []

@@ -69,13 +69,55 @@ const FINDS = [['🧤', 'Mummon lapanen'], ['🔑', 'Autotallin avain'], ['🛷'
   ['🧢', 'Kuskin lippis'], ['⚓', 'Pikkuankkuri'], ['🥽', 'Laskulasit'], ['🔔', 'Lehmänkello'], ['⌚', 'Taskukello'], ['🧸', 'Matkanalle']];
 const worth = (y, own) => (own ? 15 + y * 10 : 3 + y * 2);
 
+// ---- The cars' own snow, for the car brush ----
+// Each car of a yard, those standing as things first, then the moving ones, carries ROOFX * ROOFZ squares of
+// snow, 1 full, 0 clean. ROOF: m³ on one car, which falls beside it; WIPE: how much a metre of brushing takes off.
+const ROOFX = 7, ROOFZ = 15, ROOF = 0.4, WIPE = 2, BRUSH = 0.34, NEAR = 1.5;
+const parked = Y => Y.solid.filter(s => s[0] === 'auto').map(s => s.slice(1));
+const autos = Y => parked(Y).concat((Y.cars || []).map(q => q.box));
+const brushPay = y => 15 + y * 6;   // euros for a clean car, on the yard's bill
+const snowOn = roof => roof.reduce((n, v) => n + v, 0) / roof.length;
+const moving = (g, n) => g.cars[n - (g.roofs.length - g.cars.length)];   // undefined for a car that never moves
+const dirty = (g, n) => snowOn(g.roofs[n]) > 0 && (!moving(g, n) || moving(g, n).ph === 2);
+// The snowy car beside the worker or the tool; -1: none.
+function carNear(g) {
+  const me = points(g.tool, g.x, g.z, g.a); let best = NEAR, to = -1;
+  autos(YARDS[g.y]).forEach((b, n) => { if (dirty(g, n)) for (const [x, z] of me) { const d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])); if (d < best) { best = d; to = n; } } });
+  return to;
+}
+// The brush goes from one spot to another over the car under it (g.brush). Tells how much snow came off (m³).
+function wipe(g, x0, z0, x1, z1) {
+  if (g.brush < 0) return 0;
+  const roof = g.roofs[g.brush], b = autos(YARDS[g.y])[g.brush], mx = (b[0] + b[2]) / 2, mz = (b[1] + b[3]) / 2, way = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(way / 0.08), off = [0, 0];
+  const take = (i, d) => { roof[i] -= d; off[i % ROOFX < ROOFX / 2 ? 0 : 1] += d * ROOF / roof.length; };
+  for (let s = 1; s <= n; s++) for (let i = 0; i < roof.length; i++) {
+    const x = mx + (i % ROOFX - (ROOFX - 1) / 2) * CELL, z = mz + (Math.floor(i / ROOFX) - (ROOFZ - 1) / 2) * CELL;
+    if (roof[i] > 0 && Math.hypot(x - x0 - (x1 - x0) * s / n, z - z0 - (z1 - z0) * s / n) < BRUSH) take(i, Math.min(roof[i], WIPE * way / n));
+  }
+  // The last crumbs come off by themselves.
+  const clean = off[0] + off[1] > 0 && snowOn(roof) < 0.05; if (clean) roof.forEach((v, i) => take(i, v));
+  off.forEach((vol, side) => beside(g, vol, b, side));
+  if (clean) { g.washed += brushPay(g.y); g.fx.push(['autopuhdas', g.brush]); g.brush = -1; }
+  return off[0] + off[1];
+}
+// Snow off a car lands beside it, on the side it was on; on the paving it is new snow to clear, and pays.
+function beside(g, vol, b, side) {
+  if (!(vol > 0)) return;
+  const wide = [b[0] - 0.75, b[1] - 0.25, b[2] + 0.75, b[3] + 0.25], mid = (b[0] + b[2]) / 2, all = [];
+  cellsIn(g, wide, i => { const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL; if (g.kind[i] !== SOLID && !inBox(b, x, z)) all.push([i, x < mid ? 0 : 1]); });
+  const near = all.filter(q => q[1] === side), to = near.length ? near : all;
+  for (const [i] of to) { g.h[i] += vol / AREA / to.length; if (g.kind[i] === PAVED) g.tot += vol / to.length; }
+  soil(g, ...wide);
+}
+
 const inBox = (b, x, z) => x >= b[0] && x < b[2] && z >= b[1] && z < b[3];
 const SOLID = 1, PAVED = 2;
 function newRound(y, tool, seed) {
   const Y = YARDS[y], nx = Math.round(Y.w / CELL), nz = Math.round(Y.d / CELL);
   const g = { y, tool, seed: seed || 1, nx, nz, h: new Float32Array(nx * nz), kind: new Uint8Array(nx * nz), load: 0, side: 1,
     x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, over: null,
-    fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, found: 0, extra: 0, slip: new Map(), shove: 0, row: 0 };
+    fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, found: 0, extra: 0, slip: new Map(), shove: 0, row: 0,
+    roofs: autos(Y).map(() => new Array(ROOFX * ROOFZ).fill(1)), brush: -1, washed: 0, told: false };
   for (let j = 0, i = 0; j < nz; j++) for (let k = 0; k < nx; k++, i++) {
     const x = (k + 0.5) * CELL, z = (j + 0.5) * CELL;
     g.kind[i] = Y.solid.some(s => inBox(s.slice(1), x, z)) ? SOLID : Y.paved.some(b => inBox(b, x, z)) ? PAVED : 0;
@@ -247,7 +289,7 @@ function step(g, ix, iz) {
   measure(g);
   const got = g.tot - g.left;
   if (got > g.best) { g.best = got; const e = Math.floor(g.best * PAY.snow); if (e > g.paid) { g.fx.push(['raha', e - g.paid]); g.paid = e; } }
-  if (share(g) >= CLEAN && calm(g)) finish(g);
+  if (g.brush < 0 && share(g) >= CLEAN && calm(g)) finish(g);
 }
 // Where a blower throws, as a direction on the ground. g.side: 1 the machine's left, 0 forward, -1 its right.
 const toward = g => { const s = Math.sin(g.a), c = Math.cos(g.a); return g.side ? [c * g.side, -s * g.side] : [s, c]; };
@@ -318,6 +360,7 @@ function events(g) {
     if (g.blow <= 0 && g.gusts < Y.wind.length && g.t > GUST * (g.gusts + 1) && p < 0.85) { g.blow = BLOW; g.fx.push(['tuuli']); }
     if (g.blow > 0) { g.blow -= STEP; fall(g, Y.wind[g.gusts], 0.13 * STEP / BLOW); if (g.blow <= 0) { g.blow = 0; g.gusts++; } }
   }
+  if (!g.told && p > 0.6 && g.roofs.some((q, n) => !moving(g, n) && dirty(g, n))) { g.told = true; g.fx.push(['autolumessa']); }
   if (g.cars.length) traffic(g, p);
   if (g.plough >= 0 && g.plough < TRUCK) { const was = g.plough; g.plough += STEP; if (was < TRUCK / 2 && g.plough >= TRUCK / 2) { fall(g, Y.mouth, 0.34); g.fx.push(['valli']); } }
 }
@@ -325,11 +368,11 @@ const GUST = 22, BLOW = 3, STAY = 8;   // seconds: between gusts, a gust, a visi
 function traffic(g, p) {
   const Y = YARDS[g.y], me = points(g.tool, g.x, g.z, g.a);
   g.cars.forEach((q, i) => {
-    const C = Y.cars[i], b = C.box;
+    const C = Y.cars[i], b = C.box, n = g.roofs.length - g.cars.length + i, roof = snowOn(g.roofs[n]);
     if (q.ph === 0 && p > C.at) { q.ph = 1; g.fx.push(['autotulee']); }
-    if (q.ph === 2) {
-      if (q.t < 0) { if (p > C.at) { q.t = 2; g.fx.push(['autolahtee']); } }
-      else if ((q.t -= STEP) <= 0) { q.ph = 3; if (!C.visit) { fall(g, b, 0.28); g.fx.push(['autolumi', i]); } }
+    if (q.ph === 2 && g.brush !== n) {   // under the brush it waits
+      if (q.t < 0) { if (p > C.at) { q.t = 2; g.fx.push(['autolahtee', roof]); } }
+      else if ((q.t -= STEP) <= 0) { q.ph = 3; if (!C.visit && roof > 0) { fall(g, b, 0.28 * roof); g.fx.push(['autolumi', i]); } }
     }
     if (q.ph !== 1 && q.ph !== 3) return;
     const to = q.ph === 1 ? Math.max(0, q.s - 5 * STEP) : q.s + 5 * STEP;
@@ -347,7 +390,7 @@ const calm = g => !g.slip.size && (!YARDS[g.y].mouth || g.plough >= TRUCK) && (!
 function finish(g) {
   if (g.over || share(g) < DONE || !calm(g)) return;
   const Y = YARDS[g.y], clean = share(g) >= CLEAN, fast = clean && g.t <= Y.par, base = g.best * PAY.snow;
-  g.over = { base: g.paid, clean: clean ? Math.round(base * PAY.clean) : 0, fast: fast ? Math.round(base * PAY.fast) : 0, stars: 1 + clean + fast };
+  g.over = { base: g.paid, clean: clean ? Math.round(base * PAY.clean) : 0, fast: fast ? Math.round(base * PAY.fast) : 0, stars: 1 + clean + fast, cars: g.washed };
   g.fx.push(['valmis']);
 }
 // Another tool in the hands: what the old one held falls on the spot. False when it does not fit here.
@@ -371,12 +414,13 @@ function nearest(g) {
 
 // ---- A round under way, as text: heights in half millimetres, two bytes each ----
 const SAVED = ['y', 'tool', 'seed', 'load', 'side', 'x', 'z', 'a', 't', 'tot', 'best', 'paid', 'plough', 'roof', 'fallen'];
-const LATER = ['gusts', 'blow', 'found', 'extra'];   // since v3; an older round has none of them
+const LATER = ['gusts', 'blow', 'found', 'extra', 'washed'];   // since v3 and v5; an older round has none of them
 function pack(g) {
   if (g.over) return null;
   let s = ''; for (const v of g.h) { const n = clamp(Math.round(v * 2000), 0, 65535); s += String.fromCharCode(n >> 8, n & 255); }
   const o = { h: btoa(s) }; for (const k of SAVED.concat(LATER)) o[k] = g[k];
   o.cars = g.cars.map(q => [q.ph, q.s, q.t]);
+  o.roofs = g.roofs.map(q => q.map(v => Math.ceil(v * 9)).join(''));   // a digit for each square
   if (g.hard) o.hard = btoa(Array.from(g.hard, v => String.fromCharCode(clamp(Math.ceil(v * 200), 0, 200))).join(''));
   return o;
 }
@@ -388,6 +432,7 @@ function unpack(o) {
     for (const k of SAVED) g[k] = o[k];
     for (const k of LATER) if (Number.isFinite(o[k])) g[k] = o[k];
     if (g.cars.length) { if (o.cars.length !== g.cars.length || o.cars.some(q => q.length !== 3 || !q.every(Number.isFinite))) return null; g.cars = o.cars.map(([ph, s, t]) => ({ ph, s, t })); solids(g); }
+    g.roofs = g.roofs.map((q, n) => { const t = Array.isArray(o.roofs) ? String(o.roofs[n]) : ''; return t.length === q.length && /^\d+$/.test(t) ? Array.from(t, v => v / 9) : q; });
     if (g.hard) { const d = atob(o.hard); if (d.length !== g.hard.length) return null; for (let i = 0; i < d.length; i++) g.hard[i] = d.charCodeAt(i) / 200; }
     for (let i = 0; i < g.h.length; i++) g.h[i] = g.kind[i] === SOLID ? 0 : (s.charCodeAt(i * 2) * 256 + s.charCodeAt(i * 2 + 1)) / 2000;
     if (push(g, g.tool, g.x, g.z, g.a)) return null;
