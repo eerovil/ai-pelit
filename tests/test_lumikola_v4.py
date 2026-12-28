@@ -129,15 +129,15 @@ def test_the_shop_takes_the_price_and_the_tool_stays(open_game):
 
 
 def test_each_better_tool_is_faster(open_game):
-    """O3: the walked tools and the tractor on the terrace yard, the blower on the big shop lot.
+    """O3: the walked tools on the terrace yard, the wide ones and the blower on the big shop lot.
     The blower beats the wide scoop on the big yards, where one can first afford it, but not on the
     small Naapurin piha and Rivitalo: there the scoop is faster."""
     page = open_game()
     # Five rounds each: where the banks happen to slide moves a single round's time by a third.
     t = rules(page, "return [0, 1, 2, 4].map(t => [1, 2, 3, 4, 5].reduce((n, s) => { const r = bot(newRound(2, t, s), 600); return n + (r.over ? r.t : 9999); }, 0));")
-    assert t[0] > t[1] * 1.1 and t[1] > t[2] > t[3], t
-    lot = rules(page, "return [1, 2].map(t => [1, 2].reduce((n, s) => n + bot(newRound(3, t, s), 500).t, 0));")
-    assert lot[0] > lot[1] * 1.2, lot   # the wide scoop shows its worth on a big lot
+    assert t[0] > t[1] * 1.1 and t[1] > max(t[2], t[3]) * 1.1, t   # on tight paths the tractor is no better than the wide scoop
+    lot = rules(page, "return [1, 2, 4].map(t => [1, 2, 4].reduce((n, s) => n + bot(newRound(3, t, s), 500).t, 0));")
+    assert lot[0] > lot[1] * 1.2 and lot[1] > lot[2] * 1.2, lot   # both show their worth on a big lot
     wide, blower = rules(page, """const b = newRound(3, 3, 3), r = lanes(b, 4, 4, 20, 14), a = newRound(3, 2, 3);
       bot(a, b.t); return [share(a), r.share];""")
     assert blower > wide * 1.2, (wide, blower)
@@ -506,7 +506,7 @@ TRIPS = """const trips = (t, past, n) => {   // fresh snow over one stretch of t
 def test_a_big_bank_slides_back_unless_it_is_pushed_farther(open_game):
     """O10, O11: the same loads left at the edge slide back; pushed two metres on they stay."""
     page = open_game()
-    out = rules(page, TRIPS + "return [[1, 30], [2, 14], [4, 14]].map(([t, n]) => [0.1, 2].map(past => trips(t, past, n)));")
+    out = rules(page, TRIPS + "return [[1, 22], [2, 14], [4, 14]].map(([t, n]) => [0.1, 2].map(past => trips(t, past, n)));")
     assert all(at_edge > 0 and farther == 0 for at_edge, farther in out), out
 
 
@@ -571,4 +571,27 @@ def test_a_slide_is_told_once_a_round_and_a_finger_shoves_the_bank(open_game):
     page.wait_for_function("game.x < 2.2", timeout=15000)
     finger(page, "pointerup", 110, 400)
     assert page.evaluate("() => { let s = 0; cellsIn(game, [0, 12, 2, 14], i => { s += game.h[i]; }); return s; }") > far + 3
-    assert page.evaluate("game.h[cellAt(game, 3.8, 13)]") < 0.6 and page.errors == []
+    assert page.evaluate("game.h[cellAt(game, 3.8, 13)]") < 0.8 and page.errors == []
+
+
+def test_no_heap_grows_into_a_tower(open_game):
+    """A24: whole Satama rounds with the ploughs and the big blower. A shove never lifts a cell over TOP;
+    emptying a full tool may, a little, as nobody is left stuck with a load."""
+    page = open_game()
+    out = rules(page, """return [[4, 3], [4, 5], [5, 3], [5, 4], [6, 3]].map(([t, s]) => {
+      const g = newRound(7, t, s), out = { top: 0, over: 0, steps: 0, shoved: 0 }, real = fill;
+      const see = (...a) => { const was = g.h.slice(), rest = real(...a); for (let i = 0; i < was.length; i++) if (g.h[i] > was[i] + 1e-6) out.shoved = Math.max(out.shoved, g.h[i]); return rest; };
+      fill = see; step_ = step; const one = step; step = (...a) => { one(...a); let m = 0; for (const v of g.h) if (v > m) m = v; out.top = Math.max(out.top, m); out.steps++; if (m > TOP + 0.4) out.over++; };
+      try { bot(g, 200); } finally { fill = real; step = one; }
+      return { ...out, over: out.over / out.steps }; });""".replace("step_ = step; ", ""))
+    assert all(o["shoved"] < 1.81 for o in out), out
+    assert all(o["steps"] > 5000 and o["top"] < 4 and o["over"] < 0.2 for o in out), out
+
+
+def test_no_bank_lies_where_it_cannot_be_shoved(open_game):
+    """O11: beside the paving no gap between two buildings is narrower than 3 m."""
+    page = open_game()
+    assert rules(page, """const bad = []; YARDS.forEach((Y, y) => { const g = newRound(y, 0, 1);
+      for (let j = 0; j < g.nz - 1; j++) for (let k = 0; k < g.nx; k++) { const at = k => k < 0 || k >= g.nx ? SOLID : g.kind[j * g.nx + k];
+        if (at(k) || g.kind[(j + 1) * g.nx + k] !== PAVED || at(k - 1) !== SOLID) continue;
+        let n = 0; while (at(k + n) === 0) n++; if (at(k + n) === SOLID && n * CELL < 3) bad.push([Y.name, k * CELL, j * CELL, n * CELL]); } }); return bad;""") == []

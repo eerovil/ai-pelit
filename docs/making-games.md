@@ -204,9 +204,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Split a big version into files** once it passes about 2000 lines (#161): `index.html` plus a
   few plain `.js` files in the same folder, each one part of the game (world, screens, sound),
   loaded with classic `<script src>` tags. A file you can read whole is one you can change safely.
-- **Two traps when a playing bot measures a rule** (Lumikola v4). A bot spreads its work, so also script the one thing a
+- **Traps when a playing bot measures a rule** (Lumikola v4). A bot spreads its work, so also script the one thing a
   person repeats, the same push at the same place 15 times: there the new rule never fired. And one round is luck, its
   time moving by a third: compare tools or levels over four or more seeds.
+  Check the extremes after every step too, not at the end of the round: heaps of 10 m came and went unseen.
 - **Play it yourself before you hand it over**, a whole round and a second one, in both
   orientations. Fix what feels wrong even if no test says so.
 

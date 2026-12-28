@@ -28,13 +28,14 @@ const PAY = { snow: 9, clean: 0.2, fast: 0.2 };   // euros for a cubic metre, an
 
 // paved and solid are boxes [x0, z0, x1, z1]; a solid has a kind, which only the picture reads.
 // mouth: where the plough truck leaves its bank; roof: where snow slides down; falls: metres of new snow.
+// No gap between two buildings by the paving is narrower than 3 m: a bank there could not be shoved farther.
 // hard: packed snow; wind: where each gust drops a drift; cars: { box, at, visit }, always in a free lane down
 // to the road: it leaves when the share cleared passes at, a visitor comes then, stops a while and goes.
 const YARDS = [
   { name: 'Mummon polku', who: 'Mummo', news: 'Työnnä lumi polulta reunojen yli.', w: 14, d: 15, depth: 0.16, par: 120, start: [7, 13.6],
     paved: [[6, 3, 8, 15], [4.5, 3, 9.5, 5.5]], solid: [['talo', 2.5, 0, 11.5, 3]] },
   { name: 'Naapurin piha', who: 'Naapuri', news: 'Kun kasa kasvaa isoksi, se valuu takaisin. Työnnä se kauemmas! Ja varo auraa.', w: 18, d: 17, depth: 0.17, par: 180, start: [12, 15],
-    paved: [[10, 4, 15.5, 17], [3.5, 4, 10, 6]], solid: [['talo', 1, 0, 9.5, 4], ['talli', 10, 0, 15.5, 4], ['auto', 13.5, 6, 15.5, 10]], mouth: [10, 15.7, 15.5, 17] },
+    paved: [[10, 4, 15.5, 17], [3.5, 4, 10, 6]], solid: [['talo', 1, 0, 10, 4], ['talli', 10, 0, 15.5, 4], ['auto', 13.5, 6, 15.5, 10]], mouth: [10, 15.7, 15.5, 17] },
   { name: 'Rivitalo', who: 'Taloyhtiö', news: 'Katolla on paljon lunta. Se tulee kohta alas.', w: 24, d: 16, depth: 0.18, par: 190, start: [12, 14],
     paved: [[3, 3.5, 4.75, 8.5], [8, 3.5, 9.75, 8.5], [14.25, 3.5, 16, 8.5], [19.25, 3.5, 21, 8.5], [2, 8.5, 22, 11], [10.5, 11, 13.5, 16]],
     solid: [['rivi', 1.5, 0, 22.5, 3.5], ['roskis', 20.5, 8.5, 22, 9.5]], roof: [0, 3.5, 24, 4.75], mouth: [10.5, 14.7, 13.5, 16] },
@@ -45,16 +46,16 @@ const YARDS = [
   { name: 'Joulutori', who: 'Kaupunki', news: 'Aura, kattolumet ja lumisade samana iltana!', w: 30, d: 22, depth: 0.14, par: 480, start: [15, 20], falls: 0.025, night: true,
     paved: [[4, 4, 26, 17], [12, 17, 18, 22]], solid: [['kirkko', 9, 0, 21, 4], ['kuusi', 14, 9, 16, 11], ['koju', 4, 7, 6, 10], ['koju', 24, 7, 26, 10], ['valo', 8.75, 12.75, 9.25, 13.25], ['valo', 20.75, 12.75, 21.25, 13.25]], roof: [9, 4, 21, 5.5], mouth: [12, 20.6, 18, 22] },
   { name: 'Huoltoasema', who: 'Huoltomies', news: 'Autoja tulee ja menee. Katoilta putoaa lunta!', w: 28, d: 20, depth: 0.15, par: 340, start: [14, 13],
-    paved: [[4, 4, 24, 15], [5, 15, 10, 20], [18, 15, 23, 20]], solid: [['huolto', 6, 0, 22, 4], ['mittari', 11.5, 7.5, 12.5, 11], ['mittari', 15.5, 7.5, 16.5, 11], ['renkaat', 22.5, 4, 24, 5.5]],
+    paved: [[4, 4, 24, 15], [5, 15, 10, 20], [18, 15, 23, 20]], solid: [['huolto', 6, 0, 22, 4], ['mittari', 11.5, 7.5, 12.5, 11], ['mittari', 15.5, 7.5, 16.5, 11], ['renkaat', 22, 4, 24, 5.5]],
     cars: [{ box: [6.5, 8, 8.5, 12], at: 0.3 }, { box: [19.5, 8, 21.5, 12], at: 0.55, visit: true }] },
-  { name: 'Satama', who: 'Satamamestari', news: 'Merituuli puhaltaa lunta takaisin pihaan.', w: 32, d: 20, depth: 0.14, par: 400, start: [16, 18],
-    paved: [[3, 4, 29, 15], [13, 15, 19, 20]], solid: [['varasto', 2, 0, 14, 4], ['laiva', 16, 0, 31, 4], ['kontti', 21, 8, 26, 10.4], ['kontti', 6, 9, 8.4, 14], ['valo', 13.75, 9.75, 14.25, 10.25]], mouth: [13, 18.6, 19, 20],
+  { name: 'Satama', who: 'Satamamestari', news: 'Merituuli puhaltaa lunta takaisin pihaan.', w: 32, d: 20, depth: 0.14, par: 450, start: [16, 18],
+    paved: [[3, 4, 29, 15], [13, 15, 19, 20]], solid: [['varasto', 2, 0, 14, 4], ['kontti', 14, 1, 16, 4], ['laiva', 16, 0, 32, 4], ['kontti', 21, 8, 26, 10.4], ['kontti', 6, 9, 8.4, 14], ['valo', 13.75, 9.75, 14.25, 10.25]], mouth: [13, 18.6, 19, 20],
     wind: [[3, 4, 13, 8], [18, 11, 29, 15], [9, 9, 20, 13], [20, 4, 29, 8]] },
   { name: 'Hiihtokeskus', who: 'Rinnepäällikkö', news: 'Sininen polanne on kovaa: aja se kahdesti.', w: 30, d: 22, depth: 0.15, par: 360, start: [15, 20],
     paved: [[3, 4, 20, 11], [10, 11, 27, 17], [12, 17, 18, 22]], solid: [['maja', 3, 0, 17, 4], ['hissi', 22, 6, 26, 10.5], ['sukset', 6, 7, 10, 7.75], ['valo', 22.75, 13.75, 23.25, 14.25]], roof: [3, 4, 17, 5.5], mouth: [12, 20.6, 18, 22],
     hard: [[12, 11, 18, 20], [3, 8.5, 8, 11]] },
   { name: 'Maatila', who: 'Isäntä', news: 'Pihatie on ajettu polanteeksi, ja lunta sataa.', w: 34, d: 22, depth: 0.13, par: 450, start: [17, 20], falls: 0.03,
-    paved: [[3, 5, 20, 12], [20, 5, 31, 15], [14, 12, 20, 22]], solid: [['navetta', 2, 0, 17, 5], ['siilo', 18, 1.5, 21, 4.5], ['aitta', 23, 0, 32, 5], ['paalit', 7, 8, 10, 10], ['paalit', 25, 9, 27, 12]], roof: [2, 5, 17, 6.5], mouth: [14, 20.6, 20, 22],
+    paved: [[3, 5, 20, 12], [20, 5, 31, 15], [14, 12, 20, 22]], solid: [['navetta', 2, 0, 17, 5], ['paalit', 17, 3.5, 18, 5], ['siilo', 18, 2, 21, 5], ['paalit', 21, 3.5, 23, 5], ['aitta', 23, 0, 32, 5], ['paalit', 7, 8, 10, 10], ['paalit', 25, 9, 27, 12]], roof: [2, 5, 17, 6.5], mouth: [14, 20.6, 20, 22],
     hard: [[15, 8, 19, 20], [20, 6.5, 31, 8.5]] },
   { name: 'Rautatieasema', who: 'Asemapäällikkö', news: 'Juna odottaa laituria, ja takseja käy.', w: 36, d: 20, depth: 0.14, par: 500, start: [9, 18], night: true,
     paved: [[3, 3, 33, 11], [6, 11, 12, 20], [23, 11, 29, 20]], solid: [['juna', 1, 0, 35, 3], ['koju', 16, 8, 19, 11], ['penkki', 13.5, 10.25, 16, 11], ['penkki', 19, 10.25, 21.5, 11], ['valo', 12.75, 7.25, 13.25, 7.75], ['valo', 21.75, 7.25, 22.25, 7.75]], mouth: [6, 18.6, 12, 20],
@@ -130,6 +131,14 @@ function put(g, vol, x, z, a, box, ok) {
   const to = []; cells(g, x, z, a, ...box, i => { if (g.kind[i] !== SOLID && (!ok || ok(i))) to.push(i); });
   for (const i of to) g.h[i] += vol / AREA / to.length;
   return to.length > 0;
+}
+// Spreads snow over the same kind of cells only up to TOP, the lowest get the most; tells what did not fit.
+function fill(g, vol, x, z, a, box, ok) {
+  const to = []; let room = 0;
+  cells(g, x, z, a, ...box, i => { if (g.kind[i] !== SOLID && g.h[i] < TOP && (!ok || ok(i))) { to.push(i); room += (TOP - g.h[i]) * AREA; } });
+  const part = room > 0 ? Math.min(1, vol / room) : 0;
+  for (const i of to) g.h[i] += (TOP - g.h[i]) * part;
+  return Math.max(0, vol - room * part);
 }
 // Steep snow slides to its neighbours. A bank beside the paving stands steeper, until it is too tall: see slide().
 function slump(g, x, z, r) {
@@ -256,12 +265,16 @@ function dig(g, T) {
   const lx = bx + far * tx, lz = bz + far * tz;
   if (!g.back && g.v > 0.1 && kindAt(g, bx, bz) === 0 && away(g, lx, lz) > away(g, bx, bz) + 0.25) {
     const from = []; cells(g, bx, bz, g.a, -0.22, 0.2, -half, half, i => { if (g.kind[i] === 0 && g.h[i] > KEEP) from.push(i); });
-    const sum = from.reduce((n, i) => n + g.h[i] - KEEP, 0) * AREA, off = i => g.kind[i] === 0 && g.h[i] < TOP;
-    if (sum > 0 && (T.toss || put(g, sum, bx, bz, g.a, [0.2, 0.8, -half, half], off))) { for (const i of from) g.h[i] = KEEP; if (T.toss) got += sum; else g.shove = sum; }
+    const sum = from.reduce((n, i) => n + g.h[i] - KEEP, 0) * AREA, off = i => g.kind[i] === 0;
+    if (sum > 0) {   // what does not fit ahead stays where it was
+      const stay = T.toss ? 0 : fill(g, sum, bx, bz, g.a, [0.2, 0.8, -half, half], i => off(i) && !from.includes(i)) / sum;
+      for (const i of from) g.h[i] = KEEP + (g.h[i] - KEEP) * stay;
+      if (T.toss) got += sum; else g.shove = sum * (1 - stay);
+    }
   }
   if (T.toss) {
     g.toss = got;
-    if (got > 0) { if (!put(g, got, lx, lz, 0, [-0.5, 0.5, -0.5, 0.5])) g.load += got; slump(g, lx, lz, 1.5); g.land = [lx, lz]; }
+    if (got > 0) { const over = fill(g, fill(g, got, lx, lz, 0, [-0.5, 0.5, -0.5, 0.5]), lx, lz, 0, [-1.5, 1.5, -1.5, 1.5]); if (over > 0 && !put(g, over, lx, lz, 0, [-0.5, 0.5, -0.5, 0.5])) g.load += over; slump(g, lx, lz, 1.5); g.land = [lx, lz]; }
     if (g.load > 0 && put(g, g.load, bx, bz, g.a, [0, 0.6, -half, half])) g.load = 0;   // left from a tight spot
   } else {
     g.load += got;
@@ -271,8 +284,9 @@ function dig(g, T) {
       if (l || r) { if (l) put(g, more / (r ? 2 : 1), bx, bz, g.a, L); if (r) put(g, more / (l ? 2 : 1), bx, bz, g.a, R); g.load = T.cap; g.spill = more; }
     }
     if (g.load > 0 && kindAt(g, bx, bz) === 0) {
-      const out = Math.min(g.load, T.cap * 5 * STEP);
-      if (put(g, out, bx, bz, g.a, [0, 0.7 + T.cap * 0.25, -half, half], i => g.kind[i] === 0)) { g.load -= out; if (g.load < 1e-6) { g.h[cellAt(g, bx, bz)] += g.load / AREA; g.load = 0; g.fx.push(['kasa']); } }
+      const out = Math.min(g.load, T.cap * 5 * STEP), box = [0, 0.7 + T.cap * 0.25, -half, half], off = i => g.kind[i] === 0;
+      // Low places first; a full tool always gets empty, so nobody is stuck with it.
+      if (put(g, 0, bx, bz, g.a, box, off)) { put(g, fill(g, fill(g, out, bx, bz, g.a, box, off), bx, bz, g.a, [-0.5, 3, -half - 1, half + 1], off), bx, bz, g.a, box, off); g.load -= out; if (g.load < 1e-6) { g.h[cellAt(g, bx, bz)] += g.load / AREA; g.load = 0; g.fx.push(['kasa']); } }
     }
   }
   slump(g, bx, bz, half + 1);
