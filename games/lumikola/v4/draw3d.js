@@ -151,7 +151,11 @@ window.THREE_LIB.then(T => {
   }
   // Moves the points of the sheet whose snow changed. Bare ground: the sheet dips under it.
   function drift(g) {
-    const d = g.dirty; if (!d) return; g.dirty = null;
+    const boxes = [g.dirty, g.sunk].filter(Boolean); if (!boxes.length) return; g.dirty = g.sunk = null;
+    for (const A of ['position', 'normal']) yard.snow.geometry.attributes[A].clearUpdateRanges();
+    for (const d of boxes) redraw(g, d);
+  }
+  function redraw(g, d) {
     const { nx, nz, snow } = yard, C = snow.geometry.attributes.color, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
     const i0 = clamp(Math.floor(d[0] / CELL) - 1, 0, nx - 1), i1 = clamp(Math.ceil(d[2] / CELL) + 1, 0, nx - 1), j0 = clamp(Math.floor(d[1] / CELL) - 1, 0, nz - 1), j1 = clamp(Math.ceil(d[3] / CELL) + 1, 0, nz - 1);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -167,7 +171,7 @@ window.THREE_LIB.then(T => {
       const a = y(i - 1, j) - y(i + 1, j), c = y(i, j - 1) - y(i, j + 1), b = 2 * CELL, l = Math.hypot(a, b, c), q = (j * nx + i) * 3;
       N.array[q] = a / l; N.array[q + 1] = b / l; N.array[q + 2] = c / l;
     }
-    for (const A of [P, N]) { A.clearUpdateRanges(); A.addUpdateRange(j0 * nx * 3, (j1 - j0 + 1) * nx * 3); A.needsUpdate = true; }
+    for (const A of [P, N]) { A.addUpdateRange(j0 * nx * 3, (j1 - j0 + 1) * nx * 3); A.needsUpdate = true; }
   }
 
   // ---- The worker and the tools ----

@@ -74,7 +74,7 @@ function newRound(y, tool, seed) {
   const Y = YARDS[y], nx = Math.round(Y.w / CELL), nz = Math.round(Y.d / CELL);
   const g = { y, tool, seed: seed || 1, nx, nz, h: new Float32Array(nx * nz), kind: new Uint8Array(nx * nz), load: 0, side: 1,
     x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, over: null,
-    fx: [], dirty: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, found: 0, extra: 0, slip: new Map(), shove: 0, row: 0 };
+    fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, found: 0, extra: 0, slip: new Map(), shove: 0, row: 0 };
   for (let j = 0, i = 0; j < nz; j++) for (let k = 0; k < nx; k++, i++) {
     const x = (k + 0.5) * CELL, z = (j + 0.5) * CELL;
     g.kind[i] = Y.solid.some(s => inBox(s.slice(1), x, z)) ? SOLID : Y.paved.some(b => inBox(b, x, z)) ? PAVED : 0;
@@ -155,10 +155,11 @@ function ease(g, k0, k1, j0, j1) {   // the most snow that moved from one cell
   return most;
 }
 // Heaps go on settling after the tool has left: some rows each step, the whole yard about three times a second.
+// g.sunk: the rows to draw again, apart from g.dirty, so that the yard between them is left alone.
 const ROWS = 5;
 function settling(g) {
   const j = g.row, j1 = Math.min(g.nz, j + ROWS); g.row = j1 < g.nz ? j1 : 0;
-  if (ease(g, 0, g.nx - 1, j, j1 - 1) > 0.002) soil(g, 0, (j - 1) * CELL, g.nx * CELL, (j1 + 1) * CELL);
+  if (ease(g, 0, g.nx - 1, j, j1 - 1) > 0.002) g.sunk = [0, Math.min(g.sunk ? g.sunk[1] : 1e9, (j - 1) * CELL), g.nx * CELL, Math.max(g.sunk ? g.sunk[3] : 0, (j1 + 1) * CELL)];
 }
 
 // The banks that are too tall: each first stands a moment, and is saved if it is shoved away in time.
