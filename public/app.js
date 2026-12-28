@@ -1,6 +1,8 @@
 // The shelf: lists every game from catalog.json and every version of one game.
-// Routes are the hash: "" or "#/" is the shelf, "#/<slug>" is one game; a category's key (an old
-// group page) opens the shelf with that category's button on.
+// "/" is the shelf and "/<slug>" is one game: a real address, so a chat app shows that game when
+// its link is shared (#1073, scripts/link_previews.py). "#/<slug>", the address before that and the
+// one back.js still uses, turns into it. A category's key (#/yleisurheilu, an old group page) opens
+// the shelf with that category's button on, and "#/kaverit" is the friends page.
 (function () {
   'use strict';
 
@@ -22,6 +24,16 @@
     var p = iso.split('-');
     return Number(p[2]) + '.' + Number(p[1]) + '.' + p[0];
   }
+
+  // The page in the address: '' is the shelf, else a game's slug or 'kaverit'. A hash goes first.
+  var ROOT = new URL('./', location.href).pathname;
+  function here() {
+    var m = location.hash.match(/^#\/([a-z0-9-]*)/);
+    if (m) return m[1];
+    m = location.pathname.slice(ROOT.length).match(/^([a-z0-9-]+)(\.html)?$/);
+    return m && m[1] !== 'index' ? m[1] : '';
+  }
+  function addressOf(page) { return ROOT + (!page ? '#/' : page === 'kaverit' ? '#/kaverit' : page); }
 
   function playUrl(slug, n) { return 'games/' + slug + '/v' + n + '/'; }
 
@@ -77,7 +89,7 @@
   function shelfRow(game) {
     var v = latest(game);
     return el('li', { class: 'shelf-row', 'data-slug': game.slug }, [
-      el('a', { class: 'shelf-row-main', href: '#/' + game.slug }, [
+      el('a', { class: 'shelf-row-main', href: game.slug }, [
         thumb(game, 'thumb small', 36, 48),
         el('div', {}, [el('div', { class: 'shelf-name' }, [el('h2', { text: game.title }), ribbon(game)]), metaLine(game)]),
       ]),
@@ -175,7 +187,7 @@
   }
 
   function renderShelf() {
-    document.title = 'AI-pelit';
+    document.title = 'Pelit';
     if (find.cat && !shelfButtons().some(function (b) { return b[0] === find.cat; })) find.cat = '';
     var list = el('ul', { class: 'shelf-rows' });
     var search = el('input', { class: 'shelf-search', type: 'search', placeholder: '🔍 Etsi peliä', 'aria-label': 'Etsi peliä', enterkeyhint: 'search', autocomplete: 'off' });
@@ -502,7 +514,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (b) {
         var n = b ? b.players.filter(function (p) { return p.status === 'pending'; }).length : 0;
-        if (!n || /^#\/[a-z0-9-]/.test(location.hash) || view.querySelector('.waiting-names')) return;
+        if (!n || here() || view.querySelector('.waiting-names')) return;
         view.insertBefore(el('a', { class: 'button big waiting-names', href: 'yllapito/', text: n + (n === 1 ? ' nimimerkki odottaa' : ' nimimerkkiä odottaa') + ' hyväksyntää' }), view.firstChild);
       })
       .catch(function () {});
@@ -514,7 +526,7 @@
       view.replaceChildren(el('p', { text: 'Peliä ei löytynyt.' }), el('a', { href: '#/', text: '‹ Kaikki pelit' }));
       return;
     }
-    document.title = game.title + ' · AI-pelit';
+    document.title = game.title + ' · Pelit';
     markSeen(game);
     var v = latest(game);
     // Every version's note as the game's history; only the newest is kept and played (#346).
@@ -548,29 +560,31 @@
 
   function render() {
     if (!catalog) return;
-    var m = location.hash.match(/^#\/([a-z0-9-]+)/);
+    var at = here();
     // An old address of a shelf group or a category (#/yleisurheilu, #523) is the shelf with
     // that button on, in the old page's place.
-    if (m && isCategory(m[1]) && !gameOf(m[1])) {
-      find = { q: '', cat: m[1] };
+    if (at && isCategory(at) && !gameOf(at)) {
+      find = { q: '', cat: at };
       keepFind();
-      history.replaceState(history.state, '', '#/');
-      m = null;
+      history.replaceState(history.state, '', addressOf(''));
+      at = '';
     }
+    // The game's shareable address in place of an old one.
+    if (at && gameOf(at) && location.pathname + location.hash !== addressOf(at)) history.replaceState(history.state, '', addressOf(at));
     // The friends page reads every 10 s. The front page of a phone with a nickname but no friends
     // yet reads every 30 s, so the first request shows there too; with friends, the "now playing"
     // message every 30 s brings requests already.
     if (friends) {
       // Requests show on the front page and the friends page themselves; on a game's page they
       // come as kaverit.js's banner.
-      friends.quietRequests = !m || m[1] === 'kaverit';
-      friends.quietInvites = !m || m[1] === 'kaverit';
+      friends.quietRequests = !at || at === 'kaverit';
+      friends.quietInvites = !at || at === 'kaverit';
       friends.drawBanner();
-      if (m && m[1] === 'kaverit') friends.watch(true);
-      else friends.watch(!m && !!friends.name(), 30e3, true);
+      if (at === 'kaverit') friends.watch(true);
+      else friends.watch(!at && !!friends.name(), 30e3, true);
     }
-    if (m && m[1] === 'kaverit' && friends) return renderFriends();
-    if (m) renderGame(m[1]); else renderShelf();
+    if (at === 'kaverit' && friends) return renderFriends();
+    if (at) renderGame(at); else renderShelf();
   }
 
   // Friends (#324), from public/kaverit.js: the page "Liity kaverin peliin" (#/kaverit, #1024): the
@@ -647,7 +661,7 @@
     // After the click: pointerup, mouseup and click come in one go, so wait one turn.
     setTimeout(function () {
       namePress = false;
-      if (nameRedraw && location.hash === '#/kaverit') { nameRedraw = false; renderFriends(); }
+      if (nameRedraw && here() === 'kaverit') { nameRedraw = false; renderFriends(); }
       nameRedraw = false;
     });
   }
@@ -673,7 +687,7 @@
         var game = gameOf(room.game);
         if (!game) return 'Tätä peliä ei ole hyllyssäsi. Avaa sivu uudelleen.';
         // Still here: the player has not gone elsewhere while the answer was on its way.
-        if (location.hash === '#/kaverit') friends.join({ game: game.slug, version: latest(game).n, room: code });
+        if (here() === 'kaverit') friends.join({ game: game.slug, version: latest(game).n, room: code });
         return '';
       });
     }).catch(function () { return navigator.onLine ? 'Ei yhteyttä. Yritä uudelleen.' : 'Ei verkkoyhteyttä.'; })
@@ -686,16 +700,16 @@
     if (link && friends) link.classList.toggle('none', friends.playing === 0);
   }
 
-  var joins = friends && friends.joinFlow(function () { return location.hash === '#/kaverit'; },
+  var joins = friends && friends.joinFlow(function () { return here() === 'kaverit'; },
     function (note) { friendsNote = note; }, renderFriends);
   function cancelWatch() { if (joins) joins.cancel(); }
-  window.addEventListener('hashchange', function () { if (location.hash !== '#/kaverit') cancelWatch(); });
+  window.addEventListener('popstate', function () { if (here() !== 'kaverit') cancelWatch(); });
   window.addEventListener('pagehide', function () { cancelWatch(); });
 
   function renderFriends() {
     // Every redraw waits while the nickname form is pressed (see namePress).
     if (namePress) { nameRedraw = true; return; }
-    document.title = 'Liity kaverin peliin · AI-pelit';
+    document.title = 'Liity kaverin peliin · Pelit';
     var st = friends.state, form = [], parts = [
       el('a', { class: 'back', href: '#/', text: '‹ Kaikki pelit' }),
       el('h1', { text: 'Liity kaverin peliin' }),
@@ -771,7 +785,7 @@
   }
   function answered(r) {
     friendsNote = friends.friendError(r);
-    if (location.hash === '#/kaverit') renderFriends(); else drawPlaying();
+    if (here() === 'kaverit') renderFriends(); else drawPlaying();
   }
   if (friends) {
     friends.quietRequests = true; // until render() knows the page
@@ -779,7 +793,7 @@
       drawLink();
       if (!catalog) return;
       joins.check();
-      if (location.hash === '#/kaverit') {
+      if (here() === 'kaverit') {
         // Not while a nickname or a code is being typed: drawing the page again would close the keyboard.
         if (!document.activeElement || !document.activeElement.matches('.friends-name,.friends-code')) renderFriends();
       } else drawPlaying();
@@ -809,13 +823,14 @@
       });
   }
 
-  window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
+  // Every step in the history, a changed hash too, comes as popstate.
+  window.addEventListener('popstate', function () { render(); window.scrollTo(0, 0); });
 
   // The phone's back always goes up (#68): game → its page → the shelf → out of the app. Going
   // down adds one entry marked { up: true } over its parent; going up steps back to that parent,
   // or, with no parent below (opened from a link), takes this entry's place instead of adding one.
-  function goDown(hash) {
-    history.pushState({ up: true }, '', hash);
+  function goDown(page) {
+    history.pushState({ up: true }, '', addressOf(page));
     render();
     window.scrollTo(0, 0);
   }
@@ -826,7 +841,7 @@
   if (siirto) siirto.shelf(function () { return catalog; }, setStatus);
   function dropOpening() { if (siirto) siirto.cancel(); }
   window.addEventListener('popstate', dropOpening);
-  // The whole page, so the header's "AI-pelit" link goes up the same way.
+  // The whole page, so the header's "Pelit" link goes up the same way.
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -837,17 +852,22 @@
       // Up: back to the page below when this one was opened from it, else in this page's place.
       e.preventDefault();
       if (history.state && history.state.up) history.back();
-      else location.replace(href);
-    } else if (/^#\/[a-z0-9-]+$/.test(href)) {
+      else {
+        history.replaceState(null, '', addressOf(''));
+        cancelWatch();
+        render();
+        window.scrollTo(0, 0);
+      }
+    } else if (/^(#\/)?[a-z0-9-]+$/.test(href)) {
       e.preventDefault();
-      goDown(href);
+      goDown(href.replace('#/', ''));
     } else if (game) {
       e.preventDefault();
       var open = function () {
         var url = new URL(href, location.href);
         // A game opened from the shelf gets its own page between them, so back
         // from it goes there.
-        if (location.hash !== '#/' + game[1]) goDown('#/' + game[1]);
+        if (here() !== game[1]) goDown(game[1]);
         // back.js reads this and steps back here from the chip instead of opening the page anew.
         try { sessionStorage.setItem('ai-pelit:_ylos', url.pathname); } catch (err) {}
         location.assign(url.href);
@@ -866,13 +886,13 @@
       to = JSON.parse(sessionStorage.getItem('ai-pelit:_avaa'));
       sessionStorage.removeItem('ai-pelit:_avaa');
     } catch (err) {}
-    if (!to || to.from !== location.hash || !/^#\/[a-z0-9-]+$/.test(to.page)) return;
+    if (!to || to.from !== '#/' + here() || !/^#\/[a-z0-9-]+$/.test(to.page)) return;
     var url = new URL(to.game, location.href);
     if (url.origin !== location.origin) return;
     // The page draws from the catalog, which may still be on its way.
     (catalogReady || (catalogReady = loadCatalog())).then(function () {
       if (!catalog) return;
-      history.replaceState({ up: true }, '', to.page);
+      history.replaceState({ up: true }, '', addressOf(to.page.slice(2)));
       render();
       try { sessionStorage.setItem('ai-pelit:_ylos', url.pathname); } catch (err) {}
       location.assign(url.href);

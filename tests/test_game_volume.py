@@ -173,7 +173,7 @@ def test_the_menu_adds_nothing_to_the_corner_fits_every_corner_and_goes_up(site,
                 assert not page.is_visible("#ai-pelit-valikko")
             page.tap("#ai-pelit-back")
             page.tap("#ai-pelit-takaisin")
-            page.wait_for_url(f"{site.url}#/pomppu")
+            page.wait_for_url(f"{site.url}pomppu")
         finally:
             ctx.close()
 

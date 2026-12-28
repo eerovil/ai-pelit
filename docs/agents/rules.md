@@ -61,6 +61,11 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
    `date` (YYYY-MM-DD, the merge day), `note` (one Finnish sentence: what changed), `request`
    (the issue text) and `issue` (`eerovil/ai-pelit#<n>`). An older entry may still carry
    `"ottelu": false` as history (Ottelu is gone, #469); a new one needs none.
+   The title, the description and `thumb.webp` are also what a chat app shows of a link to the
+   game (#1073): write the description for someone who has never seen the site. A shared link is
+   `https://pelit.vilpponen.fi/<slug>`, never one with a `#`, which chat apps do not see;
+   `scripts/link_previews.py` writes the tags at build time, so put none in the game. The site is
+   called "Pelit" to players, and its texts do not present it as AI-made.
 
 7. **Pin what the owner said.** Pin every behaviour the owner stated in a test before the first
    push, and ask before building or dropping a mechanic the approved spec does not have.

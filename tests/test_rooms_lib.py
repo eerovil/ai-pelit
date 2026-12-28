@@ -604,7 +604,7 @@ def test_back_from_a_room_in_another_game_goes_to_that_games_page_then_the_shelf
         away.wait_for_function("AiPelitRooms.inRoom && AiPelitRooms.members.length === 2")
         # The phone's own back goes to the room's game's page, and from there to the shelf.
         away.go_back()
-        away.wait_for_url(f"{site.url}#/{page}")
+        away.wait_for_url(f"{site.url}{page}")
         away.wait_for_selector(".version")
         away.go_back()
         away.wait_for_selector('.shelf-row[data-slug="huonetesti"]')
@@ -918,7 +918,7 @@ def test_back_chip_leaves_if_alone(phones):
     host, code = make_room(phones)
     host.click("#ai-pelit-back")
     host.click("#ai-pelit-takaisin")
-    host.wait_for_url(re.compile(r"/#/?$|/#/huonetesti$"))
+    host.wait_for_url(re.compile(r"/#/?$|/huonetesti$"))
     host.wait_for_timeout(200)
     assert code not in phones.relay.rooms
 
@@ -953,7 +953,7 @@ def test_back_chip_with_others_in_the_room_keeps_it(phones):
     host.wait_for_function("AiPelitRooms.members.length === 2")
     host.click("#ai-pelit-back")
     host.click("#ai-pelit-takaisin")
-    host.wait_for_url(re.compile(r"/#/?$|/#/huonetesti$"))
+    host.wait_for_url(re.compile(r"/#/?$|/huonetesti$"))
     host.wait_for_timeout(200)
     assert code in phones.relay.rooms
     assert guest.evaluate("AiPelitRooms.inRoom")
