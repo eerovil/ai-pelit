@@ -24,7 +24,7 @@ window.THREE_LIB.then(T => {
   const crowds = [], MM = new T.Matrix4(), Q = new T.Quaternion(), E3 = new T.Euler(), P3 = new T.Vector3(), S3 = new T.Vector3(), UP = new T.Vector3(0, 1, 0), AX = new T.Vector3();
   function crowd(geo, max, shadow = true) { const m = new T.InstancedMesh(geo, paint, max); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); const c = { m, max, n: 0, add(x, y, z, q, sx, sy, sz) { if (c.n < max) m.setMatrixAt(c.n++, MM.compose(P3.set(x, y, z), q, S3.set(sx, sy, sz))); } }; crowds.push(c); return c; }
   const each = f => Object.fromEntries(Object.keys(KINDS).map(k => [k, f(k)]));
-  const trunks = each(k => crowd(M.trunk(k), 260)), crowns = each(k => crowd(M.crown[k], 60)), firewood = each(k => crowd(M.quarter(k), 420)), stones = crowd(M.stone, 12), far = each(k => crowd(M.crown[k], 90, false));
+  const trunks = each(k => crowd(M.trunk(k), 260)), crowns = each(k => crowd(M.crown[k], 60)), firewood = each(k => crowd(M.quarter(k), 420)), stones = crowd(M.stone, 12), far = each(k => crowd(M.crown[k], 90, false)), poles = each(k => crowd(M.pole(k), 90, false));
   const upright = new T.Quaternion(), tip = (dir, a) => Q.setFromAxisAngle(AX.set(Math.cos(dir), 0, -Math.sin(dir)), a), flat = a => tip(a, Math.PI / 2);
   // A trunk lying on its side: its middle at x, y, z, its top toward a.
   const lying = (k, x, y, z, a, r, len) => trunks[k].add(x - Math.sin(a) * len / 2, y, z - Math.cos(a) * len / 2, flat(a), r, len, r);
@@ -110,7 +110,9 @@ window.THREE_LIB.then(T => {
     if (q.k === 'split') { const d = distance(1.75, 1.9); return [[BLOCK[0], TOP + d * 0.83, BLOCK[1] + d * 0.56], [BLOCK[0], TOP - 0.1, BLOCK[1]]]; }
     const d = distance(2.75, wide ? 3.1 : 3.5); return [[SHED[0], wide ? 1.3 : 1.15, SHED[1] + d + 0.3], [SHED[0], 0.45, SHED[1]]];
   }
-  const between = (x, z) => { const dx = eye.x - eye.fx, dz = eye.z - eye.fz, l = dx * dx + dz * dz || 1, k = ((x - eye.fx) * dx + (z - eye.fz) * dz) / l; return k > 0.03 && k < 1.25 && Math.hypot(x - eye.fx - dx * k, z - eye.fz - dz * k) < 2.7; };
+  // A tree whose leaves would be round the camera itself, when it comes down beside the work.
+  const atEye = (x, z, r) => eye.y < 8 && Math.hypot(x - eye.x, z - eye.z) < r;
+  const between = (x, z) => { const dx = eye.x - eye.fx, dz = eye.z - eye.fz, l = dx * dx + dz * dz || 1, k = ((x - eye.fx) * dx + (z - eye.fz) * dz) / l; return atEye(x, z, 3.2) || k > 0.03 && k < 1.25 && Math.hypot(x - eye.fx - dx * k, z - eye.fz - dz * k) < 2.7; };
 
   // ---- A picture ----
   let prev = 0, swingT = 9, swingA = 0, smoke = 0, pressT = 9; G3D.swing = a => { swingT = 0; swingA = a; }; G3D.press = () => { pressT = 0; };
@@ -125,18 +127,22 @@ window.THREE_LIB.then(T => {
     sun.target.position.set(eye.fx, 0, eye.fz - 1); sun.position.set(eye.fx - 9, 15, eye.fz + 8);
 
     for (const c of crowds) c.n = 0;
+    // A tree well outside the picture, or behind the camera, is not drawn: a mid-range phone has no time for it.
+    const lx = eye.fx - eye.x, lz = eye.fz - eye.z, ll = Math.hypot(lx, lz) || 1, span = Math.tan(cam.fov * Math.PI / 360) * Math.max(1, cam.aspect) * 1.15, seen = (x, z) => { const dx = x - eye.x, dz = z - eye.z, on = (dx * lx + dz * lz) / ll, off = Math.abs(dx * lz - dz * lx) / ll; return on > -4 && on < 74 && off < Math.max(0, on) * span + 4 + eye.y * 0.4; };
     // The forest: standing, falling and lying trees, stumps and stones.
     g.trees.forEach((t, i) => {
-      const mine = q && q.k === 'fell' && q.n === i, hide = !mine && t.s === 0 && between(t.x, t.z); land.seen[i] += ((hide ? 0 : 1) - land.seen[i]) * Math.min(1, dt * 7); const s = land.seen[i];
+      const mine = q && q.k === 'fell' && q.n === i, hide = !mine && t.s === 0 && between(t.x, t.z); if (t.s === 0 && !mine && !seen(t.x, t.z)) return; land.seen[i] += ((hide ? 0 : 1) - land.seen[i]) * Math.min(1, dt * 7); const s = land.seen[i];
       if (t.s === 0) {
         let a = 0; if (mine && q.ph === 'fall') { const e = clamp(q.t / FALL, 0, 1); a = e * e * e * 1.5; } if (t.hung) a = 0.36 + (mine && q.ph === 'hung' ? Math.sin(q.t * 9) * 0.05 * Math.exp(-q.t * 3) + q.push * 0.02 : 0); if (mine && q.ph === 'fall' && q.last) a = Math.max(a, 0.46 * (1 - (q.t - 0.55) / 1.15) + a);
-        const rot = tip(t.dir, Math.min(a, 1.5)), tall = TALL_[t.k]; trunks[t.k].add(t.x, 0, t.z, rot, t.r, 0.9 + (tall - 0.9) * s, t.r); if (s > 0.03) crowns[t.k].add(t.x, 0, t.z, rot, 0.9 * s, s, 0.9 * s); return;
+        const rot = tip(t.dir, Math.min(a, 1.5)), tall = TALL_[t.k]; if (mine || !atEye(t.x, t.z, 1.1)) trunks[t.k].add(t.x, 0, t.z, rot, t.r, 2.6 + (tall - 2.6) * s, t.r); // The lowest branches of a spruce are cleared before it is sawn: they would hide the work.
+        const bare = t.k === 'kuusi' && (t.cut > 0 || t.hung || (mine && q.ph !== 'aim')) ? 1.5 : 0, lean = Math.sin(Math.min(a, 1.5)) * bare;
+        if (s > 0.03) crowns[t.k].add(t.x + Math.sin(t.dir) * lean, Math.cos(Math.min(a, 1.5)) * bare, t.z + Math.cos(t.dir) * lean, rot, 0.9 * s, s * (bare ? 0.8 : 1), 0.9 * s); return;
       }
       if (t.x !== t.tx || t.s > 1) trunks[t.k].add(t.x, 0, t.z, upright, t.r, 0.32, t.r);
       if (t.s === 1) lying(t.k, t.tx, t.r, t.tz, t.a, t.r, long(t));
     });
     for (const [x, z, s] of g.stones) stones.add(x, 0, z, upright, s * 1.15, s * 1.15, s * 1.15);
-    for (const [kind, x, z, s, a] of forest) { far[kind].add(x, 0, z, Q.setFromAxisAngle(UP, a), s, s, s); trunks[kind].add(x, 0, z, upright, 0.17, 4.5 * s, 0.17); }
+    for (const [kind, x, z, s, a] of forest) if (seen(x, z) && !atEye(x, z, 3.2)) { far[kind].add(x, 0, z, Q.setFromAxisAngle(UP, a), s, s, s); poles[kind].add(x, 0, z, upright, 0.17, 4.5 * s, 0.17); }
 
     // The tractor, its trailer and the load.
     put(M.tractor, r.x, 0, r.z, r.a); const [hx, hz] = hook(r), ta = Math.atan2(hx - r.kx, hz - r.kz), kind = best(g, 'karry').id; for (const id in M.trailer) M.trailer[id].visible = id === kind; put(M.trailer[kind], r.kx, 0, r.kz, ta);

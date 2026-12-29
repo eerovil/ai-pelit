@@ -175,7 +175,7 @@ const canUnload = g => { const [x, z] = bed(g.tr); return load(g).length > 0 && 
 function deed(g) {
   if (g.at || g.over) return null;
   if (g.on) return !still(g) ? null : canUnload(g) ? { k: 'unload' } : trunkNear(g) >= 0 ? { k: 'load', n: trunkNear(g) } : null;
-  for (const k in YARDJOBS) { const [s, open] = YARDJOBS[k], f = front(s); if (open(g) && Math.hypot(g.x - f[0], g.z - f[1]) < 1.9) return { k }; }
+  for (const k in YARDJOBS) { const [s, open] = YARDJOBS[k], f = front(s); if (open(g) && Math.min(Math.hypot(g.x - f[0], g.z - f[1]), Math.hypot(g.x - s[0], g.z - s[1])) < 1.9) return { k }; }   // from either side
   const n = treeNear(g); if (n >= 0) return { k: 'fell', n };
   return Math.hypot(g.x - g.tr.x, g.z - g.tr.z) < 2.3 ? { k: 'drive' } : null;
 }
@@ -204,7 +204,8 @@ function todo(g) {
     if (load(g).length && (full || !lying.length)) return [DECK[0], DECK[1] - 2.2, 'Aja kuorma pihaan'];
     if (lying.length) { const q = near(lying, g.tr.x, g.tr.z)[1]; return [q[0], q[1], 'Aja kärry rungon viereen']; }
     const k = Object.keys(YARDJOBS).find(k => YARDJOBS[k][1](g)); if (k) return [...YARDJOBS[k][0], 'Nouse kyydistä']; }
-  const jobs = Object.keys(YARDJOBS).filter(k => YARDJOBS[k][1](g)); if (jobs.length && (g.z > YARD - 1 || (!lying.length && !load(g).length && want <= 0))) return [...front(YARDJOBS[jobs[0]][0]), { saw: 'Pätki rungot pölkyiksi', split: 'Pilko pölkyt', stack: 'Pinoa halot' }[jobs[0]]];
+  const jobs = Object.keys(YARDJOBS).filter(k => YARDJOBS[k][1](g)); if (jobs.length && (g.z > YARD - 1 || (!lying.length && !load(g).length && want <= 0))) return [...(jobs[0] === 'saw' && g.z < DECK[1] + 0.9 && Math.abs(g.x - DECK[0]) < 2.4 ? [DECK[0] + (g.x < DECK[0] ? -2.8 : 2.8), DECK[1] + 1.4] : front(YARDJOBS[jobs[0]][0])),   // round the end of the trunks' rack
+     { saw: 'Pätki rungot pölkyiksi', split: 'Pilko pölkyt', stack: 'Pinoa halot' }[jobs[0]]];
   const room = best(g, 'karry').cap - load(g).length;
   if (want > 0 && lying.length < room) { const q = near(g.trees.filter(t => t.s === 0).map(t => [t.x, t.z, t.k]), g.x, g.z)[1]; return [q[0], q[1], 'Kaada ' + KINDS[q[2]].it]; }
   if (lying.length || load(g).length) return g.on ? null : [g.tr.x, g.tr.z, 'Nouse traktoriin'];
@@ -219,6 +220,7 @@ function push(g, x, z, r, tractor) {
     const round = (cx, cz, cr) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz), m = cr + r; if (d < m) { if (d > 1e-6) { x = cx + dx / d * m; z = cz + dz / d * m; } else x += m; } };
     for (const t of g.trees) if (t.s === 0) round(t.x, t.z, t.r + 0.1);
     for (const s of g.stones) round(s[0], s[1], s[2]);
+    round(...BLOCK, 0.5);
     if (!tractor && !g.on) { round(g.tr.x, g.tr.z, 0.95); round(...bed(g.tr), 0.85); }
     for (const [x0, z0, x1, z1] of solids(g)) { const px = clamp(x, x0, x1), pz = clamp(z, z0, z1), d = Math.hypot(x - px, z - pz); if (d >= r) continue; if (d > 1e-6) { x = px + (x - px) / d * r; z = pz + (z - pz) / d * r; } else { const o = [[x - x0, -1, 0], [x1 - x, 1, 0], [z - z0, 0, -1], [z1 - z, 0, 1]].sort((a, b) => a[0] - b[0])[0]; x += o[1] * (o[0] + r); z += o[2] * (o[0] + r); } }
     x = clamp(x, r + 0.3, W_ - r - 0.3); z = clamp(z, r + 1.2, D_ - r - 0.6);

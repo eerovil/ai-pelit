@@ -131,7 +131,8 @@ function events_() {
     if (f === 'purku') { sfx('lasku', 0.3, 0.6); sfx('puu', 0.3, 0.6); if (!learnt('purku')) tell('Rungot ovat pihassa', 'Nouse kyydistä ja mene sahapukille', 3.5); learn('purku'); keep(); }
     if (f === 'kuoppa') sfx('lasku', clamp(a * 0.06, 0.05, 0.25), 0.7);
     if (f === 'putosi') { sfx('tomahdys', 0.35, 0.8); tell('Runko putosi!', 'Aja kuoppien yli hiljaa. Voit lastata sen uudelleen.', 3.5); keep(); }
-    if (f === 'pölkky') { sfx('tomahdys', 0.25, 1.2); hand = hand && { ...hand, off: 0, y0: hand.y, push: 0 }; cheer(a > 0.97 ? 'Tasan!' : a > 0.6 ? 'Melkein tasan' : g.logs[g.logs.length - 1].len > T_ ? 'Pitkä pölkky' : 'Lyhyt pölkky', HORSE[0] - 0.3, 1.2, HORSE[1], a > 0.97 ? '#ffd23f' : '#fff'); learn('pölkky'); if (a > 0.97) sfx('onnistui', 0.12, 1.2); }
+    // The finger is lifted between logs, so a stroke that runs over does not start the next cut in a wrong place.
+    if (f === 'pölkky') { sfx('tomahdys', 0.25, 1.2); hand = null; cheer(a > 0.97 ? 'Tasan!' : a > 0.6 ? 'Melkein tasan' : g.logs[g.logs.length - 1].len > T_ ? 'Pitkä pölkky' : 'Lyhyt pölkky', HORSE[0] - 0.3, 1.2, HORSE[1], a > 0.97 ? '#ffd23f' : '#fff'); learn('pölkky'); if (a > 0.97) sfx('onnistui', 0.12, 1.2); }
     if (f === 'pätkitty') { sfx('onnistui', 0.25); if (!g.at) { letGo(); tell('Rungot on pätkitty!', 'Seuraavaksi pilkotaan', 2.5); } keep(); }
     if (f === 'halki') { sfx('puu', 0.4, 0.9 + Math.random() * 0.2); sfx('naksu', 0.2, 0.7); G3D.puff(9, BLOCK[0], TOP, BLOCK[1], { wild: 2.2, vy: 1.4, life: 0.7, size: 0.7, colors: ['#ecc98f', '#dcae6c'] }); }
     if (f === 'jäi') { sfx('tomahdys', 0.3, 1.1); cheer(a.knot ? 'Oksa!' : a.along ? 'Lyö uudestaan' : 'Osu halkeamaan', BLOCK[0], 1.3, BLOCK[1], '#fff'); }

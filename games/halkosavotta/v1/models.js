@@ -17,7 +17,7 @@ const PLANK = '#a9794f', DARK = '#2b2f38', STEEL = '#b9c4ca', INNER = '#ecc98f',
 const BARK = { koivu: '#f1eee6', kuusi: '#7a5a45', manty: '#a8683f' };
 
 function models(T) {
-  const GEO = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 12, 9), cyl: new T.CylinderGeometry(1, 1, 1, 14), pipe: new T.CylinderGeometry(1, 1, 1, 12, 1, true), cone: new T.ConeGeometry(1, 1, 9), disc: new T.CircleGeometry(1, 14), rock: new T.IcosahedronGeometry(1, 1) };
+  const GEO = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 12, 9), leaf: new T.SphereGeometry(1, 8, 5), cyl: new T.CylinderGeometry(1, 1, 1, 14), pipe: new T.CylinderGeometry(1, 1, 1, 12, 1, true), cone: new T.ConeGeometry(1, 1, 9), disc: new T.CircleGeometry(1, 14), rock: new T.IcosahedronGeometry(1, 1) };
   const paint = new T.MeshLambertMaterial({ vertexColors: true });
   const kit = () => { const k = { parts: [], p: (g, color, at, size, rot) => k.parts.push({ geo: GEO[g], color, at, size, rot }) }; k.b4 = (x0, z0, x1, z1, y0, h, color) => k.p('box', color, [(x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2], [x1 - x0, h, z1 - z0]); return k; };
   const shape = f => { const k = kit(); f(k); return fuse(T, k.parts); };
@@ -31,11 +31,13 @@ function models(T) {
     if (k === 'koivu') for (let i = 0; i < 16; i++) { const a = i * 2.4; p('box', '#38342f', [Math.sin(a) * 0.97, 0.05 + i * 0.059, Math.cos(a) * 0.97], [0.75, 0.012, 0.1], [0, a, 0]); }
     if (k !== 'koivu') for (let i = 0; i < 12; i++) { const a = i * 2.4; p('box', k === 'manty' ? '#8a5131' : '#5f4535', [Math.sin(a) * 0.96, 0.06 + i * 0.078, Math.cos(a) * 0.96], [0.3, 0.09, 0.1], [0, a, 0]); }
   });
+  // The same for the woods around, where nobody comes close.
+  const pole = k => shape(({ p }) => p('pipe', BARK[k], [0, 0.5, 0], [1, 1, 1]));
   // The leaves of a tree, in metres, from the ground up.
   const crown = {
-    koivu: shape(({ p }) => { const c = ['#b9c94c', '#d8c13f', '#9dbb48', '#e2b53a']; for (let i = 0; i < 13; i++) { const a = i * 2.4, h = i / 13, r = 1.05 * Math.sin(Math.PI * (0.25 + h * 0.72)); p('ball', c[i % 4], [Math.sin(a) * r * 0.75, 2.7 + h * 3.9, Math.cos(a) * r * 0.75], [0.8, 0.72, 0.8]); } for (let i = 0; i < 4; i++) p('cyl', '#dedacd', [Math.sin(i * 1.7) * 0.35, 2.5 + i * 0.5, Math.cos(i * 1.7) * 0.35], [0.03, 0.9, 0.03], [Math.cos(i * 1.7) * 0.8, 0, -Math.sin(i * 1.7) * 0.8]); }),
+    koivu: shape(({ p }) => { const c = ['#b9c94c', '#d8c13f', '#9dbb48', '#e2b53a']; for (let i = 0; i < 13; i++) { const a = i * 2.4, h = i / 13, r = 1.05 * Math.sin(Math.PI * (0.25 + h * 0.72)); p('leaf', c[i % 4], [Math.sin(a) * r * 0.75, 2.7 + h * 3.9, Math.cos(a) * r * 0.75], [0.8, 0.72, 0.8]); } for (let i = 0; i < 4; i++) p('cyl', '#dedacd', [Math.sin(i * 1.7) * 0.35, 2.5 + i * 0.5, Math.cos(i * 1.7) * 0.35], [0.03, 0.9, 0.03], [Math.cos(i * 1.7) * 0.8, 0, -Math.sin(i * 1.7) * 0.8]); }),
     kuusi: shape(({ p }) => { const c = ['#2f5d3f', '#376b48', '#2a5539']; for (let i = 0; i < 7; i++) p('cone', c[i % 3], [0, 1.7 + i * 0.92, 0], [1.45 - i * 0.18, 1.65, 1.45 - i * 0.18], [0, i * 0.7, 0]); }),
-    manty: shape(({ p }) => { const c = ['#4f7a4a', '#5d8a52', '#456e44']; for (let i = 0; i < 9; i++) { const a = i * 2.4, r = i ? 0.85 : 0; p('ball', c[i % 3], [Math.sin(a) * r, 5.6 + (i % 4) * 0.55, Math.cos(a) * r], [0.95, 0.5, 0.95]); } for (let i = 0; i < 4; i++) p('cyl', '#b8713f', [Math.sin(i * 1.6) * 0.45, 5.1 + i * 0.25, Math.cos(i * 1.6) * 0.45], [0.05, 1, 0.05], [Math.cos(i * 1.6) * 0.9, 0, -Math.sin(i * 1.6) * 0.9]); }),
+    manty: shape(({ p }) => { const c = ['#4f7a4a', '#5d8a52', '#456e44']; for (let i = 0; i < 9; i++) { const a = i * 2.4, r = i ? 0.85 : 0; p('leaf', c[i % 3], [Math.sin(a) * r, 5.6 + (i % 4) * 0.55, Math.cos(a) * r], [0.95, 0.5, 0.95]); } for (let i = 0; i < 4; i++) p('cyl', '#b8713f', [Math.sin(i * 1.6) * 0.45, 5.1 + i * 0.25, Math.cos(i * 1.6) * 0.45], [0.05, 1, 0.05], [Math.cos(i * 1.6) * 0.9, 0, -Math.sin(i * 1.6) * 0.9]); }),
   };
   // One piece of firewood: a quarter of a log, its corner at 0,0, half a metre deep along z.
   const quarter = k => { const s = new T.Shape(); s.moveTo(-0.5, -0.5); for (let i = 0; i <= 6; i++) s.lineTo(-0.5 + Math.cos(i / 6 * HALF), -0.5 + Math.sin(i / 6 * HALF)); const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }), N = g.attributes.normal, col = [], C = new T.Color(), split = new T.Color('#dcae6c'), end = new T.Color(INNER), bark = new T.Color(BARK[k]); for (let i = 0; i < N.count; i++) { const nx = N.getX(i), ny = N.getY(i); C.copy(Math.abs(N.getZ(i)) > 0.5 ? end : nx > 0.02 && ny > 0.02 ? bark : split); col.push(C.r, C.g, C.b); } g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.deleteAttribute('uv'); return g.translate(0, 0, -0.5); };
@@ -83,5 +85,5 @@ function models(T) {
   const bridge = mesh(({ b4 }) => { for (let i = 0; i < 12; i++) b4(-1.75, i / 12 + 0.006, 1.75, (i + 1) / 12 - 0.006, 0, 0.06, i % 2 ? '#a9794f' : '#9c6e47'); for (const s of [-1, 1]) b4(s * 1.75 - 0.07, 0, s * 1.75 + 0.07, 1, 0.06, 0.16, '#7c5636'); });
   const arrow = new T.Mesh(shape(({ b4, p }) => { b4(-0.16, 0.1, 0.16, 0.86, 0, 0.03, '#ffffff'); p('cone', '#ffffff', [0, 0.015, 0.93], [0.5, 0.14, 0.02], [HALF, 0, 0]); }), new T.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9 }));
   const rod = mesh(({ b4 }) => { b4(0, -0.03, T_, 0.03, 0, 0.03, '#ffd23f'); for (let i = 1; i < 9; i += 2) b4(i * 0.1, -0.031, i * 0.1 + 0.1, 0.031, 0.001, 0.031, '#3a3a3a'); b4(T_ - 0.02, -0.04, T_ + 0.02, 0.04, -0.1, 0.34, '#e2402f'); });
-  return { GEO, paint, kit, shape, mesh, trunk, crown, quarter, tractor, trailer, tools, frame, horse, block, deck, shed, house, stone, bridge, arrow, rod };
+  return { GEO, paint, kit, shape, mesh, trunk, pole, crown, quarter, tractor, trailer, tools, frame, horse, block, deck, shed, house, stone, bridge, arrow, rod };
 }

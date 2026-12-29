@@ -2,6 +2,7 @@
 
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
 playing with fingers. Case names (O1, A1...) are the acceptance cases on #1087."""
+import io
 import json
 import math
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 
 import pytest
+from PIL import Image
 
 from conftest import ROOT, turn
 
@@ -138,6 +140,22 @@ def test_felling_by_touch_goes_where_the_arrow_points(open_game, size):
     assert page.errors == []
 
 
+def test_no_leaves_hide_the_sawing(open_game):
+    """O1: whichever tree it is and whichever way it falls, the feller's red shirt is seen beside the trunk."""
+    page = open_game()
+    page.click("#aloita")
+    page.evaluate("window.HOLD = 1")
+    kinds = set()
+    for y, n, way in ((0, 0, 1.6), (1, 5, 0), (1, 5, 3.1), (2, 9, -1.6), (3, 14, 0), (5, 14, 3.1)):
+        kinds.add(page.evaluate("""([y, n, way]) => { game = newRound(y, [], 1); const t = game.trees.filter(t => !t.s)[n]; t.dir = way; game.at = { k: 'fell', n: game.trees.indexOf(t), ph: 'saw', t: 0, push: 0, jam: 0 }; stand(game); hud(); return t.k; }""", [y, n, way]))
+        page.wait_for_timeout(1200)
+        pic = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+        around = [pic.getpixel((u, v)) for u in range(90, 206, 5) for v in range(270, 380, 5)]     # the camera always puts the feller here
+        red = sum(r > 60 and r > 2.5 * g and r > 1.8 * b for r, g, b in around)
+        assert red > 100, (y, n, way, red)
+    assert kinds == {"koivu", "kuusi", "manty"}
+
+
 def test_a_scribble_hardly_saws(open_game):
     """O1: long strokes bite."""
     long, short = rules(open_game(), """const one = run => { const g = newRound(0, [], 1); g.at = { k: 'fell', n: 0, ph: 'saw', t: 0 }; for (let i = 0; i < 20; i++) stroke(g, 10, run); return g.trees[0].cut; };
@@ -210,6 +228,13 @@ def test_only_speed_over_a_bump_drops_a_trunk(open_game):
     assert slow == [2, True] and fast == [1, True] and again == 2
 
 
+def test_from_the_tractor_the_arrow_leads_to_every_yard_job(open_game):
+    """Straight along the arrow from wherever one gets off, on the far side of the places: each job's button comes up."""
+    lost = rules(open_game(), """const lost = []; let n = 0; for (const k of ['saw', 'split', 'stack']) for (const x0 of [3, 5, 7, 8.4, 9, 9.6, 11, 14, 18, 23]) for (const z0 of [30.2, 33.3, 35.7]) { const g = upTo(k); n++; [g.x, g.z] = push(g, x0, z0, 0.3); let ok = false;
+        for (let i = 0; i < 1200 && !ok; i++) { const d = deed(g); ok = !!d && d.k === k; const [x, z] = todo(g), a = Math.atan2(x - g.x, z - g.z); step(g, Math.sin(a), Math.cos(a)); } if (!ok) lost.push([k, x0, z0, g.x, g.z]); } return [n, lost];""")
+    assert lost == [90, []]
+
+
 # ---- Sawing ----
 @pytest.mark.parametrize("size", [(360, 740), (740, 360)])
 def test_sawing_a_log_by_touch(open_game, size):
@@ -223,6 +248,7 @@ def test_sawing_a_log_by_touch(open_game, size):
     assert now[0] > was + 0.05 and now[1] == 0
     f.strokes(page, (x, y - 60), (x, y + 60), "game.logs.length > 0")
     assert page.evaluate("game.logs[0].len") == pytest.approx(now[0], abs=0.03), "the saw stays where it was set"
+    assert page.evaluate("game.horse.cut") == 0, "a stroke that runs over does not start the next cut"
     assert page.errors == []
 
 

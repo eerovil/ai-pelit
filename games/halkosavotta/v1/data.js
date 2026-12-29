@@ -4,7 +4,7 @@
 const W_ = 32, D_ = 42, YARD = 31;   // the map's width and depth; the yard starts here
 // The yard's places: trunks wait on the deck, are sawn on the horse, split on the block and stacked in the shed.
 const DECK = [9, 34.3], HORSE = [9, 37], BLOCK = [15.5, 37], SHED = [21.5, 36];
-const YARD_SOLID = [[7.4, 33.8, 10.6, 34.8], [8, 36.7, 12.6, 37.3], [15.1, 36.6, 15.9, 37.4], [20.3, 35.2, 22.7, 36.4], [26, 31.6, 31, 35.4]];
+const YARD_SOLID = [[7.4, 33.8, 10.6, 34.8], [8, 36.7, 12.6, 37.3], [20.3, 35.2, 22.7, 36.4], [26, 31.6, 31, 35.4]];
 const T_ = 0.9;   // how long a log should be
 
 // r: a trunk's thickness (radius), n: how many logs it gives, tough: how hard its logs split, knots: how many each log may have.
