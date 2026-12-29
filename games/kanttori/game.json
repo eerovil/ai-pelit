@@ -1,0 +1,14 @@
+{
+  "title": "Kanttori",
+  "description": "Johda virsiä uruilla, viritä kuoro ja soita häät: kanttorin viikko pienessä kirkossa.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-29",
+      "note": "Ensimmäinen versio: kuusi viikkoa kuoroharjoituksia, hautajaisia, häitä ja jumalanpalveluksia.",
+      "request": "Uusi peli: kanttori. 3D-peli, joka seuraa kanttorin työnkuvaa.",
+      "issue": "eerovil/ai-pelit#1089"
+    }
+  ]
+}

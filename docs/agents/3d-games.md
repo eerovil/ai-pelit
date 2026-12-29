@@ -144,6 +144,11 @@ game, and a local build is reached with `adb reverse tcp:8000 tcp:8000`. Many ga
 behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
 about ±5 frames a second.
 
+A crowd of dolls drawn with `InstancedMesh` still costs every triangle of every doll, in the shadow,
+in a mirror and off screen too. Kanttori (#1089) went from 18 to 46 frames a second on the Huawei
+by giving eyes, noses and hands 6 × 4 balls, drawing its mirror every third frame there, and setting
+`count` down when only the first doll is in sight.
+
 Runs queue per phone (#632): a second run prints `waiting for phone <serial>` and starts once the
 phone is free, not in arrival order (`--wait`, default 30 min). Each run has a time limit
 (`--timeout`, by default its waits plus a minute per URL) and every DevTools call one too, so a
