@@ -243,8 +243,8 @@ def test_the_same_work_never_pays_twice(open_game):
     """A2."""
     paid, again, full = rules(open_game(), """const g = only(0, 'dust'); botWalk(g, i => g.dust[i] > 0 && i % g.nx < 20, 60); const was = g.paid;
       for (let i = 0; i < g.dust.length; i++) if (g.kind[i] === FLOOR && g.dust[i] === 0 && i % g.nx < 10) g.dust[i] = 0.5;
-      const low = share(g); botWalk(g, i => g.dust[i] > 0 && i % g.nx < 10, 60);
-      const r = botHome(2, [], 2); return [was, [low < g.best || low === g.best, g.paid <= HOMES[0].pay], [r.paid, HOMES[2].pay]];""")
+      const fell = share(g) < g.best; botWalk(g, i => g.dust[i] > 0 && i % g.nx < 10, 60);
+      const r = botHome(2, [], 2); return [was, [fell, g.fx.filter(f => f[0] === 'raha').reduce((n, f) => n + f[1], 0) === Math.floor(HOMES[0].pay * g.best + 1e-6)], [r.paid, HOMES[2].pay]];""")
     assert paid > 0 and again == [True, True] and full[0] == full[1]
 
 
@@ -268,6 +268,29 @@ def test_every_home_can_be_finished_and_better_tools_are_faster(open_game, y):
     out = rules(open_game(), f"return [[], ['imuri', 'levea', 'kori'], ['teho', 'hoyry', 'kori', 'iso']].map(o => botHome({y}, o, 1));")
     assert [r["over"] and r["over"]["stars"] for r in out] == [3, 3, 3], out
     assert out[0]["t"] > out[1]["t"] * 1.15 and out[1]["t"] > out[2]["t"] * 1.1, out
+
+
+def test_the_arrow_finds_work_left_for_the_other_tool(open_game):
+    crumbs, stains = rules(open_game(), "return [['dust', true], ['dirt', false]].map(([k, mop]) => { const g = only(0, k); g.mop = mop; const p = nearest(g); return p && g[k][cellAt(g, ...p)] > 0; });")
+    assert crumbs and stains
+
+
+def test_the_childs_late_crumbs_stay_until_vacuumed(open_game):
+    """A3: on a clean floor they are few, and still there after a step."""
+    left, fx, swept = rules(open_game(), """const g = only(3, 'things'); g.things.forEach(q => { q.s = 3; }); g.rugs[0][0] = 1; covers(g); g.child.left = HOMES[3].child; [g.x, g.z] = [2, 1.5]; g.child.x = 10.5; g.child.z = 7;
+      mess(g, g.child); g.child.left = 0; for (let i = 0; i < 30; i++) step(g, 0, 0); const left = sums(g).dust, fx = g.fx.map(f => f[0]);
+      botWalk(g, i => g.dust[i] > 0, 60); return [left, fx, sums(g).dust];""")
+    assert left > 1 and "sotku" in fx and "lattia" not in fx and swept == 0
+
+
+def test_chores_and_places_are_not_reached_through_a_wall(open_game):
+    """O2, O6, O9: the farm's washing table stands against the wall of the next room."""
+    behind, front, flew, put_ = rules(open_game(), """const g = only(4, 'wash'); const n = [0, 0];
+      g.free.forEach((f, i) => { if (!f) return; g.x = cx_(g, i); g.z = cz_(g, i); const s = station(g); if (s && s.k === 'wash') n[g.z > 4.6 && g.x > 8 ? 1 : 0]++; });
+      const drop = (x, z) => { const h = only(3, 'none'), t = h.things.find(q => q.k === 'vaate'); h.over = null; t.s = 1; h.x = x; h.z = z; carry(h); return t.s; };
+      return [n[0], n[1], drop(4.65, 3.7), drop(5.95, 3.7)];""")
+    assert behind == 0 and front > 40
+    assert flew == 1 and put_ == 3
 
 
 def test_mopping_first_costs_the_third_star(open_game):

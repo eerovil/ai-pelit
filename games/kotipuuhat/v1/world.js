@@ -7,6 +7,8 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const inBox = (b, x, z) => x >= b[0] && x < b[2] && z >= b[1] && z < b[3];
 const away = (b, x, z) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]));
 const boxOf = s => s.slice(1, 5);
+// How far a piece of furniture is for the hands: never through a wall.
+const reachOf = (g, b) => (sees(g, g.x, g.z, cellAt(g, clamp(g.x, b[0] + 0.01, b[2] - 0.01), clamp(g.z, b[1] + 0.01, b[3] - 0.01))) ? away(b, g.x, g.z) : 9);
 const placeOf = (g, k) => boxOf(HOMES[g.y].solid.find(s => s[0] === THINGS[k].place));
 // The best tool owned of a line; undefined when none is.
 const best = (g, line) => SHOP.filter(t => t.line === line && g.own.includes(t.id)).pop();
@@ -155,10 +157,11 @@ function mopUp(g) {
     if (g.v > 0.3 && g.dirt[i] <= 0) { g.wet[i] = 1; g.dirty = true; }
   });
 }
-// The very last crumbs and stains go by themselves, so nobody hunts for one speck.
+// The very last crumbs and stains go by themselves while a tool works on them, so nobody hunts for one
+// speck; what the child just dropped stays until then.
 function sweepLast(g) {
   const s = sums(g);
-  for (const k of ['dust', 'dirt']) if (s[k] > 0 && s[k] < g.sum0[k] * 0.012 && !(k === 'dust' && g.things.some(q => q.s === 0))) { g[k].fill(0); g.dirty = true; g.fx.push(['lattia', k]); }
+  for (const k of ['dust', 'dirt']) if (s[k] > 0 && (k === 'dust' ? g.suck : g.rub) > 0 && s[k] < g.sum0[k] * 0.012 && !(k === 'dust' && g.things.some(q => q.s === 0))) { g[k].fill(0); g.dirty = true; g.fx.push(['lattia', k]); }
 }
 // Crumbs under a thing on the floor stay there until the thing is picked up.
 function covers(g) { g.cover.fill(0); for (const q of g.things) if (q.s === 0) near(g, q.x, q.z, 0.27, i => { g.cover[i] = 1; }); }
@@ -166,7 +169,7 @@ const held = g => g.things.filter(q => q.s === 1);
 function carry(g) {
   if (g.dropT > 0) g.dropT -= STEP;
   const mine = held(g);
-  if (mine.length && g.dropT <= 0) { const q = mine.find(t => away(placeOf(g, t.k), g.x, g.z) < 0.75); if (q) { put(g, q, g.x, g.z); g.dropT = 0.16; } }
+  if (mine.length && g.dropT <= 0) { const q = mine.find(t => reachOf(g, placeOf(g, t.k)) < 0.75); if (q) { put(g, q, g.x, g.z); g.dropT = 0.16; } }
   if (mine.length >= best(g, 'kori').cap) return;
   const q = g.things.find(t => t.s === 0 && Math.hypot(t.x - g.x, t.z - g.z) < 0.6 && sees(g, g.x, g.z, cellAt(g, t.x, t.z)));
   if (q) { q.s = 1; covers(g); g.fx.push(['nosto', q]); }
@@ -220,9 +223,9 @@ function mess(g, c) {
 // What the player stands beside and could do: { k, n }.
 function station(g) {
   const Y = HOMES[g.y]; let to = null, far = 0.95;
-  Y.rugs.forEach((b, n) => { const d = away(b, g.x, g.z) + 0.3; if (rugLeft(g.rugs[n]) > 0 && d < far) { far = d; to = { k: 'rug', n }; } });
-  g.tops.forEach((t, n) => { const d = away(t.b, g.x, g.z); if (topLeft(t) > 0 && d < far) { far = d; to = { k: 'top', n }; } });
-  for (const [k, kind, left] of [['dishes', 'tiskikone', g.dishes.some(q => !q.s)], ['wash', 'pyykki', !!nextWash(g)]]) { const s = Y.solid.find(q => q[0] === kind), d = s && left ? away(boxOf(s), g.x, g.z) : 9; if (d < far) { far = d; to = { k, n: 0 }; } }
+  Y.rugs.forEach((b, n) => { const d = reachOf(g, b) + 0.3; if (rugLeft(g.rugs[n]) > 0 && d < far) { far = d; to = { k: 'rug', n }; } });
+  g.tops.forEach((t, n) => { const d = reachOf(g, t.b); if (topLeft(t) > 0 && d < far) { far = d; to = { k: 'top', n }; } });
+  for (const [k, kind, left] of [['dishes', 'tiskikone', g.dishes.some(q => !q.s)], ['wash', 'pyykki', !!nextWash(g)]]) { const s = Y.solid.find(q => q[0] === kind), d = s && left ? reachOf(g, boxOf(s)) : 9; if (d < far) { far = d; to = { k, n: 0 }; } }
   return to;
 }
 const enter = (g, s) => { g.at = s; g.v = 0; };
@@ -268,6 +271,7 @@ function nearest(g) {
   Y.rugs.forEach((b, n) => { if (rugLeft(g.rugs[n]) > 0) mid(b); });
   g.tops.forEach(t => { if (topLeft(t) > 0) mid(t.b); });
   if (g.dishes.some(q => !q.s)) mid(boxOf(Y.solid.find(s => s[0] === 'tiskikone'))); if (nextWash(g)) mid(boxOf(Y.solid.find(s => s[0] === 'pyykki')));
+  if (!to) { const B = g.mop ? g.dust : g.dirt; for (let i = 0; i < B.length; i++) if (B[i] > 0) see(cx_(g, i), cz_(g, i)); }   // the other tool's work
   return to;
 }
 
