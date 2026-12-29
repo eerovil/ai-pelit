@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/kotipuuhat/v1/"
+URL = "games/kotipuuhat/v2/"
 KEY = "ai-pelit:kotipuuhat:"
 SHOTS = os.environ.get("SHOTS")
 BOT = (ROOT / "tests" / "kotipuuhat_bot.js").read_text(encoding="utf-8")
@@ -235,7 +235,7 @@ def test_no_hurry_and_no_cat(open_game):
     page.wait_for_timeout(300)
     seen = page.inner_text("body")
     assert not re.search(r"\d+:\d\d|sekunt|aikaa", seen)
-    source = " ".join((ROOT / "games/kotipuuhat/v1" / n).read_text(encoding="utf-8").lower() for n in ("homes.js", "world.js", "draw3d.js", "ui.js", "index.html"))
+    source = " ".join((ROOT / "games/kotipuuhat/v2" / n).read_text(encoding="utf-8").lower() for n in ("homes.js", "world.js", "draw3d.js", "ui.js", "index.html"))
     assert not re.search(r"kissa|\bcat\b", source)
 
 
