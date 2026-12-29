@@ -70,6 +70,8 @@ CASES = {
     "koulupako": ([click("#alusta")], "mode === 'play'", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null"),
         ("KeyE", "usePtr !== null", "usePtr === null", "nearUse = () => ({ id: 'ulko', label: 'Ovi' })")]),
     "labyrintti": ([click("#aloita")], "mode === 'play'", [RIGHT, UP]),
+    "kotipuuhat": ([click("#aloita")], "mode === 'play' && G3D.ready", [RIGHT, UP, ("KeyE", "game.mop", None),
+        ("Space", "game.at && game.at.k === 'top'", None, "game.x = 4.3; game.z = 0.8; hud()"), ("Space", "!game.at", None)]),
     "lumikola": ([click("#aloita"), "owned = TOOLS.map(t => t.id); swap(game, 3); hud()"], "mode === 'play' && game.tool === 3", [RIGHT, UP,
         ("KeyR", "game.side < 0.9 && game.side > 0.5", "!aim"), ("KeyQ", "game.side > 0.99", "!aim"), ("KeyE", "game.tool !== 3", None)]),
     "last-signal": ([click("#uusi"), "if (!G.paused) throw 0; document.querySelector('#panel button').click()"], "G.mode === 'sub' && !G.paused && (r => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))(document.querySelector('#stick').getBoundingClientRect())?.closest('#stick')", [
@@ -134,7 +136,7 @@ LABELS = {
     "areena": ["WASD", "Väli", "E", "Vaihto"], "crossi": ["A ←", "D →", "W ↑ · Väli", "S ↓", "P"], "hiihto": ["V"], "jaalautta": ["Väli"],
     "jalkapallo": ["WASD", "Väli", "E"], "koiralenkki": ["Väli"], "kaahari": ["A ←", "D →", "Väli", "E · W ↑"],
     "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
-    "labyrintti": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
+    "kotipuuhat": ["E"], "labyrintti": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
     "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
     "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],

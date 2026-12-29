@@ -98,7 +98,7 @@ function parts(g) {
   const s = sums(g), o = { dust: 1 - Math.min(1, s.dust / g.sum0.dust), dirt: 1 - Math.min(1, s.dirt / g.sum0.dirt) };
   if (g.things.length) o.things = g.things.filter(q => q.s === 3).length / g.things.length;
   if (g.rugs.length) o.rugs = g.rugs.reduce((n, d) => n + 1 - Math.min(1, rugLeft(d) / 0.75), 0) / g.rugs.length;
-  for (const k of ['tops', 'table']) { const all = g.tops.filter(t => t.k === k); if (all.length) o[k] = all.reduce((n, t) => n + 1 - topLeft(t), 0) / all.length; }
+  for (const k of ['tops', 'table']) { const all = g.tops.filter(t => t.k === k); if (all.length) o[k] = all.reduce((n, t) => n + 1 - Math.min(1, topLeft(t)), 0) / all.length; }
   if (g.dishes.length) o.dishes = g.dishes.filter(q => q.s).length / g.dishes.length;
   if (g.wash.length) o.wash = g.wash.reduce((n, q) => n + q.f.length / folds(q).length, 0) / g.wash.length;
   return o;
@@ -273,7 +273,8 @@ function nearest(g) {
 
 // ---- Saving the round ----
 const SAVED = ['y', 'seed', 'x', 'z', 'a', 't', 'smear', 'best', 'paid'];
-const digits = A => Array.from(A, v => Math.min(9, Math.ceil(v * 9 - 1e-6))).join('');
+// One letter a square, 0..z; what is left of a square never rounds to nothing.
+const digits = A => Array.from(A, v => (v > 0 ? Math.max(1, Math.min(35, Math.round(v * 35))) : 0).toString(36)).join('');
 function pack(g) {
   if (g.over) return null;
   const o = { mop: g.mop, dust: digits(g.dust), dirt: digits(g.dirt), rugs: g.rugs.map(digits), tops: g.tops.map(t => digits(t.d)), things: g.things.map(q => [q.k, +q.x.toFixed(2), +q.z.toFixed(2), q.c, q.s]), dishes: g.dishes.map(q => q.s), wash: g.wash.map(q => q.f), at: g.at, told: !!g.told };
@@ -284,7 +285,7 @@ function pack(g) {
 function unpack(o, own) {
   try {
     if (!o || !HOMES[o.y] || SAVED.some(k => !Number.isFinite(o[k]))) return null;
-    const g = newRound(o.y, own, o.seed), read = (s, n) => { if (typeof s !== 'string' || s.length !== n || !/^\d*$/.test(s)) throw 0; return Array.from(s, v => v / 9); };
+    const g = newRound(o.y, own, o.seed), read = (s, n) => { if (typeof s !== 'string' || s.length !== n || !/^[0-9a-z]*$/.test(s)) throw 0; return Array.from(s, v => parseInt(v, 36) / 35); };
     for (const k of SAVED) g[k] = o[k];
     g.mop = o.mop === true; g.told = o.told === true;
     g.dust.set(read(o.dust, g.dust.length)); g.dirt.set(read(o.dirt, g.dirt.length));

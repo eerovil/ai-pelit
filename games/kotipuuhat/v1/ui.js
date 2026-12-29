@@ -85,11 +85,12 @@ function swipe(e) {
   hand.far = Math.max(hand.far, dx * SWIPE[hand.f][0] + dy * SWIPE[hand.f][1]); G3D.flap = { f: hand.f, k: clamp((dx * SWIPE[hand.f][0] + dy * SWIPE[hand.f][1]) / 130, 0, 0.95) };
 }
 function release(e) {
-  if (game.at.k === 'dishes' && G3D.drag) {
+  const k = game.at.k;   // the last dish ends the close-up
+  if (k === 'dishes' && G3D.drag) {
     const p = pick(e, 'shelf'), to = Object.keys(SHELF).find(k => Math.abs(p[0] - STAGE - SHELF[k][0]) < 0.52 && Math.abs(p[1] - SHELF[k][1]) < 0.31), q = game.dishes[G3D.drag.n];
     if (to && shelve(game, G3D.drag.n, to)) learn('astia'); else if (to) { sfx('puu', 0.2); tell('Ei ihan tähän', 'Samanlaiset samaan paikkaan', 1.6); }
   }
-  if (game.at.k === 'wash' && hand.f && hand.f !== '-') { swipe(e); if (hand.far > 45 && G3D.flap.k > 0.2 && fold(game, hand.f)) learn('viikkaus'); }
+  if (k === 'wash' && hand.f && hand.f !== '-') { swipe(e); if (hand.far > 45 && G3D.flap.k > 0.2 && fold(game, hand.f)) learn('viikkaus'); }
   events_();
 }
 
@@ -174,7 +175,7 @@ tap('valmis', () => { if (mode === 'play') { finish(game); events_(); } });
 $('vaihda').addEventListener('click', () => { if (mode !== 'play' || game.at) return; game.mop = !game.mop; learn('vaihto'); sfx('naksu', 0.3); hud(); });
 $('toimi').addEventListener('click', () => {
   if (mode !== 'play') return; const g = game, s = station(g); letGo(); sfx('naksu', 0.3);
-  if (g.at) { leave(g); doneT = 0; keep(); } else if (s) { enter(g, s); hum(0); keep(); } else if (childNear(g)) askHelp(g);
+  if (g.at) { leave(g); doneT = 0; keep(); } else if (s) { enter(g, s); hum(0); note = 0; show('viesti', false); keep(); } else if (childNear(g)) askHelp(g);
   events_(); hud();
 });
 
@@ -183,7 +184,7 @@ let face = '';
 const DO = { rug: ['💨', 'Tamppaa'], top: ['✨', 'Pyyhi'], dishes: ['🍽️', 'Tyhjennä'], wash: ['👕', 'Viikkaa'] };
 function hud() {
   const g = game, on = mode === 'play' && !!g, s = on && !g.at ? station(g) : null, kid = on && !g.at && !s && childNear(g);
-  show('hud', on); show('tauko', on); show('vaihda', on && !g.at); show('toimi', on && (!!g.at || !!s || kid)); if (!on) { show('valmis', false); return; }
+  document.body.classList.toggle('lahella', on && !!g.at); show('hud', on); show('tauko', on); show('vaihda', on && !g.at); show('toimi', on && (!!g.at || !!s || kid)); if (!on) { show('valmis', false); return; }
   const q = share(g); show('valmis', !g.at && q >= DONE && q < 1);
   const [b, t] = $('toimi').children, d = g.at ? ['✕', 'Lopeta'] : s ? (s.k === 'top' && g.tops[s.n].k === 'table' ? ['🧽', 'Pyyhi'] : DO[s.k]) : ['👋', 'Auta, Onni!']; put_(b, d[0]); put_(t, d[1]); $('toimi').classList.toggle('kesken', !!g.at);
   const p = Math.floor(q * 100); put_($('raha'), money + ' €'); put_($('osuus'), p + ' %'); $('palkki').firstChild.style.width = p + '%';
@@ -204,14 +205,14 @@ function closeUp(g, t) {
     const q = nextWash(g); if (!q) return; const f = [...folds(q)].find(v => mayFold(q, v)), w = WASH[q.k], s = (t * 0.7) % 1;
     if (!learnt('viikkaus')) tell_('Pyyhkäise nuolen suuntaan');
     if (hand || doneT > 0) return;
-    const from = f === 'L' ? [-w.w - w.l * 0.6, 0] : f === 'R' ? [w.w + w.r * 0.6, 0] : [0, w.h * 0.8], [u, v] = G3D.at(STAGE + from[0], 0.9, 0.2 + from[1]); pointer(u * W + SWIPE[f][0] * s * 46, v * H + SWIPE[f][1] * s * 46, Math.atan2(SWIPE[f][1], SWIPE[f][0]), 1.1);
+    const from = f === 'L' ? [-w.w - w.l * 0.6, 0] : f === 'R' ? [w.w + w.r * 0.6, 0] : [0, w.h * 0.8], [u, v] = G3D.at(STAGE + middle(q) + from[0], 0.9, 0.2 + from[1]); pointer(u * W + SWIPE[f][0] * s * 46, v * H + SWIPE[f][1] * s * 46, Math.atan2(SWIPE[f][1], SWIPE[f][0]), 1.1);
   }
 }
 function overlay(g, dt, t) {
   if (g.at) closeUp(g, t);
   else {
     if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(74,44,28,.5)'; cx.lineWidth = 3; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(74,44,28,.55)'); }
-    else if (!learnt('kavely')) { text('Vedä sormella', W / 2, H * 0.74, 22); text('ja kävele murujen yli', W / 2, H * 0.74 + 25, 16); }
+    else if (!learnt('kavely')) { text('Vedä sormella', W * 0.42, H * 0.7, 22); text('ja kävele murujen yli', W * 0.42, H * 0.7 + 25, 16); }
     // Where the things on the arm belong.
     for (const k of new Set(held(g).map(q => q.k))) { const b = placeOf(g, k), [u, v] = G3D.at((b[0] + b[2]) / 2, 1.5, (b[1] + b[3]) / 2), x = u * W, y = v * H + Math.sin(t * 4) * 5, m = 34, top = LAND ? 70 : 150, X = clamp(x, m, W - m), Y = clamp(y, top, H - m); disc(X, Y, 23, 'rgba(255,250,242,.95)'); cx.font = '26px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#000'; cx.fillText(THINGS[k].pic, X, Y + 1); const a = X === x && Y === y ? Math.PI / 2 : Math.atan2(y - Y, x - X); pointer(X + Math.cos(a) * 32, Y + Math.sin(a) * 32, a, 0.55); }
   }

@@ -73,3 +73,10 @@ body.land #kauppa .col{max-height:100%}
 #viesti{top:calc(env(safe-area-inset-top,0px) + 166px)}
 body.land #viesti{top:calc(env(safe-area-inset-top,0px) + 104px)}
 body.land #toimi:not(.kesken){right:calc(env(safe-area-inset-right,0px) + 108px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px)}
+
+/* A close-up needs the room: the chores' own row goes, and sideways the money moves off the middle. */
+body.lahella #puuhat{display:none}
+body.lahella #viesti{top:calc(env(safe-area-inset-top,0px) + 74px)}
+body.land.lahella #hud{align-items:flex-start;padding-left:calc(env(safe-area-inset-left,0px) + 76px)}
+body.land.lahella #tila{width:140px}
+body.land.lahella #viesti{left:calc(env(safe-area-inset-left,0px) + 12px);transform:none;max-width:210px}

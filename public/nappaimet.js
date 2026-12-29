@@ -168,6 +168,7 @@
     kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse' + mouse, look: { on: function () { return racing() && phase !== 'end' && G3D.ok; }, mine: function () { return eye; } } },
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
     koulupako: { when: inPlay, sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return game.near && !game.dead && useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },
+    kotipuuhat: { when: inPlay, sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, Space: { at: '#toimi', click: true } }, hint: 'WASD: liiku · E: vaihda työväline · Välilyönti: tee kotityö' },
     labyrintti: { sticks: stick, hint: 'WASD: liiku' + mouse, look: { on: inPlay, mine: function () { return eye; } } },
     lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { pick: function () { return { at: '#suutin', swipe: pipePush(1) }; } }, KeyR: { pick: function () { return { at: '#suutin', swipe: pipePush(-1) }; } } }, hint: 'WASD: liiku · E: vaihda työväline · Q R: käännä lingon putkea' },
     'last-signal': {

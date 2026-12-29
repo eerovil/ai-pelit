@@ -18,6 +18,8 @@ function fuse(T, parts) {
   return out;
 }
 const TINTS = ['#d8574a', '#3f8fb5', '#e8b53a', '#5fa86a', '#a56bb5'], WOOD = '#9a6b45', PALE = '#f6efe2', DARK = '#2b2f38';
+// How far to the side a piece lies so that all of it, open flaps too, is in the middle of the picture.
+const middle = (q, now) => (WASH[q.k].l * (1 - (now ? now.L : q.f.includes('L') ? 1 : 0)) - WASH[q.k].r * (1 - (now ? now.R : q.f.includes('R') ? 1 : 0))) / 2;
 const STAGE = 60;   // where the close-ups stand
 // The cupboard's four shelves, one for each kind of dish: the middle of each, on the stage.
 const SHELF = { lautanen: [-0.52, 2.12], muki: [0.52, 2.12], lasi: [-0.52, 1.5], lusikka: [0.52, 1.5] };
@@ -280,7 +282,7 @@ window.THREE_LIB.then(T => {
       const q = nextWash(g);
       if (wash && wash.of !== q) { wash.now.B += (1 - wash.now.B) * Math.min(1, dt * 14); setFlaps(wash); wash.gone += dt * 2; if (wash.gone > 0.4) { const k = clamp((wash.gone - 0.4) / 0.6, 0, 1); wash.G.position.set(k * 1.05, 0.84 + Math.sin(k * Math.PI) * 0.4, 0.2 - k * 1.05); wash.G.scale.setScalar(1 - 0.35 * k); } if (wash.gone >= 1 || !g.wash.includes(wash.of)) { stages.wash.remove(wash.G); wash = null; } }
       if (!wash && q) { wash = garment(q); wash.G.position.set(0, 0.84, 0.2); stages.wash.add(wash.G); }
-      if (wash && wash.of === q) { for (const f of 'LRB') { const drag = G3D.flap && G3D.flap.f === f ? G3D.flap.k : 0, to = q.f.includes(f) ? 1 : drag; wash.now[f] += (to - wash.now[f]) * Math.min(1, dt * (drag ? 30 : 14)); } setFlaps(wash); }
+      if (wash && wash.of === q) { for (const f of 'LRB') { const drag = G3D.flap && G3D.flap.f === f ? G3D.flap.k : 0, to = q.f.includes(f) ? 1 : drag; wash.now[f] += (to - wash.now[f]) * Math.min(1, dt * (drag ? 30 : 14)); } setFlaps(wash); wash.G.position.x = middle(q, wash.now); }
       const done = g.wash.filter(w => w.f.length >= folds(w).length && !(wash && wash.of === w)), key = done.length + ':' + g.seed + ':' + g.y;
       if (!stack || stack.key !== key) { if (stack) stages.wash.remove(stack.m); const k = kit(); k.b4(0.72, -1.2, 1.38, -0.6, 0.822, 0.01, '#efe6d6'); done.forEach((w, i) => { const c = WASH[w.k]; k.b4(1.05 - c.w * 0.65, -0.85 - c.h * 0.33, 1.05 + c.w * 0.65, -0.85 + c.h * 0.33, 0.835 + i * 0.075, 0.068, TINTS[w.c]); }); stack = { key, m: model(k.parts) }; stages.wash.add(stack.m); }
       const far = distance(2.6, 3); cam.position.set(STAGE, 0.84 + far * 0.92, 0.1 + far * 0.42); cam.lookAt(STAGE, 0.84, -0.02);
