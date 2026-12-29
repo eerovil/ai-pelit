@@ -2,7 +2,9 @@
 
 Chosen in the question box on #1088 (by Eero's stand-in): the crane and the swaying tower, where a
 crooked floor adds sway and a perfect one steadies it; played alone, with the shared score list.
-The case numbers (T1...) are those of "Acceptance v1" on the issue."""
+Eero on the first draft, with a picture of a staircase of floors that stayed up: "Tehää realistisempi" (make it
+more realistic). So the tower tips where its weight passes the edge of what carries it.
+The case numbers (T1...) are those of "Acceptance v2" on the issue."""
 
 import json
 
@@ -14,14 +16,14 @@ URL = "games/torni/v1/"
 KEY = "ai-pelit:torni:"
 # Places a tower of `n` straight floors with a calm meter, and a fresh crane over it.
 TOWER = """(n) => { floors = []; for (let i = 0; i < n; i++) floors.push({ x: 0, y: i * 48, h: 48, w: 92, kind: 'koti', seed: i });
-  tumbling = []; wob = wobShown = 0; streak = 0; newCrane(); crane.wind = 0; crane.w = 92; }"""
+  tumbling = []; amp = 0; dropped = 0; streak = 0; newCrane(); crane.wind = 0; crane.w = 92; }"""
 # Drops the hanging floor so that it lands `dx` from the tower's top, through the game's own step.
-DROP = """(dx) => { while (T < crane.born + 0.3) step(1 / 60); wobShown = 0; const c = crane;
+DROP = """(dx) => { while (T < crane.born + 0.3) step(1 / 60); amp = 0; const c = crane;
   const top = topFloor().x, s = Math.sin; let best = null;
   for (let r = 0; r < 4; r += 1 / 2000) { const e = Math.abs(hookX(c, r) - top - sway(r + FALL) - dx); if (!best || e < best[0]) best = [e, r]; }
-  let r = best[1]; while (r >= 1 / 60) { step(1 / 60); wobShown = 0; r -= 1 / 60; }
+  let r = best[1]; while (r >= 1 / 60) { step(1 / 60); amp = 0; r -= 1 / 60; }
   letGo(r); const n = floors.length, t = tumbling.length; let k = 0;
-  while (crane === c && phase === 'play' && k++ < 120) { wobShown = 0; step(1 / 60); }
+  while (crane === c && phase === 'play' && k++ < 120) { amp = 0; step(1 / 60); }
   return { error: best[0], grew: floors.length - n, fell: tumbling.length - t }; }"""
 
 
@@ -77,22 +79,65 @@ def test_a_tap_counts_at_its_own_moment_not_the_next_frames(site, context):
     assert got[2] == "fall" and got[0] == pytest.approx(got[1], abs=1e-6)
 
 
+# A tower from the floors' places, the lowest first.
+STACK = """(xs) => { floors = xs.map((x, i) => ({ x, y: i * 48, h: 48, w: 92, kind: 'tiili', seed: i })); tumbling = []; amp = 0; dropped = 0;
+  newCrane(); crane.wind = 0; return balance(0); }"""
+
+
 def test_perfect_steadies_crooked_sways_and_past_the_edge_falls_off(site, context):   # T2, T3, T4
     page = open_game(site, context)
     page.click("#aloita")
     res = {}
-    for dx in (0, 20, -40, 60, -60):
+    for dx in (0, 20, -40, 60, -60, 100):
         page.evaluate(TOWER, 10)
-        page.evaluate("wob = 0.4")
         r = page.evaluate(DROP, dx)
         assert r["error"] < 0.5, "the test never got the floor where it wanted"
-        res[dx] = {**r, **page.evaluate("({ wob, x: topFloor().x, m: metres() })")}
-    assert res[0]["grew"] == 1 and res[0]["x"] == 0 and res[0]["wob"] < 0.4
+        res[dx] = {**r, **page.evaluate("({ x: topFloor().x, m: metres(), amp, dropped, load: balance(0).load })")}
+    assert res[0]["grew"] == 1 and res[0]["x"] == 0 and res[0]["load"] == 0
     for dx in (20, -40):
-        assert res[dx]["grew"] == 1 and res[dx]["x"] == pytest.approx(dx, abs=1) and res[dx]["wob"] > 0.4
-    assert res[-40]["wob"] > res[20]["wob"]
-    for dx in (60, -60):
-        assert res[dx]["grew"] == 0 and res[dx]["fell"] == 1 and res[dx]["m"] == 30 and res[dx]["wob"] > res[-40]["wob"]
+        assert res[dx]["grew"] == 1 and res[dx]["x"] == pytest.approx(dx, abs=1) and res[dx]["amp"] > res[0]["amp"] + 2
+        assert res[dx]["load"] * dx > 0, "the level shows the side the tower leans to"
+    for dx in (60, -60, 100):
+        assert res[dx]["grew"] == 0 and res[dx]["fell"] == 1 and res[dx]["m"] == 30 and res[dx]["dropped"] == 1
+    assert res[60]["amp"] > res[100]["amp"], "one that falls straight past does not push the tower"
+    # A perfect one calms a tower that sways.
+    page.evaluate(TOWER, 10)
+    calm = page.evaluate("() => { amp = 10; const c = crane; c.state = 'fall'; c.phase0 = 0; c.x = sway(0); land(0); return [floors.length, amp]; }")
+    assert calm == [11, pytest.approx(6)]
+    assert page.errors == []
+
+
+def test_the_owners_staircase_falls_and_a_counterweight_holds(site, context):   # T14, T15
+    page = open_game(site, context)
+    page.click("#aloita")
+    # The picture Eero sent: each floor about 36 units further right than the one below.
+    stairs = page.evaluate(STACK, [0, 36, 72, 108, 144, 180])
+    assert stairs["load"] > 1 and stairs["at"] == 1
+    page.evaluate("step(1 / 60)")
+    assert page.evaluate("[phase, wreck.at, wreck.dir, wreck.bodies.length]") == ["fall", 1, 1, 5]
+    # Two floors on one another at 30 lean but hold (60 of 92 carries them); a third in the same direction tips the lot.
+    page.evaluate("start()")
+    assert 0.6 < page.evaluate(STACK, [0, 30, 45])["load"] < 1
+    assert page.evaluate(STACK, [0, 30, 60, 90])["load"] > 1
+    # The same lean is put right by building back to the other side.
+    assert abs(page.evaluate(STACK, [0, 30, 45, 25])["load"]) < 0.75 < page.evaluate(STACK, [0, 30, 45])["load"]
+    # To the left it is the same, mirrored.
+    left = page.evaluate(STACK, [0, -36, -72, -108])
+    assert left["load"] < -1 and left["at"] == 1
+
+
+def test_only_what_is_above_the_break_falls_and_it_comes_to_rest_on_the_ground(site, context):   # T5, T14
+    page = open_game(site, context)
+    page.click("#aloita")
+    page.evaluate(STACK, [0, 0, 0, 0, 36, 72, 108])
+    page.evaluate("step(1 / 60)")
+    assert page.evaluate("[phase, wreck.at]") == ["fall", 4]
+    ends = page.evaluate("""() => { let low = 1e9; for (let i = 0; i < 700 && phase === 'fall'; i++) { step(1 / 60); draw(0); for (const o of wreck.bodies) low = Math.min(low, o.y); }
+      return { phase, low, t: fallT, down: wreck.bodies.every(o => o.down), xs: wreck.bodies.map(o => o.x), standing: wreck.at }; }""")
+    assert ends["phase"] == "end" and ends["down"] and ends["t"] < 6 and ends["standing"] == 4
+    assert ends["low"] >= 23, "nothing sinks into the ground"
+    assert all(x > 46 for x in ends["xs"]), "it fell to the side it leaned to"
+    assert "oikealle" in page.inner_text("#syy") and page.inner_text("#tulos") == "21 m"
     assert page.errors == []
 
 
@@ -109,24 +154,26 @@ def test_two_perfect_floors_in_a_row_make_the_next_ones_taller(site, context):  
     assert page.evaluate("[streak, crane.h / M]") == [0, 3]
 
 
-def test_a_full_meter_topples_the_tower_and_the_height_is_sent_once(site, context):   # T5, T6
+def test_the_third_floor_on_the_ground_closes_the_site_and_the_height_is_sent_once(site, context):   # T5, T6
     page = open_game(site, context, {"ennatys": "20"})
     page.click("#aloita")
     page.evaluate(TOWER, 10)
-    page.evaluate("wob = 0.95")
-    page.evaluate(DROP, 60)
-    assert page.evaluate("phase") == "fall"
+    page.evaluate(DROP, 100)
+    page.evaluate(DROP, -100)
+    assert page.evaluate("[phase, dropped]") == ["play", 2]
+    page.evaluate(DROP, 100)
+    assert page.evaluate("[phase, wreck]") == ["fall", None]
     page.evaluate("for (let i = 0; i < 400; i++) { step(1 / 60); moveCamera(1 / 60); draw(0); }")
     assert page.evaluate("[phase, sent]") == ["end", [30]]
     assert page.inner_text("#tulos") == "30 m" and page.inner_text("#uusiEnnatys") == "Uusi ennätys!"
-    assert "ohi" in page.inner_text("#syy")
-    assert page.evaluate("localStorage.getItem('ai-pelit:torni:kesken1')") is None
+    assert "suljettiin" in page.inner_text("#syy")
+    assert page.evaluate("localStorage.getItem('ai-pelit:torni:kesken2')") is None
     # A finger still tapping as the card comes up does not start a new round; a moment later it does.
     page.evaluate("endedAt = performance.now(); document.getElementById('uudestaan').click()")
     assert page.evaluate("phase") == "end"
     page.wait_for_function("performance.now() - endedAt > 400", polling=50)
     page.click("#uudestaan")
-    assert page.evaluate("[phase, floors.length, wob, sent.length]") == ["play", 0, 0, 1]
+    assert page.evaluate("[phase, floors.length, dropped, wreck, sent.length]") == ["play", 0, 0, None, 1]
     assert page.errors == []
 
 
@@ -152,21 +199,22 @@ def test_the_crane_lets_go_by_itself_and_doing_nothing_goes_nowhere(site, contex
 
 def test_tapping_at_once_every_time_loses_to_aiming(site, context):
     page = open_game(site, context)
-    play = """([aim, rounds]) => { const out = []; const noise = () => { let u = -6; for (let i = 0; i < 12; i++) u += Math.random(); return u; };
+    play = """([aim, rounds, smart]) => { const out = []; const noise = () => { let u = -6; for (let i = 0; i < 12; i++) u += Math.random(); return u; };
       for (let k = 0; k < rounds; k++) { start(); let at = null, i = 0;
         while (phase === 'play' && i++ < 60 * 900) {
           if (crane && crane.state === 'hang' && T > crane.born + 0.35) {
-            if (at === null) { if (!aim || !topFloor()) at = T; else { const miss = r => hookX(crane, r) + crane.wind - topFloor().x - sway(r + FALL);
+            if (at === null) { if (!aim || !topFloor()) at = T; else { const l = balance(0).load, lean = smart && Math.abs(l) > 0.35 ? l * 26 : 0; const miss = r => hookX(crane, r) + crane.wind - topFloor().x - sway(r + FALL) + lean;
               for (let r = 0; r < 0.4; r += 1 / 240) if (miss(r) * miss(r + 1 / 240) <= 0) { at = T + r + noise() * aim; break; } } }
             if (at !== null && at <= T + 1 / 60) { letGo(Math.max(0, at - T)); at = null; }
           }
           step(1 / 60); }
         out.push(metres()); }
       return out.sort((a, b) => a - b)[rounds >> 1]; }"""
-    lazy, clumsy, good = (page.evaluate(play, [a, 41]) for a in (0, 0.15, 0.06))
+    lazy, clumsy, good, balancing = (page.evaluate(play, a) for a in ([0, 41, False], [0.15, 41, False], [0.08, 81, False], [0.08, 81, True]))
     assert lazy < 20, lazy
-    assert clumsy > 1.4 * lazy and good > 2.5 * clumsy, (lazy, clumsy, good)
-    assert 90 < good < 260, good   # a round that a person can finish, and beat
+    assert clumsy > 1.2 * lazy and good > 1.4 * clumsy, (lazy, clumsy, good)
+    assert balancing > 1.2 * good, (good, balancing)   # putting the lean right is worth it (T15)
+    assert 35 < good < 90, good
 
 
 def test_wind_and_narrow_floors_come_later_and_show_before_the_tap(site, context):   # T10
@@ -187,12 +235,13 @@ def test_a_reload_goes_on_from_the_same_tower(site, context):   # T11
     page = open_game(site, context)
     page.click("#aloita")
     page.evaluate(TOWER, 12)
+    page.evaluate(DROP, 100)
     page.evaluate(DROP, 25)
-    before = page.evaluate("[floors.length, metres(), wob, topFloor().x]")
+    before = page.evaluate("[floors.length, metres(), dropped, topFloor().x]")
     page.goto(site.url + URL)
     assert "39 m" in page.inner_text("#jatka")
     page.click("#jatka")
-    after = page.evaluate("[floors.length, metres(), wob, topFloor().x]")
+    after = page.evaluate("[floors.length, metres(), dropped, topFloor().x]")
     assert after == pytest.approx(before, abs=0.06)
     assert page.evaluate("phase") == "play" and page.errors == []
 
@@ -206,10 +255,10 @@ def test_turning_the_phone_keeps_the_round(site, context):   # T11
     assert page.evaluate("[phase, floors.length, W, H]") == ["play", 6, 740, 360]
 
 
-@pytest.mark.parametrize("bad", ["{", "7", '{"f":[]}', '{"f":[[0,-5,92,"koti",1]],"wob":0}', '{"f":[[0,48,92,"outo",1]],"wob":2}',
-                                 json.dumps({"f": [[0, 48, 92, "outo", 1]], "wob": 0})])
+@pytest.mark.parametrize("bad", ["{", "7", '{"f":[]}', '{"f":[[0,-5,92,"koti",1]],"amp":0}', '{"f":[[0,48,92,"outo",1]],"amp":-1}',
+                                 json.dumps({"f": [[0, 48, 92, "outo", 1]], "amp": 0})])
 def test_a_broken_save_does_not_stop_the_game(site, context, bad):   # T13
-    page = open_game(site, context, {"kesken1": bad, "ennatys": "x"})
+    page = open_game(site, context, {"kesken2": bad, "ennatys": "x"})
     page.click("#aloita")
     page.evaluate("step(1 / 60); draw(0)")
     assert page.evaluate("phase") == "play" and page.errors == []
@@ -231,6 +280,6 @@ def test_everything_fits_and_the_falling_floor_is_in_sight(site, context, size):
     assert spot[0] < spot[2] or spot[1] > spot[3], spot
     # The city has sunk out of the way by now, and the sky has changed.
     assert page.evaluate("camY / M") > 80
-    page.evaluate("wob = 1; reason = 'Viimeinen kerros jäi liian vinoon.'; topple(); for (let i = 0; i < 300; i++) step(1 / 60)")
+    page.evaluate("topple({ load: 1.1, at: 12, edge: 46 }); for (let i = 0; i < 400; i++) step(1 / 60)")
     assert page.evaluate("phase") == "end" and page.evaluate(inside, ["#loppu .kortti", "#uudestaan"])
     assert page.errors == []

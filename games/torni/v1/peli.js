@@ -9,13 +9,12 @@ const TUNE = {
   gap: 150,            // from the hanging floor's bottom to the tower's top
   g: 1500,             // fall, units/s²
   swing: 112,          // how far the crane swings to each side
-  slow: 3.3, fast: 2.05, tempo: 26,   // seconds for a whole swing: first, in the end, how soon (floors)
-  perfectTime: 0.045, perfectTight: 0.022, tightAt: 110,  // dead centre: seconds either way, less by this floor
-  perfectMin: 8, perfectMax: 15,  // the same in units
-  crooked: 0.32, miss: 0.3, steady: 0.07,             // what a floor does to the sway meter (0 to 1)
-  gentle: 0.5, harsh: 1.35, harshAt: 70,              // how much of that at first, and from this floor on
-  sway: 58,            // how far the top sways when the meter is full
+  slow: 4.4, fast: 2.3, tempo: 30,   // seconds for a whole swing: first, in the end, how soon (floors)
+  perfectTime: 0.05, perfectTight: 0.025, tightAt: 110,  // dead centre: seconds either way, less by this floor
+  perfectMin: 8, perfectMax: 14,     // the same in units
+  swayKick: 11, swayRest: 6, calm: 5,  // units a crooked floor adds to the top's sway, what wind and height keep up, seconds to settle
   swaySpeed: 1.7,      // radians/s
+  drops: 3,            // floors on the ground that close the site
   windFrom: 20, narrowFrom: 35, patienceFrom: 3,
 };
 
@@ -29,20 +28,22 @@ let best = Math.max(0, Math.floor(Number(load('ennatys', 0))) || 0);   // metres
 // Real heights in metres, so there is always a next one in sight.
 const MARKS = [[10, 'Hyppytorni'], [40, 'Vesitorni'], [72, 'Olympiastadionin torni'], [134, 'Kalasataman Majakka'],
   [168, 'Näsinneula'], [330, 'Eiffel-torni'], [443, 'Empire State Building'], [828, 'Burj Khalifa']];
-const KINDS = ['koti', 'koti', 'koti', 'sauna', 'kirjasto', 'kasvihuone', 'disko', 'kissala', 'leipomo'];
+const KINDS = ['tiili', 'tiili', 'rappaus', 'rappaus', 'puu', 'betoni', 'lasi'];
 
 // ---- The state of a round ----
 let phase = 'menu';          // menu, play, fall, end
 let T = 0;                   // the round's own clock, seconds
 let floors = [];             // { x, y, h, w, kind, seed }, the lowest first
-let wob = 0, wobShown = 0;   // the sway meter, and what is drawn of it (follows softly)
+let amp = 0;                 // how far the top sways to each side, units
+let dropped = 0;             // floors that fell to the ground
+let wreck = null;            // the tower breaking: see topple()
 let swayAt = 0;              // the sway's phase
 let streak = 0, bestStreak = 0, straight = 0;
 let crane = null;            // the hanging or falling floor
 let wind = 0;
 let bits = [], tumbling = [];  // dust and floors that missed
 let toldWind = false, toldNarrow = false;
-let roundBest = 0, fallT = 0, fallDir = 1, reason = '';
+let roundBest = 0, fallT = 0, reason = '';
 let msg = '', msgT = 0, endedAt = 0;
 
 const topFloor = () => floors[floors.length - 1];
@@ -50,8 +51,23 @@ const topY = () => floors.length ? topFloor().y + topFloor().h : 0;
 const metres = () => Math.round(topY() / M);
 const swayRate = () => TUNE.swaySpeed;
 // How far the top is from its place at rest, `r` seconds from now.
-function sway(r = 0) {
-  return Math.sin(swayAt + swayRate() * r) * (2 + TUNE.sway * wobShown) * Math.min(1, floors.length / 8);
+function sway(r = 0) { return Math.sin(swayAt + swayRate() * r) * amp * Math.min(1, floors.length / 8); }
+// How much of the top's sway a height has: the ground stands still, the top bends most.
+function bend(y, top) { return top ? Math.sqrt(y / top) * Math.exp(-(top - y) / 330) : 0; }
+
+// Real balance: at every joint, the middle of the weight of everything above it against the edge of what
+// carries it. 0 is over the middle, 1 (or -1, to the left) is on the edge: past it the tower tips there.
+function balance(lean = sway()) {
+  const top = topY(); let mass = 0, moment = 0, bent = 0, worst = { load: 0, at: 0, edge: 0 };
+  for (let i = floors.length - 1; i > 0; i--) {
+    const f = floors[i], u = floors[i - 1], m = f.w * f.h;
+    mass += m; moment += m * f.x; bent += m * bend(f.y + f.h / 2, top);
+    const x = moment / mass + lean * (bent / mass - bend(f.y, top)) - u.x, d = Math.sign(x) || 1;
+    const edge = d > 0 ? Math.min(u.x + u.w / 2, f.x + f.w / 2) - u.x : u.x - Math.max(u.x - u.w / 2, f.x - f.w / 2);
+    const load = Math.abs(x) / Math.max(4, edge);
+    if (load > Math.abs(worst.load)) worst = { load: d * load, at: i, edge: u.x + d * edge };
+  }
+  return worst;
 }
 const period = n => TUNE.fast + (TUNE.slow - TUNE.fast) * Math.exp(-n / TUNE.tempo);
 const grow = (from, to, at) => from + (to - from) * Math.min(1, floors.length / at);
@@ -96,31 +112,32 @@ function land(r) {
   }
   const before = metres(), at = topY(), dx = x - (top.x + sway(r));
   // Dead centre is as long in time however fast the floor and the tower pass each other (Piano v4).
-  const speed = Math.abs(c.rate * TUNE.swing * Math.cos(c.phase0) - Math.cos(swayAt + swayRate() * r) * swayRate() * TUNE.sway * wobShown);
+  const speed = Math.abs(c.rate * TUNE.swing * Math.cos(c.phase0) - Math.cos(swayAt + swayRate() * r) * swayRate() * amp);
   const near = Math.min(TUNE.perfectMax, Math.max(TUNE.perfectMin * grow(1, 0.6, TUNE.tightAt), speed * grow(TUNE.perfectTime, TUNE.perfectTight, TUNE.tightAt)));
-  const hurt = grow(TUNE.gentle, TUNE.harsh, TUNE.harshAt);
-  const half = top.w / 2, off = Math.abs(dx) / half;
+  const half = top.w / 2, off = Math.abs(dx) / half, side = Math.sign(dx);
   if (off > 1) {
-    tumbling.push({ x, y: at, vx: Math.sign(dx) * 70, vy: 60, a: 0, va: Math.sign(dx) * 3, w: c.w, h: c.h, kind: c.kind, seed: c.seed });
-    streak = 0; wob += TUNE.miss * hurt; fallDir = Math.sign(dx);
-    reason = 'Viimeinen kerros meni ohi.';
-    say(dx < 0 ? 'Ohi vasemmalta!' : 'Ohi oikealta!', 1.6); sound('miss');
+    // Its weight is past the edge: it tips over the edge if it touched it, or falls straight past.
+    const touched = Math.abs(dx) < half + c.w / 2, v = Math.sqrt(2 * TUNE.g * TUNE.gap);
+    tumbling.push({ x, y: at + c.h / 2, vx: side * (touched ? 60 : 0), vy: touched ? -40 : -v, a: 0, va: side * (touched ? 2.4 : 0.2), w: c.w, h: c.h, kind: c.kind, seed: c.seed });
+    streak = 0; dropped++;
+    if (touched) amp += TUNE.swayKick;
+    say(dropped < TUNE.drops ? `Putosi! ${dropped}/${TUNE.drops}` : 'Putosi!', 1.8); sound(touched ? 'edge' : 'miss');
   } else {
     const perfect = Math.abs(dx) <= near;
     floors.push({ x: perfect ? top.x : top.x + dx, y: at, h: c.h, w: c.w, kind: c.kind, seed: c.seed });
     if (perfect) {
       streak++; straight++; bestStreak = Math.max(bestStreak, streak);
-      wob = Math.max(0, wob - TUNE.steady);
-      say(streak > 1 ? `Suora! ${streak} putkeen` : 'Suora!', 1.2);
-      sound('perfect'); sparkle(x, at);
-      if (streak % 2 === 0 && streak <= 6) say(`${streak} putkeen: korkeampi kerros!`, 1.8);
+      amp *= 0.6;
+      say(streak % 2 === 0 && streak <= 6 ? `${streak} suoraan: korkeampi kerros!` : streak > 1 ? `Suora! ${streak} putkeen` : 'Suora!', 1.4);
+      sound('perfect');
     } else {
-      streak = 0; fallDir = Math.sign(dx);
-      wob += hurt * TUNE.crooked * off ** 1.5 * Math.sqrt(c.h / (3 * M));
-      reason = 'Viimeinen kerros jäi liian vinoon.';
-      if (off > 0.55) say('Huh, melkein ohi!', 1.4); else if (off > 0.3) say('Vino!', 1);
-      sound('land'); dust(x, at, 5 + off * 10);
+      streak = 0; amp += TUNE.swayKick * off;
+      // Say what helps: the next floor to the other side brings the weight back over the middle.
+      const still = balance(0).load;
+      if (Math.abs(still) > 0.45) say(still > 0 ? 'Nojaa oikealle, vie seuraava vasemmalle' : 'Nojaa vasemmalle, vie seuraava oikealle', 2.4);
+      sound('land');
     }
+    dust(x, at, 6 + off * 8);
   }
   after(before);
 }
@@ -130,23 +147,56 @@ function after(before) {
   const m = metres();
   if (m > best) { best = m; save('ennatys', best); }
   for (const [h, name] of MARKS) if (m >= h && before < h) { say(`${name} ohitettu!`, 2.4); sound('mark'); }
-  if (wob >= 1) { topple(); return; }
-  if (wob > 0.7) sound('creak');
+  if (dropped >= TUNE.drops) { closeSite(); return; }
+  const b = balance();
+  if (Math.abs(b.load) >= 1) { topple(b); return; }
+  if (Math.abs(b.load) > 0.7) sound('creak');
   saveRound();
   newCrane();
 }
 
-function topple() {
-  phase = 'fall'; fallT = 0; crane = null;
-  drop('kesken1');
-  say('', 0); show(); sound('topple');
+function finish(why) { phase = 'fall'; fallT = 0; crane = null; reason = why; drop('kesken2'); say('', 0); show(); }
+function closeSite() { wreck = null; finish('Kolmas kerros putosi maahan, ja työmaa suljettiin.'); }
+// The tower breaks at the joint where the weight passed the edge: what is above turns over that edge,
+// comes apart and falls; what is below stays standing.
+function topple(b) {
+  const dir = Math.sign(b.load), lean = sway(), top = topY();
+  wreck = { at: b.at, dir, x: b.edge + lean * bend(floors[b.at].y, top), y: floors[b.at].y, turn: 0, speed: 0.12, loose: false, bodies: [], g: TUNE.g * Math.max(1, top / 1400) };
+  wreck.bodies = floors.slice(b.at).map(f => ({ ...f, x: f.x + lean * bend(f.y + f.h / 2, top), y: f.y + f.h / 2, a: 0, vx: 0, vy: 0, va: 0, down: false }));
+  for (const o of wreck.bodies) { o.rx = o.x - wreck.x; o.ry = o.y - wreck.y; }
+  finish(`Paino meni reunan yli, ja torni kaatui ${dir > 0 ? 'oikealle' : 'vasemmalle'}.`); sound('topple');
+}
+function stepWreck(dt) {
+  const k = wreck; if (!k) return;
+  if (!k.loose) {
+    k.speed += 5.5 * Math.sin(k.turn + 0.12) * dt; k.turn += k.speed * dt;
+    const c = Math.cos(k.turn), s = Math.sin(k.turn) * k.dir;
+    for (const o of k.bodies) { o.x = k.x + o.rx * c + o.ry * s; o.y = k.y + o.ry * c - o.rx * s; o.a = k.dir * k.turn; }
+    if (k.turn > 0.5) {
+      k.loose = true;
+      for (const o of k.bodies) { o.vx = k.dir * k.speed * (o.y - k.y) * (0.75 + Math.random() * 0.4); o.vy = -k.dir * k.speed * (o.x - k.x); o.va = k.dir * k.speed * (0.5 + Math.random() * 1.3); }
+    }
+    return;
+  }
+  for (const o of k.bodies) {
+    if (o.down) continue;
+    o.vy -= k.g * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt;
+    const reach = (Math.abs(Math.sin(o.a)) * o.w + Math.abs(Math.cos(o.a)) * o.h) / 2;
+    if (o.y <= reach) {
+      if (o.vy < -250) { dust(o.x, 0, 7); sound('crash'); o.vy *= -0.18; o.vx *= 0.5; o.va *= 0.5; o.y = reach; }
+      else {   // comes to rest on its nearest side
+        o.a = Math.round(o.a / (Math.PI / 2)) * Math.PI / 2; o.down = true;
+        o.y = (Math.round(Math.abs(Math.sin(o.a))) ? o.w : o.h) / 2;
+      }
+    }
+  }
 }
 
 function endRound() {
   if (phase !== 'fall') return;
-  phase = 'end'; endedAt = performance.now();
+  phase = 'end'; endedAt = performance.now(); snapCamera();
   const m = metres();
-  $('syy').textContent = `Torni huojui kumoon. ${reason}`;
+  $('syy').textContent = reason;
   $('tulos').textContent = m + ' m';
   $('uusiEnnatys').textContent = m > roundBest ? 'Uusi ennätys!' : '';
   $('tilasto').textContent = `${floors.length} kerrosta, joista suoria ${straight}. ${m > roundBest ? '' : `Ennätyksesi on ${best} m.`}`;
@@ -156,20 +206,20 @@ function endRound() {
 }
 
 // ---- A round survives a reload ----
-function saveRound() { save('kesken1', { f: floors.map(f => [Math.round(f.x * 10) / 10, f.h, f.w, f.kind, f.seed]), wob, streak, bestStreak, straight, roundBest }); }
+function saveRound() { save('kesken2', { f: floors.map(f => [Math.round(f.x * 10) / 10, f.h, f.w, f.kind, f.seed]), amp, dropped, streak, bestStreak, straight, roundBest }); }
 function savedRound() {
-  const s = load('kesken1', null);
+  const s = load('kesken2', null);
   const num = v => typeof v === 'number' && isFinite(v);
-  if (!s || !Array.isArray(s.f) || !s.f.length || !(s.wob >= 0 && s.wob < 1)) return null;
+  if (!s || !Array.isArray(s.f) || !s.f.length || !(s.amp >= 0 && s.amp < 200)) return null;
   if (!s.f.every(f => Array.isArray(f) && num(f[0]) && f[1] > 0 && f[1] <= 6 * M && f[2] > 0 && f[2] <= TUNE.width && num(f[4]))) return null;
   return s;
 }
 function clearRound() {
-  floors = []; wob = wobShown = swayAt = streak = bestStreak = straight = T = 0;
-  bits = []; tumbling = []; reason = ''; toldWind = toldNarrow = false; roundBest = best;
+  floors = []; wreck = null; dropped = amp = swayAt = streak = bestStreak = straight = T = 0;
+  lastCrash = -1; bits = []; tumbling = []; reason = ''; toldWind = toldNarrow = false; roundBest = best;
 }
 function start() {
-  clearRound(); drop('kesken1');
+  clearRound(); drop('kesken2');
   phase = 'play'; newCrane(); say('Napauta, kun kerros on kohdalla', 60);
   snapCamera(); show();
 }
@@ -180,7 +230,7 @@ function resume() {
   let y = 0;
   for (const [x, h, w, kind, seed] of s.f) { floors.push({ x, y, h, w, kind, seed }); y += h; }
   const n = v => Math.max(0, Math.floor(Number(v)) || 0);
-  wob = wobShown = s.wob; streak = n(s.streak); bestStreak = n(s.bestStreak); straight = n(s.straight); roundBest = n(s.roundBest);
+  amp = s.amp; dropped = Math.min(TUNE.drops - 1, n(s.dropped)); streak = n(s.streak); bestStreak = n(s.bestStreak); straight = n(s.straight); roundBest = n(s.roundBest);
   toldWind = floors.length > TUNE.windFrom; toldNarrow = floors.length > TUNE.narrowFrom;
   phase = 'play'; newCrane(); snapCamera(); show();
 }
@@ -201,24 +251,24 @@ function step(dt) {
     if (landed !== null) land(landed);
     if (crane) crane.phase += crane.rate * dt;
   } else if (phase === 'fall') {
-    fallT += dt;
-    if (fallT >= 3.4) endRound();
+    fallT += dt; stepWreck(dt);
+    if (fallT >= 6 || (wreck ? wreck.loose && wreck.bodies.every(o => o.down) && fallT > 3 : fallT > 1.8)) endRound();
   }
   T += dt;
   swayAt += swayRate() * dt;
-  wobShown += (Math.min(1, wob) - wobShown) * Math.min(1, dt * 3);
+  // A kicked tower settles by itself, down to what its height and the wind keep up.
+  const rest = TUNE.swayRest * Math.min(1, floors.length / 40) + Math.abs(wind) * 0.15;
+  amp += (rest - amp) * Math.min(1, dt / TUNE.calm);
+  if (phase === 'play') { const b = balance(); if (Math.abs(b.load) >= 1) topple(b); }
   for (const t of tumbling) { t.vy -= TUNE.g * 0.7 * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.a += t.va * dt; }
-  tumbling = tumbling.filter(t => t.y > topY() - 1200 && t.y > -100);
+  tumbling = tumbling.filter(t => t.y > topY() - 1200 && t.y > 20);
   for (const b of bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= b.g * dt; }
   bits = bits.filter(b => b.t < b.life);
   if (msgT > 0 && (msgT -= dt) <= 0) say('', 0);
 }
 
 function dust(x, y, n) {
-  for (let i = 0; i < n; i++) bits.push({ x: x + (Math.random() - 0.5) * 90, y, vx: (Math.random() - 0.5) * 130, vy: 20 + Math.random() * 50, g: 60, t: 0, life: 0.6, r: 3 + Math.random() * 4, c: '#e9dcc3' });
-}
-function sparkle(x, y) {
-  for (let i = 0; i < 14; i++) { const s = i % 2 ? 1 : -1; bits.push({ x: x + s * 46, y, vx: s * (40 + Math.random() * 130), vy: Math.random() * 150, g: 260, t: 0, life: 0.7, r: 2.5 + Math.random() * 2, c: i % 3 ? '#ffd166' : '#fff' }); }
+  for (let i = 0; i < n && bits.length < 90; i++) bits.push({ x: x + (Math.random() - 0.5) * 90, y: y + 3, vx: (Math.random() - 0.5) * 110, vy: 8 + Math.random() * 26, g: 14, t: 0, life: 0.7 + Math.random() * 0.5, r: 7 + Math.random() * 9 });
 }
 
 // ---- Page: the panels, the numbers and one message at a time ----
@@ -244,30 +294,34 @@ function show() {
 }
 let hudKey = '';
 function hud() {
-  const m = metres(), w = Math.round(wobShown * 50) * 2, key = m + '|' + w;
+  const m = metres(), now = Math.max(-1, Math.min(1, balance().load)), still = Math.abs(balance(0).load);
+  $('kupla').style.transform = `translateX(${(now * 45).toFixed(1)}px)`;
+  const level = still < 0.45 ? 0 : still < 0.72 ? 1 : 2, key = m + '|' + level + '|' + dropped;
   if (key === hudKey) return;
   hudKey = key;
   const next = MARKS.find(k => k[0] > m);
   $('korkeus').textContent = m + ' m';
   $('seuraava').textContent = next ? `${next[1]} ${next[0]} m` : '';
-  const bar = $('mittari').firstElementChild;
-  bar.style.width = w + '%';
-  bar.style.background = w < 40 ? '#7ee081' : w < 70 ? '#ffd166' : '#ff6b5e';
-  $('mittariTxt').textContent = w < 70 ? 'Huojunta' : 'Kohta kaatuu!';
+  $('vatupassi').className = ['', 'varo', 'vaara'][level];
+  $('mittariTxt').textContent = ['Tasapaino', 'Nojaa', 'Kohta kaatuu!'][level];
+  $('pudonneet').textContent = '✕'.repeat(dropped) + '·'.repeat(TUNE.drops - dropped);
 }
 
 // ---- Sound ----
 const S = window.AiPelitAanet;
-S?.load(['naksu', 'puu', 'tomahdys', 'onnistui', 'suhahdus', 'narina', 'rima', 'voitto', 'kello']);
+S?.load(['naksu', 'puu', 'tomahdys', 'onnistui', 'suhahdus', 'narina', 'voitto', 'kello']);
+let lastCrash = -1;
 function sound(k) {
   const play = (n, o) => S?.play(n, o);
   if (k === 'drop') play('naksu', { vol: 0.5 });
   else if (k === 'land') play('tomahdys', { vol: 0.6 });
   else if (k === 'perfect') { play('puu', { vol: 0.5 }); play('onnistui', { vol: 0.28, rate: 1 + Math.min(streak, 8) * 0.06 }); }
+  else if (k === 'edge') { play('tomahdys', { vol: 0.5 }); play('suhahdus', { vol: 0.4, delay: 0.1 }); }
+  else if (k === 'crash') { if (T - lastCrash > 0.12) { lastCrash = T; play('tomahdys', { vol: 0.55, rate: 0.7 + Math.random() * 0.3 }); } }
   else if (k === 'miss') play('suhahdus', { vol: 0.5 });
   else if (k === 'creak') play('narina', { vol: 0.45, delay: 0.15 });
   else if (k === 'mark') play('kello', { vol: 0.35, delay: 0.2 });
-  else if (k === 'topple') { play('narina', { vol: 0.5 }); play('rima', { vol: 0.4, delay: 1.5 }); play('tomahdys', { vol: 0.7, delay: 1.9 }); }
+  else if (k === 'topple') play('narina', { vol: 0.5 });
   else if (k === 'record') play('voitto', { vol: 0.6 });
 }
 
