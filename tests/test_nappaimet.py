@@ -291,7 +291,7 @@ GONE = {
     "unohdetut": ("Object.defineProperty(Stage, 'quiet', { get: () => true })", []),
     "kameleontti": ("requestAnimationFrame = () => 0; net = { camera: [0, 0, false, 0, null, 1] }", []),
     "koiralenkki": ("requestAnimationFrame = () => 0; me = null; mode = 'netplay'", []),
-    "koulupako": ("requestAnimationFrame = () => 0; game.near = { label: 'Ovi' }; game.dead = { t: 0 }", ["Väli"]),
+    "koulupako": ("requestAnimationFrame = () => 0; for (const [k, v] of [['near', { label: 'Ovi' }], ['dead', { t: 0 }]]) Object.defineProperty(game, k, { get: () => v, set() {} })", ["Väli"]),
     "myrskysaari": ("requestAnimationFrame = () => 0; world.m = Object.keys(MODES).find(m => MODES[m].back); me.out = 1", []),
     "yoajo": ("controls = 'kaksi'", ["A D", "W S", "L"]),
 }

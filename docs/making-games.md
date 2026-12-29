@@ -103,7 +103,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   named by its selector.
 - **Every drawn button shows its key on a computer** (#1079, Eero's wish). The labels come from the same line
   as the keys: a selector or a function that returns a button gets one, a spot given as numbers does not. If the
-  game hides its canvas buttons at times (watching a friend, a results screen), say so in `when`. List the labels
+  game hides its canvas buttons at times (watching a friend, a results screen), say so in `when`, copied from the line that draws them,
+  not guessed from `playing()`; a single button that comes and goes returns null when it is away. List the labels
   in `LABELS` in the test, and look at them: a button without a key is one the player has to find with the mouse.
 - A game that reads the keyboard itself has its labels in `OWN` there; its test presses the key and the button.
 - With `look`, `on` must be false whenever the player needs the pointer, also for buttons drawn on the
