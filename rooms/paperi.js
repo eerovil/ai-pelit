@@ -12,7 +12,7 @@
 // is still being drawn and 'eye' where the phone's screen is; neither is ever stored. To the phones:
 // 'hi', 'n' (how many are here), 'seen', 'add', 'gone', 'wipe', 'live', 'eye', and when something is
 // refused 'no', 'slow' or 'full'.
-import '../games/paperi/v2/geo.js';
+import '../games/paperi/v3/geo.js';
 
 const { UNIT, SEE, COLOURS, DEEP, valid, isPath, isKey, cellsFor, widest } = globalThis.Geo;
 const isOwner = (o) => typeof o === 'string' && /^[a-f0-9]{16}$/.test(o);

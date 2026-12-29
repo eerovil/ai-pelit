@@ -1,4 +1,4 @@
-"""Yhteinen paperi v2 (#1063): one endless sheet everybody draws on. The sheet itself
+"""Yhteinen paperi v3 (#1063): one endless sheet everybody draws on. The sheet itself
 (rooms/paperi.js) is tested in tests/server/paperi.test.mjs; here phones draw with fingers on a
 stand-in for it. P1-P11 are the acceptance cases on the issue."""
 import json
@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/paperi/v2/"
+URL = "games/paperi/v3/"
 FINGER = """async ([pts, id, end]) => {
   const c = document.getElementById('c'), f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, {pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true}));
   f('pointerdown', pts[0]);
@@ -384,7 +384,7 @@ def test_p11_everything_fits_and_turning_keeps_the_view(phone, w, h):
     a = phone(w, h)
     a.click("#vari")
     boxes = a.evaluate("""() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.ariaLabel, r.left, r.top, r.right, r.bottom]; })""")
-    assert len(boxes) >= 21
+    assert len(boxes) >= 22
     for name, x0, y0, x1, y1 in boxes:
         assert x0 >= 0 and y0 >= 0 and x1 <= w and y1 <= h, name
     a.click("#vari")
@@ -484,3 +484,89 @@ def test_s5_no_old_frames_after_a_lost_connection(phone, sheet):
         p.wait_for_function("online && here === 2", timeout=10000)
         eye(p, "frame")
         assert p.evaluate("eyes.size") == 1
+
+
+# ---- The brush that draws at its tip (B1-B6 of Acceptance v3)
+def tip(page):
+    """Where the drawn brush's hairs end on the screen."""
+    return page.evaluate("(() => { const r = document.querySelector('#sivellin .harjas').getBoundingClientRect(); return [r.left + r.width / 2, r.top]; })()")
+
+
+@pytest.mark.parametrize("deep", [0, 60])
+def test_b1_the_line_comes_at_the_brushs_tip(phone, deep):
+    a, b = phone(), phone()
+    a.wait_for_function("here === 2")
+    for p in (a, b):
+        zoom(p, deep, 50, 20)
+    a.evaluate("colour = 4; width = 2")
+    a.click("#pensseli")
+    draw(a, [[100 + 4 * i, 400] for i in range(30)], end=False)
+    x, y = tip(a)
+    assert abs(x - 216) < 1.5 and abs(y - 336) < 1.5
+    b.wait_for_function("others.size === 1")  # seen while it grows, at the tip
+    assert b.evaluate("(() => { const o = [...others.values()][0], q = Geo.place(cam, o.cell); return Math.abs(q.y + o.pts[1] / UNIT * q.w + H / 2 - 336); })()") < 1
+    a.evaluate("canvas.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, clientX: 216, clientY: 400}))")
+    b.wait_for_function("strokes.size === 1")
+    for p in (a, b):
+        assert pixel(p, 160, 336) == rgb(p, 4)
+        assert pixel(p, 160, 400) == WHITE
+    a.wait_for_function("getComputedStyle(document.getElementById('sivellin')).opacity === '0'")
+
+
+def test_b2_b3_the_pen_is_first_and_the_choice_is_kept(phone):
+    a = phone()
+    assert a.evaluate("tool") == "kyna"
+    draw(a, [[100, 300], [250, 300]])
+    assert pixel(a, 180, 300) == rgb(a, 0)
+    a.click("#pensseli")
+    assert a.evaluate("document.getElementById('sivellin').classList.contains('on')")
+    a.click("#kumi")
+    a.click("#vari")
+    a.get_by_label("Punainen", exact=True).click()
+    a.click("#paksuus")
+    a.get_by_label("Paksuus 4").click()
+    assert a.evaluate("[tool, colour, width]") == ["pensseli", 4, 3]
+    assert a.evaluate("getComputedStyle(document.querySelector('#sivellin .harjas')).fill") == "rgb(229, 57, 53)"
+    a.reload()
+    a.wait_for_function("online && !asking && shot")
+    draw(a, [[100, 500], [250, 500]])
+    assert pixel(a, 180, 436) == rgb(a, 4)
+    assert pixel(a, 180, 500) == WHITE
+    a.click("#kyna")
+    draw(a, [[100, 540], [250, 540]])
+    assert pixel(a, 180, 540) == rgb(a, 4)
+    assert not a.evaluate("document.getElementById('sivellin').classList.contains('on')")
+
+
+def test_b4_b5_pinch_eraser_edge_and_no_connection(phone, sheet):
+    a = phone()
+    a.click("#pensseli")
+    a.evaluate("""() => { const f = (t, id, x, y) => canvas.dispatchEvent(new PointerEvent(t, {pointerId: id, clientX: x, clientY: y}));
+        f('pointerdown', 1, 150, 370); f('pointermove', 1, 146, 370); f('pointerdown', 2, 210, 370);
+        f('pointermove', 1, 140, 400); f('pointermove', 2, 210, 400); f('pointerup', 1, 140, 400); f('pointerup', 2, 210, 400); }""")
+    settled(a)
+    assert sheet.adds == 0 and a.evaluate("strokes.size") == 0
+    assert not a.evaluate("document.getElementById('sivellin').classList.contains('on')")
+    a.evaluate("cam = Geo.view(least); moved()")
+    top = a.evaluate("Geo.edges(cam, 1e4)[1] + H / 2")
+    draw(a, [[100, top + 84], [100, top + 30], [200, top + 30], [200, top + 84], [220, top + 94]])
+    settled(a)
+    assert sheet.adds == 2  # the tip went off the paper though the finger did not
+    a.click("#kumi")
+    draw(a, [[80, top + 20], [230, top + 20]])
+    settled(a)
+    assert sheet.strokes == {}
+    a.click("#pensseli")
+    a.evaluate("online = false")
+    draw(a, [[100, 400], [200, 400]])
+    assert a.evaluate("strokes.size") == 0
+    a.get_by_text("Ei yhteyttä").wait_for()
+
+
+@pytest.mark.parametrize("w,h", [(360, 640), (740, 360)])
+def test_b6_the_admins_bar_fits_too(phone, w, h):
+    a = phone(w, h, before="localStorage.setItem('ai-pelit:_yllapito:avain', 'avain')")
+    boxes = a.evaluate("[...document.querySelectorAll('#ala button')].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right]; })")
+    assert len(boxes) == 8
+    assert all(x0 >= 0 and x1 <= w and x1 - x0 >= 41 for x0, x1 in boxes)
+    assert all(p[1] <= q[0] for p, q in zip(boxes, boxes[1:]))

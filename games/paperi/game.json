@@ -16,6 +16,13 @@
       "note": "Näet, missä kohdassa paperia muiden ruudut ovat.",
       "request": "Näytä missä toisen pelaajan ruutu on",
       "issue": "eerovil/ai-pelit#1063"
+    },
+    {
+      "n": 3,
+      "date": "2026-12-29",
+      "note": "Uusi pensseli: viiva tulee pensselin kärkeen eikä sormen alle.",
+      "request": "Lisätään tähän semmonen vaihtoehto, jos haluaa käyttää, että siihen tulee pensseli, ja sit se ei piirrä just siihen sun sormen kohtaan, vaan se piirtää sen pensselin kärkeen.",
+      "issue": "eerovil/ai-pelit#1063"
     }
   ]
 }
