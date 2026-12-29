@@ -286,7 +286,7 @@ def test_everything_fits_and_the_falling_floor_is_in_sight(site, context, size):
 
 
 # The phone's own queue of scores, with the real scores.js: what waits there is sent when there is a network.
-QUEUED = "Object.keys(localStorage).filter(k => !k.startsWith('ai-pelit:torni:')).map(k => localStorage.getItem(k)).join(' ')"
+QUEUED = "Object.values(JSON.parse(localStorage.getItem('ai-pelit:_tulokset:jono') || '{}')).map(q => [q.game, q.score])"
 
 
 def test_leaving_while_the_tower_falls_still_sends_the_height_once(site, context):   # T6
@@ -306,9 +306,9 @@ def test_the_real_score_script_keeps_the_height_and_asks_the_name_only_on_the_en
     page.evaluate("requestAnimationFrame = () => 0")
     page.click("#aloita")
     page.evaluate(TOWER, 15)
-    assert '"torni"' not in page.evaluate(QUEUED)
+    assert page.evaluate(QUEUED) == []
     page.evaluate("topple({ load: 1.1, at: 5, edge: 46 })")
-    assert '"torni"' in page.evaluate(QUEUED) and "45" in page.evaluate(QUEUED)
+    assert page.evaluate(QUEUED) == [["torni", 45]]
     assert page.locator("#ai-pelit-tulokset").count() == 0, "no sheet over the falling tower"
     page.evaluate("for (let i = 0; i < 400; i++) step(1 / 60)")
     page.wait_for_selector("#ai-pelit-tulokset")
