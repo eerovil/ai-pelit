@@ -143,6 +143,8 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **One look, held to.** Few colours, one style, the brightest contrast on what matters: the player,
   the danger, the goal. A plain drawing that fits beats a fancy one that does not. Hiihto v9: the
   first 3D version looked worse than the flat one.
+- **"More realistic" is first about how things behave.** Huojuva torni v1: photo-like brick and glass went too far, and
+  Eero asked for it back "piirretympään suuntaan". Real balance with flat, warm, outlined drawing was right.
 - **Something of its own.** One detail people tell a friend about: a silly character, a Finnish
   place, an odd rule.
 
