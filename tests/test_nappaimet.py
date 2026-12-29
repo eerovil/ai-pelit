@@ -127,6 +127,31 @@ CASES = {
 }
 
 
+# The key labels each game shows once its round runs (#1079), and none before it. Empty: it draws no
+# button there, so its keys are told by the hint only.
+LABELS = {
+    "areena": ["WASD", "Väli", "E", "Vaihto"], "crossi": ["A ←", "D →", "W ↑ · Väli", "S ↓", "P"], "hiihto": ["V"], "jaalautta": ["Väli"],
+    "jalkapallo": ["WASD", "Väli", "E"], "koiralenkki": ["Väli"], "kaahari": ["A ←", "D →", "Väli", "E · W ↑"],
+    "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
+    "labyrintti": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
+    "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
+    "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
+    "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],
+    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
+    "unohdetut": ["Väli"], "ralli": ["A D", "W S", "Väli", "P"], "vain-ylos": ["Väli"], "voimistelu": [], "vuoristorata": ["Väli · W ↑", "S ↓"],
+    "yliaani": [], "yoajo": ["WASD", "L"],
+}
+TAGS = "[...document.querySelectorAll('#ai-pelit-key-labels kbd')].map(e => e.textContent)"
+
+
+def shows(page, labels):
+    try:
+        page.wait_for_function(f"want => JSON.stringify({TAGS}.sort()) === JSON.stringify(want)", arg=sorted(labels), timeout=5000, polling=50)
+    except Exception:
+        assert sorted(page.evaluate(TAGS)) == sorted(labels)
+        raise
+
+
 def is_3d(slug):
     return "lib/three" in (newest(slug) / "index.html").read_text(encoding="utf-8")
 
@@ -136,7 +161,7 @@ def case(slug):
 
 
 def test_every_game_in_the_list_has_a_case_and_none_has_keys_of_its_own():
-    assert sorted(CASES) == sorted(SLUGS)
+    assert sorted(CASES) == sorted(SLUGS) == sorted(LABELS)
     assert not OWN_KEYS & set(SLUGS)
 
 
@@ -164,6 +189,7 @@ def set_up(page, before):
 @pytest.mark.parametrize("slug", [case(s) for s in CASES])
 def test_keys_work_the_games_controls(slug, site, browser):
     page, errors = start(slug, site, browser)
+    shows(page, LABELS[slug])
     for key, down, up, *before in CASES[slug][2]:
         set_up(page, before)
         page.keyboard.down(key)
@@ -172,6 +198,85 @@ def test_keys_work_the_games_controls(slug, site, browser):
         if up:
             page.wait_for_function(f"() => !!({up})", timeout=5000, polling=16)
     assert errors == []
+    page.context.close()
+
+
+# ---- Games with keys of their own: the label tells the key that does what the button does ----
+OWN_LABELS = {
+    "aitajuoksu": ["←", "→", "Väli", "Väli"], "eukonkanto": ["←", "→", "↓", "Väli"], "kaaosrata": ["Väli"], "keihas": ["←", "→", "Väli", "Väli"],
+    "korkeushyppy": ["←", "→", "Väli", "Väli"], "kuula": ["←", "→"], "makihyppy": ["←", "→", "Väli", "Väli"], "moukari": ["←", "Väli"],
+    "pituushyppy": ["←", "→", "Väli", "Väli"], "seivashyppy": ["←", "→", "Väli", "Väli"],
+}
+
+
+@pytest.mark.parametrize("slug", [case(s) for s in OWN_LABELS])
+def test_a_games_own_keys_are_told_right_on_its_buttons(slug, site, browser):
+    shutil.copytree(ROOT / "games" / slug, site.games / slug)
+    site.build()
+    page = browser.new_context(viewport=SIZE, service_workers="block").new_page()
+    page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
+    page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
+    page.wait_for_timeout(500)
+    shows(page, [])     # the menu lies over them
+    page.evaluate(GO)
+    page.wait_for_function("typeof th === 'undefined' ? race && me : th && th.mine && th.phase === 'ready'", timeout=20000, polling=50)
+    shows(page, OWN_LABELS[slug])
+    # What the game does with a key and with a finger is written down instead of done.
+    page.evaluate("""() => { window.did = [];
+      for (const name of ['press', 'startAim', 'startPush', 'jumpPress', 'hold', 'action', 'setInput'])
+        if (typeof window[name] === 'function') window[name] = a => did.push(name === 'press' ? 'press ' + a : name === 'setInput' ? 'turn ' + [...holding.values()] : name); }""")
+    for code in page.evaluate("slug => Object.keys(AiPelitKeys.own[slug].keys)", slug):
+        if (slug, code) == ("kuula", "Space"):      # the push has its pad only once the thrower moves
+            page.evaluate("pushing = () => true")
+            shows(page, ["Väli", "Väli"])
+        page.evaluate("did.length = 0")
+        page.keyboard.down(code)
+        by_key = page.evaluate("did[0]")
+        page.keyboard.up(code)
+        page.evaluate("did.length = 0")
+        page.mouse.move(*page.evaluate("""([slug, code]) => { const b = AiPelitKeys.own[slug].keys[code]();
+            return b.w ? [b.x + b.w / 2, b.y + b.h / 2] : [b.x, b.y]; }""", [slug, code]))
+        page.mouse.down()
+        by_finger = page.evaluate("did[0]")
+        page.mouse.up()
+        assert by_key and by_key == by_finger, code
+    page.context.close()
+
+
+@pytest.mark.games("jaan-alla")
+@pytest.mark.alone
+def test_the_submarines_own_keys_are_told_right_on_its_buttons(site, browser):
+    shutil.copytree(ROOT / "games" / "jaan-alla", site.games / "jaan-alla")
+    site.build()
+    page = browser.new_context(viewport=SIZE, service_workers="block").new_page()
+    page.goto(f"{site.url}games/jaan-alla/{newest('jaan-alla').name}/index.html")
+    page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
+    page.click("#uusi")
+    page.click("text=Sukella!")
+    shows(page, ["WASD", "Väli", "Q"])
+    for key, field in ("Space", "up"), ("q", "down"):
+        page.keyboard.down(key)
+        assert page.evaluate(f"input.{field}")
+        page.keyboard.up(key)
+    page.keyboard.down("d")
+    assert page.evaluate("input.x") == 1
+    page.keyboard.up("d")
+    page.evaluate("Object.assign(sub.pos, { x: DOCK.x, y: -10, z: DOCK.z })")     # by the station there is something to do
+    page.wait_for_function(f"{TAGS}.includes('Enter')", timeout=5000, polling=50)
+    page.keyboard.press("Enter")
+    page.wait_for_function("G.paused", timeout=5000, polling=50)
+    page.context.close()
+
+
+@pytest.mark.parametrize("slug, before, more", [
+    pytest.param("koulupako", "nearUse = () => ({ id: 'ulko', label: 'Ovi' })", ["E"], marks=[pytest.mark.games("koulupako"), pytest.mark.alone]),
+    pytest.param("hiihto", "style = 'luistelu'", ["←", "→"], marks=[pytest.mark.games("hiihto"), pytest.mark.alone]),
+    pytest.param("pesis", "mode = () => 'throw'", ["1", "2", "3", "4"], marks=pytest.mark.games("pesis")),
+])
+def test_a_button_that_comes_later_shows_its_key_too(slug, before, more, site, browser):
+    page, errors = start(slug, site, browser)
+    page.evaluate("js => (0, eval)(js)", before)
+    page.wait_for_function(f"more => more.every(k => {TAGS}.includes(k))", arg=more, timeout=5000, polling=16)
     page.context.close()
 
 
@@ -317,6 +422,7 @@ PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width
   Element.prototype.requestFullscreen = () => { full++; return Promise.resolve(); };
   document.querySelector('#nappi').onclick = () => clicks++;
   const c = document.getElementById('c');
+  let mode = 'play', matchFriends = { viewing: false }, padHome = () => ({ x: innerWidth * 0.2, y: innerHeight * 0.7 });
   let buttons = () => [{ k: 'sword', x: innerWidth - 80, y: innerHeight - 80, r: 40 }];
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) c.addEventListener(t, e => {
     if (t === 'pointerdown') { c.setPointerCapture(e.pointerId); now.set(e.pointerId, { x0: e.clientX, y0: e.clientY }); }
@@ -455,6 +561,33 @@ def test_the_hint_is_for_computers_only_and_takes_no_click(play):
     phone = play(viewport={"width": 360, "height": 740}, is_mobile=True, has_touch=True)
     phone.touchscreen.tap(100, 400)
     assert phone.evaluate("[document.querySelector('#ai-pelit-keys'), log.includes('pointerdown'), full > 0]") == [None, True, True]
+
+
+def test_the_labels_sit_on_the_buttons_and_go_with_them(play):
+    page = play()
+    shows(page, ["WASD", "Väli"])
+    x, y, hidden = page.evaluate("""() => { const e = [...document.querySelectorAll('#ai-pelit-key-labels kbd')].find(e => e.textContent === 'Väli'), r = e.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2, getComputedStyle(e).pointerEvents]; }""")
+    assert abs(x - (SIZE["width"] - 50)) < 8 and abs(y - (SIZE["height"] - 110)) < 8 and hidden == "none"
+    page.evaluate("buttons = () => []")                 # the game has no such button now
+    shows(page, ["WASD"])
+    page.evaluate("matchFriends.viewing = true")        # the player only watches
+    shows(page, [])
+    page.evaluate("matchFriends.viewing = false")
+    shows(page, ["WASD"])
+    page.evaluate("document.body.insertAdjacentHTML('beforeend', '<div id=menu style=\"position:fixed;inset:0\">Valikko</div>')")
+    shows(page, [])
+
+
+def test_a_phone_gets_labels_only_when_a_keyboard_is_used(play):
+    page = play(viewport={"width": 360, "height": 740}, has_touch=True, is_mobile=True)
+    page.touchscreen.tap(300, 660)
+    page.wait_for_timeout(500)
+    assert page.evaluate("!document.querySelector('#ai-pelit-key-labels, #ai-pelit-keys')")
+    page.keyboard.press("d")                            # a keyboard joined to a tablet
+    shows(page, ["WASD", "Väli"])
+    page.touchscreen.tap(300, 660)
+    shows(page, [])
 
 
 def test_a_game_outside_the_list_gets_no_keys(site, context):

@@ -101,6 +101,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - The line reads the game's own layout (`buttons()`, `jumpBtn()`), so keep those at the top level of
   a classic script; nothing inside a `type="module"` script can be reached. An on-page button is
   named by its selector.
+- **Every drawn button shows its key on a computer** (#1079, Eero's wish). The labels come from the same line
+  as the keys: a selector or a function that returns a button gets one, a spot given as numbers does not. If the
+  game hides its canvas buttons at times (watching a friend, a results screen), say so in `when`. List the labels
+  in `LABELS` in the test, and look at them: a button without a key is one the player has to find with the mouse.
+- A game that reads the keyboard itself has its labels in `OWN` there; its test presses the key and the button.
 - With `look`, `on` must be false whenever the player needs the pointer, also for buttons drawn on the
   canvas (Kameleontti's paint box); a visible page menu over the game is noticed by itself.
 
