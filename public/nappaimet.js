@@ -95,7 +95,7 @@
   // layer: what the game lays over its canvas to take the fingers.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
   /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, layout, mode, L,
-     G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D, pipePush, pads,
+     G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D, pipePush, beatSpot, knob, pads,
      matchFriends, turnFriends, trackFriends, winterFriends, padHome, stickHome, btnTop, safeB, race, world, me, game, onRoad, P, K, R,
      p, net, state, Stage, SAFE_L, SAFE_R, SAFE_B, AiPelitRooms */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
@@ -163,6 +163,11 @@
       keys: { Space: first(id('hyppy'), id('ylös')), KeyE: first(id('ammu'), id('maalaa'), id('muutu')), KeyR: first(id('asento'), id('alas')), KeyT: id('asento-'), KeyQ: first(id('lennä'), id('takaisin')), Enter: first(id('sulje'), id('valmis')), Mouse: id('ammu') },
       look: { on: function () { return playing() && !painting; }, mine: lookFinger },
       hint: 'WASD: liiku · Välilyönti: hyppää · E: ammu, maalaa tai muutu · R T: asento · Q: lennä · Enter: valmis' + mouse,
+    },
+    kanttori: {
+      when: inPlay,
+      keys: { Space: function () { return (game.kind !== 'kuoro' || game.phase === 'alku') && beatSpot(); }, KeyW: { at: function () { return knob(); }, slide: [0, -220] }, KeyS: { at: function () { return knob(); }, slide: [0, 220] }, KeyE: { at: '#paatos', click: true } },
+      hint: 'Välilyönti: tahti · W S: urkujen voima · E: marssin päätös · Hiiri: tartu laulajaan',
     },
     kirjasto: { sticks: stick, keys: { Space: '#toimi' }, hint: 'WASD: liiku · Välilyönti tai klikkaus: toimi' },
     kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse' + mouse, look: { on: function () { return racing() && phase !== 'end' && G3D.ok; }, mine: function () { return eye; } } },

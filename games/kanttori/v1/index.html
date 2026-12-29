@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kanttori</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="g" style="pointer-events:none"></canvas>
+<canvas id="c"></canvas>
+<div id="viesti" hidden><b></b><span></span></div>
+<button id="tauko" aria-label="Valikko" hidden>☰</button>
+<button id="paatos" hidden><b>Päätös</b><small></small></button>
+<div id="menu" class="screen" hidden>
+  <div class="head">
+    <h1>Kanttori</h1>
+    <div id="viikot"><button id="edel" aria-label="Edellinen viikko">‹</button><b id="viikko"></b><button id="seur" aria-label="Seuraava viikko">›</button></div>
+  </div>
+  <div class="col">
+    <button id="jatka" class="big" hidden>Jatka</button>
+    <div id="paivat"></div>
+    <button id="aloita" class="big">Aloita</button>
+  </div>
+</div>
+<div id="end" class="screen" hidden>
+  <div class="head">
+    <h1 id="endOtsikko"></h1>
+    <p id="endTahdet"></p>
+    <p id="endNote"></p>
+  </div>
+  <div class="col">
+    <button id="seuraava" class="big"></button>
+    <button id="uudelleen">Uudelleen</button>
+    <button id="valikko">Valikko</button>
+  </div>
+</div>
+<p id="vika" hidden>Tämä puhelin ei pysty piirtämään 3D-kuvaa, joten peli ei toimi täällä.</p>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="hymns.js"></script>
+<script src="rules.js"></script>
+<script src="sound.js"></script>
+<script>
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="draw3d.js"></script>
+<script src="ui.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
