@@ -457,7 +457,7 @@ PAGE = game_page("Areena", """<canvas id="c" style="position:fixed;inset:0;width
   Element.prototype.requestFullscreen = () => { full++; return Promise.resolve(); };
   document.querySelector('#nappi').onclick = () => clicks++;
   const c = document.getElementById('c');
-  let mode = 'play', matchFriends = { viewing: false }, padHome = () => ({ x: innerWidth * 0.2, y: innerHeight * 0.7 });
+  let mode = 'play', state = 'play', matchFriends = { viewing: false }, padHome = () => ({ x: innerWidth * 0.2, y: innerHeight * 0.7 });
   let buttons = () => [{ k: 'sword', x: innerWidth - 80, y: innerHeight - 80, r: 40 }];
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) c.addEventListener(t, e => {
     if (t === 'pointerdown') { c.setPointerCapture(e.pointerId); now.set(e.pointerId, { x0: e.clientX, y0: e.clientY }); }
@@ -609,6 +609,10 @@ def test_the_labels_sit_on_the_buttons_and_go_with_them(play):
     page.evaluate("matchFriends.viewing = true")        # the player only watches
     shows(page, [])
     page.evaluate("matchFriends.viewing = false")
+    shows(page, ["WASD"])
+    page.evaluate("state = 'room'")                     # between rounds in a friends' room
+    shows(page, [])
+    page.evaluate("state = 'play'")
     shows(page, ["WASD"])
     page.evaluate("document.body.insertAdjacentHTML('beforeend', '<div id=menu style=\"position:fixed;inset:0\">Valikko</div>')")
     shows(page, [])
