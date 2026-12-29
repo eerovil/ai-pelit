@@ -1,0 +1,37 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#d9ccb4;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+[hidden]{display:none!important}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:11px 14px;color:#fff;background:rgba(62,50,44,.9);touch-action:manipulation}
+button.big{background:#8d3b46;font-size:20px;padding:13px;box-shadow:0 4px 0 #5d222b}
+button:disabled{opacity:.4}
+h1{margin:0;font-size:42px;font-weight:900;text-align:center;line-height:1.05;text-shadow:0 3px 0 #5d3a26,0 6px 14px rgba(0,0,0,.4)}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;
+  padding:calc(env(safe-area-inset-top,0px) + 62px) calc(env(safe-area-inset-right,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 22px) calc(env(safe-area-inset-left,0px) + 16px);
+  background:linear-gradient(rgba(44,34,30,.72),rgba(44,34,30,.05) 45%,rgba(44,34,30,.6))}
+.head{display:flex;flex-direction:column;align-items:center;gap:10px}
+.screen p,#vika{margin:0;font-size:17px;text-align:center;max-width:320px;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.col{display:flex;flex-direction:column;gap:9px;align-items:stretch;width:100%;max-width:340px}
+#viikot{display:flex;align-items:center;gap:10px;font-size:20px;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+#viikot button{width:46px;height:44px;padding:0;font-size:24px}
+#viikko{min-width:92px;text-align:center}
+#paivat{display:flex;flex-direction:column;gap:6px}
+#paivat button{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 12px;min-height:52px;font-size:17px;line-height:1.2}
+#paivat i{font-style:normal;font-size:24px;width:30px;text-align:center}
+#paivat span{flex:1}
+#paivat small{display:block;font-weight:500;font-size:13px;opacity:.9}
+#paivat em{font-style:normal;font-size:15px;white-space:nowrap}
+#paivat button.on{background:#f3c86d;color:#3a2a10}
+#endTahdet{font-size:46px!important;letter-spacing:4px}
+#tauko{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:46px;height:46px;padding:0;font-size:22px}
+#paatos{position:fixed;left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 34px);width:112px;height:84px;padding:0 4px;border-radius:20px;background:#8d3b46;box-shadow:0 4px 0 #5d222b}
+#paatos b{display:block;font-size:20px}#paatos small{font-size:13px;font-weight:600}
+#paatos.on{background:#f3c86d;color:#3a2a10;box-shadow:0 4px 0 #a07c2c}
+#viesti{position:fixed;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;max-width:calc(100% - 24px);padding:6px 16px;border-radius:14px;background:rgba(44,34,30,.86);top:calc(env(safe-area-inset-top,0px) + 140px);text-align:center;pointer-events:none}
+#viesti b{display:block;font-size:20px;color:#f8d98a}#viesti span{font-size:15.5px;font-weight:600}
+#vika{position:fixed;left:20px;right:20px;top:45%;max-width:none}
+body.land .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);background:rgba(44,34,30,.5)}
+body.land .head{flex:0 1 250px}
+body.land h1{font-size:34px}
+body.land #paivat button{min-height:46px;padding:4px 12px}
+body.land #viesti{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);max-width:330px}
+body.haat:not(.land) #viesti{top:calc(env(safe-area-inset-top,0px) + 172px)}

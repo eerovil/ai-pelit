@@ -61,6 +61,9 @@ CASES = {
         ("KeyT", "me.pose === 0", None),
         ("KeyE", "painting", None), ("Enter", "!painting", None),
         ("KeyQ", "!!fly", None, "me.ready = true"), ("KeyR", "held === 'alas'", "held !== 'alas'"), ("KeyQ", "!fly", None)]),
+    "kanttori": ([click("#aloita"), "if (!G3D.ready) throw 0; begin(3)"], "mode === 'play' && game.kind === 'jumalanpalvelus'", [
+        ("KeyW", "game.vol > 0.7", "!fingers.size"), ("KeyS", "game.vol < 0.4", "!fingers.size"), ("Space", "game.held && game.k === 1", "!game.held"),
+        ("KeyE", "game.armed", None, "begin(2); press(game); hud()")]),
     "kirjasto": ([click("#aloita")], "mode === 'play' && !busy()", [RIGHT, UP,
         ("Space", "actPtr !== null", "actPtr === null", "game.x = 7; game.z = 16.5; hud()")]),
     "kirkkis": ([click("#modes button[data-mode=kirkkis]"), click("#hide")], "phase === 'count' || phase === 'seek'", [
@@ -135,7 +138,7 @@ CASES = {
 LABELS = {
     "areena": ["WASD", "Väli", "E", "Vaihto"], "crossi": ["A ←", "D →", "W ↑ · Väli", "S ↓", "P"], "hiihto": ["V"], "jaalautta": ["Väli"],
     "jalkapallo": ["WASD", "Väli", "E"], "koiralenkki": ["Väli"], "kaahari": ["A ←", "D →", "Väli", "E · W ↑"],
-    "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
+    "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kanttori": ["Väli", "W · S"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
     "kotipuuhat": ["E"], "labyrintti": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
     "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
