@@ -81,7 +81,7 @@ def test_shelf_game_page_and_back_chip(site, context):
     page.click("#ai-pelit-back")
     page.click("#ai-pelit-takaisin")
     page.wait_for_selector("h1")
-    assert page.url == f"{site.url}#/pomppu"
+    assert page.url == f"{site.url}pomppu"
     assert page.locator("h1").inner_text() == "Pomppu"
 
 
@@ -99,15 +99,15 @@ def test_back_from_a_game_goes_up_to_its_page_then_the_shelf_then_out(site, cont
     page.wait_for_selector("#ai-pelit-back")
     page.click("#ai-pelit-back")
     page.click("#ai-pelit-takaisin")
-    page.wait_for_url(f"{site.url}#/pomppu")
+    page.wait_for_url(f"{site.url}pomppu")
     assert page.locator("h1").inner_text() == "Pomppu"
     page.go_forward()
     page.wait_for_url("**/games/pomppu/v2/")
     page.go_back()
-    page.wait_for_url(f"{site.url}#/pomppu")
+    page.wait_for_url(f"{site.url}pomppu")
     page.go_back()
     page.wait_for_selector('.shelf-row[data-slug="pomppu"]')
-    assert "#/pomppu" not in page.url
+    assert "pomppu" not in page.url
     page.go_back()
     assert page.url == "about:blank"
 
@@ -184,14 +184,14 @@ def test_a_room_code_for_another_game_goes_up_through_that_games_page(site, cont
     page = context.new_page()
     page.goto(site.url)
     page.click(f'.shelf-row[data-slug="{start}"] .shelf-row-main')
-    page.wait_for_url(f"{site.url}#/{start}")
+    page.wait_for_url(f"{site.url}{start}")
     page.evaluate("""([s, t]) => sessionStorage.setItem('ai-pelit:_avaa',
         JSON.stringify({ from: '#/' + s, page: '#/' + t, game: 'games/' + t + '/v1/' }))""", [start, target])
     page.reload()
     page.wait_for_url(f"**/games/{target}/v1/")
-    for hash_ in (f"#/{target}", ""):
+    for path in (target, ""):
         page.go_back()
-        page.wait_for_url(site.url + hash_)
+        page.wait_for_url(site.url + path)
     page.wait_for_selector(".shelf-row")
     page.go_back()
     assert page.url == "about:blank"
@@ -202,7 +202,7 @@ def test_a_ctrl_click_opens_the_link_in_a_new_tab_as_before(site, context):
     site.build()
     page = context.new_page()
     page.goto(site.url)
-    for link, url in [(".shelf-row-main", f"{site.url}#/pomppu"), ("a.play", f"{site.url}games/pomppu/v1/")]:
+    for link, url in [(".shelf-row-main", f"{site.url}pomppu"), ("a.play", f"{site.url}games/pomppu/v1/")]:
         with context.expect_page() as tab:
             page.click(f'.shelf-row[data-slug="pomppu"] {link}', modifiers=["Control"])
         tab.value.wait_for_url(url)
@@ -232,7 +232,7 @@ def test_back_from_a_game_opened_with_the_play_button_goes_to_its_page(site, con
     page.wait_for_url("**/games/pomppu/v1/")
     page.go_back()
     page.wait_for_selector("h1")
-    assert page.url == f"{site.url}#/pomppu"
+    assert page.url == f"{site.url}pomppu"
     assert page.locator("h1").inner_text() == "Pomppu"
     page.click("a.back")
     page.wait_for_selector('.shelf-row[data-slug="pomppu"]')
@@ -247,7 +247,7 @@ def test_the_chip_on_a_game_opened_from_a_link_never_leads_back_into_it(site, co
     page.goto(f"{site.url}games/pomppu/v1/")
     page.click("#ai-pelit-back")
     page.click("#ai-pelit-takaisin")
-    page.wait_for_url(f"{site.url}#/pomppu")
+    page.wait_for_url(f"{site.url}pomppu")
     page.wait_for_selector("h1")
     page.click("a.back")
     page.wait_for_selector('.shelf-row[data-slug="pomppu"]')

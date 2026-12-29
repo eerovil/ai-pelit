@@ -16,7 +16,8 @@
 <div id="viesti" hidden><b></b><span></span></div>
 <button id="tauko" aria-label="Valikko" hidden>☰</button>
 <button id="vaihda" aria-label="Vaihda työväline" hidden><img alt=""><small>Vaihda</small></button>
-<button id="puoli" hidden><b></b><small>Heitto</small></button>
+<button id="suutin" aria-label="Käännä lingon putkea" hidden><b></b></button>
+<button id="harjaa" aria-label="Harjaa auto" hidden><b>🧹</b><small></small></button>
 <button id="valmis" class="big" hidden>Valmis!</button>
 <div id="menu" class="screen" hidden>
   <div class="head">
@@ -26,9 +27,10 @@
   </div>
   <div class="col">
     <button id="jatka" class="big" hidden></button>
+    <div id="sivut"><button>Kotikylä</button><button>Kauempana</button></div>
     <div id="pihat"></div>
     <button id="aloita"></button>
-    <div class="two"><button id="kauppaan">🛒 Kauppa</button><button id="asu">👕 Asu</button></div>
+    <div class="two"><button id="kauppaan">🛒 Kauppa</button><button id="aarteille"></button><button id="asu">👕 Asu</button></div>
   </div>
 </div>
 <div id="kauppa" class="screen" hidden>
@@ -39,6 +41,16 @@
   <div class="col">
     <div id="hylly"></div>
     <button id="kaupasta" class="big">Takaisin</button>
+  </div>
+</div>
+<div id="aarteet" class="screen" hidden>
+  <div class="head">
+    <h1>Löydöt</h1>
+    <p>Joka pihan lumen alla on jotain. Kolaa se esiin!</p>
+  </div>
+  <div class="col">
+    <div id="loydot"></div>
+    <button id="aarteista" class="big">Takaisin</button>
   </div>
 </div>
 <div id="end" class="screen" hidden>

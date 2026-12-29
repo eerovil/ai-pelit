@@ -133,6 +133,12 @@ The host enforces limits from its own clock. Stamp live messages with the capped
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
 
+Test a shared server with hand-made messages too: copied ids, fields out of range, and replies larger
+than the server's own limits.
+
+When you count the multiplayer games, include those with their own online system (Paperi's `net.js`,
+Unohdetut's `online.js`), not only the users of `rooms.js`.
+
 ## Private solo rooms (Myrskysaari v10–11, Kameleontti v6–7 and Myyräjahti v2, #880, #905, #916)
 
 Only for multiplayer games. After testing the view below, declare the exact
@@ -140,6 +146,8 @@ Only for multiplayer games. After testing the view below, declare the exact
 build, which checks the room script and supplies the shelf and offline scripts.
 Use `disabled` to stop new offers without breaking rejoin. Leave the two
 `legacy` entries for older phones. Deploy the room worker before Pages.
+When several parts are built at the same time, give each its own place in the file, beside a
+different game: lines added side by side conflict on merge.
 
 For the Pelit menu see Kameleontti's `installGameFriends` callbacks. Pass the
 current world, whether leaving loses a round and how to release held touches.

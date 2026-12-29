@@ -289,7 +289,7 @@ def test_an_invite_reaches_a_friend_in_another_game_and_joins_the_room(phones):
     bertta.wait_for_function("AiPelitRooms.inRoom")
     bertta.click("#ai-pelit-back")
     bertta.click("#ai-pelit-takaisin")
-    bertta.wait_for_url(re.compile(r".*/#/huonetesti$"))
+    bertta.wait_for_url(re.compile(r".*/huonetesti$"))
     bertta.go_back()
     bertta.wait_for_timeout(500)
     assert "/games/" not in bertta.url
@@ -318,13 +318,13 @@ def test_an_invite_into_another_game_opened_from_the_shelf_keeps_the_way_up(phon
     host.wait_for_function("AiPelitRooms.members.length === 2")
     # The phone's back: the invited game's page, then the shelf; Toinen peli never comes back.
     bertta.go_back()
-    bertta.wait_for_url(re.compile(r".*/#/huonetesti$"))
+    bertta.wait_for_url(re.compile(r".*/huonetesti$"))
     bertta.go_back()
     bertta.wait_for_url(re.compile(r".*/(#/?)?$"))
     assert "toinen" not in bertta.url
     # And the chip, after opening the game again from its page, goes to the same page.
     bertta.go_forward()
-    bertta.wait_for_url(re.compile(r".*/#/huonetesti$"))
+    bertta.wait_for_url(re.compile(r".*/huonetesti$"))
 
 
 def test_the_room_screen_with_friends_fits_a_phone_both_ways(phones):

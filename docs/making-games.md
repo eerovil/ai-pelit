@@ -101,6 +101,12 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - The line reads the game's own layout (`buttons()`, `jumpBtn()`), so keep those at the top level of
   a classic script; nothing inside a `type="module"` script can be reached. An on-page button is
   named by its selector.
+- **Every drawn button shows its key on a computer** (#1079, Eero's wish). The labels come from the same line
+  as the keys: a selector or a function that returns a button gets one, a spot given as numbers does not. If the
+  game hides its canvas buttons at times (watching a friend, a results screen), say so in `when`, copied from the line that draws them,
+  not guessed from `playing()`; a single button that comes and goes returns null when it is away. List the labels
+  in `LABELS` in the test, and look at them: a button without a key is one the player has to find with the mouse.
+- A game that reads the keyboard itself has its labels in `OWN` there; its test presses the key and the button.
 - With `look`, `on` must be false whenever the player needs the pointer, also for buttons drawn on the
   canvas (Kameleontti's paint box); a visible page menu over the game is noticed by itself.
 
@@ -131,6 +137,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   its own key (Pilkkiminen v2 `kisa2`, v3 `kisa3`): a phone that still has an older version
   cached (only the newest is kept since #346, but a phone may open its old copy until the next
   update) must never find a save that version cannot read.
+- **Round a saved round to the nearest, never up.** Kotipuuhat v1 saved each square of dirt rounded up, and after a
+  reload the bar showed less than nothing done. Test that the share done is the same before and after a reload.
+- **The last piece can end the round inside the finger's own handler.** Read what the handler needs before it acts:
+  Kotipuuhat's last dish closed the close-up, and the next line read a scene that was gone.
 - **A reload is not a lost round.** If the page reloads or the phone turns mid-round, the round
   goes on or comes back (Jään alla saves the submarine's place on each dive; rule 4 in AGENTS.md
   for turning).
@@ -149,6 +159,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   big button to play again; the round's high-score list if the game has one.
 - **Tell players apart.** The player's own character must stand out from the computer's
   (Kaahari: the yellow driver was too like the player's own kart).
+- **One message at a time.** Before adding an on-screen message, check which others fire at the same
+  moment: in games with one message line (`tell()`) the later text replaces the earlier, which nobody
+  gets to read.
 
 ## Playing with friends
 
@@ -204,6 +217,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Split a big version into files** once it passes about 2000 lines (#161): `index.html` plus a
   few plain `.js` files in the same folder, each one part of the game (world, screens, sound),
   loaded with classic `<script src>` tags. A file you can read whole is one you can change safely.
+- **Traps when a playing bot measures a rule** (Lumikola v4). A bot spreads its work, so also script the one thing a
+  person repeats, the same push at the same place 15 times: there the new rule never fired. And one round is luck, its
+  time moving by a third: compare tools or levels over four or more seeds.
+  Check the extremes after every step too, not at the end of the round: heaps of 10 m came and went unseen.
 - **Play it yourself before you hand it over**, a whole round and a second one, in both
   orientations. Fix what feels wrong even if no test says so.
 

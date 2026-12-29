@@ -230,7 +230,7 @@ def test_a_watchers_touches_change_nothing_but_the_chip_works(phones):
     assert host.evaluate(f"demo.dots['{guest.evaluate('AiPelitRooms.me')}'][0]") != 50
     late.click("#ai-pelit-back")
     late.click("#ai-pelit-takaisin")
-    late.wait_for_url(re.compile(r"/#/?$|/#/huonetesti$"))
+    late.wait_for_url(re.compile(r"/#/?$|/huonetesti$"))
     assert host.evaluate("demo.phase") == "play" and not host.evaluate("AiPelitRooms.paused")
 
 

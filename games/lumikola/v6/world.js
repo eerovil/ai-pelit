@@ -1,0 +1,448 @@
+'use strict';
+// Lumikola: the rules. A yard is a grid of snow heights; a tool takes the snow in front of it, spills
+// what it cannot hold over its two edges, and lets go of the rest off the paved area. Plain functions
+// and numbers, no drawing. x goes right, z toward the camera; angle 0 looks along +z.
+const CELL = 0.25, AREA = CELL * CELL, STEP = 1 / 60, TAU = Math.PI * 2;
+const DONE = 0.9, CLEAN = 0.985, SLOPE = 0.22, SEEN = 0.02;
+// A bank beside the paving: over TALL metres above it for WARN seconds it slides back, down to REST.
+// KEEP: what a tool leaves on the ground when it shoves a bank farther out.
+// TOP: no tool shoves snow higher than this.
+const TALL = 0.95, REST = 0.55, WARN = 0.7, KEEP = 0.3, TOP = 1.8;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Everything that sets the difficulty and the money is in TOOLS, YARDS and PAY.
+// w: width, cap: how much it holds (m³), speed: m/s, turn: rad/s, weigh: how much a full load slows,
+// reach: from the worker to the blade. toss: a blower holds nothing and throws this far, to where toward() says.
+// bite: how fast it breaks hard packed snow; under 5 takes two passes.
+const TOOLS = [
+  { id: 'lapio', name: 'Lumilapio', price: 0, w: 0.55, cap: 0.16, speed: 2.3, turn: 9, weigh: 0.2, reach: 0.75, bite: 2, tell: 'Kapea ja kevyt. Mahtuu joka paikkaan.' },
+  { id: 'kola', name: 'Lumikola', price: 45, w: 0.8, cap: 0.42, speed: 2.4, turn: 7.5, weigh: 0.3, reach: 0.85, bite: 2, tell: 'Vetää lähes kolme lapiollista.' },
+  { id: 'levea', name: 'Leveä kola', price: 240, w: 1.2, cap: 0.95, speed: 2.5, turn: 6.5, weigh: 0.35, reach: 0.9, bite: 2, tell: 'Isoille pihoille. Ahtaissa väleissä hankala.' },
+  { id: 'linko', name: 'Lumilinko', price: 650, w: 1.4, cap: 0, speed: 3, turn: 4.5, weigh: 0, reach: 0.95, bite: 3, toss: 10, tell: 'Lumi lentää, minne käännät putken.' },
+  { id: 'traktori', name: 'Pikkutraktori', price: 1600, w: 1.9, cap: 2.6, speed: 4, turn: 2.6, weigh: 0.25, reach: 1.55, bite: 4, drive: true, tell: 'Leveä aura. Vedä sormi taakse, niin se peruuttaa.' },
+  { id: 'kuormaaja', name: 'Pyöräkuormaaja', price: 2200, w: 2.6, cap: 7, speed: 5.4, turn: 3.2, weigh: 0.2, reach: 2.1, bite: 20, drive: true, tell: 'Valtava kauha. Murtaa polanteen kerralla.' },
+  { id: 'linkokone', name: 'Linkokone', price: 4200, w: 3, cap: 0, speed: 5.8, turn: 3.4, weigh: 0, reach: 2, bite: 20, toss: 14, drive: true, tell: 'Ajettava jättilinko. Käännä putkea tatista.' },
+];
+const PAY = { snow: 9, clean: 0.2, fast: 0.2 };   // euros for a cubic metre, and the shares on top
+
+// paved and solid are boxes [x0, z0, x1, z1]; a solid has a kind, which only the picture reads.
+// mouth: where the plough truck leaves its bank; roof: where snow slides down; falls: metres of new snow.
+// No gap between two buildings by the paving is narrower than 3 m: a bank there could not be shoved farther.
+// hard: packed snow; wind: where each gust drops a drift; cars: { box, at, visit }, always in a free lane down
+// to the road: it leaves when the share cleared passes at, a visitor comes then, stops a while and goes.
+const YARDS = [
+  { name: 'Mummon polku', who: 'Mummo', news: 'Työnnä lumi polulta reunojen yli.', w: 14, d: 15, depth: 0.16, par: 120, start: [7, 13.6],
+    paved: [[6, 3, 8, 15], [4.5, 3, 9.5, 5.5]], solid: [['talo', 2.5, 0, 11.5, 3]] },
+  { name: 'Naapurin piha', who: 'Naapuri', news: 'Kun kasa kasvaa isoksi, se valuu takaisin. Työnnä se kauemmas! Ja varo auraa.', w: 18, d: 17, depth: 0.17, par: 180, start: [12, 15],
+    paved: [[10, 4, 15.5, 17], [3.5, 4, 10, 6]], solid: [['talo', 1, 0, 10, 4], ['talli', 10, 0, 15.5, 4], ['auto', 13.5, 6, 15.5, 10]], mouth: [10, 15.7, 15.5, 17] },
+  { name: 'Rivitalo', who: 'Taloyhtiö', news: 'Katolla on paljon lunta. Se tulee kohta alas.', w: 24, d: 16, depth: 0.18, par: 190, start: [12, 14],
+    paved: [[3, 3.5, 4.75, 8.5], [8, 3.5, 9.75, 8.5], [14.25, 3.5, 16, 8.5], [19.25, 3.5, 21, 8.5], [2, 8.5, 22, 11], [10.5, 11, 13.5, 16]],
+    solid: [['rivi', 1.5, 0, 22.5, 3.5], ['roskis', 20.5, 8.5, 22, 9.5]], roof: [0, 3.5, 24, 4.75], mouth: [10.5, 14.7, 13.5, 16] },
+  { name: 'Lähikauppa', who: 'Kauppias', news: 'Iso piha. Leveä väline auttaa.', w: 24, d: 18, depth: 0.15, par: 290, start: [12, 16],
+    paved: [[4, 4, 20, 14], [9, 14, 15, 18]], solid: [['kauppa', 3, 0, 21, 4], ['auto', 4, 8, 6, 12], ['karryt', 17, 4, 20, 5], ['valo', 11.75, 8.75, 12.25, 9.25]], mouth: [9, 16.6, 15, 18] },
+  { name: 'Koulun piha', who: 'Vahtimestari', news: 'Lunta sataa koko ajan lisää.', w: 28, d: 20, depth: 0.11, par: 340, start: [14, 18], falls: 0.03,
+    paved: [[4, 4, 24, 15], [11, 15, 17, 20]], solid: [['koulu', 3, 0, 25, 4], ['kiipeily', 7, 8, 9, 10], ['valo', 18.75, 9.75, 19.25, 10.25], ['roskis', 22.5, 4, 24, 5]], mouth: [11, 18.6, 17, 20] },
+  { name: 'Joulutori', who: 'Kaupunki', news: 'Aura, kattolumet ja lumisade samana iltana!', w: 30, d: 22, depth: 0.14, par: 480, start: [15, 20], falls: 0.025, night: true,
+    paved: [[4, 4, 26, 17], [12, 17, 18, 22]], solid: [['kirkko', 9, 0, 21, 4], ['kuusi', 14, 9, 16, 11], ['koju', 4, 7, 6, 10], ['koju', 24, 7, 26, 10], ['valo', 8.75, 12.75, 9.25, 13.25], ['valo', 20.75, 12.75, 21.25, 13.25]], roof: [9, 4, 21, 5.5], mouth: [12, 20.6, 18, 22] },
+  { name: 'Huoltoasema', who: 'Huoltomies', news: 'Autoja tulee ja menee. Katoilta putoaa lunta!', w: 28, d: 20, depth: 0.15, par: 340, start: [14, 13],
+    paved: [[4, 4, 24, 15], [5, 15, 10, 20], [18, 15, 23, 20]], solid: [['huolto', 6, 0, 22, 4], ['mittari', 11.5, 7.5, 12.5, 11], ['mittari', 15.5, 7.5, 16.5, 11], ['renkaat', 22, 4, 24, 5.5]],
+    cars: [{ box: [6.5, 8, 8.5, 12], at: 0.3 }, { box: [19.5, 8, 21.5, 12], at: 0.55, visit: true }] },
+  { name: 'Satama', who: 'Satamamestari', news: 'Merituuli puhaltaa lunta takaisin pihaan.', w: 32, d: 20, depth: 0.14, par: 450, start: [16, 18],
+    paved: [[3, 4, 29, 15], [13, 15, 19, 20]], solid: [['varasto', 2, 0, 14, 4], ['kontti', 14, 1, 16, 4], ['laiva', 16, 0, 32, 4], ['kontti', 21, 8, 26, 10.4], ['kontti', 6, 9, 8.4, 14], ['valo', 13.75, 9.75, 14.25, 10.25]], mouth: [13, 18.6, 19, 20],
+    wind: [[3, 4, 13, 8], [18, 11, 29, 15], [9, 9, 20, 13], [20, 4, 29, 8]] },
+  { name: 'Hiihtokeskus', who: 'Rinnepäällikkö', news: 'Sininen polanne on kovaa: aja se kahdesti.', w: 30, d: 22, depth: 0.15, par: 360, start: [15, 20],
+    paved: [[3, 4, 20, 11], [10, 11, 27, 17], [12, 17, 18, 22]], solid: [['maja', 3, 0, 17, 4], ['hissi', 22, 6, 26, 10.5], ['sukset', 6, 7, 10, 7.75], ['valo', 22.75, 13.75, 23.25, 14.25]], roof: [3, 4, 17, 5.5], mouth: [12, 20.6, 18, 22],
+    hard: [[12, 11, 18, 20], [3, 8.5, 8, 11]] },
+  { name: 'Maatila', who: 'Isäntä', news: 'Pihatie on ajettu polanteeksi, ja lunta sataa.', w: 34, d: 22, depth: 0.13, par: 450, start: [17, 20], falls: 0.03,
+    paved: [[3, 5, 20, 12], [20, 5, 31, 15], [14, 12, 20, 22]], solid: [['navetta', 2, 0, 17, 5], ['paalit', 17, 3.5, 18, 5], ['siilo', 18, 2, 21, 5], ['paalit', 21, 3.5, 23, 5], ['aitta', 23, 0, 32, 5], ['paalit', 7, 8, 10, 10], ['paalit', 25, 9, 27, 12]], roof: [2, 5, 17, 6.5], mouth: [14, 20.6, 20, 22],
+    hard: [[15, 8, 19, 20], [20, 6.5, 31, 8.5]] },
+  { name: 'Rautatieasema', who: 'Asemapäällikkö', news: 'Juna odottaa laituria, ja takseja käy.', w: 36, d: 20, depth: 0.14, par: 500, start: [9, 18], night: true,
+    paved: [[3, 3, 33, 11], [6, 11, 12, 20], [23, 11, 29, 20]], solid: [['juna', 1, 0, 35, 3], ['koju', 16, 8, 19, 11], ['penkki', 13.5, 10.25, 16, 11], ['penkki', 19, 10.25, 21.5, 11], ['valo', 12.75, 7.25, 13.25, 7.75], ['valo', 21.75, 7.25, 22.25, 7.75]], mouth: [6, 18.6, 12, 20],
+    hard: [[3, 3, 33, 4.75]], cars: [{ box: [25, 12, 27, 16], at: 0.35 }, { box: [8, 12, 10, 16], at: 0.65, visit: true }] },
+  { name: 'Lentokenttä', who: 'Lennonjohto', news: 'Kone lähtee, kun kenttä on puhdas. Tuulee ja sataa!', w: 38, d: 26, depth: 0.11, par: 600, start: [19, 24], falls: 0.02,
+    paved: [[3, 4, 35, 20], [16, 20, 22, 26]], solid: [['terminaali', 2, 0, 18, 4], ['torni', 21, 1, 24, 4], ['kone', 23, 7, 32, 14], ['laukut', 6, 9, 8, 12], ['laukut', 12, 9, 14, 12]], mouth: [16, 24.6, 22, 26],
+    hard: [[3, 15.5, 35, 18]], wind: [[3, 4, 14, 8], [24, 15, 35, 20], [10, 9, 21, 14]], cars: [{ box: [18, 14, 20, 18], at: 0.6, visit: true }] },
+];
+// What each yard hides under the snow, besides coins: the collection.
+const FINDS = [['🧤', 'Mummon lapanen'], ['🔑', 'Autotallin avain'], ['🛷', 'Kadonnut pulkka'], ['🛒', 'Ostoslista'], ['⚽', 'Välituntipallo'], ['🎁', 'Joululahja'],
+  ['🧢', 'Kuskin lippis'], ['⚓', 'Pikkuankkuri'], ['🥽', 'Laskulasit'], ['🔔', 'Lehmänkello'], ['⌚', 'Taskukello'], ['🧸', 'Matkanalle']];
+const worth = (y, own) => (own ? 15 + y * 10 : 3 + y * 2);
+
+// ---- The cars' own snow, for the car brush ----
+// Each car of a yard, those standing as things first, then the moving ones, carries ROOFX * ROOFZ squares of
+// snow, 1 full, 0 clean. ROOF: m³ on one car, which falls beside it; WIPE: how much a metre of brushing takes off.
+const ROOFX = 7, ROOFZ = 15, ROOF = 0.4, WIPE = 1.1, BRUSH = 0.34, NEAR = 1.5;
+const parked = Y => Y.solid.filter(s => s[0] === 'auto').map(s => s.slice(1));
+const autos = Y => parked(Y).concat((Y.cars || []).map(q => q.box));
+const brushPay = y => 15 + y * 6;   // euros for a clean car, on the yard's bill
+const snowOn = roof => roof.reduce((n, v) => n + v, 0) / roof.length;
+const moving = (g, n) => g.cars[n - (g.roofs.length - g.cars.length)];   // undefined for a car that never moves
+const dirty = (g, n) => snowOn(g.roofs[n]) > 0 && (!moving(g, n) || moving(g, n).ph === 2);
+// The snowy car beside the worker or the tool; -1: none.
+function carNear(g) {
+  const me = points(g.tool, g.x, g.z, g.a); let best = NEAR, to = -1;
+  autos(YARDS[g.y]).forEach((b, n) => { if (dirty(g, n)) for (const [x, z] of me) { const d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])); if (d < best) { best = d; to = n; } } });
+  return to;
+}
+// The brush goes from one spot to another over the car under it (g.brush). Tells how much snow came off (m³).
+function wipe(g, x0, z0, x1, z1) {
+  if (g.brush < 0) return 0;
+  const roof = g.roofs[g.brush], b = autos(YARDS[g.y])[g.brush], mx = (b[0] + b[2]) / 2, mz = (b[1] + b[3]) / 2, way = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(way / 0.08), off = [0, 0];
+  const take = (i, d) => { roof[i] -= d; off[i % ROOFX < ROOFX / 2 ? 0 : 1] += d * ROOF / roof.length; };
+  for (let s = 1; s <= n; s++) for (let i = 0; i < roof.length; i++) {
+    const x = mx + (i % ROOFX - (ROOFX - 1) / 2) * CELL, z = mz + (Math.floor(i / ROOFX) - (ROOFZ - 1) / 2) * CELL;
+    if (roof[i] > 0 && Math.hypot(x - x0 - (x1 - x0) * s / n, z - z0 - (z1 - z0) * s / n) < BRUSH) take(i, Math.min(roof[i], WIPE * way / n));
+  }
+  // The last crumbs come off by themselves.
+  const clean = off[0] + off[1] > 0 && snowOn(roof) < 0.05; if (clean) roof.forEach((v, i) => take(i, v));
+  off.forEach((vol, side) => beside(g, vol, b, side));
+  if (clean) { g.washed += brushPay(g.y); g.fx.push(['autopuhdas', g.brush]); g.brush = -1; }
+  return off[0] + off[1];
+}
+// Snow off a car lands beside it, on the side it was on; on the paving it is new snow to clear, and pays.
+function beside(g, vol, b, side) {
+  if (!(vol > 0)) return;
+  const wide = [b[0] - 0.75, b[1] - 0.25, b[2] + 0.75, b[3] + 0.25], mid = (b[0] + b[2]) / 2, all = [];
+  cellsIn(g, wide, i => { const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL; if (g.kind[i] !== SOLID && !inBox(b, x, z)) all.push([i, x < mid ? 0 : 1]); });
+  const near = all.filter(q => q[1] === side), to = near.length ? near : all;
+  for (const [i] of to) { g.h[i] += vol / AREA / to.length; if (g.kind[i] === PAVED) g.tot += vol / to.length; }
+  soil(g, ...wide);
+}
+
+const inBox = (b, x, z) => x >= b[0] && x < b[2] && z >= b[1] && z < b[3];
+const SOLID = 1, PAVED = 2;
+function newRound(y, tool, seed) {
+  const Y = YARDS[y], nx = Math.round(Y.w / CELL), nz = Math.round(Y.d / CELL);
+  const g = { y, tool, seed: seed || 1, nx, nz, h: new Float32Array(nx * nz), kind: new Uint8Array(nx * nz), load: 0, side: 1,
+    x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, over: null,
+    fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, found: 0, extra: 0, slip: new Map(), shove: 0, row: 0,
+    roofs: autos(Y).map(() => new Array(ROOFX * ROOFZ).fill(1)), brush: -1, washed: 0, told: false };
+  for (let j = 0, i = 0; j < nz; j++) for (let k = 0; k < nx; k++, i++) {
+    const x = (k + 0.5) * CELL, z = (j + 0.5) * CELL;
+    g.kind[i] = Y.solid.some(s => inBox(s.slice(1), x, z)) ? SOLID : Y.paved.some(b => inBox(b, x, z)) ? PAVED : 0;
+    if (g.kind[i] !== SOLID) g.h[i] = Y.depth * (1 + 0.12 * Math.sin(x * 1.7 + seed) * Math.cos(z * 1.3 - seed));
+  }
+  if (Y.hard) { g.hard = new Float32Array(nx * nz); for (const b of Y.hard) cellsIn(g, b, i => { if (g.kind[i] === PAVED) g.hard[i] = 1; }); }
+  // Cars: ph 0 on its way later, 1 coming, 2 standing, 3 leaving, 4 gone; s: metres from its place; t: the wait left.
+  g.cars = (Y.cars || []).map(q => { if (!q.visit) cellsIn(g, q.box, i => { g.h[i] = 0; }); return { ph: q.visit ? 0 : 2, s: q.visit ? Y.d + 6 - q.box[1] : 0, t: -1 }; });
+  solids(g); hide(g);
+  measure(g); g.tot = g.left; soil(g, 0, 0, Y.w, Y.d);
+  return g;
+}
+// The cells whose middle is in a box.
+function cellsIn(g, b, f) { for (let i = 0; i < g.h.length; i++) if (inBox(b, (i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL)) f(i); }
+// What stops the worker now: the yard's things, and the cars where they are.
+function solids(g) {
+  const Y = YARDS[g.y];
+  g.solid = Y.solid.map(s => s.slice(1));
+  g.cars.forEach((q, i) => { if (q.ph > 0 && q.ph < 4) { const b = Y.cars[i].box; g.solid.push([b[0], b[1] + q.s, b[2], b[3] + q.s]); } });
+}
+// Where the finds lie comes from the seed alone: the yard's own thing first, then two coins.
+function hide(g) {
+  let r = g.seed * 7919 + 13; const Y = YARDS[g.y], rnd = () => (r = (r * 16807 + 11) % 2147483647) / 2147483647;
+  g.finds = [];
+  for (let n = 0; n < 4000 && g.finds.length < 3; n++) {
+    const x = rnd() * Y.w, z = rnd() * Y.d;
+    if (kindAt(g, x, z) === PAVED && !(Y.cars || []).some(q => !q.visit && inBox(q.box, x, z)) && Math.hypot(x - Y.start[0], z - Y.start[1]) > 3 && g.finds.every(f => Math.hypot(x - f[0], z - f[1]) > 3)) g.finds.push([x, z]);
+  }
+}
+const cellAt = (g, x, z) => x < 0 || z < 0 || x >= g.nx * CELL || z >= g.nz * CELL ? -1 : Math.floor(z / CELL) * g.nx + Math.floor(x / CELL);
+const kindAt = (g, x, z) => { const i = cellAt(g, x, z); return i < 0 ? SOLID : g.kind[i]; };
+const share = g => (g.tot > 0 ? clamp(1 - g.left / g.tot, 0, 1) : 1);
+// The snow still to clear: what lies on the paved area and what the tool holds.
+function measure(g) { let s = 0; for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED) s += g.h[i]; g.left = s * AREA + g.load; }
+const allSnow = g => { let s = 0; for (const v of g.h) s += v; return s * AREA + g.load; };
+// The part of the yard whose snow changed, for the picture; it clears the box when it has drawn it.
+function soil(g, x0, z0, x1, z1) {
+  const d = g.dirty;
+  g.dirty = d ? [Math.min(d[0], x0), Math.min(d[1], z0), Math.max(d[2], x1), Math.max(d[3], z1)] : [x0, z0, x1, z1];
+}
+// The cells inside a turned box: u forward, v to the side of angle a.
+function cells(g, x, z, a, u0, u1, v0, v1, f) {
+  const s = Math.sin(a), c = Math.cos(a), r = Math.hypot(Math.max(-u0, u1), Math.max(-v0, v1)) + CELL;
+  const k0 = Math.max(0, Math.floor((x - r) / CELL)), k1 = Math.min(g.nx - 1, Math.floor((x + r) / CELL));
+  const j0 = Math.max(0, Math.floor((z - r) / CELL)), j1 = Math.min(g.nz - 1, Math.floor((z + r) / CELL));
+  for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
+    const dx = (k + 0.5) * CELL - x, dz = (j + 0.5) * CELL - z, u = dx * s + dz * c, v = dx * c - dz * s;
+    if (u >= u0 && u <= u1 && v >= v0 && v <= v1) f(j * g.nx + k);
+  }
+}
+// Spreads snow evenly over the cells that may take it; false when there are none.
+function put(g, vol, x, z, a, box, ok) {
+  const to = []; cells(g, x, z, a, ...box, i => { if (g.kind[i] !== SOLID && (!ok || ok(i))) to.push(i); });
+  for (const i of to) g.h[i] += vol / AREA / to.length;
+  return to.length > 0;
+}
+// Spreads snow over the same kind of cells only up to TOP, the lowest get the most; tells what did not fit.
+function fill(g, vol, x, z, a, box, ok) {
+  const to = []; let room = 0;
+  cells(g, x, z, a, ...box, i => { if (g.kind[i] !== SOLID && g.h[i] < TOP && (!ok || ok(i))) { to.push(i); room += (TOP - g.h[i]) * AREA; } });
+  const part = room > 0 ? Math.min(1, vol / room) : 0;
+  for (const i of to) g.h[i] += (TOP - g.h[i]) * part;
+  return Math.max(0, vol - room * part);
+}
+// Steep snow slides to its neighbours. A bank beside the paving stands steeper, until it is too tall: see slide().
+function slump(g, x, z, r) {
+  const k0 = Math.max(0, Math.floor((x - r) / CELL)), k1 = Math.min(g.nx - 1, Math.floor((x + r) / CELL));
+  const j0 = Math.max(0, Math.floor((z - r) / CELL)), j1 = Math.min(g.nz - 1, Math.floor((z + r) / CELL));
+  ease(g, k0, k1, j0, j1);
+  soil(g, x - r - CELL, z - r - CELL, x + r + CELL, z + r + CELL);
+}
+function ease(g, k0, k1, j0, j1) {   // the most snow that moved from one cell
+  let most = 0;
+  for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) {
+    const i = j * g.nx + k;
+    if (g.h[i] <= SLOPE) continue;
+    for (const [dk, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (k + dk < 0 || k + dk >= g.nx || j + dj < 0 || j + dj >= g.nz) continue;
+      const q = i + dk + dj * g.nx;
+      if (g.kind[q] === SOLID) continue;
+      if (g.kind[q] === PAVED && g.kind[i] !== PAVED) { if (g.h[i] - g.h[q] > TALL && !g.slip.has(i)) g.slip.set(i, 0); continue; }
+      const d = (g.h[i] - g.h[q] - SLOPE) / 4;
+      if (d > 0) { g.h[i] -= d; g.h[q] += d; if (d > most) most = d; }
+    }
+  }
+  return most;
+}
+// Heaps go on settling after the tool has left: some rows each step, the whole yard about three times a second.
+// g.sunk: the rows to draw again, apart from g.dirty, so that the yard between them is left alone.
+const ROWS = 5;
+function settling(g) {
+  const j = g.row, j1 = Math.min(g.nz, j + ROWS); g.row = j1 < g.nz ? j1 : 0;
+  if (ease(g, 0, g.nx - 1, j, j1 - 1) > 0.002) g.sunk = [0, Math.min(g.sunk ? g.sunk[1] : 1e9, (j - 1) * CELL), g.nx * CELL, Math.max(g.sunk ? g.sunk[3] : 0, (j1 + 1) * CELL)];
+}
+
+// The banks that are too tall: each first stands a moment, and is saved if it is shoved away in time.
+// Then it runs onto the paving, and the snow behind it follows.
+function slide(g) {
+  for (const [i, age] of g.slip) {
+    const k = i % g.nx, to = [k + 1 < g.nx ? i + 1 : -1, k ? i - 1 : -1, i + g.nx, i - g.nx].filter(q => g.kind[q] === PAVED && g.h[i] - g.h[q] > (age < WARN ? TALL : SLOPE + 0.02));
+    if (!to.length || g.h[i] <= REST + 0.02) { g.slip.delete(i); continue; }
+    const x = (k + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL;
+    g.slip.set(i, age + STEP);
+    if (age < WARN) continue;
+    if (age - STEP < WARN) { const q = to[0]; g.fx.push(['valuu', x, z, (q % g.nx + 0.5) * CELL - x, (Math.floor(q / g.nx) + 0.5) * CELL - z]); }
+    for (const q of to) { const d = Math.min(g.h[i] - REST, g.h[i] - g.h[q] - SLOPE) * 0.12 / to.length; if (d > 0) { g.h[i] -= d; g.h[q] += d; } }
+    slump(g, x, z, 0.8);
+  }
+}
+// How far a place is from the paving.
+const away = (g, x, z) => Math.min(...YARDS[g.y].paved.map(b => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]))));
+
+// ---- Where the worker and the tool fit ----
+// The points that may not go into a thing: the body, and the tool's edge from end to end.
+function points(tool, x, z, a) {
+  const T = TOOLS[tool], s = Math.sin(a), c = Math.cos(a), r = T.drive ? 0.5 : 0.28, out = [[x, z, r]];
+  if (T.drive) out.push([x - s * 0.7, z - c * 0.7, r]);
+  const n = Math.ceil(T.w / 0.4);
+  for (let i = 0; i <= n; i++) { const v = (i / n - 0.5) * (T.w - 0.1); out.push([x + s * T.reach + c * v, z + c * T.reach - s * v, 0.05]); }
+  return out;
+}
+function push(g, tool, x, z, a) {   // how far, and where to, the deepest point must move; null: it fits
+  let far = 1e-6, out = null;
+  const W = g.nx * CELL, D = g.nz * CELL;
+  const take = (d, dx, dz) => { if (d > far) { far = d; out = [dx * d, dz * d]; } };
+  for (const [px, pz, r] of points(tool, x, z, a)) {
+    take(r - px, 1, 0); take(px + r - W, -1, 0); take(r - pz, 0, 1); take(pz + r - D, 0, -1);
+    for (const b of g.solid) {
+      if (px <= b[0] - r || px >= b[2] + r || pz <= b[1] - r || pz >= b[3] + r) continue;
+      const w = [[px - b[0] + r, -1, 0], [b[2] + r - px, 1, 0], [pz - b[1] + r, 0, -1], [b[3] + r - pz, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+      take(...w);
+    }
+  }
+  return out;
+}
+function settle(g, tool, x, z, a) {
+  for (let i = 0; i < 6; i++) { const p = push(g, tool, x, z, a); if (!p) return [x, z]; x += p[0]; z += p[1]; }
+  return push(g, tool, x, z, a) ? null : [x, z];
+}
+
+// ---- One step ----
+function step(g, ix, iz) {
+  if (g.over) return;
+  const T = TOOLS[g.tool], m = Math.min(1, Math.hypot(ix, iz)), full = T.cap ? Math.min(1.3, g.load / T.cap) : 0;
+  if (m > 0) g.t += STEP; else if (g.t > 0) g.t += STEP;   // the clock starts with the first move
+  const s = Math.sin(g.a), c = Math.cos(g.a), under = kindAt(g, g.x, g.z);
+  let want = 0, turn = 0;
+  if (m > 0) {
+    const off = wrap(Math.atan2(ix, iz) - g.a);
+    if (T.drive) { if (Math.abs(off) > 2.1) g.back = true; else if (Math.abs(off) < 1.7) g.back = false; } else g.back = false;
+    const o = g.back ? wrap(off + Math.PI) : off;
+    want = T.speed * m * (g.back ? -0.7 : 1) * (T.drive ? Math.max(0.35, Math.cos(o)) : Math.max(0, Math.cos(o)));
+    turn = clamp(o, -T.turn * STEP, T.turn * STEP) * (T.drive ? Math.min(1, Math.abs(g.v) / 1.2) : 1);
+  }
+  want *= (1 - T.weigh * full) * (under === PAVED ? 1 : 0.65);
+  if (T.toss) want *= 1 - Math.min(T.drive ? 0.15 : 0.45, g.toss * 9);   // deep snow slows a blower
+  if (g.grind) want *= 0.6;
+  want *= 1 - 0.5 * Math.min(1, g.shove / T.w * 3);   // a bank is heavy to shove
+  g.v += clamp(want - g.v, -14 * STEP, (T.drive ? 6 : 11) * STEP);
+  const a = wrap(g.a + turn), x = g.x + s * g.v * STEP, z = g.z + c * g.v * STEP;
+  // Turned if it fits, else straight on; a place too far off is no place.
+  const fit = q => { const at = settle(g, g.tool, x, z, q), d = at ? Math.hypot(at[0] - g.x, at[1] - g.z) : 1; return d < 0.3 ? [...at, q, d] : null; }, to = fit(a) || fit(g.a);
+  if (to) { [g.x, g.z, g.a] = to; g.v = clamp(g.v, -to[3] / STEP - 0.6, to[3] / STEP + 0.6); } else g.v = 0;
+  dig(g, T);
+  settling(g);
+  slide(g);
+  seek(g);
+  events(g);
+  measure(g);
+  const got = g.tot - g.left;
+  if (got > g.best) { g.best = got; const e = Math.floor(g.best * PAY.snow); if (e > g.paid) { g.fx.push(['raha', e - g.paid]); g.paid = e; } }
+  if (g.brush < 0 && share(g) >= CLEAN && calm(g)) finish(g);
+}
+// Where a blower throws, as a direction on the ground. g.side: 1 the machine's left, 0 forward, -1 its right, and all between.
+const toward = g => { const q = g.a + g.side * Math.PI / 2; return [Math.sin(q), Math.cos(q)]; };
+// Turns the pipe toward a direction on the ground. It cannot throw backward: it stops at the nearer side, and
+// straight behind it stays on the side it is on, so it does not jump to and fro.
+function point(g, x, z) {
+  const off = wrap(Math.atan2(x, z) - g.a), w = Math.abs(off);
+  g.side = w > 2.6 && g.side ? Math.sign(g.side) : clamp(off / (Math.PI / 2), -1, 1);
+}
+function dig(g, T) {
+  const s = Math.sin(g.a), c = Math.cos(g.a), bx = g.x + s * T.reach, bz = g.z + c * T.reach, half = T.w / 2 + 0.06;
+  let got = 0; g.grind = 0;
+  if (!g.back) cells(g, bx, bz, g.a, -0.22, 0.2, -half, half, i => {
+    if (g.hard && g.hard[i] > 0) { g.hard[i] -= T.bite * STEP; g.grind++; return; }   // packed: break it first
+    if (g.kind[i] === PAVED && g.h[i] > 0) { got += g.h[i] * AREA; g.h[i] = 0; }
+  });
+  // Off the paving the tool shoves the bank along, or a blower throws it, but only farther from the paving.
+  g.toss = g.shove = 0;
+  const [tx, tz] = T.toss ? toward(g) : [s, c]; let far = T.toss || 0.8;
+  if (T.toss) while (far > 0.5 && kindAt(g, bx + far * tx, bz + far * tz) === SOLID) far -= 0.5;
+  const lx = bx + far * tx, lz = bz + far * tz;
+  if (!g.back && g.v > 0.1 && kindAt(g, bx, bz) === 0 && away(g, lx, lz) > away(g, bx, bz) + 0.25) {
+    const from = []; cells(g, bx, bz, g.a, -0.22, 0.2, -half, half, i => { if (g.kind[i] === 0 && g.h[i] > KEEP) from.push(i); });
+    const sum = from.reduce((n, i) => n + g.h[i] - KEEP, 0) * AREA, off = i => g.kind[i] === 0;
+    if (sum > 0) {   // what does not fit ahead stays where it was
+      const stay = T.toss ? 0 : fill(g, sum, bx, bz, g.a, [0.2, 0.8, -half, half], i => off(i) && !from.includes(i)) / sum;
+      for (const i of from) g.h[i] = KEEP + (g.h[i] - KEEP) * stay;
+      if (T.toss) got += sum; else g.shove = sum * (1 - stay);
+    }
+  }
+  if (T.toss) {
+    g.toss = got;
+    if (got > 0) { const over = fill(g, fill(g, got, lx, lz, 0, [-0.5, 0.5, -0.5, 0.5]), lx, lz, 0, [-1.5, 1.5, -1.5, 1.5]); if (over > 0 && !put(g, over, lx, lz, 0, [-0.5, 0.5, -0.5, 0.5])) g.load += over; slump(g, lx, lz, 1.5); g.land = [lx, lz]; }
+    if (g.load > 0 && put(g, g.load, bx, bz, g.a, [0, 0.6, -half, half])) g.load = 0;   // left from a tight spot
+  } else {
+    g.load += got;
+    if (g.load > T.cap) {   // over the edges, half to each side when both have room
+      const more = g.load - T.cap, L = [-0.2, 0.25, half, half + 0.35], R = [-0.2, 0.25, -half - 0.35, -half], room = b => put(g, 0, bx, bz, g.a, b);
+      const l = room(L), r = room(R);
+      if (l || r) { if (l) put(g, more / (r ? 2 : 1), bx, bz, g.a, L); if (r) put(g, more / (l ? 2 : 1), bx, bz, g.a, R); g.load = T.cap; g.spill = more; }
+    }
+    if (g.load > 0 && kindAt(g, bx, bz) === 0) {
+      const out = Math.min(g.load, T.cap * 5 * STEP), box = [0, 0.7 + T.cap * 0.25, -half, half], off = i => g.kind[i] === 0;
+      // Low places first; a full tool always gets empty, so nobody is stuck with it.
+      if (put(g, 0, bx, bz, g.a, box, off)) { put(g, fill(g, fill(g, out, bx, bz, g.a, box, off), bx, bz, g.a, [-0.5, 3, -half - 1, half + 1], off), bx, bz, g.a, box, off); g.load -= out; if (g.load < 1e-6) { g.h[cellAt(g, bx, bz)] += g.load / AREA; g.load = 0; g.fx.push(['kasa']); } }
+    }
+  }
+  slump(g, bx, bz, half + 1);
+}
+// A find comes to light when the snow over it is gone and the worker is near.
+function seek(g) {
+  g.finds.forEach(([x, z], n) => {
+    if (g.found >> n & 1 || Math.hypot(x - g.x, z - g.z) > 3 || g.h[cellAt(g, x, z)] > SEEN) return;
+    g.found |= 1 << n; g.fx.push(['loyto', n, x, z]);
+  });
+}
+// New snow for the yard: it counts as snow to clear, so it pays too.
+function fall(g, box, deep) {
+  let n = 0;
+  for (let i = 0; i < g.h.length; i++) {
+    if (g.kind[i] === SOLID || !inBox(box, (i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL)) continue;
+    g.h[i] += deep; if (g.kind[i] === PAVED) n++;
+  }
+  g.tot += n * AREA * deep; soil(g, ...box);
+}
+const TRUCK = 5;   // seconds the plough truck takes to pass; the bank lands as it goes by
+function events(g) {
+  const Y = YARDS[g.y], p = share(g);
+  if (Y.falls && g.fallen < Y.falls && p < 0.7 && g.t > 0) { const d = Y.falls / 100 * STEP; g.fallen += d; fall(g, [0, 0, Y.w, Y.d], d); }
+  if (Y.roof && g.roof < 0 && p > 0.35) { g.roof = 0; g.fx.push(['katto']); }
+  if (Y.roof && g.roof >= 0 && g.roof < 3) { g.roof += STEP; if (g.roof >= 3) { fall(g, Y.roof, 0.3); g.fx.push(['kattolumi']); } }
+  if (Y.mouth && g.plough < 0 && p > 0.6) { g.plough = 0; g.fx.push(['aura']); }
+  if (Y.wind) {
+    if (g.blow <= 0 && g.gusts < Y.wind.length && g.t > GUST * (g.gusts + 1) && p < 0.85) { g.blow = BLOW; g.fx.push(['tuuli']); }
+    if (g.blow > 0) { g.blow -= STEP; fall(g, Y.wind[g.gusts], 0.13 * STEP / BLOW); if (g.blow <= 0) { g.blow = 0; g.gusts++; } }
+  }
+  if (!g.told && p > 0.6 && (!Y.mouth || g.plough >= TRUCK) && g.roofs.some((q, n) => !moving(g, n) && dirty(g, n))) { g.told = true; g.fx.push(['autolumessa']); }
+  if (g.cars.length) traffic(g, p);
+  if (g.plough >= 0 && g.plough < TRUCK) { const was = g.plough; g.plough += STEP; if (was < TRUCK / 2 && g.plough >= TRUCK / 2) { fall(g, Y.mouth, 0.34); g.fx.push(['valli']); } }
+}
+const GUST = 22, BLOW = 3, STAY = 8;   // seconds: between gusts, a gust, a visitor's stop
+function traffic(g, p) {
+  const Y = YARDS[g.y], me = points(g.tool, g.x, g.z, g.a);
+  g.cars.forEach((q, i) => {
+    const C = Y.cars[i], b = C.box, n = g.roofs.length - g.cars.length + i, roof = snowOn(g.roofs[n]);
+    if (q.ph === 0 && p > C.at) { q.ph = 1; g.fx.push(['autotulee']); }
+    if (q.ph === 2 && g.brush !== n) {   // under the brush it waits
+      if (q.t < 0) { if (p > C.at) { q.t = 2; g.fx.push(['autolahtee', roof]); } }
+      else if ((q.t -= STEP) <= 0) { q.ph = 3; if (!C.visit && roof > 0) { fall(g, b, 0.28 * roof); g.fx.push(['autolumi', i]); } }
+    }
+    if (q.ph !== 1 && q.ph !== 3) return;
+    const to = q.ph === 1 ? Math.max(0, q.s - 5 * STEP) : q.s + 5 * STEP;
+    // The worker is right ahead of it: it waits.
+    const z0 = q.ph === 1 ? b[1] + to - 0.6 : b[3] + q.s, z1 = q.ph === 1 ? b[1] + q.s : b[3] + to + 0.6;
+    if (me.some(([x, z, r]) => x > b[0] - r && x < b[2] + r && z > z0 - r && z < z1 + r)) { if (!q.hoot) { q.hoot = 1; g.fx.push(['tuut']); } return; }
+    q.hoot = 0; q.s = to;
+    if (q.ph === 1 && to === 0) { q.ph = 2; q.t = STAY; }
+    if (q.ph === 3 && to > Y.d + 6 - b[1]) q.ph = 4;
+  });
+  solids(g);
+}
+// Nothing more is on its way: a round never ends under a truck, a sliding roof or bank, a gust or a car.
+const calm = g => !g.slip.size && (!YARDS[g.y].mouth || g.plough >= TRUCK) && (!YARDS[g.y].roof || g.roof >= 3) && g.blow <= 0 && g.cars.every(q => q.ph === 4);
+function finish(g) {
+  if (g.over || share(g) < DONE || !calm(g)) return;
+  const Y = YARDS[g.y], clean = share(g) >= CLEAN, fast = clean && g.t <= Y.par, base = g.best * PAY.snow;
+  g.over = { base: g.paid, clean: clean ? Math.round(base * PAY.clean) : 0, fast: fast ? Math.round(base * PAY.fast) : 0, stars: 1 + clean + fast, cars: g.washed };
+  g.fx.push(['valmis']);
+}
+// Another tool in the hands: what the old one held falls on the spot. False when it does not fit here.
+function swap(g, tool) {
+  if (tool === g.tool) return true;
+  const at = settle(g, tool, g.x, g.z, g.a); if (!at || Math.hypot(at[0] - g.x, at[1] - g.z) > 1.5) return false;
+  const T = TOOLS[g.tool];
+  if (g.load > 0) { if (!put(g, g.load, g.x + Math.sin(g.a) * T.reach, g.z + Math.cos(g.a) * T.reach, g.a, [-0.4, 0.4, -0.5, 0.5])) return false; g.load = 0; soil(g, g.x - 3, g.z - 3, g.x + 3, g.z + 3); }
+  g.tool = tool; g.x = at[0]; g.z = at[1]; g.v = 0; g.back = false;
+  return true;
+}
+// The nearest snow left, for the arrow near the end.
+function nearest(g) {
+  let to = null, best = 1e9;
+  for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && g.h[i] > SEEN) {
+    const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL, d = Math.hypot(x - g.x, z - g.z) - Math.min(1, g.h[i] * 4);
+    if (d < best) { best = d; to = [x, z]; }
+  }
+  return to;
+}
+
+// ---- A round under way, as text: heights in half millimetres, two bytes each ----
+const SAVED = ['y', 'tool', 'seed', 'load', 'side', 'x', 'z', 'a', 't', 'tot', 'best', 'paid', 'plough', 'roof', 'fallen'];
+const LATER = ['gusts', 'blow', 'found', 'extra', 'washed'];   // since v3 and v5; an older round has none of them
+function pack(g) {
+  if (g.over) return null;
+  let s = ''; for (const v of g.h) { const n = clamp(Math.round(v * 2000), 0, 65535); s += String.fromCharCode(n >> 8, n & 255); }
+  const o = { h: btoa(s) }; for (const k of SAVED.concat(LATER)) o[k] = g[k];
+  o.cars = g.cars.map(q => [q.ph, q.s, q.t]);
+  o.roofs = g.roofs.map(q => q.map(v => Math.ceil(v * 9)).join(''));   // a digit for each square
+  if (g.hard) o.hard = btoa(Array.from(g.hard, v => String.fromCharCode(clamp(Math.ceil(v * 200), 0, 200))).join(''));
+  return o;
+}
+function unpack(o) {
+  try {
+    if (!o || !YARDS[o.y] || !TOOLS[o.tool] || SAVED.some(k => !Number.isFinite(o[k]))) return null;
+    const g = newRound(o.y, o.tool, o.seed), s = atob(o.h);
+    if (s.length !== g.h.length * 2) return null;
+    for (const k of SAVED) g[k] = o[k];
+    for (const k of LATER) if (Number.isFinite(o[k])) g[k] = o[k];
+    if (g.cars.length) { if (o.cars.length !== g.cars.length || o.cars.some(q => q.length !== 3 || !q.every(Number.isFinite))) return null; g.cars = o.cars.map(([ph, s, t]) => ({ ph, s, t })); solids(g); }
+    g.roofs = g.roofs.map((q, n) => { const t = Array.isArray(o.roofs) ? String(o.roofs[n]) : ''; return t.length === q.length && /^\d+$/.test(t) ? Array.from(t, v => v / 9) : q; });
+    if (g.hard) { const d = atob(o.hard); if (d.length !== g.hard.length) return null; for (let i = 0; i < d.length; i++) g.hard[i] = d.charCodeAt(i) / 200; }
+    for (let i = 0; i < g.h.length; i++) g.h[i] = g.kind[i] === SOLID ? 0 : (s.charCodeAt(i * 2) * 256 + s.charCodeAt(i * 2 + 1)) / 2000;
+    if (push(g, g.tool, g.x, g.z, g.a)) return null;
+    measure(g);
+    return g;
+  } catch (e) { return null; }
+}

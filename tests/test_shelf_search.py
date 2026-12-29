@@ -208,7 +208,7 @@ def test_recently_played_shows_the_games_this_phone_opened(site, context):
     page.wait_for_url("**/games/orava/v2/")
     page.click("#ai-pelit-back")
     page.click("#ai-pelit-takaisin")
-    page.wait_for_url(f"{site.url}#/orava")
+    page.wait_for_url(f"{site.url}orava")
     page.click("a.back")
     page.wait_for_selector(".recent-games")
     assert page.eval_on_selector_all(".recent", "ts => ts.map(t => t.dataset.slug)") == ["orava", "aita"]

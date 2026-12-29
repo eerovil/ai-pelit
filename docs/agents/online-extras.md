@@ -27,6 +27,8 @@ high-score lists (#25), then play counts (#26).
   spaces, #380): the server keeps such names off `/yllapito/` and out of the spam limits, and
   deletes them, with their scores and friends, a day after they were made (`isTestName()` in
   `server/api.js`).
+- **The admin's phone** is one that has saved the key on `/yllapito/`; only there the shelf's header shows
+  the ⚙️ link to that page (`showAdminLink()` in `public/app.js`, #1073).
 - **Several phones, one player (#757).** On `/yllapito/` the admin joins two players ("Yhdistä",
   then "Tähän"): both phones then have one nickname and the better score of the two on every list.
   A joined phone keeps its own id; the `devices` table says which player it means, and
@@ -35,8 +37,16 @@ high-score lists (#25), then play counts (#26).
   `adminJoin()`. What a game saves (levels, progress) follows too: "Saves on several phones" below.
 - **Play counts.** `back.js` sends `POST /api/plays` once each time a version opens, and the
   shelf shows each game's all-time total from `GET /api/plays` (#26), whose `recent`, the last seven
-  days, goes into the default order with the latest updates (#1058). Anonymous: only game,
-  version, day and a number are kept. A game needs nothing to be counted.
+  days, goes into the default order with the latest updates (#1058). The counts hold
+  only game, version, day and a number, and no public route says more. A game needs nothing to be counted.
+- **Who plays (#1065, Eero's choice).** For the admin only: `/yllapito/` shows who plays now and who
+  played in the last 30 days (`GET /api/admin/playing`), by nickname or, without one, by a lasting tag
+  ("Nimetön a3f2"), with the phone type and rough town. `back.js` sends the phone's secret player id
+  with each play and "still here" (making one when the phone has none); `phones` and `phone_plays`
+  keep it as the phone sent it, and the read looks up the player through `devices`, so `adminJoin()`
+  has nothing to move. The IP address is never stored. Never put any of this on a public route, an
+  issue or a pull request. Test names and headless browsers are left out: a live check that must see
+  itself there needs an ordinary user agent and no "Testi" name.
 
 - **Outfits (#158).** A version whose player has a figure to dress opts in with
   `<script src="../../../outfits.js" data-game="<slug>"></script>` before its own script, calls
@@ -115,8 +125,18 @@ high-score lists (#25), then play counts (#26).
 - A schema change is a new `migrations/<NNNN>_<what>.sql`. Apply it with
   `python3 scripts/cloudflare_setup.py` (needs `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID`; on this host they are in `~/.local/share/ruokalista/cloudflare.env`)
-  once review has passed, right before the change merges: nothing in CI applies it, a merge deploys
-  at once, and the code still live must keep working on the changed schema. It also binds `DB` and `ADMIN_KEY` on the Pages project; the
+  yourself: nothing in CI does, and the deck merges and deploys by itself once review passes, so new
+  code can go live before its tables (#1065).
+  - One that only adds what the live code ignores (a new table, an index on a new table, a new
+    nullable column) goes in before you report Ready, once `npm test` passes on it and, on a
+    draft-only Work, Eero has said go ahead (his choice, #1065). Check the tables in production and
+    preview, check that the live site still answers, and say in the pull request that it is applied.
+    From then on the file never changes: a fix after review is the next migration.
+  - Any other (it changes, renames, fills or deletes something that exists, or adds a rule or index
+    to an existing table) is never applied before review. Before you report Ready, ask Eero how to time it with
+    the merge.
+
+  The code still live must keep working on the changed schema either way. The script also binds `DB` and `ADMIN_KEY` on the Pages project; the
   admin key is kept in `~/.local/share/ai-pelit/admin-key`.
 - `npm test` (Node 22) runs `server/api.js` on SQLite with the migrations. To try the real thing,
   deploy a preview: `npx wrangler pages deploy _site --project-name ai-pelit --branch <branch>`

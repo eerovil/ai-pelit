@@ -55,6 +55,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   there with its issue. An event version needs nothing for Ottelu any more; the events' code for
   its frame stays as history.
 
+Before asking for a go-ahead on a draft, watch it being played, and fix weak difficulty, pacing and
+realism first.
+
 How to make a game that plays well (controls, difficulty, saves, layout, tests), from what Eero
 asked to change in past versions: [docs/making-games.md](../making-games.md). Read it before you
 start a new game or version. Its "Phone gotchas" list is what only showed on a real phone: when you

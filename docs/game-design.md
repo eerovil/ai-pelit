@@ -50,6 +50,16 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Points teach the player how to play.** Whatever scores is what people do, so score the fun and
   skilful way. Yöajo v4: nothing rewarded the high beams and a dangerous overtake gave points, so
   one was ignored and the other paid off. Look for the dullest way to win and close it.
+- **Aim while moving: a second stick, not a button that steps.** Lumikola v6: Eero wanted the snow blower's pipe turned
+  steplessly while driving. The stick points where the snow flies on the screen, its bright half shows what is allowed.
+- **An optional job pays on the round's bill, not at once.** Lumikola v5: brushing a car takes seconds, so paid
+  at once, "brush, start again" would have earned more than clearing the yard.
+- **One walking job, and a close-up for each job of the hands.** Kotipuuhat v1: vacuuming and mopping are done by walking,
+  while beating a rug, folding, wiping and the dishwasher each open a picture of their own beside the thing, with one
+  gesture that looks like the real one. The game stands still meanwhile, so nothing is lost by taking one's time.
+- **A tool never does another tool's job, not even in two passes.** Kotipuuhat v2: the mop turned crumbs into stains and
+  then took the stains, so Eero never needed the vacuum. A small cost (a star, a warning shown once) does not close such
+  a way round. Test each tool alone over everything, twice, and see that the other tool's work is still there.
 - **Give a control its full range.** Minigolf v3: a really soft putt could not be hit at all.
 
 ## The first 30 seconds
