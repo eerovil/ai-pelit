@@ -121,9 +121,9 @@ function play(fresh) {
 }
 function events_() {
   const g = game;
-  for (const [f, a] of g.fx.splice(0)) {
+  for (const [f, a, b] of g.fx.splice(0)) {
     if (f === 'kaatuu') { sfx('narina', 0.3, 0.8); letGo(); learn('kaato'); }
-    if (f === 'kaatui') { const t = g.trees[a], leaf = { koivu: ['#b9c94c', '#d8c13f'], kuusi: ['#2f5d3f', '#4a7f58'], manty: ['#4f7a4a', '#5d8a52'] }[t.k]; sfx('tomahdys', 0.45, 0.7); sfx('ruoho', 0.25, 0.7); for (let i = 0; i < 6; i++) G3D.puff(14, t.tx + Math.sin(t.a) * (i * 0.6 - 0.6), 0.5, t.tz + Math.cos(t.a) * (i * 0.6 - 0.6), { wide: 2, wild: 2.4, vy: 1.8, life: 1.3, size: 1.6, colors: leaf }); keep(); if (wanted(g) > 0 && learnt('ajo')) tell('Kaatui!', wanted(g) === 1 ? 'Vielä yksi puu' : 'Vielä ' + wanted(g) + ' puuta', 2); else if (!learnt('ajo')) tell('Kaatui!', wanted(g) > 0 ? 'Vielä yksi, sitten haetaan traktori' : 'Hae traktori ja aja rungon viereen', 3.5); }
+    if (f === 'kaatui') { G3D.thud(g.trees[a]); const t = g.trees[a], leaf = { koivu: ['#b9c94c', '#d8c13f'], kuusi: ['#2f5d3f', '#4a7f58'], manty: ['#4f7a4a', '#5d8a52'] }[t.k]; sfx('tomahdys', 0.45, 0.7); sfx('ruoho', 0.25, 0.7); for (let i = 0; i < 6; i++) G3D.puff(14, t.tx + Math.sin(t.a) * (i * 0.6 - 0.6), 0.5, t.tz + Math.cos(t.a) * (i * 0.6 - 0.6), { wide: 2, wild: 2.4, vy: 1.8, life: 1.3, size: 1.6, colors: leaf }); keep(); if (wanted(g) > 0 && learnt('ajo')) tell('Kaatui!', wanted(g) === 1 ? 'Vielä yksi puu' : 'Vielä ' + wanted(g) + ' puuta', 2); else if (!learnt('ajo')) tell('Kaatui!', wanted(g) > 0 ? 'Vielä yksi, sitten haetaan traktori' : 'Hae traktori ja aja rungon viereen', 3.5); }
     if (f === 'konkelo') { sfx('puu', 0.35, 0.7); tell('Puu jäi konkeloon', 'Napauta ja tönäise se alas', 3); }
     if (f === 'tönäisy') sfx('puu', 0.25, 0.8 + Math.random() * 0.2);
     if (f === 'jumi') { sfx('narina', 0.25, 0.6); tell('Terä jumittaa', 'Paina vähän kevyemmin', 1.6); }
@@ -132,13 +132,13 @@ function events_() {
     if (f === 'kuoppa') sfx('lasku', clamp(a * 0.06, 0.05, 0.25), 0.7);
     if (f === 'putosi') { sfx('tomahdys', 0.35, 0.8); tell('Runko putosi!', 'Aja kuoppien yli hiljaa. Voit lastata sen uudelleen.', 3.5); keep(); }
     // The finger is lifted between logs, so a stroke that runs over does not start the next cut in a wrong place.
-    if (f === 'pölkky') { sfx('tomahdys', 0.25, 1.2); hand = null; cheer(a > 0.97 ? 'Tasan!' : a > 0.6 ? 'Melkein tasan' : g.logs[g.logs.length - 1].len > T_ ? 'Pitkä pölkky' : 'Lyhyt pölkky', HORSE[0] - 0.3, 1.2, HORSE[1], a > 0.97 ? '#ffd23f' : '#fff'); learn('pölkky'); if (a > 0.97) sfx('onnistui', 0.12, 1.2); }
+    if (f === 'pölkky') { G3D.cutOff(); sfx('tomahdys', 0.25, 1.2); hand = null; cheer(a > 0.97 ? 'Tasan!' : a > 0.6 ? 'Melkein tasan' : g.logs[g.logs.length - 1].len > T_ ? 'Pitkä pölkky' : 'Lyhyt pölkky', HORSE[0] - 0.3, 1.2, HORSE[1], a > 0.97 ? '#ffd23f' : '#fff'); learn('pölkky'); if (a > 0.97) sfx('onnistui', 0.12, 1.2); }
     if (f === 'pätkitty') { sfx('onnistui', 0.25); if (!g.at) { letGo(); tell('Rungot on pätkitty!', 'Seuraavaksi pilkotaan', 2.5); } keep(); }
-    if (f === 'halki') { sfx('puu', 0.4, 0.9 + Math.random() * 0.2); sfx('naksu', 0.2, 0.7); G3D.puff(9, BLOCK[0], TOP, BLOCK[1], { wild: 2.2, vy: 1.4, life: 0.7, size: 0.7, colors: ['#ecc98f', '#dcae6c'] }); }
+    if (f === 'halki') { G3D.shake(0.03); sfx('puu', 0.4, 0.9 + Math.random() * 0.2); sfx('naksu', 0.2, 0.7); G3D.puff(9, BLOCK[0], TOP, BLOCK[1], { wild: 2.2, vy: 1.4, life: 0.7, size: 0.7, colors: ['#ecc98f', '#dcae6c'] }); }
     if (f === 'jäi') { sfx('tomahdys', 0.3, 1.1); cheer(a.knot ? 'Oksa!' : a.along ? 'Lyö uudestaan' : 'Osu halkeamaan', BLOCK[0], 1.3, BLOCK[1], '#fff'); }
-    if (f === 'pilkottu') { sfx('lasku', 0.16, 1.1); cheer(a > 0.97 ? 'Hyvät halot!' : a > 0.7 ? 'Halkoja!' : 'Vähän sälettä', BLOCK[0], 1.3, BLOCK[1], a > 0.97 ? '#ffd23f' : '#fff'); if (!g.logs.length) { letGo(); tell('Pölkyt on pilkottu!', count(g, 1, 2, 3) || wanted(g) > 0 ? '' : 'Enää pinoaminen', 2.5); } keep(); }
+    if (f === 'pilkottu') { G3D.burst(b, !g.logs.length); if (!g.logs.length) sfx('suhahdus', 0.2, 0.8); sfx('lasku', 0.16, 1.1); cheer(a > 0.97 ? 'Hyvät halot!' : a > 0.7 ? 'Halkoja!' : 'Vähän sälettä', BLOCK[0], 1.3, BLOCK[1], a > 0.97 ? '#ffd23f' : '#fff'); if (!g.logs.length) { letGo(); tell('Pölkyt on pilkottu!', count(g, 1, 2, 3) || wanted(g) > 0 ? '' : 'Enää pinoaminen', 2.5); } keep(); }
     if (f === 'pinoon') { sfx('puu', 0.25, 1.1 + Math.random() * 0.2); sfx('lasku', 0.12, 1.2); }
-    if (f === 'valui') { sfx('lasku', 0.3, 0.7); tell('Pino valui', 'Pidä se tasaisena', 1.8); }
+    if (f === 'valui') { G3D.spill(a); sfx('lasku', 0.3, 0.7); tell('Pino valui', 'Pidä se tasaisena', 1.8); }
     if (f === 'valmis') { letGo(); endT = 1.7; sfx('voitto', 0.3); tell('Pino on valmis!', '', 1.7); pay(); }
   }
   if (g.at && g.at.k === 'stack' && !g.pool.length && !g.over) { leave(g); letGo(); tell('Halot on pinottu', 'Lisää puita metsästä', 2.5); keep(); }

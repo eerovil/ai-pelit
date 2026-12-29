@@ -284,6 +284,28 @@ def test_a_swipe_over_the_log_splits_it_and_one_past_it_does_not(open_game, size
     assert page.evaluate("mean(game.qHalko)") > 0.8 and page.errors == []
 
 
+@pytest.mark.parametrize("last", [False, True])
+def test_the_firewood_flies_on_the_final_blow(open_game, last):
+    """Owner's wish on the draft: by touch, every piece flies up, stays in the picture, comes down and lies still; the last log's flight is watched to its end."""
+    page = open_game()
+    begin(page, "split")
+    page.evaluate("""last => { if (last) game.logs.length = 0; const c = game.block.crack; for (let i = 0; i < 20 && game.block.P.length < 2; i++) chop(game, -1.3 * Math.cos(c), -1.3 * Math.sin(c), 1.3 * Math.cos(c), 1.3 * Math.sin(c), 1.2); game.block.P.forEach(q => { q.w = 0.95; });
+      events_(); window.high = 0; window.out = 0; window.held = 0; const t0 = performance.now(), look = () => { if (game.at && !game.block) held = performance.now() - t0; for (const o of G3D.loose) { high = Math.max(high, o.y); const [u, v] = G3D.at(o.x, o.y, o.z); if (o.t < 0.35 && (u < 0 || u > 1 || v < 0 || v > 1)) out++; } requestAnimationFrame(look); }; look(); }""", last)
+    page.wait_for_timeout(300)
+    a, bx, bz, top, r = page.evaluate("[game.block.crack + Math.PI / 2, ...BLOCK, TOP, LOGR]")
+    c, s = math.cos(a) * 1.3 * r, math.sin(a) * 1.3 * r
+    Finger(page).drag(spot_of(page, bx - c, top, bz - s), spot_of(page, bx + c, top, bz + s), 4)
+    page.wait_for_function("G3D.loose.length === 4", timeout=3000)
+    assert page.evaluate("game.pool.length") == 4, "the flight is only a picture: the wood is counted at once"
+    page.wait_for_function("G3D.loose.length === 4 && G3D.loose.every(o => o.y < 0.3 && Math.hypot(o.vx, o.vz) < 0.05)", timeout=5000)
+    high, out = page.evaluate("[high, out]")
+    assert high > (1.5 if last else 1.1) and out == 0
+    if last:
+        page.wait_for_function("!game.at")
+    page.wait_for_function("G3D.loose.length === 0", timeout=9000)
+    assert page.errors == []
+
+
 def test_a_second_blow_into_the_same_crack_shaves_nothing_off(open_game):
     n = rules(open_game(), "const g = upTo('split'); act(g); for (let i = 0; i < 9; i++) chop(g, -1.3, 0.01 * (i % 2), 1.3, 0.01 * (i % 2), 1.2); return g.block.P.length;")
     assert n == 2

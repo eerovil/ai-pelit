@@ -130,7 +130,7 @@ function wedge(g) { const B = g.block; if (!B || !best(g, 'kirves').wedge) retur
 function chopped(g, all) {
   const B = g.block; if (!all && B.P.some(q => share1(q.p) > BIG)) return;
   for (const q of B.P) { const v = goodness(share1(q.p)); g.qHalko[0] += v; g.qHalko[1]++; g.pool.push(B.k); }
-  g.block = null; g.fx.push(['pilkottu', B.P.reduce((n, q) => n + goodness(share1(q.p)), 0) / B.P.length]); refill(g); if (g.at) g.at.wait = 0.55;
+  g.block = null; g.fx.push(['pilkottu', B.P.reduce((n, q) => n + goodness(share1(q.p)), 0) / B.P.length, B]); refill(g); if (g.at) g.at.wait = g.logs.length ? 0.55 : 1.7;   // the last one's flight is watched to its end
 }
 
 // ---- The shed: armfuls onto the pile ----
@@ -141,8 +141,8 @@ function drop(g, i, c) {
   const s = g.offer[i]; if (!s || c < 0 || c + s.length > COLS) return false;
   s.forEach((n, k) => { for (let j = 0; j < n; j++) { g.pile.push([c + k, g.h[c + k]++, g.pool.shift()]); } }); g.offer[i] = null; g.fx.push(['pinoon', c]);
   // A column three higher than its neighbour lets its top piece roll down; it goes back to the wood waiting.
-  let n = 0; for (let moved = true; moved;) { moved = false; for (let k = 0; k < COLS; k++) if ((k && g.h[k] - g.h[k - 1] > 2) || (k < COLS - 1 && g.h[k] - g.h[k + 1] > 2)) { g.h[k]--; const at = g.pile.findIndex(p => p[0] === k && p[1] === g.h[k]); g.pool.push(g.pile.splice(at, 1)[0][2]); n++; moved = true; } }
-  if (n) { g.rolled += n; g.fx.push(['valui', n]); } refill(g); ready(g); return true;
+  const n = []; for (let moved = true; moved;) { moved = false; for (let k = 0; k < COLS; k++) if ((k && g.h[k] - g.h[k - 1] > 2) || (k < COLS - 1 && g.h[k] - g.h[k + 1] > 2)) { g.h[k]--; const at = g.pile.findIndex(p => p[0] === k && p[1] === g.h[k]); const kd = g.pile.splice(at, 1)[0][2]; g.pool.push(kd); n.push([k, g.h[k], kd]); moved = true; } }
+  if (n.length) { g.rolled += n.length; g.fx.push(['valui', n]); } refill(g); ready(g); return true;
 }
 const straight = g => clamp(1 - Math.max(0, Math.max(...g.h) - Math.min(...g.h) - 1) * 0.2 - g.rolled * 0.04, 0, 1);
 

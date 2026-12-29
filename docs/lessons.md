@@ -53,6 +53,7 @@ checked for them.
 
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
+| The last action of a job gets the biggest movement: the pieces fly, bounce and come to rest in the picture, the camera draws back to show it, and the figure cheers. Things that change place move there instead of jumping. | Halkosavotta v1 (its draft), 2026-12-29 | games where the player works on a thing until it is done | not yet |
 | A note on a line is read by its round head: in tune means the head is on the line. A font's ♪ centred on the line puts its stem there and the head below, so draw the note by hand. | Kanttori v1 (draft), 2026-12-29 | games that show notes on lines | not yet |
 | What the player pushes out of the way does not vanish from the game: a heap, a pile or a queue that grows too big comes back, with a moment's warning one can see, and one clear way to stop it. | Lumikola v4, 2026-12-28 | games where one clears, sorts or moves things aside | not yet |
 | When the player has bought everything and finished the last level, there is still something ahead: a dearer tool, a new place with a trick of its own, a collection to fill. Drive the biggest new machine through every level: a gap that suited the first tool may stop it. | Lumikola v3, 2026-12-28 | games with a shop or a row of levels | not yet |

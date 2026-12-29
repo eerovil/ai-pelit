@@ -141,6 +141,9 @@ figure with them. On the same phone, run the same scene in both versions. Pass t
 one command in old, new, new, old order to try both orders without queuing twice.
 The exit code is 0 only when every URL was measured.
 
+After about ten runs in half an hour the phone caps its own processor and every game measures a third of its
+real rate (Kotipuuhat v2: 30, then 11; #1087). Put a known game in the same command, and let the phone rest when that one is slow too.
+
 It opens the game in a new Chrome tab (the owner's tabs stay), taps the middle twice, and prints
 the median and worst frames per second, the share of frames over 50 ms, the pixel sizes, and the
 library's glow and step. `--gfx '{"bloom":false}'` forces library options (`{"off":true}` hides the
