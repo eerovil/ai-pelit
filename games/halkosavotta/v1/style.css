@@ -64,12 +64,12 @@ body.land #hylly{gap:4px}
 body.land #hylly button{min-height:48px;padding:2px 12px 2px 3px}
 body.land #hylly img{width:63px;height:42px}
 body.land #kauppa .col{max-height:100%}
-body.land #viesti{top:calc(env(safe-area-inset-top,0px) + 66px)}
+body.land #viesti{top:calc(env(safe-area-inset-top,0px) + 74px)}
 body.land #nouse{right:calc(env(safe-area-inset-right,0px) + 112px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px);height:88px}
 /* At a job the row of stages makes room; sideways the bar moves off the middle. */
 body.lahella #vaiheet{display:none}
-body.lahella #viesti{top:calc(env(safe-area-inset-top,0px) + 70px)}
+body.lahella #viesti{top:calc(env(safe-area-inset-top,0px) + 78px)}
 body.land #hud{align-items:flex-start;padding-left:calc(env(safe-area-inset-left,0px) + 84px)}
 body.land #tila{width:210px}
 body.land #vaiheet{position:absolute;left:calc(env(safe-area-inset-left,0px) + 304px);top:0}
-body.land.lahella #viesti{left:calc(env(safe-area-inset-left,0px) + 84px);transform:none;max-width:240px;top:calc(env(safe-area-inset-top,0px) + 62px)}
+body.land.lahella #viesti{left:calc(env(safe-area-inset-left,0px) + 84px);transform:none;max-width:240px;top:calc(env(safe-area-inset-top,0px) + 74px)}

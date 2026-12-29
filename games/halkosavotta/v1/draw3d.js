@@ -163,7 +163,7 @@ window.THREE_LIB.then(T => {
     g.logs.forEach((l, n) => { const [a, row] = heap(n, 6); lying(l.k, 13.75, l.r + row * 0.3, 35.2 + a * 0.36, side, l.r, l.len); });
     const machine = !!axe.wedge, near = q && q.k === 'split'; M.frame.visible = machine; M.block.visible = !machine; pieces(g); cut.t += dt; cutG.visible = !!g.block;
     if (g.block) { const B = g.block, open = B.P.length > 1 ? 0.3 * Math.min(1, cut.t * 9) : 0; cutG.position.set(BLOCK[0] + (machine ? B.ox * LOGR : 0), 0.45, BLOCK[1] + (machine ? B.oy * LOGR : 0)); cutG.scale.set(LOGR, TOP - 0.45, LOGR); for (const m of cutG.children) if (m.userData.c) { m.position.x = m.userData.c[0] * open; m.position.z = m.userData.c[1] * open; } }
-    if (machine) { const A = M.tools.klapikone, down = pressT < 0.55 ? Math.sin(Math.PI * clamp(pressT / 0.55, 0, 1)) : 0; A.visible = true; A.rotation.set(0, 0, 0); A.position.set(BLOCK[0], TOP + (near ? 0.3 : 0.5) - down * 0.62, BLOCK[1]); }
+    if (machine) { const A = M.tools.klapikone, down = pressT < 0.55 ? Math.sin(Math.PI * clamp(pressT / 0.55, 0, 1)) : 0; A.visible = true; A.rotation.set(0, 0, 0); A.position.set(BLOCK[0], TOP + (near ? 0.62 : 0.5) - down * (near ? 0.94 : 0.62), BLOCK[1]); }
     else { const A = M.tools[axe.id]; A.visible = true; const lift = near ? (swingT < 0.09 ? 1 - swingT / 0.09 : swingT < 0.3 ? 0 : Math.min(1, (swingT - 0.3) * 4)) : 0; A.rotation.set(0, near ? -swingA * (1 - lift) : 0.5, 0); if (near) { A.rotation.set(-lift * 0.9, -swingA * (1 - lift), 0, 'YXZ'); A.position.set(BLOCK[0] + lift * 0.1, TOP - 0.12 + lift * 1.25, BLOCK[1] - lift * 0.95); } else { A.rotation.set(0.5, 0.3, 0); A.position.set(BLOCK[0] + 0.12, 0.42, BLOCK[1]); A.visible = !g.block; } }
     // Firewood: waiting beside the shed, and in it. Each new piece drops into its place.
     const pieceAt = (kd, x, y, z, turn) => firewood[kd].add(x, y, z, Q.setFromEuler(E3.set(0, 0, turn * Math.PI / 2)), CELLW * 0.97, CELLH * 0.99, 0.5), stacking = q && q.k === 'stack';
@@ -204,7 +204,7 @@ window.THREE_LIB.then(T => {
     const old = rd.shadowMap.enabled; rd.shadowMap.enabled = false; rd.setPixelRatio(1); rd.setSize(180, 120, false); rd.setClearColor('#000000', 0);
     for (const t of SHOP) {
       const m = (M.tools[t.id] || M.trailer[t.id]).clone(); m.visible = true; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); if (t.line === 'kirves' && !t.wedge) m.rotation.set(-1.2, 0.7, 0); S.add(m);
-      if (t.line === 'karry') { C.position.set(5, 3.4, 5.4); C.lookAt(0, 0.8, 0.5); } else if (t.line === 'saha') { C.position.set(0.5, 0.6, 2.8); C.lookAt(t.motor ? 0.12 : 0, 0.17, 0); } else if (t.wedge) { C.position.set(1.1, 1.3, 2); C.lookAt(0, 0.35, 0); } else { C.position.set(0, 0.6, 2.3); C.lookAt(-0.2, 0.38, 0); }
+      if (t.line === 'karry') { C.position.set(5, 3.4, 5.4); C.lookAt(0, 0.8, 0.5); } else if (t.line === 'saha') { C.position.set(0.5, 0.6, 2.8); C.lookAt(t.motor ? 0.12 : 0, 0.17, 0); } else if (t.wedge) { C.position.set(1.1, 1.3, 2); C.lookAt(0, 0.35, 0); } else { const b = new T.Box3().setFromObject(m).getCenter(new T.Vector3()); C.position.set(b.x, b.y + 0.3, b.z + 2.1); C.lookAt(b.x, b.y, b.z); }
       rd.render(S, C); const c = document.createElement('canvas'); c.width = 180; c.height = 120; c.getContext('2d').drawImage(el, 0, 0); out[t.id] = c.toDataURL(); S.remove(m);
     }
     rd.shadowMap.enabled = old; rd.setPixelRatio(pr); G3D.resize(); return out;

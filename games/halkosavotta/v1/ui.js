@@ -239,6 +239,10 @@ function overlay(g, dt, t) {
   const q = g.at;
   if (q && q.k === 'stack') armfuls(g);
   if (cutting(g) && motor()) gauge(g);
+  if (q && q.k === 'split' && g.block && pressT <= 0 && best(g, 'kirves').wedge) for (const [x, z] of [[1.25, 0], [0, 1.25]]) {   // where the machine's cross comes down
+    const [u, v] = G3D.at(BLOCK[0] - x * LOGR, TOP, BLOCK[1] - z * LOGR), [u2, v2] = G3D.at(BLOCK[0] + x * LOGR, TOP, BLOCK[1] + z * LOGR); cx.lineCap = 'round';
+    for (const [w, col] of [[7, 'rgba(52,40,20,.8)'], [3.5, '#ffd23f']]) { cx.lineWidth = w; cx.strokeStyle = col; cx.beginPath(); cx.moveTo(u * W, v * H); cx.lineTo(u2 * W, v2 * H); cx.stroke(); }
+  }
   if (q && !hand && !g.over && !(note > 0 && LAND)) {   // a hand shows the gesture until it is learnt
     const s = Math.sin(t * 4), show_ = (x, y, a) => pointer(x, y, a, 1.1), y = H * 0.72;
     if (q.ph === 'saw' && !learnt('kaato')) show_(W * 0.45 + s * 55, y, Math.cos(t * 4) > 0 ? 0 : Math.PI);

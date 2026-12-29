@@ -116,10 +116,11 @@ function chop(g, x0, y0, x1, y1, pow) {
   const knot = B.knots.some(k => Math.abs((k[0] - x0) * dy - (k[1] - y0) * dx) < 0.16), first = B.P.length === 1, along = Math.abs(Math.sin(Math.atan2(dy, dx) - B.crack)) < 0.42;
   const tough = KINDS[B.k].tough * (first ? along ? 0.6 : 1 : 0.5) * (knot ? 1.6 : 1), out = []; let did = '';
   for (const q of B.P) {
-    if (share1(q.p) <= BIG || chord(q.p, x0, y0, dx, dy) < 0.4) { out.push(q); continue; }
+    // A blow into a crack that is already there shaves nothing off its sides.
+    const cut = cleave(q.p, x0, y0, dx, dy); if (share1(q.p) <= BIG || chord(q.p, x0, y0, dx, dy) < 0.4 || Math.min(...cut.map(share1)) < 0.03) { out.push(q); continue; }
     q.w += clamp(pow, 0.25, 1.2) * T.power / tough;
     if (q.w < 1) { if (!did) did = 'jäi'; out.push(q); continue; }
-    did = 'halki'; for (const p of cleave(q.p, x0, y0, dx, dy)) out.push({ p, w: 0 });
+    did = 'halki'; for (const p of cut) out.push({ p, w: 0 });
   }
   B.P = out; if (did) g.fx.push([did, { knot, along }]); chopped(g); return did;
 }
