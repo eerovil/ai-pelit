@@ -23,6 +23,13 @@
       "note": "Uusi pensseli: viiva tulee pensselin kärkeen eikä sormen alle.",
       "request": "Lisätään tähän semmonen vaihtoehto, jos haluaa käyttää, että siihen tulee pensseli, ja sit se ei piirrä just siihen sun sormen kohtaan, vaan se piirtää sen pensselin kärkeen.",
       "issue": "eerovil/ai-pelit#1063"
+    },
+    {
+      "n": 4,
+      "date": "2026-12-29",
+      "note": "Pensseli on poistettu: viiva tulee taas aina sormen alle.",
+      "request": "Poista pensseli. Ei ole hyvä.",
+      "issue": "eerovil/ai-pelit#1063"
     }
   ]
 }

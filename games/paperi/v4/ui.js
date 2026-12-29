@@ -3,9 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const WIDTHS = [2.5, 6, 14, Geo.THICK]; // px on the screen
 const ADMIN = 'ai-pelit:_yllapito:avain'; // the key public/yllapito/ keeps on the admin's phone
-let tool = store.get('piirrin') === 'pensseli' ? 'pensseli' : 'kyna'; // pensseli: a brush that draws at its tip
-let drawer = tool; // the one of the two used last
-let colour = store.get('vari') ?? 0, width = store.get('paksuus') ?? 1;
+let tool = 'kyna', colour = store.get('vari') ?? 0, width = store.get('paksuus') ?? 1;
 const undo = []; // keys of this visit's own strokes, newest last
 
 // ---- Messages
@@ -127,22 +125,6 @@ function cancel() {
   dirty = true;
 }
 
-// ---- The brush: the finger holds its handle and the line comes at the tip, in sight above the finger.
-const TIP = 64; // px from the finger up to the tip; straight up, so both side edges can be reached
-const drawing = () => tool === 'kyna' || tool === 'pensseli';
-const nib = (p) => (tool === 'pensseli' ? { x: p.x, y: p.y - TIP } : p); // where the line comes for a finger
-let brushTimer = 0;
-function showBrush(p, stay) { // at the finger p; without `stay` it fades out a moment later
-  const b = $('sivellin'), t = nib(p);
-  clearTimeout(brushTimer);
-  b.style.transform = `translate(${t.x + W / 2}px, ${t.y + H / 2}px)`;
-  b.lastElementChild.style.fill = PALETTE[colour];
-  for (const part of ['.holkki', '.harjas']) b.querySelector(part).setAttribute('transform', `scale(${Math.max(8, WIDTHS[width]) / 13} 1)`);
-  b.classList.add('on');
-  if (!stay) brushTimer = setTimeout(hideBrush, 900);
-}
-function hideBrush() { clearTimeout(brushTimer); $('sivellin').classList.remove('on'); }
-
 // The topmost stroke under a finger that `ok` accepts, of about the view's own size or smaller.
 function topmost(x, y, r, ok) {
   for (let i = order.length - 1; i >= 0; i--) {
@@ -183,17 +165,14 @@ canvas.addEventListener('pointerdown', (e) => {
     // The first finger of a pinch leaves no mark; a line already well under way stays.
     if (mine && performance.now() - mine.at < 400) cancel(); else finish();
     moving = true;
-    hideBrush();
     tap = null;
     return;
   }
   if (e.button === 1 || e.button === 2) moving = true;
   if (moving) return;
   tap = { ...p, far: 0 };
-  if (tool === 'pensseli') showBrush(p, true);
-  if ((drawing() || tool === 'kumi') && !ready()) return say(why || 'Ei yhteyttä. Yhdistetään…', true);
-  const n = nib(p);
-  if (drawing()) { if (onPaper(n.x, n.y)) begin(n.x, n.y); } else if (tool === 'kumi') erase(p.x, p.y);
+  if ((tool === 'kyna' || tool === 'kumi') && !ready()) return say(why || 'Ei yhteyttä. Yhdistetään…', true);
+  if (tool === 'kyna') { if (onPaper(p.x, p.y)) begin(p.x, p.y); } else if (tool === 'kumi') erase(p.x, p.y);
 });
 canvas.addEventListener('pointermove', (e) => {
   const old = fingers.get(e.pointerId);
@@ -214,19 +193,16 @@ canvas.addEventListener('pointermove', (e) => {
     return moved();
   }
   for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
-    const p = nib(at(q));
+    const p = at(q);
     if (tool === 'kumi') { if (ready()) erase(p.x, p.y, fingers.get(e.pointerId)); fingers.set(e.pointerId, p); } else if (!onPaper(p.x, p.y)) finish(); // off the edge the line ends
     else if (mine) extend(p.x, p.y);
     else if (ready()) begin(p.x, p.y);
   }
   fingers.set(e.pointerId, at(e));
-  if (tool === 'pensseli') showBrush(at(e), true);
 });
 function up(e) {
-  const p = fingers.get(e.pointerId);
   if (!fingers.delete(e.pointerId)) return;
   if (mine) finish();
-  if (tool === 'pensseli' && !moving) showBrush(p);
   if (tap && tap.far < 8 && !moving && tool === 'poisto') askRemoval(topmost(tap.x, tap.y, 6, () => true));
   if (!fingers.size) { moving = false; tap = null; }
 }
@@ -243,9 +219,8 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // ---- Buttons
-const TOOLS = ['kyna', 'pensseli', 'kumi', 'kasi', 'poisto'];
 function buttons() {
-  for (const id of TOOLS) $(id).classList.toggle('on', tool === id);
+  for (const id of ['kyna', 'kumi', 'kasi', 'poisto']) $(id).classList.toggle('on', tool === id);
   $('vari').firstElementChild.style.background = PALETTE[colour];
   const d = Math.max(5, WIDTHS[width] * 0.85) + 'px';
   Object.assign($('paksuus').firstElementChild.style, { width: d, height: d });
@@ -268,28 +243,17 @@ function choice(label, on, pick) {
 }
 const NAMES = ['Musta', 'Valkoinen', 'Harmaa', 'Ruskea', 'Punainen', 'Oranssi', 'Keltainen', 'Vihreä', 'Vaaleansininen', 'Sininen', 'Violetti', 'Vaaleanpunainen'];
 $('vari').onclick = () => openMenu('varit', PALETTE.map((c, i) => {
-  const b = choice(NAMES[i], i === colour, () => { store.set('vari', colour = i); take(drawer); });
+  const b = choice(NAMES[i], i === colour, () => { store.set('vari', colour = i); tool = 'kyna'; });
   b.style.background = c;
   return b;
 }));
 $('paksuus').onclick = () => openMenu('paksuudet', WIDTHS.map((w, i) => {
-  const b = choice('Paksuus ' + (i + 1), i === width, () => { store.set('paksuus', width = i); take(drawer); }), dot = document.createElement('i');
+  const b = choice('Paksuus ' + (i + 1), i === width, () => { store.set('paksuus', width = i); tool = 'kyna'; }), dot = document.createElement('i');
   dot.style.width = dot.style.height = Math.max(5, w) + 'px';
   b.append(dot);
   return b;
 }));
-function take(id) {
-  tool = id;
-  hideBrush();
-  if (drawing()) store.set('piirrin', drawer = id);
-  if (id === 'pensseli') showBrush({ x: 0, y: TIP }, true); // in the middle, until a finger takes it
-}
-for (const id of TOOLS) $(id).onclick = () => {
-  take(id);
-  closeMenu();
-  buttons();
-  if (id === 'pensseli' && !store.get('pensseliNahty')) { say('Pidä sormea varrella: viiva tulee pensselin kärkeen.'); store.set('pensseliNahty', 1); }
-};
+for (const id of ['kyna', 'kumi', 'kasi', 'poisto']) $(id).onclick = () => { tool = id; closeMenu(); buttons(); };
 $('kumoa').onclick = () => {
   while (ready() && undo.length) {
     const s = strokes.get(undo.pop());
@@ -360,7 +324,6 @@ if (!store.get('nahty')) {
   hint = 'Piirrä! Zoomaa kahdella sormella ja piirrä vielä pienemmällä.';
   store.set('nahty', 1);
 }
-if (tool === 'pensseli') take(tool);
 buttons();
 moved();
 setTimeout(() => { if (!online && $('viesti').hidden) say('Yhdistetään…', true); }, 1200);
