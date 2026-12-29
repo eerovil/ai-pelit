@@ -10,6 +10,7 @@ function resize() {
   if (cv.width !== Math.round(W * DPR) || cv.height !== Math.round(H * DPR)) { cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
   U = Math.min(W / 360, H / 440);
   skyKey = ''; sprites.clear(); city = null;
+  if (phase === 'end') snapCamera();   // the camera rests there, so a turned phone needs it framed again
 }
 // The tower's top stands here on the screen.
 const anchorY = () => H - Math.min(H * 0.36, 190 * U + (W > H ? 0 : 60 * U));

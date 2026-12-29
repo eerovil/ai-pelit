@@ -283,3 +283,65 @@ def test_everything_fits_and_the_falling_floor_is_in_sight(site, context, size):
     page.evaluate("topple({ load: 1.1, at: 12, edge: 46 }); for (let i = 0; i < 400; i++) step(1 / 60)")
     assert page.evaluate("phase") == "end" and page.evaluate(inside, ["#loppu .kortti", "#uudestaan"])
     assert page.errors == []
+
+
+# The phone's own queue of scores, with the real scores.js: what waits there is sent when there is a network.
+QUEUED = "Object.keys(localStorage).filter(k => !k.startsWith('ai-pelit:torni:')).map(k => localStorage.getItem(k)).join(' ')"
+
+
+def test_leaving_while_the_tower_falls_still_sends_the_height_once(site, context):   # T6
+    page = open_game(site, context)
+    page.click("#aloita")
+    page.evaluate(TOWER, 15)
+    page.evaluate("saveRound(); topple({ load: 1.1, at: 5, edge: 46 })")
+    assert page.evaluate("[phase, sent]") == ["fall", [45]], "sent as it tips, not when the end card comes"
+    page.evaluate("for (let i = 0; i < 400; i++) step(1 / 60)")
+    assert page.evaluate("[phase, sent]") == ["end", [45]]
+
+
+def test_the_real_score_script_keeps_the_height_and_asks_the_name_only_on_the_end_card(site, context):   # T6
+    site.build(ROOT / "games")
+    page = context.new_page()
+    page.goto(site.url + URL)
+    page.evaluate("requestAnimationFrame = () => 0")
+    page.click("#aloita")
+    page.evaluate(TOWER, 15)
+    assert '"torni"' not in page.evaluate(QUEUED)
+    page.evaluate("topple({ load: 1.1, at: 5, edge: 46 })")
+    assert '"torni"' in page.evaluate(QUEUED) and "45" in page.evaluate(QUEUED)
+    assert page.locator("#ai-pelit-tulokset").count() == 0, "no sheet over the falling tower"
+    page.evaluate("for (let i = 0; i < 400; i++) step(1 / 60)")
+    page.wait_for_selector("#ai-pelit-tulokset")
+
+
+def test_giving_up_a_saved_tower_sends_its_height(site, context):   # T6
+    page = open_game(site, context)
+    page.click("#aloita")
+    page.evaluate(TOWER, 15)
+    page.evaluate("saveRound()")
+    page.goto(site.url + URL)
+    page.evaluate("requestAnimationFrame = () => 0")
+    page.evaluate("window.sent = []; AiPelitScores.submit = s => { sent.push(s); }; 0")
+    assert page.inner_text("#aloita") == "Aloita uusi torni"
+    page.click("#aloita")
+    assert page.evaluate("[phase, sent, floors.length]") == ["play", [45], 0]
+
+
+def test_turning_the_phone_on_the_end_card_frames_the_picture_again(site, context):   # T11
+    page = open_game(site, context)
+    page.click("#aloita")
+    page.evaluate(TOWER, 15)
+    page.evaluate("topple({ load: 1.1, at: 5, edge: 46 }); for (let i = 0; i < 400; i++) step(1 / 60)")
+    before = page.evaluate("[camX, camY, zoom]")
+    turn(page, {"width": 740, "height": 360})
+    page.evaluate("resize()")
+    after = page.evaluate("[camX, camY, zoom]")
+    assert after != before and after == pytest.approx(page.evaluate("cameraGoal()"))
+
+
+def test_one_floor_reads_as_one(site, context):
+    page = open_game(site, context, {"ennatys": "20"})
+    page.click("#aloita")
+    page.evaluate(TOWER, 1)
+    page.evaluate("dropped = 3; closeSite(); for (let i = 0; i < 200; i++) step(1 / 60)")
+    assert page.inner_text("#tilasto") == "1 kerros. Ennätyksesi on 20 m."

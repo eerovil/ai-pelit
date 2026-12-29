@@ -155,7 +155,14 @@ function after(before) {
   newCrane();
 }
 
-function finish(why) { phase = 'fall'; fallT = 0; crane = null; reason = why; drop('kesken2'); say('', 0); show(); }
+// The height goes to the shared list before the saved round is dropped, so leaving the page while the tower
+// falls loses nothing. The nickname sheet waits for the end card.
+let askName = false;
+function sendHeight(m) { askName = m > 0 && window.AiPelitScores?.submit(m, true) === true; }
+function finish(why) {
+  phase = 'fall'; fallT = 0; crane = null; reason = why;
+  sendHeight(metres()); drop('kesken2'); say('', 0); show();
+}
 function closeSite() { wreck = null; finish('Kolmas kerros putosi maahan, ja työmaa suljettiin.'); }
 // The tower breaks at the joint where the weight passed the edge: what is above turns over that edge,
 // comes apart and falls; what is below stays standing.
@@ -199,10 +206,10 @@ function endRound() {
   $('syy').textContent = reason;
   $('tulos').textContent = m + ' m';
   $('uusiEnnatys').textContent = m > roundBest ? 'Uusi ennätys!' : '';
-  $('tilasto').textContent = `${floors.length} kerrosta, joista suoria ${straight}. ${m > roundBest ? '' : `Ennätyksesi on ${best} m.`}`;
+  $('tilasto').textContent = `${floors.length === 1 ? '1 kerros.' : `${floors.length} kerrosta, joista suoria ${straight}.`} ${m > roundBest ? '' : `Ennätyksesi on ${best} m.`}`;
   if (m > roundBest) sound('record');
   show();
-  if (m > 0) window.AiPelitScores?.submit(m);
+  if (askName) { askName = false; window.AiPelitScores?.prompt?.(); }
 }
 
 // ---- A round survives a reload ----
@@ -214,11 +221,16 @@ function savedRound() {
   if (!s.f.every(f => Array.isArray(f) && num(f[0]) && f[1] > 0 && f[1] <= 6 * M && f[2] > 0 && f[2] <= TUNE.width && num(f[4]))) return null;
   return s;
 }
+const savedHeight = s => Math.round(s.f.reduce((a, f) => a + f[1], 0) / M);
 function clearRound() {
+  askName = false;
   floors = []; wreck = null; dropped = amp = swayAt = streak = bestStreak = straight = T = 0;
   lastCrash = -1; bits = []; tumbling = []; reason = ''; toldWind = toldNarrow = false; roundBest = best;
 }
 function start() {
+  // A tower left unfinished and now given up still counts with the height it had.
+  const left = savedRound();
+  if (left) sendHeight(savedHeight(left));
   clearRound(); drop('kesken2');
   phase = 'play'; newCrane(); say('Napauta, kun kerros on kohdalla', 60);
   snapCamera(); show();
@@ -288,7 +300,7 @@ function show() {
     $('jatka').classList.toggle('hidden', !s);
     $('aloita').className = s ? 'mid' : 'big';
     $('aloita').textContent = s ? 'Aloita uusi torni' : 'Rakenna!';
-    if (s) $('jatka').textContent = `Jatka tornia (${Math.round(s.f.reduce((a, f) => a + f[1], 0) / M)} m)`;
+    if (s) $('jatka').textContent = `Jatka tornia (${savedHeight(s)} m)`;
   }
   hudKey = ''; ask();
 }
