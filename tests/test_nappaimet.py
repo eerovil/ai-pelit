@@ -127,7 +127,8 @@ CASES = {
 }
 
 
-# The key labels each game shows once its round runs (#1079), and none before it. Empty: it draws no
+# The key labels each game shows once its round runs (#1079), and none before it, but for the games
+# that open straight into play (AT_ONCE). Empty: it draws no
 # button there, so its keys are told by the hint only.
 LABELS = {
     "areena": ["WASD", "Väli", "E", "Vaihto"], "crossi": ["A ←", "D →", "W ↑ · Väli", "S ↓", "P"], "hiihto": ["V"], "jaalautta": ["Väli"],
@@ -141,6 +142,7 @@ LABELS = {
     "unohdetut": ["Väli"], "ralli": ["A D", "W S", "Väli", "P"], "vain-ylos": ["Väli"], "voimistelu": [], "vuoristorata": ["Väli · W ↑", "S ↓"],
     "yliaani": [], "yoajo": ["WASD", "L"],
 }
+AT_ONCE = {"jaalautta", "koiralenkki", "koipeliini"}
 TAGS = "[...document.querySelectorAll('#ai-pelit-key-labels kbd')].map(e => e.textContent)"
 
 
@@ -165,7 +167,7 @@ def test_every_game_in_the_list_has_a_case_and_none_has_keys_of_its_own():
     assert not OWN_KEYS & set(SLUGS)
 
 
-def start(slug, site, browser):
+def start(slug, site, browser, menu=False):
     shutil.copytree(ROOT / "games" / slug, site.games / slug)
     site.build()
     ctx = browser.new_context(viewport=SIZE, service_workers="block")
@@ -175,6 +177,9 @@ def start(slug, site, browser):
     begin, runs, _ = CASES[slug]
     page.goto(f"{site.url}games/{slug}/{newest(slug).name}/index.html")
     page.wait_for_function("window.AiPelitKeys && document.readyState === 'complete'", polling=50)
+    if menu and slug not in AT_ONCE:
+        page.wait_for_timeout(450)      # two rounds of the labels
+        assert page.evaluate(TAGS) == []
     for js in begin:
         page.wait_for_function("js => { try { (0, eval)(js); return true; } catch (e) { return false; } }", arg=js, timeout=15000, polling=100)
     page.wait_for_function(f"() => !!({runs})", timeout=20000, polling=50)
@@ -188,7 +193,7 @@ def set_up(page, before):
 
 @pytest.mark.parametrize("slug", [case(s) for s in CASES])
 def test_keys_work_the_games_controls(slug, site, browser):
-    page, errors = start(slug, site, browser)
+    page, errors = start(slug, site, browser, menu=True)
     shows(page, LABELS[slug])
     for key, down, up, *before in CASES[slug][2]:
         set_up(page, before)
@@ -277,6 +282,36 @@ def test_a_button_that_comes_later_shows_its_key_too(slug, before, more, site, b
     page, errors = start(slug, site, browser)
     page.evaluate("js => (0, eval)(js)", before)
     page.wait_for_function(f"more => more.every(k => {TAGS}.includes(k))", arg=more, timeout=5000, polling=16)
+    page.context.close()
+
+
+# Each: the game stops drawing a button (or all of them) while its round's page stays, and which labels are left.
+GONE = {
+    "lentokone": ("step = () => {}; p.ground = false", ["WASD", "R · F", "G", "V", "P"]),
+    "unohdetut": ("Object.defineProperty(Stage, 'quiet', { get: () => true })", []),
+    "kameleontti": ("requestAnimationFrame = () => 0; net = { camera: [0, 0, false, 0, null, 1] }", []),
+    "koiralenkki": ("requestAnimationFrame = () => 0; me = null; mode = 'netplay'", []),
+    "koulupako": ("requestAnimationFrame = () => 0; game.near = { label: 'Ovi' }; game.dead = { t: 0 }", ["Väli"]),
+    "myrskysaari": ("requestAnimationFrame = () => 0; world.m = Object.keys(MODES).find(m => MODES[m].back); me.out = 1", []),
+    "yoajo": ("controls = 'kaksi'", ["A D", "W S", "L"]),
+}
+
+
+@pytest.mark.parametrize("slug", [case(s) for s in GONE])
+def test_no_label_where_the_game_draws_no_button(slug, site, browser):
+    page, _ = start(slug, site, browser)
+    shows(page, LABELS[slug])
+    js, left = GONE[slug]
+    page.evaluate("js => { (0, eval)(js); }", js)
+    shows(page, left)
+    page.wait_for_timeout(450)
+    assert sorted(page.evaluate(TAGS)) == sorted(left)
+    if slug == "yoajo":     # with two thumbs the keys still drive
+        for key, down, up in CASES[slug][2]:
+            page.keyboard.down(key)
+            page.wait_for_function(f"() => !!({down})", timeout=5000, polling=16)
+            page.keyboard.up(key)
+            page.wait_for_function(f"() => !!({up})", timeout=5000, polling=16)
     page.context.close()
 
 

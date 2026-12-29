@@ -94,9 +94,10 @@
   // when: the round shows the buttons it draws on its canvas; else they get no key labels (#1079).
   // layer: what the game lays over its canvas to take the fingers.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
-  /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, thumbTop, layout, mode, L,
+  /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, layout, mode, L,
      G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D, pipePush, pads,
-     matchFriends, turnFriends, trackFriends, winterFriends, padHome, stickHome, btnTop, safeB, race, world, me, game, onRoad, P, K, R */
+     matchFriends, turnFriends, trackFriends, winterFriends, padHome, stickHome, btnTop, safeB, race, world, me, game, onRoad, P, K, R,
+     p, net, state, Stage, SAFE_L, SAFE_R, SAFE_B, AiPelitRooms */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
   function first() {
@@ -120,12 +121,14 @@
   // The middle of a control the game only shows, while the finger goes to the layer over it.
   function over(selector) { return function () { var p = point(selector); return p && { cx: p.x, cy: p.y, w: p.rx * 2, h: p.ry * 2 }; }; }
   function inPlay() { return mode === 'play'; }
+  function thumb(x) { return { cx: x, cy: H - SAFE_B - 60, w: 70, h: 44 }; }   // Yöajo's hint for each thumb
   function free() { return playing(); }
-  function turn() { return !turnFriends.viewing; }
+  function turn() { return !turnFriends.viewing && state !== 'room'; }
+  function inMatch() { return !matchFriends.viewing && state !== 'room'; }
   function lookFinger() { return look; }
   var jump = { when: inPlay, sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää' + mouse, look: { on: inPlay, mine: lookFinger } };
   var GAMES = {
-    areena: { when: function () { return !matchFriends.viewing; }, sticks: [{ at: function () { return padHome(); } }], keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: miekka · E: jousi · Vaihto: väistö' },
+    areena: { when: inMatch, sticks: [{ at: function () { return padHome(); } }], keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: miekka · E: jousi · Vaihto: väistö' },
     crossi: {
       keys: { Left: '#taakse', Right: '#eteen', Up: '#kaasu', Down: '#jarru', Space: '#kaasu', KeyP: { at: '#tauko, #jatka', click: true },
         // After a crash the game's own tap on the picture goes back to the last flag at once.
@@ -150,11 +153,12 @@
     jaalautta: { when: function () { return mode !== 'watch' && !!me && (world.ph === 'play' || world.ph === 'count'); }, sticks: stick, keys: { Space: function () { return button(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: syöksy' },
     jalkapallo: { when: turn, sticks: [{ at: function () { return stickHome; } }], keys: { Space: court('shoot'), KeyE: court('pass') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: laukaus · E: syöttö' },
     kaahari: {
-      when: function () { return !!race && race.phase !== 'over' && !trackFriends.viewing; },
+      when: function () { return !!race && race.phase !== 'over' && !trackFriends.viewing && !R.watching; },
       keys: { Left: function () { return BTN.left; }, Right: function () { return BTN.right; }, Space: function () { return BTN.drift; }, KeyE: function () { return BTN.item; }, Up: function () { return BTN.item; } },
       hint: 'A D: käänny · Välilyönti tai klikkaus: drifti · E: esine',
     },
     kameleontti: {
+      when: function () { return !(net && net.camera); },   // a friend's round, only watched
       sticks: stick,
       keys: { Space: first(id('hyppy'), id('ylös')), KeyE: first(id('ammu'), id('maalaa'), id('muutu')), KeyR: first(id('asento'), id('alas')), KeyT: id('asento-'), KeyQ: first(id('lennä'), id('takaisin')), Enter: first(id('sulje'), id('valmis')), Mouse: id('ammu') },
       look: { on: function () { return playing() && !painting; }, mine: lookFinger },
@@ -163,7 +167,7 @@
     kirjasto: { sticks: stick, keys: { Space: '#toimi' }, hint: 'WASD: liiku · Välilyönti tai klikkaus: toimi' },
     kirkkis: { sticks: [{ at: LEFT, reach: 60, fast: 110 }], hint: 'WASD: liiku · Vaihto: juokse' + mouse, look: { on: function () { return racing() && phase !== 'end' && G3D.ok; }, mine: function () { return eye; } } },
     koipeliini: { keys: { Left: '#blue', Right: '#red' }, hint: 'A: sininen jalka · D: oranssi jalka' },
-    koulupako: { when: inPlay, sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return game.near && useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },
+    koulupako: { when: inPlay, sticks: stick, keys: { Space: jump.keys.Space, KeyE: function () { return game.near && !game.dead && useBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: käytä' + mouse, look: jump.look },
     labyrintti: { sticks: stick, hint: 'WASD: liiku' + mouse, look: { on: inPlay, mine: function () { return eye; } } },
     lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { pick: function () { return { at: '#suutin', swipe: pipePush(1) }; } }, KeyR: { pick: function () { return { at: '#suutin', swipe: pipePush(-1) }; } } }, hint: 'WASD: liiku · E: vaihda työväline · Q R: käännä lingon putkea' },
     'last-signal': {
@@ -174,19 +178,19 @@
       hint: 'WASD: liiku · Välilyönti: toimi · E: toinen toiminto · Q: ping · F: harppuuna',
     },
     'lattia-on-laavaa': { when: free, sticks: stick, keys: { Space: named('jump'), KeyE: named('shove') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää · E: tönäise' },
-    koiralenkki: { when: free, sticks: stick, keys: { Space: function () { return button(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: pidä hihnasta tai syöksy' },
+    koiralenkki: { when: function () { return playing() && !!me && !AiPelitRooms.watching; }, sticks: stick, keys: { Space: function () { return button(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: pidä hihnasta tai syöksy' },
     lentokone: {
       when: function () { return mode === 'fly'; },
       sticks: [{ at: function () { return L.stickHome; } }],
       keys: {
         KeyR: { at: function () { return L.thr; }, slide: [0, -200] }, KeyF: { at: function () { return L.thr; }, slide: [0, 200] },
-        KeyG: function () { return L.gear; }, KeyV: function () { return L.flaps; }, KeyB: function () { return L.brake; }, KeyP: function () { return L.pause; },
+        KeyG: function () { return L.gear; }, KeyV: function () { return L.flaps; }, KeyB: function () { return p.ground ? L.brake : null; }, KeyP: function () { return L.pause; },
       },
       hint: 'WASD: ohjaa · R F: kaasu · G: telineet · V: laipat · B: jarru · P: tauko · Raahaa hiirellä: katso',
     },
     lentopallo: { when: turn, keys: { Left: court('left'), Right: court('right'), Up: court('jump'), Space: court('jump') }, hint: 'A D: liiku · Välilyönti tai klikkaus: hyppää' },
     mohkale: { sticks: stick, keys: { Space: '#dig', Enter: { at: '#leave', click: true } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: kaiva · Enter: lähde' },
-    myrskysaari: { when: free, sticks: stick, keys: jump.keys, hint: jump.hint, look: { on: function () { return playing(); }, mine: lookFinger } },
+    myrskysaari: { when: function () { return playing() && !me.out; }, sticks: stick, keys: jump.keys, hint: jump.hint, look: { on: function () { return playing(); }, mine: lookFinger } },
     'nelja-varia': {
       keys: { KeyA: '.nappi[data-i="0"]', KeyS: '.nappi[data-i="1"]', KeyD: '.nappi[data-i="2"]', KeyF: '.nappi[data-i="3"]' },
       hint: 'A S D F: punainen, keltainen, vihreä, sininen',
@@ -200,7 +204,7 @@
     },
     pallorata: { sticks: [{ at: MIDDLE, slide: 420, axis: 'x' }], hint: 'A D: ohjaa palloa' },
     pesis: {
-      when: function () { return !matchFriends.viewing; },
+      when: inMatch,
       keys: { Space: pesis('bat'), Left: pesis('foot', 1), Right: pesis('foot', 2), Digit1: pesis('throw', 1), Digit2: pesis('throw', 2), Digit3: pesis('throw', 3), Digit4: pesis('throw', 4) },
       hint: 'Välilyönti tai klikkaus: lyö · A D: juoksuaskeleet · 1 2 3: heitä pesälle · 4: heitä kotiin',
     },
@@ -228,7 +232,7 @@
     },
     uimahyppy: { keys: { Space: MIDDLE, Left: '#pad [data-act=kierre]', Right: '#pad [data-act=voltti]' }, hint: 'Välilyönti: ponnista · A: kierre · D: voltti' },
     unohdetut: {
-      when: inPlay,
+      when: function () { return inPlay() && !Stage.quiet; },   // no buttons in the opening scene
       sticks: stick,
       keys: { Space: { pick: function () { return mode === 'talk' ? '#talk' : mode === 'card' ? '#card' : id('hit'); } }, Shift: id('dodge'), KeyE: id('cast') },
       hint: 'WASD: liiku · Välilyönti tai klikkaus: lyö ja jatka juttua · Vaihto: väistä · E: loitsu',
@@ -245,8 +249,8 @@
       // One thumb, or two: steering on the left half and the pedals on the right.
       sticks: [
         { at: function () { return controls === 'yksi' ? stickHome() : null; } },
-        { at: function () { return controls === 'yksi' ? null : [W * 0.25, Math.max(thumbTop() + 70, H * 0.7)]; }, reach: 110, axis: 'x' },
-        { at: function () { return controls === 'yksi' ? null : [W * 0.75, Math.max(thumbTop() + 70, H * 0.7)]; }, reach: 110, axis: 'y' },
+        { at: function () { return controls === 'yksi' ? null : thumb(SAFE_L + Math.min(90, W * 0.22)); }, reach: 110, axis: 'x' },
+        { at: function () { return controls === 'yksi' ? null : thumb(W - SAFE_R - Math.min(90, W * 0.22)); }, reach: 110, axis: 'y' },
       ],
       keys: { KeyL: function () { return btns.find(function (b) { return b.id === 'lights'; }); } },
       hint: 'W: kaasu · S: jarru · A D: ohjaa · L: valot',
@@ -261,11 +265,12 @@
     one.all = all;   // sideways the same pad is drawn under both thumbs
     return one;
   }
+  function runs() { return !R.watching; }
   function noEnding() { return !K.ending; }   // the medal ceremony fills the screen
   var feet = { ArrowLeft: pad(1), ArrowRight: pad(2), Space: pad(3) };
   var OWN = {
-    aitajuoksu: { keys: feet },
-    eukonkanto: { keys: { ArrowLeft: pad(1), ArrowRight: pad(2), Space: pad(3), ArrowDown: pad(4) } },
+    aitajuoksu: { when: runs, keys: feet },
+    eukonkanto: { when: runs, keys: { ArrowLeft: pad(1), ArrowRight: pad(2), Space: pad(3), ArrowDown: pad(4) } },
     'jaan-alla': { sticks: [{ at: '#stick' }], keys: { Space: '#up', KeyQ: '#down', Enter: '#act' } },
     kaaosrata: { when: function () { return !R.watching && !!race && race.phase !== 'done'; }, keys: { Space: function () { return jumpBtn(); } } },
     keihas: { when: noEnding, keys: feet },
