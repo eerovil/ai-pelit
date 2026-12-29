@@ -1,0 +1,14 @@
+The tunes in hymns.js, checked against these sources on 2026-12-29. All are out of copyright.
+
+Jumala ompi linnamme: Martin Luther, 1529. Four voices from the Mutopia Project, Mutopia-2008/01/13-1237
+  (public domain), https://www.mutopiaproject.org/ftp/LutherM/ein_feste_burg/
+Maa on niin kaunis: Silesian folk tune (Schönster Herr Jesu), four voices arr. R. S. Willis 1850, Mutopia-2008/01/13-1234
+  (public domain), https://www.mutopiaproject.org/ftp/Traditional/crusaders_hymn/
+Enkeli taivaan: Martin Luther, 1539 (Vom Himmel hoch), four voices from the Mutopia Project (public domain),
+  https://www.mutopiaproject.org/ftp/Anonymous/von_himmel_hoch/
+Suvivirsi: anonymous, Swedish hymnal 1695 (Den blomstertid nu kommer). The tune from Frank Nordberg's transcription,
+  http://abc.musicaviva.com/tunes/denmark/den-blomstertid-nu-kommer.abc ; the lower voices are our own.
+Häämarssi: Felix Mendelssohn, op. 61 (1842). The first theme's tune, checked against Mutopia-2017/10/24-2198;
+  simplified, with our own lower voices and ending. Nothing of that edition's typesetting or arrangement is copied.
+
+No words are used. The organ and the singing are made in the phone with Web Audio (sound.js): no recordings.

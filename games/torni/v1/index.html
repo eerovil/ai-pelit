@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Huojuva torni</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+  /* A fixed box, not 100dvh (#181). The sky is this box's own background, so the canvas never fills it. */
+  #wrap{position:fixed;left:0;top:0;right:0;bottom:0;background:linear-gradient(#5bb8f5,#d8f1ff)}
+  canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+  #safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .hidden{display:none !important}
+  #hud{position:fixed;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 46px);width:132px;padding:7px 11px 9px;box-sizing:border-box;border-radius:14px;background:#16304be0;pointer-events:none;text-align:right}
+  #korkeus{font:900 28px/30px system-ui,sans-serif}
+  #seuraava{font:600 11px/14px system-ui,sans-serif;color:#cfe4ff;margin-bottom:5px}
+  /* A spirit level: the bubble goes to the side the tower leans to, and the ends are where it tips. */
+  #vatupassi{position:relative;height:16px;border-radius:8px;overflow:hidden;background:linear-gradient(#e9f58a,#b9cf3f 55%,#8da324);box-shadow:inset 0 1px 3px #0007}
+  #vatupassi::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#d9402f 0 9px,transparent 9px calc(100% - 9px),#d9402f calc(100% - 9px)),linear-gradient(90deg,transparent calc(50% - 13px),#27331a calc(50% - 13px) calc(50% - 12px),transparent calc(50% - 12px) calc(50% + 12px),#27331a calc(50% + 12px) calc(50% + 13px),transparent calc(50% + 13px))}
+  #vatupassi.varo{background:linear-gradient(#ffe08a,#f2b632 55%,#b9820f)}
+  #vatupassi.vaara{background:linear-gradient(#ffb3a0,#f2684d 55%,#b5341d)}
+  #kupla{position:absolute;left:50%;top:2px;width:20px;height:12px;margin-left:-10px;border-radius:7px;background:radial-gradient(ellipse at 40% 25%,#fff,#ffffffb0 55%,#ffffff60);box-shadow:0 0 0 1px #27331a66}
+  #rivi{display:flex;justify-content:space-between;margin-bottom:3px}
+  #pudonneet{font:800 12px/14px system-ui,sans-serif;letter-spacing:2px;color:#ff9c8a}
+  #mittariTxt{font:700 11px/14px system-ui,sans-serif;text-align:left}
+  #viesti{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center;pointer-events:none}
+  #viesti span{display:inline-block;padding:7px 15px;border-radius:14px;background:#16304be0;font:800 16px/20px system-ui,sans-serif;max-width:84%}
+  .panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;text-align:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top,0px) + 50px) 20px calc(env(safe-area-inset-bottom,0px) + 26px)}
+  .kortti{width:100%;max-width:340px;box-sizing:border-box;padding:16px 18px 20px;border-radius:22px;background:#16304bee;display:flex;flex-direction:column;align-items:center;gap:9px}
+  h1{margin:0;font-size:31px;line-height:36px;color:#ffd166}
+  .kortti p{margin:0;font-size:15px;line-height:21px;color:#dcebff}
+  #tulos{font-size:44px;line-height:48px;font-weight:900;color:#fff}
+  #uusiEnnatys{color:#7ee081;font-weight:800}
+  .kortti p:empty{display:none}
+  .big{font:800 21px system-ui,sans-serif;padding:14px 34px;border:0;border-radius:16px;background:#ffd166;color:#3a2600;box-shadow:0 4px 0 #b8860b}
+  .big:active{transform:translateY(3px);box-shadow:0 1px 0 #b8860b}
+  .mid{font:800 16px system-ui,sans-serif;padding:11px 22px;border:0;border-radius:14px;background:#4cc9f0;color:#08243a;box-shadow:0 3px 0 #1d7fa0}
+  @media (orientation:landscape) and (max-height:520px){
+    .panel{align-items:flex-end;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 10px) calc(env(safe-area-inset-right,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 10px)}
+    .kortti{max-width:310px;gap:7px;padding:12px 16px 16px}
+    h1{font-size:27px;line-height:31px}
+    #viesti{right:62%}
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="safe"></div>
+<div id="hud" class="hidden">
+  <div id="korkeus">0 m</div>
+  <div id="seuraava"></div>
+  <div id="rivi"><span id="mittariTxt">Tasapaino</span><span id="pudonneet"></span></div>
+  <div id="vatupassi"><i id="kupla"></i></div>
+</div>
+<div id="viesti" class="hidden"><span></span></div>
+<div id="menu" class="panel">
+  <div class="kortti">
+    <h1>Huojuva torni</h1>
+    <p id="ohje">Napauta, niin nosturi pudottaa kerroksen. Jos torni nojaa, vie seuraava kerros toiselle puolelle. Paino ei saa mennä reunan yli.</p>
+    <p id="ennatys"></p>
+    <button id="jatka" class="big hidden"></button>
+    <button id="aloita" class="big">Rakenna!</button>
+  </div>
+</div>
+<div id="loppu" class="panel hidden">
+  <div class="kortti">
+    <p id="syy"></p>
+    <p id="tulos"></p>
+    <p id="uusiEnnatys"></p>
+    <p id="tilasto"></p>
+    <button id="uudestaan" class="big">Uusi torni</button>
+  </div>
+</div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="kuva.js"></script>
+<script src="peli.js"></script>
+<script src="../../../scores.js" data-game="torni" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.65], {});</script>
+<script src="../../../back.js"></script>
+</body>
+</html>
