@@ -124,6 +124,12 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Doing nothing must not score.** Tikanheitto v1–v6: the sight stayed on the 10 and the hand hardly swayed, so tapping alone gave a perfect 300, and the top of the list was full of them. v7's hand shakes, settles and tires, and the sight leaves the target after each dart. Measure a whole game played the laziest way, and read the live high-score list: a list topped by the highest possible score says the game is too easy.
 - **Harder rules start a new list.** When points no longer compare with the old ones (Mäkihyppy v9, Tikanheitto v7), give the new game its own list and its own saved best and keep the old list beside it: a phone that holds a best it can no longer beat would never send a score again.
 - **A script's hit is not a person's.** Kiekkoammunta v1: a scripted drag hit skeet's crossing discs, but only inside about 0.02 s, and Eero found it too hard. For a moving target, work out how much timing a hit forgives and test that a person's 60 ms still hits (v2).
+- **A thing with weight falls as its weight says.** Huojuva torni's first draft added sway points for a crooked floor, and
+  a staircase of floors stayed up in the air; Eero sent its picture: "Tehää realistisempi". Work out the middle of the
+  weight against the edge that carries it, show it (a spirit level), and the skill of putting a lean right comes with it.
+- **Tune a timing game with a bot whose finger errs.** Huojuva torni v1 (#1088): give the bot's best moment a random
+  error of 40, 60, 80, 110 and 150 ms and read the middle score of 40 rounds or more for each. At first 150 ms lost in
+  12 s while 40 ms never lost; a slower start and a tighter window late closed both ends.
 - **Start easy and grow.** The first round teaches the game. New things arrive in later levels
   (Orava: the marten from level 2, the hawk from level 3; Hiihto: a road crossing on levels 3, 5, 7).
 
