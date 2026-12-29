@@ -1,4 +1,4 @@
-"""Yhteinen paperi v2 (#1063): one endless sheet everybody draws on. The sheet itself
+"""Yhteinen paperi v3 (#1063): one endless sheet everybody draws on. The sheet itself
 (rooms/paperi.js) is tested in tests/server/paperi.test.mjs; here phones draw with fingers on a
 stand-in for it. P1-P11 are the acceptance cases on the issue."""
 import json
@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/paperi/v2/"
+URL = "games/paperi/v3/"
 FINGER = """async ([pts, id, end]) => {
   const c = document.getElementById('c'), f = (t, [x, y]) => c.dispatchEvent(new PointerEvent(t, {pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true}));
   f('pointerdown', pts[0]);
