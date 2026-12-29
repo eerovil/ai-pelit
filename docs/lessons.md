@@ -53,7 +53,6 @@ checked for them.
 
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
-| A finger hides the very spot it draws on: offer a tool that works at its tip, drawn on the screen straight above the finger (straight up, so both side edges can still be reached). | Yhteinen paperi v3, 2026-12-29 | games where one draws or places small things exactly | not yet |
 | What the player pushes out of the way does not vanish from the game: a heap, a pile or a queue that grows too big comes back, with a moment's warning one can see, and one clear way to stop it. | Lumikola v4, 2026-12-28 | games where one clears, sorts or moves things aside | not yet |
 | When the player has bought everything and finished the last level, there is still something ahead: a dearer tool, a new place with a trick of its own, a collection to fill. Drive the biggest new machine through every level: a gap that suited the first tool may stop it. | Lumikola v3, 2026-12-28 | games with a shop or a row of levels | not yet |
 | A computer that searches acts like someone searching: it takes the places in turn, goes closer to what looks odd and gives up when it looks right. Making its eyes sharper instead also finds those who hid well. Measure over rounds how many it finds, how often nobody, and that good hiding still beats bad. | Kameleontti v13, 2026-12-27 | games where the computer seeks or guards | not yet |
