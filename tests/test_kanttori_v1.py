@@ -219,6 +219,16 @@ def test_a_singer_is_tuned_by_a_finger(open_game, size):
     n, x, y, off = page.evaluate("(() => { const s = game.singers.find(s => s.off), h = G3D.heads[s.i]; return [s.i, h[0] * W, h[1] * H + 8, s.off]; })()")
     if SHOTS:
         page.screenshot(path=f"{SHOTS}/kanttori-kuoro-{size[0]}x{size[1]}.png")
+    # Eero, on the draft: in tune, the note's round head is on the line, not the middle of the whole sign.
+    rows = """([n, off]) => { const s = game.singers[n], was = [s.off, s.snap]; game.hold = n; s.off = off; s.snap = !off; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      cx.clearRect(0, 0, W, H); overChoir(game); const [u, v] = G3D.heads[n], line = v * H - (LAND ? 34 : 44), out = [];
+      for (let d = -30; d <= 26; d++) { const p = cx.getImageData(Math.round((u * W - 3) * DPR), Math.round((line + d) * DPR), 1, 1).data; const [r, g, b] = p;
+        if (off ? r > 200 && b < 160 : g > 210 && r < 215) out.push(d); }
+      [s.off, s.snap] = was; game.hold = null; return out; }"""
+    on = page.evaluate(rows, [n, 0])
+    assert len(on) >= 5 and abs(on[0] + on[-1]) <= 3, on
+    above, below = page.evaluate(rows, [n, -160]), page.evaluate(rows, [n, 160])
+    assert above and below and min(above) > 0 and max(below) < 0 or min(below) > 0 and max(above) < 0, (above, below)
     f.drag((x, y), (x, y + off / 0.9 * 1.1))
     assert page.evaluate("n => game.singers[n].off", n) == 0
     assert page.evaluate("[game.fixed, game.hold]") == [1, None]

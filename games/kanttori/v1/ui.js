@@ -182,14 +182,21 @@ function overMarch(g) {
   if (g.phase === 'alku') ring(x, y, (g.clock || 0) / g.beat % 1, 'Napauta tahtia'); else if (g.endT === null && g.walked < 7) ring(x, y, clamp((g.t - g.tapT) / g.beat, 0, 1), '');
   const w = LAND ? 220 : W - 60, X = LAND ? W / 2 - 110 : 30, Y = y0 + 24, k = g.x / AISLE; round(X, Y - 5, w, 10, 5, 'rgba(44,34,30,.8)'); round(X, Y - 5, Math.max(10, w * k), 10, 5, '#e9b7b0'); cx.font = '22px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = '#fff'; cx.fillText('⛪', X + w, Y - 2); cx.fillText('👰', X + w * k, Y - 2);
 }
+// A singer's note against its line. In tune means the round head sits on the line, as on real sheet music, so the
+// note is drawn by hand: a font's ♪ is centred by the whole sign and its head hangs below.
+function staffNote(x, y, d, held, right) {
+  round(x - 17, y - 44, 34, 72, 12, held ? 'rgba(44,34,30,.9)' : 'rgba(44,34,30,.6)'); round(x - 14, y - 1.5, 28, 3, 1.5, '#fff3cf');
+  const h = y + d; cx.fillStyle = cx.strokeStyle = right ? '#bfe6a8' : '#ffb27a'; cx.lineWidth = 2; cx.lineCap = 'round';
+  cx.beginPath(); cx.ellipse(x - 1, h, 6.5, 5, -0.35, 0, 7); cx.fill(); cx.beginPath(); cx.moveTo(x + 4.8, h - 1); cx.lineTo(x + 4.8, h - 19); cx.quadraticCurveTo(x + 6, h - 13, x + 11, h - 10); cx.stroke();
+}
 function overChoir(g) {
   if (g.phase === 'alku') { ring(beatSpot().cx, beatSpot().cy, (g.clock || 0) % 1, 'Aloita laulu napauttamalla'); return; }
   const top = SAFE().t + (LAND ? 14 : 70), x0 = LAND ? W * 0.25 : 20, w = LAND ? W * 0.5 : W - 40; round(x0, top, w, 12, 6, 'rgba(44,34,30,.8)'); round(x0, top, Math.max(12, w * progress(g)), 12, 6, '#f3c86d');
   G3D.heads.forEach(([u, v], i) => {
-    const s = g.singers[i], held = g.hold === i, x = u * W, y = v * H - (LAND ? 34 : 44); if (s.snap && held) { text('♪', x, y, 30, '#bfe6a8'); return; }
+    const s = g.singers[i], held = g.hold === i, x = u * W, y = v * H - (LAND ? 34 : 44); if (s.snap && held) { staffNote(x, y, 0, true, true); return; }
     // The ear is quicker than the eye: the note over the head shows only after a while.
     if (!held && !(s.off && g.t - s.since > (learnt('vire') ? 2.6 : 0.8))) return;
-    const d = -s.off / 160 * 26; round(x - 17, y - 29, 34, 58, 12, held ? 'rgba(44,34,30,.9)' : 'rgba(44,34,30,.6)'); round(x - 13, y - 1.5, 26, 3, 1.5, '#bfe6a8'); text('♪', x, y + d, 22, Math.abs(s.off) < 1 ? '#bfe6a8' : '#ffb27a');
+    staffNote(x, y, -s.off / 160 * 21, held, Math.abs(s.off) < 1);
   });
   if (note <= 0 && !learnt('vire') && g.singers.some(s => s.off) && g.hold === null) text('Tartu laulajaan ja vedä nuotti viivalle', W / 2, H - (LAND ? 26 : 90), LAND ? 17 : 16);
 }
