@@ -39,8 +39,8 @@ let note = 0;
 function tell(big, small, t) { const [b, s] = $('viesti').children; put_(b, big); put_(s, small || ''); note = t || 2.4; show('viesti', true); }
 
 // ---- The fingers: the slider on the left sets how loud, anywhere else is the beat. In the choir: a singer ----
-const SAFE = () => { const s = getComputedStyle($('tauko')); return { t: (parseFloat(s.top) || 8) - 8 }; };
-const slider = () => ({ x: 14, y: LAND ? H * 0.36 : H * 0.5, w: 46, h: LAND ? H * 0.54 : H * 0.36 });
+const SAFE = () => { const s = getComputedStyle($('tauko')); return { t: (parseFloat(s.top) || 8) - 8, r: (parseFloat(s.right) || 10) - 10, l: (parseFloat(getComputedStyle($('paatos')).left) || 14) - 14 }; };
+const slider = () => ({ x: 14 + SAFE().l, y: LAND ? H * 0.36 : H * 0.5, w: 46, h: LAND ? H * 0.54 : H * 0.36 });
 // Where the beat's ring is drawn; nappaimet.js presses it with Space, and pushes the slider with W and S.
 const beatSpot = () => (game.kind === 'kuoro' ? { cx: W / 2, cy: H - (LAND ? 80 : 130), r: 34 } : game.kind === 'haat' ? { cx: LAND ? W * 0.82 : W * 0.66, cy: H - (LAND ? 92 : 100), r: 34 } : { cx: LAND ? W * 0.82 : W * 0.6, cy: H - (LAND ? 92 : 118), r: 34 });
 const knob = () => { if (!game || !hasSlider(game)) return null; const s = slider(); return { cx: s.x + s.w / 2, cy: s.y + (1 - game.vol) * s.h, r: 19 }; };
@@ -113,7 +113,7 @@ function over() {
   mode = 'end'; fingers.clear(); tuning = null; Sound.off(); hideAll(); show('end', true); hud(); if (s > 1) sfx('voitto', 0.25);
   put_($('endOtsikko'), DAY[g.day].job); put_($('endTahdet'), '⭐'.repeat(s) + '☆'.repeat(3 - s));
   const off = g.over.off, sec = Math.abs(off || 0).toFixed(1).replace('.', ',');
-  put_($('endNote'), g.kind !== 'haat' ? PRAISE[g.kind][s - 1] + (g.kind === 'kuoro' ? '' : ' Mukana lauloi keskimäärin ' + Math.round(g.over.share * 100) + ' %.') : s === 3 ? 'Marssi päättyi juuri alttarilla!' : off < 0 ? 'Marssi loppui ' + sec + ' s liian aikaisin.' : 'Pari odotti alttarilla ' + sec + ' s.');
+  put_($('endNote'), g.kind !== 'haat' ? PRAISE[g.kind][s - 1] + (g.kind === 'kuoro' ? '' : ' Mukana lauloi keskimäärin ' + Math.round(g.over.share * 100) + ' %.') : s === 3 ? 'Marssi päättyi juuri alttarilla!' : g.over.gap > Math.abs(off) ? 'Marssi oli välillä hiljaa ' + g.over.gap.toFixed(1).replace('.', ',') + ' s.' : off < 0 ? 'Marssi loppui ' + sec + ' s liian aikaisin.' : 'Pari odotti alttarilla ' + sec + ' s.');
   const n = at_ + 1; show('seuraava', n < WEEKS * 4); put_($('seuraava'), n % 4 ? 'Seuraava: ' + DAY[n % 4].name.toLowerCase() : 'Seuraava viikko');
 }
 
@@ -137,7 +137,9 @@ tap('jatka', () => { mode = 'play'; at_ = game.week * 4 + game.day; Sound.key = 
 tap('edel', () => { at_ = Math.max(0, (Math.floor(at_ / 4) - 1) * 4); showMenu(); }); tap('seur', () => { at_ = Math.min((Math.floor(at_ / 4) + 1) * 4, nextDay()); showMenu(); });
 $('paatos').addEventListener('click', e => { if (mode !== 'play') return; advance(e.timeStamp); arm(game); events(); hud(); });
 // After a pause the beat goes on from where it was: the pause is not a slow beat, and the line's breath is whole again.
-function rest() { const g = game; if (!g || g.phase === 'alku' || g.kind === 'kuoro') return; g.tapT = g.t - g.beat * 0.4; g.lineT = Math.max(g.lineT || 0, g.t - g.beat * 4); if (g.endT) g.endT = Math.max(g.endT, g.t - g.beat * 0.5); }
+// After a pause the beat goes on as if just tapped. In a hymn endT is the lift of the thumb and moves too; in the
+// wedding it is when the march ended, which the score is counted from, and never moves.
+function rest() { const g = game; if (!g || g.phase === 'alku' || g.kind === 'kuoro') return; g.tapT = g.t - g.beat * 0.4; g.lineT = Math.max(g.lineT || 0, g.t - g.beat * 4); if (g.endT && g.kind !== 'haat') g.endT = Math.max(g.endT, g.t - g.beat * 0.5); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'play') showMenu(); Sound.sleep(); } });
 function hud() {
   const on = mode === 'play' && !!game; document.body.classList.toggle('haat', on && game.kind === 'haat'); show('tauko', on); show('paatos', on && game.kind === 'haat'); if (!on || game.kind !== 'haat') return;
@@ -151,7 +153,7 @@ const round = (x, y, w, h, r, fill) => { cx.beginPath(); cx.roundRect ? cx.round
 const disc = (x, y, r, fill, line) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (fill) { cx.fillStyle = fill; cx.fill(); } if (line) { cx.strokeStyle = line; cx.stroke(); } };
 // The line of the tune as dots: how far you are, and where the people sing.
 function ribbon(g, beats, k, hold, people) {
-  const top = SAFE().t + (LAND ? 10 : 64), x0 = LAND ? 108 : 14, w = W - x0 - (LAND ? 70 : 14), h = LAND ? 58 : 66; round(x0, top, w, h, 14, 'rgba(44,34,30,.8)');
+  const top = SAFE().t + (LAND ? 10 : 64), x0 = LAND ? 108 + SAFE().l : 14, w = W - x0 - (LAND ? 70 + SAFE().r : 14), h = LAND ? 58 : 66; round(x0, top, w, h, 14, 'rgba(44,34,30,.8)');
   const n = beats.length, len = n - 1 + hold, X = b => x0 + 22 + b / (len + 0.35) * (w - 44), tops = beats.map(b => b.map(s => Math.abs(s[1])).find(m => m) || 60), lo = Math.min(...tops), hi = Math.max(...tops), Y = m => top + h - 18 - (m - lo) / Math.max(4, hi - lo) * (h - 34);
   for (let i = 0; i < n; i++) {
     const past = i < k, y = Y(tops[i]), end = i === n - 1; if (end) { round(X(i) - 6, y - 6, X(len) - X(i) + 6, 12, 6, past ? '#f3c86d' : 'rgba(255,255,255,.75)'); continue; }

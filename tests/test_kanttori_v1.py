@@ -207,6 +207,45 @@ def test_turning_and_a_pause_keep_the_round(open_game):
     assert page.errors == []
 
 
+def test_a_pause_does_not_move_the_end_of_the_march(open_game):
+    """A6, A9: a march ended early stays early over a pause, and a silent march is told as the reason."""
+    page = open_game(tahdet={"0": 1, "1": 1})
+    page.click("#aloita")
+    early = page.evaluate("""() => { window.HOLD = 1; press(game); arm(game); let n = game.t + game.beat;
+      while (game.endT === null) { if (game.t >= n) { press(game); n = game.t + game.beat; } stepJob(game, 1 / 60); }
+      for (let t = 0; t < 6; t += 1 / 60) stepJob(game, 1 / 60); events(); return [game.kind, game.endT, game.arriveT, game.over]; }""")
+    assert early[0] == "haat" and early[1] > 0 and early[2] is None and not early[3], early
+    page.click("#tauko")
+    page.click("#jatka")
+    assert page.evaluate("game.endT") == early[1]
+    page.evaluate("() => { while (!game.over) stepJob(game, 1 / 60); events(); }")
+    assert page.evaluate("game.over.stars") == 1
+    page.wait_for_function("document.getElementById('endNote').textContent.includes('liian aikaisin')")
+    # Late by 1.2 s and silent for 1.9 s: the silence cost the star, so the end screen names it.
+    page.evaluate("() => { game.over = { stars: 2, off: 1.2, gap: 1.9 }; over(); }")
+    assert page.text_content("#endNote") == "Marssi oli välillä hiljaa 1,9 s."
+    page.evaluate("() => { game.over = { stars: 2, off: 2.5, gap: 0.4 }; over(); }")
+    assert page.text_content("#endNote") == "Pari odotti alttarilla 2,5 s."
+    assert page.errors == []
+
+
+def test_the_slider_keeps_off_a_notch(open_game):
+    """Held sideways with the notch on the left, the slider moves in by its width and still answers the finger."""
+    page = open_game((740, 360), tahdet={"0": 1, "1": 1, "2": 1})
+    f = Finger(page)
+    f.cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"left": 47, "right": 47}})
+    page.click("#aloita")
+    page.wait_for_function("SAFE().l === 47 && SAFE().r === 47")
+    s = page.evaluate("slider()")
+    assert s["x"] == 61
+    if SHOTS:
+        page.wait_for_timeout(900)
+        page.screenshot(path=f"{SHOTS}/kanttori-lovi.png")
+    f.tap(s["x"] + s["w"] / 2, s["y"] + s["h"] * 0.1)
+    assert abs(page.evaluate("game.vol") - 0.9) < 0.02
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("size", [(360, 740), (740, 360)])
 def test_a_singer_is_tuned_by_a_finger(open_game, size):
     page = open_game(size)
