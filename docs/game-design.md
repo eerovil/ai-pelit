@@ -57,6 +57,9 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **One walking job, and a close-up for each job of the hands.** Kotipuuhat v1: vacuuming and mopping are done by walking,
   while beating a rug, folding, wiping and the dishwasher each open a picture of their own beside the thing, with one
   gesture that looks like the real one. The game stands still meanwhile, so nothing is lost by taking one's time.
+- **A tool never does another tool's job, not even in two passes.** Kotipuuhat v2: the mop turned crumbs into stains and
+  then took the stains, so Eero never needed the vacuum. A small cost (a star, a warning shown once) does not close such
+  a way round. Test each tool alone over everything, twice, and see that the other tool's work is still there.
 - **Give a control its full range.** Minigolf v3: a really soft putt could not be hit at all.
 
 ## The first 30 seconds
