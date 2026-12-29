@@ -1,0 +1,14 @@
+{
+  "title": "Huojuva torni",
+  "description": "Pudota nosturista kerros kerroksen päälle ja katso, kuinka korkeaksi torni yltää, ennen kuin se huojuu kumoon.",
+  "category": "temput",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-29",
+      "note": "Ensimmäinen versio: nosturi heiluttaa kerroksia, napautus pudottaa, vino kerros lisää huojuntaa ja suora rauhoittaa tornin.",
+      "request": "Uusi peli, tornin rakentaminen",
+      "issue": "eerovil/ai-pelit#1088"
+    }
+  ]
+}
