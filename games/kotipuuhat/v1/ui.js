@@ -113,7 +113,7 @@ function events_() {
     if (f === 'lattia') { sfx('onnistui', 0.3); tell(a === 'dust' ? 'Lattiat on imuroitu!' : 'Lattiat kiiltävät!', a === 'dust' && sums(g).dirt > 0 ? 'Nyt voi luututa' : '', 2.5); if (a === 'dust' && !g.mop && sums(g).dirt > 0) { g.mop = true; } }
     if (f === 'sotku') { sfx('kupla', 0.25); tell({ muruja: 'Onni söi pullaa', lelu: 'Onni jätti lelun', jalkia: 'Onnilla oli mutaiset varpaat' }[a], { muruja: 'Muutama muru jäi', lelu: 'Se kuuluu lelulaatikkoon', jalkia: 'Pienet jäljet lattialla' }[a], 2.5); }
     if (f === 'apu') { sfx('onnistui', 0.3, 1.2); tell('Onni auttaa!', 'Hän vie tavaroita paikoilleen', 2.5); }
-    if (f === 'matto' || f === 'pinta' || f === 'tiskit' || f === 'pyykit') { sfx('onnistui', 0.32); tell({ matto: 'Matto on puhdas!', pinta: 'Kiiltää!', tiskit: 'Astiat ovat kaapissa!', pyykit: 'Pyykit on viikattu!' }[f], '', 1.6); letGo(); if (!g.over) doneT = 0.9; keep(); }
+    if (f === 'matto' || f === 'pinta' || f === 'tiskit' || f === 'pyykit') { sfx('onnistui', 0.3); tell({ matto: 'Matto on puhdas!', pinta: 'Kiiltää!', tiskit: 'Astiat ovat kaapissa!', pyykit: 'Pyykit on viikattu!' }[f], '', 1.6); letGo(); if (!g.over) doneT = 0.9; keep(); }
     if (f === 'astia') sfx(g.dishes[a].k === 'lusikka' ? 'lusikka' : 'naksu', 0.25, 0.9 + Math.random() * 0.2);
     if (f === 'taitos') sfx('suhahdus', 0.22, 1.1);
     if (f === 'viikattu') sfx('pop', 0.2, 0.8);
