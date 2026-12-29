@@ -1,0 +1,14 @@
+{
+  "title": "Kotipuuhat",
+  "description": "Siivoa sotkuiset kodit kiiltäviksi: imuroi, luuttua, tamppaa matot ja viikkaa pyykit kaikessa rauhassa.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-29",
+      "note": "Ensimmäinen versio: kuusi kotia, kahdeksan kotityötä ja kauppa, eikä mitään kiirettä.",
+      "request": "Semmonen kodin siivouspeli. Siinä imuroidaan, järjestellään tavaroita paikalleen, luututaan lattioita, tampataan matot. Tyhjennetään astianpesukonetta. Ei tarvi kissaa. Joku lapsi voisi olla. Pyykkien viikkaaminen kuulosti ihan hyvältä. Vähän samanlainen kuin se lumenkolauspeli, ei mitään aikarajaa. Pölyjen pyyhkiminen myös, huonekalujen jne päältä. Ja pöydän luutuaminen.",
+      "issue": "eerovil/ai-pelit#1081"
+    }
+  ]
+}
