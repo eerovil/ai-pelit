@@ -229,6 +229,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   person repeats, the same push at the same place 15 times: there the new rule never fired. And one round is luck, its
   time moving by a third: compare tools or levels over four or more seeds.
   Check the extremes after every step too, not at the end of the round: heaps of 10 m came and went unseen.
+- **Follow the game's own arrow in a test** (Halkosavotta v1, #1087): walk straight along it from a grid of starting
+  spots to each place. A straight arrow led into the rack and the sawhorse, where the player stayed stuck; the tests that put the player beside each job never saw it.
 - **Play it yourself before you hand it over**, a whole round and a second one, in both
   orientations. Fix what feels wrong even if no test says so.
 

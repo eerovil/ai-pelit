@@ -50,6 +50,12 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - A cheap phone is short of pixels, not of shapes: on a 2017 Huawei P8 lite, shadows and the pixel
   ratio decided the frame rate, a thousand instanced spruces hardly did. Measure the first seconds of
   play and step the pixel ratio down, then the shadows off (`tune()` in Hiihto v7).
+  Shapes count too once a forest is made of round leaves: in Halkosavotta v1 (#1087), leaving out the
+  instanced trees outside the picture (an `InstancedMesh` with `frustumCulled = false` draws them all) and
+  8 × 5 balls for leaves took 280,000 triangles to 112,000 and the Huawei PRA-LX1 from about 20 to 29 frames a second.
+- A camera that comes down beside the work ends up inside leaves. Look at that view for a couple of dozen trees of every
+  kind and direction, not one: in Halkosavotta v1 a neighbour's crown filled the picture, and every spruce's
+  own low branches hid the sawing.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 
@@ -134,6 +140,9 @@ come from the earlier test phone, which was not connected on 2026-12-24: do not 
 figure with them. On the same phone, run the same scene in both versions. Pass the URLs in
 one command in old, new, new, old order to try both orders without queuing twice.
 The exit code is 0 only when every URL was measured.
+
+After about ten runs in half an hour the phone caps its own processor and every game measures a third of its
+real rate (Kotipuuhat v2: 30, then 11; #1087). Put a known game in the same command, and let the phone rest when that one is slow too.
 
 It opens the game in a new Chrome tab (the owner's tabs stay), taps the middle twice, and prints
 the median and worst frames per second, the share of frames over 50 ms, the pixel sizes, and the
