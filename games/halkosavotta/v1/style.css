@@ -1,0 +1,75 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#f0d9b5;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+[hidden]{display:none!important}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:700 17px system-ui,sans-serif;border:0;border-radius:14px;padding:11px 14px;color:#fff;background:rgba(62,66,40,.92);touch-action:manipulation}
+button.big{background:#c2502e;font-size:20px;padding:13px;box-shadow:0 4px 0 #7f3019}
+button:disabled{opacity:.45}
+h1{margin:0;font-size:38px;font-weight:900;text-align:center;line-height:1.05;text-shadow:0 3px 0 #6d3b1c,0 6px 14px rgba(0,0,0,.4)}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;
+  padding:calc(env(safe-area-inset-top,0px) + 56px) calc(env(safe-area-inset-right,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 20px) calc(env(safe-area-inset-left,0px) + 16px);
+  background:linear-gradient(rgba(50,46,24,.78),rgba(50,46,24,.12) 48%,rgba(50,46,24,.6))}
+.head{display:flex;flex-direction:column;align-items:center;gap:7px}
+.screen p,#vika{margin:0;font-size:16px;text-align:center;max-width:320px;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.screen .kukkaro{background:#ffd23f;color:#3a2a00;font-weight:900;font-size:20px;border-radius:20px;padding:3px 16px;text-shadow:none}
+#uutta{font-weight:700}
+.col{display:flex;flex-direction:column;gap:9px;align-items:stretch;width:100%;max-width:340px}
+.two{display:flex;gap:9px}.two button{flex:1;padding:11px 6px;white-space:nowrap}
+#tilaukset{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#tilaukset button{padding:6px;font-size:14.5px;line-height:1.2;min-height:50px}
+#tilaukset small{display:block;font-size:12px;min-height:15px}
+#tilaukset button.on{background:#ffd23f;color:#3a2a00}
+#kauppa .col{flex:0 1 auto;min-height:0}
+#hylly{display:flex;flex-direction:column;gap:7px;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;padding:3px}
+#hylly button{flex:none;touch-action:pan-y;display:flex;align-items:center;gap:10px;text-align:left;padding:4px 12px 4px 4px;min-height:66px}
+#hylly button.on{outline:3px solid #ffd23f}
+#hylly button.voi{background:#2f7d46}
+#hylly img{width:84px;height:56px;object-fit:contain;background:#f6ecd6;border-radius:10px;flex:none}
+#hylly span{flex:1;min-width:0}
+#hylly small{display:block;font-weight:500;font-size:12.5px;line-height:1.2}
+#hylly b{font-size:16px;white-space:nowrap}
+#hylly button:disabled{opacity:.8}
+#hylly button.kallis b{color:#ffb9a8}
+#endTahdet{font-size:44px!important;letter-spacing:4px}
+#lasku{background:rgba(255,255,255,.94);color:#43301c;border-radius:14px;padding:9px 14px;font-weight:700}
+#lasku div{display:flex;justify-content:space-between;padding:2px 0}
+#lasku div:last-child{border-top:2px solid #dcc9a6;margin-top:4px;padding-top:6px;font-size:19px;font-weight:900}
+#hud{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:6px}
+#tila{width:calc(100% - 190px);max-width:260px;box-sizing:border-box;background:rgba(50,46,24,.85);border-radius:14px;padding:5px 10px 7px;text-align:center}
+#ohje{display:block;font-size:14.5px;line-height:1.15;color:#ffd23f;min-height:17px;margin-bottom:3px}
+#palkki{position:relative;height:15px;border-radius:8px;background:rgba(255,255,255,.25);overflow:hidden}
+#palkki i{position:absolute;left:0;top:0;bottom:0;width:0;background:#3fa85c}
+#palkki span{position:relative;display:block;font-size:12px;font-weight:800;line-height:15px}
+#vaiheet{display:flex;gap:4px}
+#vaiheet div{padding:2px 5px;min-width:42px;border-radius:10px;font-size:11.5px;font-weight:700;background:rgba(50,46,24,.8);line-height:1.2;text-align:center}
+#vaiheet i{display:block;font-style:normal;font-size:16px}
+#vaiheet div.on{background:#2f7d46}
+#tauko{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:46px;height:46px;padding:0;font-size:22px}
+#toimi,#nouse{position:fixed;right:calc(env(safe-area-inset-right,0px) + 14px);width:88px;height:88px;padding:0;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#toimi{bottom:calc(env(safe-area-inset-bottom,0px) + 28px);background:#2f7d46}
+#toimi.kesken{background:rgba(62,66,40,.92)}
+#nouse{bottom:calc(env(safe-area-inset-bottom,0px) + 128px);height:70px}
+#nouse.alhaalla{bottom:calc(env(safe-area-inset-bottom,0px) + 28px);height:88px}
+body.land #nouse.alhaalla{right:calc(env(safe-area-inset-right,0px) + 14px)}
+#toimi b{font-size:34px;line-height:1.05}#nouse b{font-size:26px;line-height:1.05}
+#toimi small,#nouse small{font-size:14px}
+#viesti{position:fixed;left:50%;transform:translateX(-50%);width:max-content;box-sizing:border-box;max-width:calc(100% - 24px);padding:6px 16px;border-radius:14px;background:rgba(50,46,24,.85);top:calc(env(safe-area-inset-top,0px) + 128px);text-align:center;pointer-events:none}
+#viesti b{display:block;font-size:20px;color:#ffd23f}#viesti span{font-size:15.5px;font-weight:700}
+#vika{position:fixed;left:20px;right:20px;top:45%;max-width:none}
+body.land .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px);background:rgba(50,46,24,.5)}
+body.land .head{flex:0 1 270px}
+body.land .col{gap:7px;max-width:380px}
+body.land h1{font-size:32px}
+body.land #tilaukset{grid-template-columns:1fr 1fr 1fr}
+body.land #hylly{gap:4px}
+body.land #hylly button{min-height:48px;padding:2px 12px 2px 3px}
+body.land #hylly img{width:63px;height:42px}
+body.land #kauppa .col{max-height:100%}
+body.land #viesti{top:calc(env(safe-area-inset-top,0px) + 66px)}
+body.land #nouse{right:calc(env(safe-area-inset-right,0px) + 112px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px);height:88px}
+/* At a job the row of stages makes room; sideways the bar moves off the middle. */
+body.lahella #vaiheet{display:none}
+body.lahella #viesti{top:calc(env(safe-area-inset-top,0px) + 70px)}
+body.land #hud{align-items:flex-start;padding-left:calc(env(safe-area-inset-left,0px) + 84px)}
+body.land #tila{width:210px}
+body.land #vaiheet{position:absolute;left:calc(env(safe-area-inset-left,0px) + 304px);top:0}
+body.land.lahella #viesti{left:calc(env(safe-area-inset-left,0px) + 84px);transform:none;max-width:240px;top:calc(env(safe-area-inset-top,0px) + 62px)}

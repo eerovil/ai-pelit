@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Halkosavotta</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="g" style="pointer-events:none"></canvas>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="tila"><b id="ohje"></b><div id="palkki"><i></i><span id="osuus"></span></div></div>
+  <div id="vaiheet"></div>
+</div>
+<div id="viesti" hidden><b></b><span></span></div>
+<button id="tauko" aria-label="Valikko" hidden>☰</button>
+<button id="nouse" hidden><b>🚶</b><small>Nouse</small></button>
+<button id="toimi" hidden><b></b><small></small></button>
+<div id="menu" class="screen" hidden>
+  <div class="head">
+    <h1>Halkosavotta</h1>
+    <p class="kukkaro"></p>
+    <p id="uutta"></p>
+  </div>
+  <div class="col">
+    <button id="jatka" class="big" hidden></button>
+    <div id="tilaukset"></div>
+    <button id="aloita"></button>
+    <div class="two"><button id="kauppaan">🛒 Kauppa</button><button id="asu">👕 Asu</button></div>
+  </div>
+</div>
+<div id="kauppa" class="screen" hidden>
+  <div class="head">
+    <h1>Kauppa</h1>
+    <p class="kukkaro"></p>
+  </div>
+  <div class="col">
+    <div id="hylly"></div>
+    <button id="kaupasta" class="big">Takaisin</button>
+  </div>
+</div>
+<div id="end" class="screen" hidden>
+  <div class="head">
+    <h1>Pino valmis!</h1>
+    <p id="endTahdet"></p>
+    <p id="endNote"></p>
+  </div>
+  <div class="col">
+    <div id="lasku"></div>
+    <button id="seuraava" class="big"></button>
+    <button id="endKauppa"></button>
+    <button id="valikko">Valikko</button>
+  </div>
+</div>
+<p id="vika" hidden>Tämä puhelin ei pysty piirtämään 3D-kuvaa, joten peli ei toimi täällä.</p>
+<script src="../../../outfits.js" data-game="halkosavotta" data-share="3d"></script>
+<script src="../../../lib/asut3d-1/asut3d.js"></script>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="data.js"></script>
+<script src="world.js"></script>
+<script>
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="models.js"></script>
+<script src="draw3d.js"></script>
+<script src="ui.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {});
+</script>
+<script src="../../../back.js"></script>
+</body>
+</html>

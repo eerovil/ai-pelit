@@ -1,0 +1,14 @@
+{
+  "title": "Halkosavotta",
+  "description": "Kaada puita, aja rungot traktorilla pihaan, sahaa, pilko ja pinoa ne siistiksi halkopinoksi.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2026-12-29",
+      "note": "Ensimmäinen versio: kuusi tilausta, viisi työvaihetta metsästä pinoon ja kaupasta parempia välineitä.",
+      "request": "Uusi peli jossa tehsään halkoja. Kaadetaan puita. Kuljetetaan jonnekin. Pätkitään. Pilkotaan. Pinotaan",
+      "issue": "eerovil/ai-pelit#1087"
+    }
+  ]
+}
