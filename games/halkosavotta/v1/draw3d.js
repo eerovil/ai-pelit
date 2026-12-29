@@ -107,7 +107,8 @@ window.THREE_LIB.then(T => {
     const H = TOP - 0.45, at = [BLOCK[0] + (cutG.position.x - BLOCK[0]), BLOCK[1] + (cutG.position.z - BLOCK[1])]; if (last) cheerT = 0; G3D.shake(last ? 0.07 : 0.045);
     for (const { p } of B.P) {
       const m = split1(p, B.k), [cx_, cz_] = m.userData.c, a = Math.atan2(cx_, cz_) + (Math.random() - 0.5) * 0.5, v = (last ? 1.15 : 0.95) + Math.random() * (last ? 0.5 : 0.3); m.geometry.translate(-cx_, -0.5, -cz_); m.scale.set(LOGR, H, LOGR);
-      let vx = Math.sin(a) * v, vz = Math.cos(a) * v; if (vz < -0.4) { vx += Math.sign(vx || 1) * (-0.4 - vz); vz = -0.4; }   // not at the feller
+      const u = v * 0.5; let vx = Math.sin(a) * u, vz = Math.cos(a) * u; if (vz > 0) vz *= 0.8;   // slow sideways, so it comes to rest in the picture
+      if (vz < -0.4) { vx += Math.sign(vx || 1) * (-0.4 - vz); vz = -0.4; }   // not at the feller
       toss(m, at[0] + cx_ * LOGR, 0.45 + H / 2, at[1] + cz_ * LOGR, vx, (last ? 4.4 : 3) + Math.random() * 0.8, vz, H, 0.11, true);
     }
     G3D.puff(last ? 26 : 12, at[0], TOP, at[1], { wild: 3, vy: 2.4, life: 0.9, size: 0.8, colors: ['#ecc98f', '#dcae6c', '#c79255'] });

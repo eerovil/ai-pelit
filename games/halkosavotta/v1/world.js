@@ -156,9 +156,9 @@ function ready(g) {
 }
 // How much of the order is done, 0..1, and each job's own share.
 function parts(g) {
-  const N = JOBS[g.y].need, up = n => Math.min(1, n / N), whole = g.trees.filter(t => t.s < 5).length, gone = count(g, 5), H = g.horse ? 1 - g.horse.rem / long(g.trees[g.horse.n]) : 0;
+  const N = JOBS[g.y].need, up = n => Math.min(1, n / N), gone = count(g, 5), H = g.horse ? 1 - g.horse.rem / long(g.trees[g.horse.n]) : 0;
   const saw = up(gone + H), logs = g.qLog[1], split = logs ? saw * (logs - g.logs.length - (g.block ? 1 : 0)) / logs : 0, wood = g.pile.length + g.pool.length;
-  return { kaato: up(felled(g)), ajo: up(count(g, 3, 4, 5)), saha: whole < 0 ? 1 : saw, halko: split, pino: wood ? split * g.pile.length / wood : 0 };
+  return { kaato: up(felled(g)), ajo: up(count(g, 3, 4, 5)), saha: saw, halko: split, pino: wood ? split * g.pile.length / wood : 0 };
 }
 function share(g) { const p = parts(g); return 0.15 * p.kaato + 0.15 * p.ajo + 0.2 * p.saha + 0.25 * p.halko + 0.25 * p.pino; }
 

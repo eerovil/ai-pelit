@@ -136,16 +136,15 @@ function events_() {
     if (f === 'pätkitty') { sfx('onnistui', 0.25); if (!g.at) { letGo(); tell('Rungot on pätkitty!', 'Seuraavaksi pilkotaan', 2.5); } keep(); }
     if (f === 'halki') { G3D.shake(0.03); sfx('puu', 0.4, 0.9 + Math.random() * 0.2); sfx('naksu', 0.2, 0.7); G3D.puff(9, BLOCK[0], TOP, BLOCK[1], { wild: 2.2, vy: 1.4, life: 0.7, size: 0.7, colors: ['#ecc98f', '#dcae6c'] }); }
     if (f === 'jäi') { sfx('tomahdys', 0.3, 1.1); cheer(a.knot ? 'Oksa!' : a.along ? 'Lyö uudestaan' : 'Osu halkeamaan', BLOCK[0], 1.3, BLOCK[1], '#fff'); }
-    if (f === 'pilkottu') { G3D.burst(b, !g.logs.length); if (!g.logs.length) sfx('suhahdus', 0.2, 0.8); sfx('lasku', 0.16, 1.1); cheer(a > 0.97 ? 'Hyvät halot!' : a > 0.7 ? 'Halkoja!' : 'Vähän sälettä', BLOCK[0], 1.3, BLOCK[1], a > 0.97 ? '#ffd23f' : '#fff'); if (!g.logs.length) { letGo(); tell('Pölkyt on pilkottu!', count(g, 1, 2, 3) || wanted(g) > 0 ? '' : 'Enää pinoaminen', 2.5); } keep(); }
+    if (f === 'pilkottu') { G3D.burst(b, !g.logs.length); if (!g.logs.length) sfx('suhahdus', 0.2, 0.8); sfx('lasku', 0.16, 1.1); cheer(a > 0.97 ? 'Hyvät halot!' : a > 0.7 ? 'Halkoja!' : 'Vähän sälettä', BLOCK[0], 1.3, BLOCK[1], a > 0.97 ? '#ffd23f' : '#fff'); if (!g.logs.length) { letGo(); tell('Pölkyt on pilkottu!', count(g, 1, 2, 3, 4) || wanted(g) > 0 ? '' : 'Enää pinoaminen', 2.5); } keep(); }
     if (f === 'pinoon') { sfx('puu', 0.25, 1.1 + Math.random() * 0.2); sfx('lasku', 0.12, 1.2); }
     if (f === 'valui') { G3D.spill(a); sfx('lasku', 0.3, 0.7); tell('Pino valui', 'Pidä se tasaisena', 1.8); }
     if (f === 'valmis') { letGo(); endT = 1.7; sfx('voitto', 0.3); tell('Pino on valmis!', '', 1.7); pay(); }
   }
-  if (g.at && g.at.k === 'stack' && !g.pool.length && !g.over) { leave(g); letGo(); tell('Halot on pinottu', 'Lisää puita metsästä', 2.5); keep(); }
+  if (g.at && g.at.k === 'stack' && !g.pool.length && !g.over) { leave(g); letGo(); tell('Halot on pinottu', g.logs.length || g.block || count(g, 2, 3, 4) ? '' : 'Lisää puita metsästä', 2.5); keep(); }
 }
 // The order's money comes at once, so a reload during the last seconds loses nothing.
-let firstTime = false;
-function pay() { const g = game, o = g.over; money += o.base + o.good; firstTime = g.y + 2 > open_ && g.y + 1 < JOBS.length; if (firstTime) { open_ = g.y + 2; save('tilaukset', open_); } if (o.stars > (stars[g.y + 1] || 0)) { stars[g.y + 1] = o.stars; save('tahdet', stars); } keep(); }
+function pay() { const g = game, o = g.over; money += o.base + o.good; const firstTime = g.y + 2 > open_ && g.y + 1 < JOBS.length; if (firstTime) { open_ = g.y + 2; save('tilaukset', open_); } if (o.stars > (stars[g.y + 1] || 0)) { stars[g.y + 1] = o.stars; save('tahdet', stars); } keep(); }
 function over() {
   const g = game, o = g.over; mode = 'end'; endT = 0; hush(); hideAll(); show('end', true); hud(); purse();
   const lastJob = g.y === JOBS.length - 1; job = lastJob ? g.y : g.y + 1; put_($('endTahdet'), '⭐'.repeat(o.stars) + '☆'.repeat(3 - o.stars));

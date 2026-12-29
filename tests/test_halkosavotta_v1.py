@@ -284,6 +284,42 @@ def test_a_swipe_over_the_log_splits_it_and_one_past_it_does_not(open_game, size
     assert page.evaluate("mean(game.qHalko)") > 0.8 and page.errors == []
 
 
+def test_what_is_told_after_a_yard_job_fits_the_work_left(open_game):
+    """Review of #1092: a job left midway leaves wood in the yard, and no message sends the player past it."""
+    page = open_game()
+    page.click("#aloita")
+    got = page.evaluate("""() => { window.HOLD = 1; const heard = [], real = tell; tell = (...a) => { heard.push(a[0] + '|' + a[1]); };
+      const stacked = f => { game = upTo('stack'); act(game); game.pool = []; game.offer = [null, null, null]; f(game); events_(); return heard.pop(); };
+      const chopped_ = f => { game = upTo('split'); act(game); game.logs = []; f(game); const c = { ...game.block }; for (let i = 0; i < 200 && game.block; i++) { const a = c.crack + i % 2 * Math.PI / 2, C = 1.3 * Math.cos(a), S = 1.3 * Math.sin(a); chop(game, -C, -S, C, S, 1.2); } events_(); return heard.pop(); };
+      const log = { k: 'koivu', r: 0.15, len: 0.9, q: 1 }, out = [stacked(g => { g.trees[0].s = 0; }), stacked(g => { g.logs.push(log); }), stacked(g => { g.trees[0].s = 2; }), stacked(g => { g.trees[0].s = 3; }), stacked(g => { g.trees[0].s = 4; }), chopped_(() => {}), chopped_(g => { g.trees[0].s = 4; })];
+      tell = real; return out; }""")
+    assert got == ["Halot on pinottu|Lisää puita metsästä"] + ["Halot on pinottu|"] * 4 + ["Pölkyt on pilkottu!|Enää pinoaminen", "Pölkyt on pilkottu!|"]
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("size", [(360, 740), (360, 640), (740, 360)])
+def test_the_firewood_comes_to_rest_in_the_picture(open_game, size):
+    """O10: 12 logs each way, an ordinary one and the last one, by the real burst."""
+    page = open_game(size)
+    begin(page, "split")
+    page.evaluate("window.HOLD = 1")
+    for last in (False, True):
+        if last:
+            page.evaluate("game.logs = []; game.block = null")
+            page.wait_for_timeout(900)
+        n, out = 0, []
+        for _ in range(4):
+            page.evaluate("""last => { while (G3D.loose.length) { G3D.loose[0].t = 9; G3D.loose.shift().m.visible = false; }
+              const full = Array.from({ length: 20 }, (_, i) => [Math.cos(i * TAU / 20), Math.sin(i * TAU / 20)]);
+              for (let k = 0; k < 3; k++) { const a = Math.random() * 3, P = cleave(full, 0, 0, Math.cos(a), Math.sin(a)).flatMap(p => cleave(p, 0, 0, -Math.sin(a), Math.cos(a))); G3D.burst({ k: 'koivu', P: P.map(p => ({ p })) }, last); } }""", last)
+            page.wait_for_function("G3D.loose.length === 12 && G3D.loose.every(o => o.down === 9 && Math.hypot(o.vx, o.vz) < 0.02)", timeout=6000)
+            page.wait_for_timeout(200)
+            spots = page.evaluate("G3D.loose.map(o => G3D.at(o.x, o.y, o.z))")
+            n += len(spots)
+            out += [s for s in spots if not (0 <= s[0] <= 1 and 0 <= s[1] <= 1)]
+        assert n == 48 and out == [], (last, out)
+
+
 @pytest.mark.parametrize("last", [False, True])
 def test_the_firewood_flies_on_the_final_blow(open_game, last):
     """Owner's wish on the draft: by touch, every piece flies up, stays in the picture, comes down and lies still; the last log's flight is watched to its end."""
