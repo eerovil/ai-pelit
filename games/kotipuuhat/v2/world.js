@@ -21,7 +21,7 @@ function cellAt(g, x, z) { const k = Math.floor(x / CELL), j = Math.floor(z / CE
 function newRound(y, own, seed) {
   const Y = HOMES[y], nx = Math.round(Y.w / CELL), nz = Math.round(Y.d / CELL), n = nx * nz, R = dice(seed || 1);
   const g = { y, seed: seed || 1, own: START.concat(own || []), nx, nz, kind: new Uint8Array(n), dust: new Float32Array(n), dirt: new Float32Array(n), wet: new Float32Array(n), cover: new Uint8Array(n),
-    x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, mop: false, t: 0, things: [], rugs: [], tops: [], dishes: [], wash: [], at: null, smear: 0, best: 0, paid: 0, extra: 0, over: null, fx: [], dirty: true, dropT: 0, child: null, robot: null };
+    x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, mop: false, t: 0, things: [], rugs: [], tops: [], dishes: [], wash: [], at: null, crumbT: -99, toldT: -99, best: 0, paid: 0, extra: 0, over: null, fx: [], dirty: true, dropT: 0, child: null, robot: null };
   g.solid = Y.solid.map(boxOf).concat(Y.walls); g.free = room(g, BODY + 0.02);
   const open = field(g, [cellAt(g, g.x, g.z)]);
   g.free = g.free.map((f, i) => (f && open[i] < 1e8 ? 1 : 0));   // no pockets nobody can walk to
@@ -106,7 +106,7 @@ function parts(g) {
   return o;
 }
 function share(g) { const p = parts(g); let a = 0, b = 0; for (const k in p) { a += p[k] * WEIGHT[k]; b += WEIGHT[k]; } return a / b > 0.9999 ? 1 : a / b; }
-// Money comes by the best share reached so far, so smears and the child's messes never pay twice.
+// Money comes by the best share reached so far, so the child's messes never pay twice.
 function earn(g) {
   const s = share(g); if (s <= g.best) return s;
   g.best = s; const e = Math.floor(HOMES[g.y].pay * s + 1e-6); if (e > g.paid) { g.fx.push(['raha', e - g.paid]); g.paid = e; }
@@ -147,12 +147,15 @@ function vacuum(g, x, z, a, T) {
   const suck = i => { if (g.dust[i] <= 0 || g.cover[i]) return; const d = Math.min(g.dust[i], T.pull * STEP); g.dust[i] -= d; g.suck += d; g.dirty = true; };
   if (T.line === 'robotti') near(g, x, z, 0.3, i => { if (g.kind[i] === FLOOR && sees(g, x, z, i)) suck(i); }); else under(g, x, z, a, T.w, suck);
 }
-// A mop takes stains off. Crumbs in its way turn to a smear, which is a new stain to mop.
+// A mop takes stains off and never a crumb: those are the vacuum's. Stains under crumbs one can see wait for
+// the vacuum, except for the steam mop.
+const blocked = (g, i, T) => g.dust[i] > SEEN && !T.clean;
 function mopUp(g) {
   const T = best(g, 'moppi');
   under(g, g.x, g.z, g.a, T.w, i => {
     if (g.kind[i] !== FLOOR || g.cover[i]) return;
-    if (g.dust[i] > 0.02 && !T.clean && g.v > 0.3) { g.smear += g.dust[i]; g.dirt[i] = Math.min(1, g.dirt[i] + g.dust[i] * 0.7); g.dust[i] = 0; g.dirty = true; if (!g.told) { g.told = true; g.fx.push(['tahra']); } return; }
+    if (g.dust[i] > SEEN && g.v > 0.3) { g.crumbT = g.t; if (g.t - g.toldT > 20) { g.toldT = g.t; g.fx.push(['murut', !!T.clean]); } }
+    if (blocked(g, i, T)) return;
     if (g.dirt[i] > 0) { const d = Math.min(g.dirt[i], T.pull * STEP); g.dirt[i] -= d; g.rub += d; g.dirty = true; }
     if (g.v > 0.3 && g.dirt[i] <= 0) { g.wet[i] = 1; g.dirty = true; }
   });
@@ -256,15 +259,15 @@ function fold(g, f) { const q = nextWash(g); if (!q || !mayFold(q, f)) return fa
 // ---- The end ----
 function finish(g) {
   if (g.over || share(g) < DONE) return;
-  const p = HOMES[g.y].pay, clean = share(g) >= 1, neat = g.smear <= g.sum0.dust * NEAT;
-  g.over = { stars: 1 + (clean ? 1 : 0) + (clean && neat ? 1 : 0), base: g.paid, clean: clean ? Math.round(p * BONUS.clean) : 0, neat: clean && neat ? Math.round(p * BONUS.neat) : 0, smeared: !neat };
+  const p = HOMES[g.y].pay, s = share(g), clean = s >= 1;
+  g.over = { stars: clean ? 3 : s >= NEARLY ? 2 : 1, base: g.paid, clean: clean ? Math.round(p * BONUS) : 0 };
   g.fx.push(['valmis']);
 }
 // Where there is work left for the tool in hand, else anything left: [x, z].
 function nearest(g) {
   let to = null, far = 1e9; const see = (x, z, more) => { const d = Math.hypot(x - g.x, z - g.z) + (more || 0); if (d < far) { far = d; to = [x, z]; } };
   const mine = held(g); if (mine.length >= best(g, 'kori').cap) { const b = placeOf(g, mine[0].k); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }
-  const A = g.mop ? g.dirt : g.dust; for (let i = 0; i < A.length; i++) if (A[i] > 0.03 && !(g.cover[i])) see(cx_(g, i), cz_(g, i));
+  const A = g.mop ? g.dirt : g.dust, T = best(g, 'moppi'); for (let i = 0; i < A.length; i++) if (A[i] > 0.03 && !g.cover[i] && !(g.mop && blocked(g, i, T))) see(cx_(g, i), cz_(g, i));
   for (const q of g.things) if (q.s === 0) see(q.x, q.z); else if (q.s === 1) { const b = placeOf(g, q.k); see((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); }
   if (to) return to;
   const Y = HOMES[g.y], mid = b => see((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
@@ -276,12 +279,12 @@ function nearest(g) {
 }
 
 // ---- Saving the round ----
-const SAVED = ['y', 'seed', 'x', 'z', 'a', 't', 'smear', 'best', 'paid'];
+const SAVED = ['y', 'seed', 'x', 'z', 'a', 't', 'best', 'paid'];
 // One letter a square, 0..z; what is left of a square never rounds to nothing.
 const digits = A => Array.from(A, v => (v > 0 ? Math.max(1, Math.min(35, Math.round(v * 35))) : 0).toString(36)).join('');
 function pack(g) {
   if (g.over) return null;
-  const o = { mop: g.mop, dust: digits(g.dust), dirt: digits(g.dirt), rugs: g.rugs.map(digits), tops: g.tops.map(t => digits(t.d)), things: g.things.map(q => [q.k, +q.x.toFixed(2), +q.z.toFixed(2), q.c, q.s]), dishes: g.dishes.map(q => q.s), wash: g.wash.map(q => q.f), at: g.at, told: !!g.told };
+  const o = { mop: g.mop, dust: digits(g.dust), dirt: digits(g.dirt), rugs: g.rugs.map(digits), tops: g.tops.map(t => digits(t.d)), things: g.things.map(q => [q.k, +q.x.toFixed(2), +q.z.toFixed(2), q.c, q.s]), dishes: g.dishes.map(q => q.s), wash: g.wash.map(q => q.f), at: g.at, smear: 0 };   // smear: v1 on a joined phone reads no round without it
   for (const k of SAVED) o[k] = g[k];
   if (g.child) o.child = [g.child.x, g.child.z, g.child.left, g.child.t, g.child.help, g.child.has];
   return o;
@@ -291,7 +294,7 @@ function unpack(o, own) {
     if (!o || !HOMES[o.y] || SAVED.some(k => !Number.isFinite(o[k]))) return null;
     const g = newRound(o.y, own, o.seed), read = (s, n) => { if (typeof s !== 'string' || s.length !== n || !/^[0-9a-z]*$/.test(s)) throw 0; return Array.from(s, v => parseInt(v, 36) / 35); };
     for (const k of SAVED) g[k] = o[k];
-    g.mop = o.mop === true; g.told = o.told === true;
+    g.mop = o.mop === true;
     g.dust.set(read(o.dust, g.dust.length)); g.dirt.set(read(o.dirt, g.dirt.length));
     for (let i = 0; i < g.dust.length; i++) if (g.kind[i] !== FLOOR) g.dust[i] = g.dirt[i] = 0;
     if (o.rugs.length !== g.rugs.length || o.tops.length !== g.tops.length || o.dishes.length !== g.dishes.length || o.wash.length !== g.wash.length) return null;

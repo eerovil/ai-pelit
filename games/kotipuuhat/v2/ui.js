@@ -109,7 +109,7 @@ function events_() {
     if (f === 'raha') { money += a; const q = coins[coins.length - 1]; if (q && q.t < 0.35) q.n += a; else coins.push({ n: a, t: 0, x: g.x, z: g.z, close: !!g.at }); }
     if (f === 'nosto') { sfx('pop', 0.22, 1.1); if (!learnt('tavara')) tell('Vie se paikalleen', THINGS[a.k].to, 3); }
     if (f === 'paikalleen') { sfx('onnistui', 0.16, 1.2); learn('tavara'); G3D.puff(5, a.x, 0.9, a.z, { wild: 1.4, vy: 1.2, life: 0.5, size: 0.7, color: '#ffe07a' }); }
-    if (f === 'tahra') tell('Murut levisivät tahroiksi', 'Imuroi ensin, luuttua sitten', 3.5);
+    if (f === 'murut') { sfx('hiekka', 0.12); if (a) tell('Murut jäävät lattialle', 'Ne lähtevät imurilla', 3.5); else tell('Imuroi murut ensin', 'Moppi ei vie muruja', 3.5); }
     if (f === 'lattia') { sfx('onnistui', 0.3); tell(a === 'dust' ? 'Lattiat on imuroitu!' : 'Lattiat kiiltävät!', a === 'dust' && sums(g).dirt > 0 ? 'Nyt voi luututa' : '', 2.5); if (a === 'dust' && !g.mop && sums(g).dirt > 0) { g.mop = true; } }
     if (f === 'sotku') { sfx('kupla', 0.25); tell({ muruja: 'Onni söi pullaa', lelu: 'Onni jätti lelun', jalkia: 'Onnilla oli mutaiset varpaat' }[a], { muruja: 'Muutama muru jäi', lelu: 'Se kuuluu lelulaatikkoon', jalkia: 'Pienet jäljet lattialla' }[a], 2.5); }
     if (f === 'apu') { sfx('onnistui', 0.3, 1.2); tell('Onni auttaa!', 'Hän vie tavaroita paikoilleen', 2.5); }
@@ -123,14 +123,14 @@ function events_() {
 let doneT = 0;   // a finished close-up stays in view this long
 function over() {
   const g = game, o = g.over, first = g.y + 2 > open_ && g.y + 1 < HOMES.length;
-  money += o.clean + o.neat; if (first) { open_ = g.y + 2; save('kodit', open_); }
+  money += o.clean; if (first) { open_ = g.y + 2; save('kodit', open_); }
   if (o.stars > (stars[g.y + 1] || 0)) { stars[g.y + 1] = o.stars; save('tahdet', stars); }
   keep(); mode = 'end'; doneT = 0; letGo(); hum(0); hideAll(); show('end', true); hud(); sfx('voitto', 0.3);
   const lastHome = g.y === HOMES.length - 1; home_ = lastHome ? g.y : g.y + 1;
   put_($('endTahdet'), '⭐'.repeat(o.stars) + '☆'.repeat(3 - o.stars));
-  put_($('endNote'), o.stars === 3 ? HOMES[g.y].who + ' kiittää: täydellistä!' : o.stars === 2 ? 'Kaikki on puhdasta! Kolmas tähti: imuroi murut ennen luuttuamista.' : 'Mukavan siistiä! Toinen tähti tulee, kun kaikki on tehty.');
+  put_($('endNote'), o.stars === 3 ? HOMES[g.y].who + ' kiittää: täydellistä!' : o.stars === 2 ? 'Melkein valmista! Kolmas tähti tulee, kun kaikki on tehty.' : 'Mukavan siistiä! Lisää tähtiä saa, kun siivoaa loputkin.');
   const box = $('lasku'); box.textContent = '';
-  for (const [k, v] of [['Siivous', o.base], ['Kaikki tehty', o.clean], ['Ei levinneitä muruja', o.neat], ['Rahaa nyt', money]]) { const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = (k === 'Rahaa nyt' ? '' : '+') + v + ' €'; d.append(a, b); box.append(d); }
+  for (const [k, v] of [['Siivous', o.base], ['Kaikki tehty', o.clean], ['Rahaa nyt', money]]) { const d = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = (k === 'Rahaa nyt' ? '' : '+') + v + ' €'; d.append(a, b); box.append(d); }
   put_($('seuraava'), lastHome ? 'Siivoa uudelleen' : 'Seuraava: ' + HOMES[home_].name);
   const next = SHOP.filter(t => !owned.includes(t.id) && t.price).sort((a, b) => a.price - b.price)[0], can = next && money >= next.price;
   put_($('endKauppa'), !next ? '🛒 Kauppa' : can ? '🛒 Osta ' + next.name.toLowerCase() + '!' : '🛒 ' + next.name + ': puuttuu ' + (next.price - money) + ' €'); $('endKauppa').style.background = can ? '#2f7d46' : '';
@@ -191,6 +191,7 @@ function hud() {
   const now = parts(g), row = $('puuhat'), keys = Object.keys(WORDS).filter(k => k in now);
   if (row.dataset.of !== keys.join()) { row.dataset.of = keys.join(); row.textContent = ''; for (const k of keys) { const e = document.createElement('button'), i = document.createElement('i'), n = document.createElement('small'); i.textContent = WORDS[k][0]; e.append(i, n); e.dataset.k = k; e.setAttribute('aria-label', WORDS[k][1]); e.addEventListener('click', () => tell(WORDS[k][1] + ' ' + Math.floor(parts(game)[k] * 100 + 1e-6) + ' %', '', 1.5)); row.append(e); } }
   for (const e of row.children) { const v = now[e.dataset.k], full = v > 0.9999; put_(e.lastChild, full ? '✓' : Math.floor(v * 100) + '%'); e.classList.toggle('on', full); }
+  $('vaihda').classList.toggle('vihje', g.mop && g.t - g.crumbT < 1.5);   // the mop is on crumbs: the vacuum is here
   const T1 = best(g, g.mop ? 'imuri' : 'moppi'); if (face !== T1.id) { const src = picture(T1.id); if (src) { $('vaihda').firstChild.src = src; put_($('vaihda').lastChild, g.mop ? 'Imuroi' : 'Luuttua'); face = T1.id; } }
 }
 const text = (t, x, y, size, col) => { cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = Math.max(3, size / 5); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(74,44,28,.92)'; cx.strokeText(t, x, y); cx.fillStyle = col || '#fff'; cx.fillText(t, x, y); };

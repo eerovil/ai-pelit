@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: kuusi kotia, kahdeksan kotityötä ja kauppa, eikä mitään kiirettä.",
       "request": "Semmonen kodin siivouspeli. Siinä imuroidaan, järjestellään tavaroita paikalleen, luututaan lattioita, tampataan matot. Tyhjennetään astianpesukonetta. Ei tarvi kissaa. Joku lapsi voisi olla. Pyykkien viikkaaminen kuulosti ihan hyvältä. Vähän samanlainen kuin se lumenkolauspeli, ei mitään aikarajaa. Pölyjen pyyhkiminen myös, huonekalujen jne päältä. Ja pöydän luutuaminen.",
       "issue": "eerovil/ai-pelit#1081"
+    },
+    {
+      "n": 2,
+      "date": "2026-12-29",
+      "note": "Moppi ei enää vie muruja: ne lähtevät vain imurilla.",
+      "request": "Moppipelissä on semmonen exploitti nyt, että luuttua käyttämällä niin se ottaa murut ja tahrat. Siinä oli alussa joku, että ei pystynyt, mutta kyllä sitä pystyy kun käyttävä luuttua, niin ei tarvi ikinä käyttää imuria. Se pitää korjata.",
+      "issue": "eerovil/ai-pelit#1083"
     }
   ]
 }

@@ -40,7 +40,7 @@ const WASH = {
   paita: { name: 'Paita', w: 0.42, l: 0.4, r: 0.4, h: 0.55, sleeves: true }, pyyhe: { name: 'Pyyhe', w: 0.42, l: 0.4, r: 0.4, h: 0.62 },
   housut: { name: 'Housut', w: 0.3, l: 0.56, r: 0, h: 0.7 }, liina: { name: 'Liina', w: 0.45, l: 0, r: 0.8, h: 0.45 },
 };
-// Tools: the dearest one owned of each line is the one in use. w: how wide, pull: how fast it cleans, clean: makes no smears.
+// Tools: the dearest one owned of each line is the one in use. w: how wide, pull: how fast it cleans, clean: washes stains under crumbs too.
 // cap: how many things fit in the arms, r: how much of a rug (a share of its width) one whack covers.
 const SHOP = [
   { id: 'varsi', line: 'imuri', name: 'Varsi-imuri', price: 0, w: 0.5, pull: 6, tell: 'Pieni ja kiltti.' },
@@ -48,7 +48,7 @@ const SHOP = [
   { id: 'teho', line: 'imuri', name: 'Tehoimuri', price: 320, w: 1.2, pull: 13, tell: 'Yksi veto riittää.' },
   { id: 'moppi', line: 'moppi', name: 'Moppi', price: 0, w: 0.5, pull: 5, tell: 'Vettä ja vähän vaivaa.' },
   { id: 'levea', line: 'moppi', name: 'Leveä moppi', price: 85, w: 0.85, pull: 7, tell: 'Lattia kiiltää nopeammin.' },
-  { id: 'hoyry', line: 'moppi', name: 'Höyrymoppi', price: 380, w: 1.1, pull: 11, clean: true, tell: 'Ei levitä muruja tahroiksi.' },
+  { id: 'hoyry', line: 'moppi', name: 'Höyrymoppi', price: 380, w: 1.1, pull: 11, clean: true, tell: 'Pesee tahrat murujenkin alta.' },
   { id: 'kadet', line: 'kori', name: 'Omat kädet', price: 0, cap: 3, tell: 'Kolme tavaraa kerralla.' },
   { id: 'kori', line: 'kori', name: 'Kantokori', price: 45, cap: 7, tell: 'Seitsemän tavaraa kerralla.' },
   { id: 'piiska', line: 'piiska', name: 'Mattopiiska', price: 0, r: 0.2, tell: 'Mummon vanha.' },
@@ -59,5 +59,6 @@ const SHOP = [
 const WEIGHT = { dust: 3, dirt: 2.5, things: 2.5, tops: 1.4, table: 1.2, rugs: 1.6, dishes: 1.4, wash: 1.6 };
 // Furniture whose top is wiped by finger: how high the top is, and whether it is dusty or sticky.
 const TOPS = { hylly: [1.6, 'tops'], tv: [0.42, 'tops'], takka: [1.24, 'tops'], poyta: [0.765, 'table'] };
-const DONE = 0.9, BONUS = { clean: 0.2, neat: 0.15 }, NEAT = 0.06;   // NEAT: the share of the crumbs that may turn to smears
+const DONE = 0.9, NEARLY = 0.95, BONUS = 0.35;   // the shares for one star and two; everything done gives three and the bonus
+const SEEN = 0.12;   // crumbs thinner than this are not drawn as crumbs, so they stop no mop
 const WALK = 2.4, REACH = 0.7, BODY = 0.26, CHILD = { every: 32, first: 25, help: 45, speed: 1.1 };

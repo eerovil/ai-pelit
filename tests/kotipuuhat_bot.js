@@ -34,11 +34,18 @@ function botChores(g) {   // every close-up chore of the home; tells how many mo
   if (nextWash(g) && at({ k: 'wash', n: 0 }, box('pyykki'))) { let q; while ((q = nextWash(g)) && !g.over) { moves++; fold(g, [...folds(q)].find(f => mayFold(q, f))); } } leave(g);
   return moves;
 }
-function botHome(y, own, seed, wrong) {
+// first: seconds of mopping over everything before the vacuum comes out.
+function botHome(y, own, seed, first) {
   const g = newRound(y, own, seed), log = {}, mark = k => { log[k] = Math.round(g.t); };
+  if (first) { g.mop = true; botWalk(g, i => g.dust[i] + g.dirt[i] > 0 && !g.cover[i], first); mark('first'); }
   for (let round = 0; round < 6 && !g.over; round++) {
-    if (!wrong) { g.mop = false; botTidy(g); mark('things'); botWalk(g, i => g.dust[i] > 0 && !g.cover[i], 900); mark('dust'); }
-    g.mop = true; botWalk(g, i => (wrong ? g.dust[i] + g.dirt[i] : g.dirt[i]) > 0 && !g.cover[i], 900); mark('dirt'); log.moves = botChores(g); mark('chores'); if (wrong) botTidy(g);
+    g.mop = false; botTidy(g); mark('things'); botWalk(g, i => g.dust[i] > 0 && !g.cover[i], 900); mark('dust');
+    g.mop = true; botWalk(g, i => g.dirt[i] > 0 && !g.cover[i], 900); mark('dirt'); log.moves = botChores(g); mark('chores');
   }
-  return { y, t: Math.round(g.t), log, over: g.over, share: +share(g).toFixed(3), paid: g.paid, smear: +(g.smear / g.sum0.dust).toFixed(3) };
+  return { y, t: Math.round(g.t), log, over: g.over, share: +share(g).toFixed(3), paid: g.paid };
+}
+// The whole floor under the mop from every spot and side, everything else out of the way.
+function mopAll(g, passes) {
+  g.mop = true; if (g.child) g.child.left = 0; g.things.forEach(q => { q.s = 3; }); covers(g);
+  for (let p = 0; p < passes; p++) g.free.forEach((f, i) => { if (!f || i % 2) return; for (let a = 0; a < 8; a++) { g.x = cx_(g, i); g.z = cz_(g, i); g.a = a * TAU / 8; g.v = 1; for (let n = 0; n < 4; n++) step(g, Math.sin(g.a), Math.cos(g.a)); } });
 }

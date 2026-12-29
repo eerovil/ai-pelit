@@ -1,7 +1,7 @@
-"""Kotipuuhat v1 (#1081): tidy homes at your own pace, earn money, buy better tools.
+"""Kotipuuhat v2 (#1081, #1083): tidy homes at your own pace, earn money, buy better tools.
 
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
-playing with fingers. Case names (O1, A1...) are the acceptance cases on the issue."""
+playing with fingers. Case names (O1, A1...) are the acceptance cases on #1081; those of the mop and the crumbs say #1083."""
 import json
 import os
 import re
@@ -12,7 +12,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/kotipuuhat/v1/"
+URL = "games/kotipuuhat/v2/"
 KEY = "ai-pelit:kotipuuhat:"
 SHOTS = os.environ.get("SHOTS")
 BOT = (ROOT / "tests" / "kotipuuhat_bot.js").read_text(encoding="utf-8")
@@ -121,19 +121,90 @@ def test_things_go_to_their_own_places_only(open_game):
     assert out[1] == 3, "bare arms hold three"
 
 
-def test_mopping_and_smears(open_game):
-    """O3, A1: a mop takes stains off; over crumbs it leaves smears, and a second pass takes them."""
+def test_mopping_takes_the_stains_off(open_game):
+    """O3."""
+    was, left = rules(open_game(), "const g = only(0, 'dirt'); g.mop = true; const was = sums(g).dirt; botWalk(g, i => g.dirt[i] > 0, 300); return [was, sums(g).dirt];")
+    assert was > 5 and left == 0
+
+
+@pytest.mark.parametrize("mop", ["moppi", "levea", "hoyry"])
+@pytest.mark.parametrize("y", range(6))
+def test_no_mop_ever_takes_a_crumb(open_game, y, mop):
+    """#1083 O1, A1: the whole floor twice, every other chore done, and the home is still not finished."""
+    crumbs, stains, over = rules(open_game(), f"""const g = newRound({y}, [{mop!r}], 1), dust = [...g.dust], dirt = sums(g).dirt; mopAll(g, 2);
+      const same = dust.reduce((n, v, i) => n + (v > 0 && g.dust[i] === v), 0), all = dust.filter(v => v > 0).length, left = sums(g).dirt / dirt;
+      g.dirt.fill(0); g.rugs.forEach(d => d.fill(0)); g.tops.forEach(t => t.d.fill(0)); g.dishes.forEach(q => {{ q.s = 1; }}); g.wash.forEach(q => {{ q.f = folds(q); }}); step(g, 0, 0); finish(g);
+      return [[same, all], left, g.over];""")
+    assert crumbs[0] == crumbs[1] > 300 and over is None
+    assert stains == 0 if mop == "hoyry" else stains == 1, "only the steam mop washes under the crumbs"
+
+
+def test_a_home_from_a_v1_save_goes_on_and_keeps_its_crumbs(open_game):
+    """#1083 O2: a real save of v1, made with the mop on crumbs."""
+    raw = (ROOT / "tests" / "kotipuuhat_v1_save.json").read_text(encoding="utf-8")
+    old, page = json.loads(raw), open_game(raw={"kesken": raw}, raha=33, valineet=["levea"], tahdet={"1": 2})
+    assert "Leenan yksiö" in page.inner_text("#jatka")
+    now = page.evaluate("[game.seed, game.x, game.z, game.t, game.best, game.mop, money, stars[1], best(game, 'moppi').id, digits(game.dust), digits(game.dirt)]")
+    assert now == [old["seed"], pytest.approx(old["x"]), pytest.approx(old["z"]), old["t"], old["best"], True, 33, 2, "levea", old["dust"], old["dirt"]]
+    before, after, done = rules(page, "const was = sums(game).dust; mopAll(game, 2); const now = sums(game).dust; const g = unpack(pack(game), owned); g.mop = false; botWalk(g, i => g.dust[i] > 0, 600); return [was, now, sums(g).dust];")
+    assert before == after > 100 and done == 0
+    assert page.evaluate("Number.isFinite(pack(game).smear)"), "v1 on a joined phone can read it"
+
+
+def walk_strip(page, f, until):
+    """Up through the first home's crumbs and back, with a thumb."""
+    f.send("touchStart", 120, 560)
+    for dy, there in ((-60, "game.z < 4.8"), (60, "game.z > 6")):
+        x0, y0 = page.evaluate("[stick.x0, stick.y0]")
+        f.send("touchMove", x0, y0 + dy)
+        page.wait_for_function(there, timeout=20000)
+    f.send("touchEnd")
+    page.wait_for_function(until, timeout=5000)
+
+
+def test_by_touch_the_crumbs_wait_for_the_vacuum(open_game):
+    """#1083 O3, A2: the mop leaves them and says so, the button to the vacuum pulses, and the vacuum takes them."""
     page = open_game()
-    clean, smear, after, hoyry = rules(page, """
-      const g = only(0, 'dirt'); g.mop = true; const was = sums(g).dirt; botWalk(g, i => g.dirt[i] > 0, 300);
-      const s = newRound(0, [], 1); s.things.forEach(q => { q.s = 3; }); s.dirt.fill(0); covers(s); s.mop = true; for (let i = 0; i < 60; i++) step(s, 0, -1); const left = sums(s).dirt, told = s.fx.some(f => f[0] === 'tahra');
-      botWalk(s, i => s.dirt[i] + s.dust[i] > 0, 600);
-      const h = newRound(0, ['hoyry'], 1); h.things.forEach(q => { q.s = 3; }); covers(h); h.dirt.fill(0); h.mop = true; for (let i = 0; i < 60; i++) step(h, 0, -1);
-      return [[was, sums(g).dirt], [left, told], sums(s), [sums(h).dirt, h.smear]];""")
-    assert clean[0] > 5 and clean[1] == 0
-    assert smear[0] > 0.5 and smear[1]
-    assert after == {"dust": 0, "dirt": 0}
-    assert hoyry == [0, 0], "the steam mop makes no smears"
+    page.click("#aloita")
+    page.evaluate("game.things.forEach(q => { q.s = 3; }); covers(game)")
+    page.click("#vaihda")
+    was, f = page.evaluate("sums(game).dust"), Finger(page)
+    walk_strip(page, f, "document.querySelector('#viesti').textContent.includes('Imuroi murut ensin')")
+    assert page.evaluate("game.crumbT") > 0 and page.evaluate("sums(game).dust") == was
+    page.evaluate("game.crumbT = game.t; hud()")
+    assert page.evaluate("document.querySelector('#vaihda').getAnimations().length") == 1
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/crumbs.png")
+    page.click("#vaihda")
+    page.wait_for_function("!game.mop && !document.querySelector('#vaihda').getAnimations().length")
+    walk_strip(page, f, f"sums(game).dust < {was} - 5")
+    assert page.errors == []
+
+
+def test_the_hint_comes_again_but_not_all_the_time(open_game):
+    """#1083 A2: at once, then every 20 seconds as long as the mop is pushed over crumbs."""
+    out = rules(open_game(), """return [[], ['hoyry']].map(own => { const g = newRound(0, own, 1); g.mop = true; const at = [];
+      for (let i = 0; i < 60 * 50; i++) { step(g, 0, Math.floor(i / 60) % 2 ? 1 : -1); for (const f of g.fx.splice(0)) if (f[0] === 'murut') at.push([Math.round(g.t), f[1]]); } return at; });""")
+    for hints, steam in zip(out, (False, True)):
+        assert len(hints) == 3 and hints[0][0] <= 1 and all(20 <= b[0] - a[0] <= 23 for a, b in zip(hints, hints[1:])), hints
+        assert all(h[1] is steam for h in hints)
+
+
+def test_no_chore_can_be_left_out_of_a_finished_home(open_game):
+    """#1083 A4: everything but one chore is never three stars, and without the vacuum never even one."""
+    out = rules(open_game(), """const all = []; HOMES.forEach((Y, y) => { for (const k of Object.keys(parts(newRound(y, [], 1)))) { const g = only(y, k === 'rugs' ? 'rug' : k); step(g, 0, 0); finish(g); all.push([y, k, g.over && g.over.stars]); } }); return all;""")
+    assert len(out) > 35
+    for y, chore, stars in out:
+        assert stars is None if chore in ("dust", "dirt", "things") else stars in (None, 1), (y, chore, stars)
+
+
+def test_stars_follow_how_much_is_done(open_game):
+    """#1083 A3: one from 90 %, two from 95 %, three and the whole bonus for everything."""
+    out = rules(open_game(), """return [0.12, 0.25, 0.45, 0].map(left => { const g = only(0, 'dust'); g.dust.forEach((v, i) => { g.dust[i] = v * left; }); if (!left) step(g, 0, 0); const s = share(g); finish(g); return [s, g.over && g.over.stars, g.over && g.over.clean]; });""")
+    assert 0.95 <= out[0][0] < 1 and out[0][1:] == [2, 0]
+    assert 0.9 <= out[1][0] < 0.95 and out[1][1:] == [1, 0]
+    assert out[2][0] < 0.9 and out[2][1:] == [None, None]
+    assert out[3] == [1, 3, 14]
 
 
 def test_the_switch_changes_the_tool(open_game):
@@ -228,14 +299,14 @@ def test_no_hurry_and_no_cat(open_game):
     """O7, O8: ten idle minutes change nothing but the child's few messes, and no clock is shown."""
     page = open_game()
     idle, child = rules(page, """const run = y => { const g = newRound(y, [], 1); for (let i = 0; i < 60 * 600; i++) step(g, 0, 0); return g; };
-      const a = run(0), b = run(2); return [[!!a.over, a.paid, a.smear, a.things.length === 7], [!!b.over, b.paid, b.smear, b.child.left]];""")
-    assert idle == [False, 0, 0, True] and child == [False, 0, 0, 0]
+      const a = run(0), b = run(2); return [[!!a.over, a.paid, a.crumbT, a.things.length === 7], [!!b.over, b.paid, b.crumbT, b.child.left]];""")
+    assert idle == [False, 0, -99, True] and child == [False, 0, -99, 0]
     page.evaluate("window.HOLD = 0")
     page.click("#aloita")
     page.wait_for_timeout(300)
     seen = page.inner_text("body")
     assert not re.search(r"\d+:\d\d|sekunt|aikaa", seen)
-    source = " ".join((ROOT / "games/kotipuuhat/v1" / n).read_text(encoding="utf-8").lower() for n in ("homes.js", "world.js", "draw3d.js", "ui.js", "index.html"))
+    source = " ".join((ROOT / "games/kotipuuhat/v2" / n).read_text(encoding="utf-8").lower() for n in ("homes.js", "world.js", "draw3d.js", "ui.js", "index.html"))
     assert not re.search(r"kissa|\bcat\b", source)
 
 
@@ -293,9 +364,10 @@ def test_chores_and_places_are_not_reached_through_a_wall(open_game):
     assert flew == 1 and put_ == 3
 
 
-def test_mopping_first_costs_the_third_star(open_game):
-    out = rules(open_game(), "return botHome(0, [], 1, true);")
-    assert out["over"]["stars"] == 2 and out["over"]["neat"] == 0
+def test_mopping_first_loses_nothing(open_game):
+    """#1083 A2: a minute of mopping over the crumbs, then the work as usual: every star, the whole pay."""
+    out = rules(open_game(), "return botHome(0, [], 1, 60);")
+    assert out["over"] == {"stars": 3, "base": 40, "clean": 14}
 
 
 def test_the_robot_vacuums_by_itself(open_game):

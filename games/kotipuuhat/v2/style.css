@@ -68,6 +68,8 @@ body.land #kauppa .col{max-height:100%}
 #puuhat button.on{background:#2f7d46}
 #toimi{bottom:calc(env(safe-area-inset-bottom,0px) + 122px);background:#2f7d46}
 #toimi.kesken{bottom:calc(env(safe-area-inset-bottom,0px) + 28px);background:rgba(96,58,38,.9)}
+#vaihda.vihje{animation:vihje .6s ease-in-out infinite alternate}
+@keyframes vihje{to{transform:scale(1.14);box-shadow:0 0 0 6px #ffd23f}}
 #toimi b{font-size:34px;line-height:1.05}
 #valmis{top:calc(env(safe-area-inset-top,0px) + 110px)}
 #viesti{top:calc(env(safe-area-inset-top,0px) + 166px)}
