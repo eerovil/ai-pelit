@@ -136,6 +136,7 @@ window.THREE_LIB.then(T => {
         let a = 0; if (mine && q.ph === 'fall') { const e = clamp(q.t / FALL, 0, 1); a = e * e * e * 1.5; } if (t.hung) a = 0.36 + (mine && q.ph === 'hung' ? Math.sin(q.t * 9) * 0.05 * Math.exp(-q.t * 3) + q.push * 0.02 : 0); if (mine && q.ph === 'fall' && q.last) a = Math.max(a, 0.46 * (1 - (q.t - 0.55) / 1.15) + a);
         const rot = tip(t.dir, Math.min(a, 1.5)), tall = TALL_[t.k]; if (mine || !atEye(t.x, t.z, 1.1)) trunks[t.k].add(t.x, 0, t.z, rot, t.r, 2.6 + (tall - 2.6) * s, t.r); // The lowest branches of a spruce are cleared before it is sawn: they would hide the work.
         const bare = t.k === 'kuusi' && (t.cut > 0 || t.hung || (mine && q.ph !== 'aim')) ? 1.5 : 0, lean = Math.sin(Math.min(a, 1.5)) * bare;
+        if (mine && q.ph === 'saw' && eye.y > 2.4) return;   // the camera comes down through these leaves
         if (s > 0.03) crowns[t.k].add(t.x + Math.sin(t.dir) * lean, Math.cos(Math.min(a, 1.5)) * bare, t.z + Math.cos(t.dir) * lean, rot, 0.9 * s, s * (bare ? 0.8 : 1), 0.9 * s); return;
       }
       if (t.x !== t.tx || t.s > 1) trunks[t.k].add(t.x, 0, t.z, upright, t.r, 0.32, t.r);

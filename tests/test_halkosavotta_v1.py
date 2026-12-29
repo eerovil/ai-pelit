@@ -147,8 +147,10 @@ def test_no_leaves_hide_the_sawing(open_game):
     page.evaluate("window.HOLD = 1")
     kinds = set()
     for y, n, way in ((0, 0, 1.6), (1, 5, 0), (1, 5, 3.1), (2, 9, -1.6), (3, 14, 0), (5, 14, 3.1)):
-        kinds.add(page.evaluate("""([y, n, way]) => { game = newRound(y, [], 1); const t = game.trees.filter(t => !t.s)[n]; t.dir = way; game.at = { k: 'fell', n: game.trees.indexOf(t), ph: 'saw', t: 0, push: 0, jam: 0 }; stand(game); hud(); return t.k; }""", [y, n, way]))
-        page.wait_for_timeout(1200)
+        kinds.add(page.evaluate("""([y, n, way]) => { game = newRound(y, [], 1); const t = game.trees.filter(t => !t.s)[n]; t.dir = way; game.at = { k: 'fell', n: game.trees.indexOf(t), ph: 'aim', t: 0, push: 0, jam: 0 }; hud(); return t.k; }""", [y, n, way]))
+        page.wait_for_timeout(1000)
+        page.evaluate("game.trees[game.at.n].dir = %s; if (!startCut(game)) throw Error('in the way')" % way)     # the camera comes down from above
+        page.wait_for_timeout(700)
         pic = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
         around = [pic.getpixel((u, v)) for u in range(90, 206, 5) for v in range(270, 380, 5)]     # the camera always puts the feller here
         red = sum(r > 60 and r > 2.5 * g and r > 1.8 * b for r, g, b in around)
