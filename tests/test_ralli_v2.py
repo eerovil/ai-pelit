@@ -10,7 +10,7 @@ from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
 
-URL = "games/ralli/v1/"
+URL = "games/ralli/v2/"
 KEY = "ai-pelit:ralli:"
 SIZES = [(360, 640), (360, 740), (740, 360)]
 STAGES = 3
