@@ -26,7 +26,8 @@
   #nuotti2 svg { width: 28px; height: 28px; margin-right: 4px; }
   #ylos { position: fixed; top: calc(var(--t) + 6px); right: calc(var(--r) + 6px); display: flex; align-items: center; gap: 10px; }
   #kello { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000c; }
-  #tauko { min-width: 48px; padding: 0; background: #0009; color: #fff; }
+  #tauko, #kamera { width: 48px; min-width: 48px; padding: 0; background: #0009; color: #fff; } #kamera svg { display: block; margin: auto; }
+  #mittari { position: fixed; top: calc(var(--t) + 124px); right: calc(var(--r) + 8px); text-align: right; font-size: 30px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000c; pointer-events: none; } #mittari small { font-size: 14px; font-weight: 700; margin-left: 4px; } #mittari span { display: block; font-size: 16px; font-weight: 800; margin-top: 4px; color: #ffd23c; } #mittari b { color: #ff8a70; margin-left: 8px; }
   #janalla { position: fixed; top: calc(var(--t) + 60px); right: calc(var(--r) + 8px); width: 96px; height: 6px; border-radius: 3px; background: #0008; } #matka { height: 100%; width: 0; border-radius: 3px; background: #ffd23c; }
   #viesti { position: fixed; left: 12px; right: 12px; top: 27%; text-align: center; font-size: 30px; font-weight: 900; text-shadow: 0 2px 8px #000d; pointer-events: none; }
   #viesti b { margin-left: 10px; } #viesti small { display: block; font-size: 15px; } .hyva { color: #7dea8a; } .huono { color: #ff8a70; }
@@ -46,6 +47,7 @@
   h2 { margin: 0 0 4px; font-size: 26px; color: #ffd23c; } p { margin: 8px 0; font-size: 16px; line-height: 1.35; }
   .napit { display: grid; gap: 10px; margin-top: 12px; }
   #patkat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px; } #patkat button { padding: 8px 3px; font-size: 14px; } #patkat small { font-size: 12.5px; line-height: 1.25; } #patkat .aika { color: #ffd23c; margin-top: 3px; }
+  .pari { grid-template-columns: 1fr 1fr; margin-top: 0; } .pari button { font-size: 14px; padding: 6px 4px; }
   .iso { font-size: 40px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .taulu { list-style: none; margin: 8px 0; padding: 0; font-size: 15px; } .taulu li { display: flex; padding: 3px 8px; border-radius: 6px; } .taulu li:nth-child(odd) { background: #ffffff12; }
   .taulu i { width: 28px; font-style: normal; text-align: left; } .taulu span { flex: 1; text-align: left; } .taulu b { font-variant-numeric: tabular-nums; } .taulu li.mina { background: #ffd23c; color: #1a1400; font-weight: 800; }
@@ -54,6 +56,7 @@
 
   @media (orientation: landscape) and (max-height: 560px) {
     #nuotti { top: calc(var(--t) + 6px); left: calc(var(--l) + 64px); } #nuotti2 { top: calc(var(--t) + 72px); left: calc(var(--l) + 64px); }
+    #mittari { top: calc(var(--t) + 74px); }
     #nuotti svg { width: 50px; height: 50px; } #viesti { top: 24%; } #ohje { bottom: calc(var(--b) + 12px); left: 190px; right: 190px; } #ohjaus { bottom: calc(var(--b) + 40px); }
     .ruutu > div { max-width: 680px; padding: 10px 16px; } h1 { font-size: 34px; } #valikko p { margin: 4px 100px; font-size: 14px; }
     #valikko .napit { grid-template-columns: 1fr 1fr; margin-top: 6px; } #valikko .napit button:nth-child(2):last-child { grid-column: auto; }
@@ -67,8 +70,9 @@
 <div id="peli" hidden>
   <div id="alue"></div>
   <div id="nuotti"></div><div id="nuotti2"></div>
-  <div id="ylos"><span id="kello"></span><button id="tauko" type="button" aria-label="Tauko">❚❚</button></div>
+  <div id="ylos"><span id="kello"></span><button id="kamera" type="button" aria-label="Vaihda näkymää"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button id="tauko" type="button" aria-label="Tauko">❚❚</button></div>
   <div id="janalla"><div id="matka"></div></div>
+  <div id="mittari" hidden></div>
   <div id="viesti" role="status"></div>
   <div id="ohje">Vasen peukalo sivulle: ohjaus<br>Oikea ylös: kaasu, alas: jarru</div>
   <div id="ohjaus" class="tikku"><i></i><span>◀</span><span>▶</span></div>
@@ -84,11 +88,11 @@
   <div class="napit"><button id="jatkaralli" type="button" hidden></button><button id="uusi" type="button"></button></div>
   <p>Tai aja yksi erikoiskoe:</p>
   <div id="patkat"></div>
-  <button id="aani" type="button" class="toinen"></button>
+  <div class="napit pari"><button id="nakyma" type="button" class="toinen"></button><button id="aani" type="button" class="toinen"></button></div>
 </div></section>
 <section id="taukoruutu" class="ruutu" hidden><div>
   <h2 id="taukonimi"></h2>
-  <div class="napit"><button id="jatka" type="button">Jatka</button><button id="alusta" type="button" class="toinen">Aloita erikoiskoe alusta</button><button id="aani2" type="button" class="toinen"></button><button id="lopeta" type="button" class="toinen">Valikkoon</button></div>
+  <div class="napit"><button id="jatka" type="button">Jatka</button><button id="alusta" type="button" class="toinen">Aloita erikoiskoe alusta</button><button id="nakyma2" type="button" class="toinen"></button><button id="aani2" type="button" class="toinen"></button><button id="lopeta" type="button" class="toinen">Valikkoon</button></div>
 </div></section>
 <section id="tulos" class="ruutu" hidden><div>
   <div><h2 id="tulosnimi"></h2><div id="tulosaika" class="iso"></div><p id="tulosrivi"></p></div>
@@ -107,6 +111,7 @@
 <script src="kuvat.js"></script>
 <script src="nakyma.js"></script>
 <script src="ohjaamo.js"></script>
+<script src="auto.js"></script>
 <script src="kartturi.js"></script>
 <script src="peli.js"></script>
 <script>import('../../../lib/three-r187/three.module.js').then(ready, failed);</script>

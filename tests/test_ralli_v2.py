@@ -1,4 +1,4 @@
-"""Ralli v1 (#784): the view from the driver's seat, the two thumbs, the car, the three stages, the
+"""Ralli v2 (#784, the view from behind the car #1094, B1-B10 on that issue): the view from the driver's seat, the two thumbs, the car, the three stages, the
 co-driver's notes, the rally's times and saves. A1-A14 are the acceptance cases on the issue."""
 
 import json
@@ -306,7 +306,7 @@ def test_a13_turning_the_phone_keeps_the_run_and_everything_fits(game):
     for w, h in SIZES + SIZES[:1]:
         turn(page, {"width": w, "height": h})
         page.wait_for_function("([w, h]) => V.w === w && V.h === h", arg=[w, h], timeout=5000)
-        out = page.evaluate("""() => { $('palauta').hidden = false; const box = id => $(id).getBoundingClientRect(), b = ['kasijarru', 'palauta', 'tauko'].map(box), hit = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+        out = page.evaluate("""() => { $('palauta').hidden = false; const box = id => $(id).getBoundingClientRect(), b = ['kasijarru', 'palauta', 'tauko', 'kamera'].map(box), hit = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
           return { out: [...b, box('nuotti'), box('kello')].filter(r => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight).length, hit: hit(b[0], b[1]) || hit(b[1], b[2]) || hit(box('nuotti'), box('kello')) }; }""")
         assert out == {"out": 0, "hit": False}, (w, h)
         assert page.evaluate("mode") == "ajo"
@@ -340,3 +340,142 @@ def test_hiding_the_page_pauses_and_lets_the_thumbs_go(game):
     touch(page, "touchStart", [90, 500])
     page.evaluate("() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
     assert page.evaluate("[mode, hold.ohjaus]") == ["tauko", None]
+
+
+# ---- The view from behind the car (#1094) ----
+def view(page):
+    return page.evaluate("() => ({ behind, scene: V.behind, meter: !$('mittari').hidden, car: V.auto.root.visible, away: Math.hypot(V.camera.position.x - S.car.x, V.camera.position.z - S.car.z), text: $('nakyma').textContent })")
+
+
+@pytest.mark.parametrize("choice", [None, "{", '"jotain"', "7"])
+def test_b1_b10_the_first_view_is_the_drivers_and_v1_saves_are_kept(game, choice):
+    store = {"parhaat": json.dumps({"sora": {"t": 130.5, "split": [40, 80]}}), "kesken": json.dumps({"seed": 7, "times": [130.5], "damage": 12})}
+    if choice:
+        store["kuvakulma"] = choice
+    page = game(store=store)
+    v = view(page)
+    assert not v["behind"] and not v["scene"] and not v["meter"] and not v["car"] and v["away"] < 1, v
+    assert "2.10,50" in page.inner_text("#patkat") and page.is_visible("#jatkaralli")
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+def test_b2_the_camera_button_changes_the_view_and_the_run_goes_on(game, size):
+    page = game(size)
+    drive(page, 0)
+    w, h = size
+    thumb = [w * 0.8, h * 0.5]
+    touch(page, "touchStart", thumb)
+    touch(page, "touchMove", [thumb[0], thumb[1] - 60])
+    page.wait_for_function("hands().gas > 0.95 && S.car.vx > 2", timeout=8000)
+    spot = page.evaluate("(() => { const r = $('kamera').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+    for behind in [True, False]:
+        steps = page.evaluate("S.steps")
+        up = [thumb[0], thumb[1] - 60]
+        touch(page, "touchStart", up, spot)
+        page.cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [{"x": spot[0], "y": spot[1], "id": 1}]})
+        # A second finger makes no click in Chromium's touch emulation, so the click itself is sent here.
+        if page.evaluate("behind") != behind:
+            page.evaluate("$('kamera').click()")
+        page.wait_for_function("([b, n]) => V.behind === b && V.auto.root.visible === b && S.steps > n + 20", arg=[behind, steps], timeout=5000)
+        assert page.evaluate("[mode, hands().gas > 0.95, S.added]") == ["ajo", True, 0]
+        assert (view(page)["away"] > 4) == behind
+    touch(page, "touchEnd")
+    page.locator("#kamera").tap()
+    page.wait_for_function("V.behind && V.auto.root.visible", timeout=5000)
+
+
+def test_b3_the_choice_is_in_the_menu_and_the_pause_and_is_remembered(game):
+    page = game()
+    page.locator("#nakyma").tap()
+    page.wait_for_function("V.auto.root.visible")
+    assert "takaa" in page.inner_text("#nakyma") and saved(page, "kuvakulma") == "takaa"
+    page.reload()
+    page.wait_for_function("mode === 'valikko' && V.auto.root.visible")
+    assert view(page)["behind"] and view(page)["away"] > 4
+    drive(page, 2)
+    page.locator("#tauko").tap()
+    steps = page.evaluate("S.steps")
+    page.locator("#nakyma2").tap()
+    page.wait_for_function("!V.auto.root.visible")
+    assert "sisältä" in page.inner_text("#nakyma2") and page.evaluate("[mode, S.steps]") == ["tauko", steps]
+    assert view(page)["away"] < 1 and saved(page, "kuvakulma") == "sisalta"
+
+
+@pytest.mark.parametrize("size", [(360, 640), (740, 360)])
+@pytest.mark.parametrize("n", range(STAGES))
+def test_b4_b9_the_whole_car_is_seen_from_behind_through_the_stage(game, n, size):
+    """Every second frame's step of a whole stage, with a pull on the handbrake now and then. Only the drawing is left out."""
+    page = game(size)
+    freeze(page)
+    r = page.evaluate("""n => {
+      prepare(n); show('ajo'); setView(true); drawView(S.car, 0, hands(), {}); S.going = true; S.hold = 0; V.renderer.render = () => {};
+      const st = S.stage, real = hands, p = new THREE.Vector3(), out = { frames: 0, cut: 0, low: 9, front: 0, turn: 0 }; let was = null;
+      hands = () => { const k = kuski(st, S.car, 0.55); return S.car.at.s % 400 < 12 && S.car.vx > 9 ? { ...k, steer: 1, hand: true } : k; };
+      for (let i = 0; i < 120 * 240 && mode === 'ajo'; i++) {
+        stepRun(); if (i % 2 || mode !== 'ajo') continue;
+        drawView(S.car, 1 / 60, hands(), {}); V.camera.updateMatrixWorld(); V.auto.root.updateMatrixWorld(true); out.frames++;
+        for (const x of [-0.9, 0.9]) for (const y of [0, 1.5]) for (const z of [-2.1, 2.1]) { p.set(x, y, z).applyMatrix4(V.auto.root.matrixWorld).project(V.camera); if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1) out.cut++; }
+        const q = V.camera.position; out.low = Math.min(out.low, q.y - st.ground(q.x, q.z).y);
+        if (Math.cos(V.tail.h - S.car.h) < 0.3) out.front++;
+        const h = V.camera.rotation.y; if (was !== null && !S.added) out.turn = Math.max(out.turn, Math.abs(wrap(h - was)) * 60); was = h;
+      }
+      hands = real; return { ...out, mode, t: S.t, added: S.added };
+    }""", n)
+    assert r["mode"] == "tulos" and r["frames"] > 4000, r
+    assert r["cut"] == 0 and r["front"] == 0 and r["low"] > 0.6, r
+    assert r["turn"] < 2.3, r     # radians a second: no jerks
+
+
+@pytest.mark.parametrize("n", range(STAGES))
+def test_b9_the_view_does_not_change_the_time(game, n):
+    page = game()
+    freeze(page)
+    times = [page.evaluate("([n, b]) => { setView(b); prepare(n); mode = 'x'; show('ajo'); }", [n, b]) or page.evaluate(FINISH)["t"] for b in (False, True)]
+    assert times[0] == times[1]
+
+
+def test_b5_a_tree_in_the_way_is_hidden_and_comes_back(game):
+    page = game()
+    freeze(page)
+    r = page.evaluate("""() => {
+      prepare(0); show('ajo'); setView(true); const st = S.stage, c = S.car, out = [], m = new THREE.Matrix4();
+      const size = t => { const w = V.stands.get(t); w.mesh.getMatrixAt(w.i, m); return Math.hypot(m.elements[0], m.elements[1], m.elements[2]); };
+      for (const type of [0, 1, 2]) {
+        const t = st.solids.find(q => q.type === type && q.i > 60), p = st.pts[t.i], full = size(t);
+        putOnRoad(st, c, p.s); c.x = t.x + Math.sin(c.h) * 3.5; c.z = t.z - Math.cos(c.h) * 3.5; V.eyeY = null; drawView(c, 0, hands(), {}); const hidden = size(t);
+        setView(false); drawView(c, 0, hands(), {}); const inside = size(t);
+        setView(true); drawView(c, 0, hands(), {}); const again = size(t);
+        putOnRoad(st, c, 40); V.eyeY = null; drawView(c, 0, hands(), {}); out.push([full, hidden, inside, again, size(t), V.gone.size]);
+      }
+      return out; }""")
+    for full, hidden, inside, again, after, gone in r:
+        assert full > 5 and hidden == 0 and again == 0 and inside == pytest.approx(full) and after == pytest.approx(full), r
+
+
+def test_b6_b7_wheels_brake_lights_and_the_numbers_on_the_screen(game):
+    page = game()
+    freeze(page)
+    r = page.evaluate("""() => {
+      prepare(0); show('ajo'); setView(true); S.going = true; S.hold = 0; const c = S.car, out = {};
+      const go = (o, v) => { putOnRoad(S.stage, c, 40); c.vx = v; const q = { steer: 0, gas: 0, brake: 0, hand: false, ...o }; for (let i = 0; i < 20; i++) stepCar(S.stage, c, q); hud(0.01); drawView(c, 1 / 60, q, {}); return [V.auto.wheels[0].post.rotation.y, V.auto.wheels[2].post.rotation.y, V.auto.lamp.color.r, $('mittari').textContent]; };
+      out.left = go({ steer: -1 }, 12); out.right = go({ steer: 1 }, 12); out.brake = go({ brake: 1 }, 20); out.still = go({}, 0);
+      c.damage = 60; out.hurt = go({}, 20); setView(false); out.hidden = $('mittari').hidden; return out; }""")
+    assert r["left"][0] > 0.02 and r["right"][0] < -0.02 and r["left"][1] == r["right"][1] == 0, r
+    assert r["brake"][2] > r["left"][2] * 2, r
+    assert r["still"][3].startswith("0km/h") and "1. vaihde" in r["still"][3] and "VIKA" not in r["still"][3], r
+    assert "VIKA" in r["hurt"][3] and r["hidden"], r
+
+
+def test_b8_the_numbers_never_meet_a_note_or_a_button(game):
+    page = game()
+    freeze(page)
+    for w, h in SIZES:
+        turn(page, {"width": w, "height": h})
+        r = page.evaluate("""() => {
+          setView(true); const bad = [], hit = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; let seen = 0;
+          for (let n = 0; n < 3; n++) { if (!S || S.n !== n) prepare(n); mode = 'x'; show('ajo'); S.going = true; S.hold = 0; S.added = 600; S.car.damage = 90;
+            for (const q of S.stage.notes) { S.car.at = S.stage.onRoad(...(p => [p.x, p.z])(S.stage.pts[Math.max(6, Math.floor(q.s / STEP) - 20)]), Math.max(6, Math.floor(q.s / STEP) - 20)); S.car.vx = 55; S.car.gear = 6; Kartturi.shown = ''; hud(0.01); $('palauta').hidden = false; seen++;
+              const b = Object.fromEntries(['mittari', 'nuotti', 'nuotti2', 'kello', 'kamera', 'tauko', 'janalla', 'polkimet', 'kasijarru', 'palauta'].map(id => [id, $(id).getBoundingClientRect()])), ids = Object.keys(b);
+              for (const i of ids) { if (b[i].left < 0 || b[i].right > innerWidth || b[i].bottom > innerHeight) bad.push(i); for (const j of ids) if (i < j && hit(b[i], b[j])) bad.push(i + '+' + j); } } }
+          return { seen, bad: [...new Set(bad)] }; }""")
+        assert r["seen"] > 60 and r["bad"] == [], (w, h, r)

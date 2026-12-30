@@ -10,7 +10,8 @@ const clock = (t, n = 2) => { const u = 10 ** n, c = Math.floor(t * u + 1e-6), m
 const gapText = d => (d < 0 ? '−' : '+') + Math.abs(d).toFixed(1).replace('.', ',');
 
 // ---- Saves: 'parhaat' = { sora|yo|lumi: { t, split: [2] }, ralli: { t } }, 'kesken' = the rally
-// waiting for its next stage { seed, times, damage }, 'aani' = the co-driver's voice ----
+// waiting for its next stage { seed, times, damage }, 'aani' = the co-driver's voice,
+// 'kuvakulma' = 'takaa' when the car is watched from behind ----
 const best = {};
 (function readBest() {
   const raw = load('parhaat', {}); if (!raw || typeof raw !== 'object') return;
@@ -23,6 +24,7 @@ function readRally() {
   return { seed: r.seed, times: r.times, damage: r.damage };
 }
 Kartturi.on = load('aani', true) !== false;
+let behind = load('kuvakulma', '') === 'takaa';
 
 // ---- The other drivers: made-up people, each as quick as the day (the seed) makes them ----
 const RIVALS = [['Vesa Vauhkonen', 0.91], ['Saara Sorala', 0.94], ['Tapio Tuisku', 0.98], ['Kerttu Kaarre', 1.02], ['Osmo Ojala', 1.07], ['Pirkko Penkka', 1.13], ['Lauri Luisu', 1.2], ['Helmi Hidas', 1.3]];
@@ -176,9 +178,12 @@ function menu() {
   $('uusi').className = r ? 'toinen' : ''; $('uusi').innerHTML = `Uusi ralli<small>${best.ralli ? 'Paras ' + clock(best.ralli.t) : 'Kolme erikoiskoetta'}</small>`;
   $('patkat').textContent = '';
   STAGES.forEach((d, n) => { const el = document.createElement('button'); el.type = 'button'; el.className = 'toinen'; el.innerHTML = `${d.name}<small>${d.kind}</small><small class="aika">${best[d.id] ? clock(best[d.id].t) : 'ei ajettu'}</small>`; el.onclick = () => begin(n); $('patkat').append(el); });
-  voiceText(); if (no3d) broken();
+  voiceText(); viewText(); if (no3d) broken();
 }
 function voiceText() { $('aani').textContent = 'Kartturin ääni: ' + (Kartturi.on ? 'päällä' : 'pois'); $('aani2').textContent = $('aani').textContent; }
+// ---- The view: from the driver's seat, or from behind the car. The run itself does not know which ----
+function viewText() { $('nakyma').textContent = $('nakyma2').textContent = 'Näkymä: ' + (behind ? 'auton takaa' : 'auton sisältä'); if (V) V.behind = behind; $('mittari').hidden = !behind; }
+function setView(b) { behind = b; save('kuvakulma', b ? 'takaa' : 'sisalta'); if (V) V.eyeY = null; viewText(); ask(); }
 function rowsHtml(rows) { const lead = rows[0].t; return rows.map((r, i) => `<li class="${r.me ? 'mina' : ''}"><i>${i + 1}.</i><span>${r.name}</span><b>${i ? gapText(r.t - lead) : clock(r.t)}</b></li>`).join(''); }
 function result() {
   const rows = table(S.seed, [S.n], S.t), last = R && R.times.length === STAGES.length;
@@ -203,6 +208,7 @@ $('jatkaralli').onclick = () => { const r = readRally(); if (r) begin(r.times.le
 $('seuraava').onclick = () => { if (!R) begin(S.n); else if (R.times.length === STAGES.length) show('loppu'); else begin(R.times.length, R); };
 $('valikkoon').onclick = $('valikkoon2').onclick = $('lopeta').onclick = () => show('valikko');
 $('tauko').onclick = () => { if (mode === 'ajo') show('tauko'); };
+$('kamera').onclick = $('nakyma').onclick = $('nakyma2').onclick = () => setView(!behind);
 $('jatka').onclick = () => { if (S.going) { S.hold = 1.5; S.lamp = 9; } show('ajo'); };
 $('alusta').onclick = () => begin(S.n, R);
 $('palauta').onclick = () => { if (mode === 'ajo' && S.going) back(); };
@@ -233,6 +239,10 @@ function hud(dt) {
     $('nuotti').innerHTML = `${noteIcon(n)}<span>${word(n)}<small>${fast ? 'Jarruta!' : way ? way + ' m' : 'nyt'}</small></span>`;
     $('nuotti').classList.toggle('kova', fast);
     $('nuotti2').innerHTML = m ? noteIcon(m) + `<span>${word(m)}</span>` : '';
+  }
+  if (behind) {   // the dashboard is not in the picture, so its numbers are on the screen
+    const text = `${Math.round(Math.abs(c.vx) * 3.6)}<small>km/h</small><span>${c.vx < -0.5 ? 'Pakki' : S.hold > 0 ? 'Vapaa' : c.gear + '. vaihde'}${c.damage > 35 ? '<b>VIKA</b>' : ''}</span>`;
+    if (S.meter !== text) $('mittari').innerHTML = S.meter = text;
   }
   put($('kello'), 'textContent', clock(timeNow(), 1)); put($('matka').style, 'width', (100 * clamp(c.at.s / st.finish, 0, 1)).toFixed(1) + '%');
   put($('palauta'), 'hidden', !(S.going && S.stuck > 1.2));

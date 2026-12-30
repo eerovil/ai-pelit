@@ -9,6 +9,10 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - To see how a 3D game plays, film it and have Astra watch: `python3 scripts/playtest.py film <slug> --ask` ([making-games.md](../making-games.md#having-astra-watch-a-film-of-the-game)).
 - While the view turns by itself, keep the runner's heading until the thumb moves. Otherwise a held thumb steers the game and makes it too easy.
 - Test camera and movement with real simultaneous touches (stick held plus jump held). A jump thumb counted as looking froze the camera unnoticed.
+- A camera behind a car looks where the car is going, not where its nose points, so a slide shows; cap how fast
+  it turns (Ralli v2 `followCar()`, 2.2 rad/s), or a handbrake spin whips the whole picture round. Play a whole
+  stage in a test with a pull on the handbrake now and then: that found it, ordinary driving did not. What the
+  dashboard told (speed, gear, damage) goes on the screen in that view.
 - In a third-person game, stand with your back to a wall, in a corner and under a tree: a camera that only
   comes closer ends up inside the figure or the leaves. Myrskysaari v13 keeps it at least 2.8 m back and
   fades what is between (`see()` in `island.js`: parts of the fused meshes, so nothing extra is drawn
