@@ -1,5 +1,5 @@
 // Ralli v1 (#784): the stage drawn in 3D with the site's shared three.js (#99): the road, the
-// ground, the forest and the weather. The car's inside is in ohjaamo.js. index.html imports the
+// ground, the forest and the weather. The car's inside is in ohjaamo.js, its outside in auto.js. index.html imports the
 // library and calls initView(). Nothing here changes the run.
 'use strict';
 
@@ -22,9 +22,9 @@ function initView() {
   // The rally car's lamps: a long narrow beam and a wide one that shows the sides of a corner.
   const beam = new THREE.SpotLight(0xfff1d6, 0, 190, 0.3, 0.7, 1), flood = new THREE.SpotLight(0xffe9c8, 0, 75, 0.95, 0.8, 1);
   scene.add(sky, sun, sun.target, beam, beam.target, flood, flood.target);
-  V = { renderer, scene, camera, sky, sun, beam, flood, world: null, w: 0, h: 0, eyeY: 0, tilt: 0, slow: 0, frames: [], pics: {} };
+  V = { renderer, scene, camera, sky, sun, beam, flood, world: null, w: 0, h: 0, eyeY: 0, tilt: 0, slow: 0, frames: [], pics: {}, behind: false, tail: null, gone: new Set(), stands: new Map() };
   V.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { bloom: false }) : null;
-  V.cab = buildCab();
+  V.cab = buildCab(); V.auto = buildAuto();
   // The dashboard and the roof hide half of an upright picture. These two plates, drawn first and
   // a little inside their edges, keep the phone from painting forest behind them.
   const plate = new THREE.BufferGeometry(), at = [];
@@ -74,7 +74,7 @@ const PART = 48;   // road samples in one piece of the world: 96 m, drawn or ski
 function buildWorld(stage) {
   if (V.world) { V.scene.remove(V.world); V.world.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); }); }
   const id = stage.def.id, look = LOOK[id], world = new THREE.Group(), half = stage.def.half, pts = stage.pts, roll = dice(stage.def.seed + 1);
-  V.world = world; V.stage = stage; V.look = look; V.scene.add(world);
+  V.world = world; V.stage = stage; V.look = look; V.scene.add(world); V.gone = new Set(); V.stands = new Map(); clearDust();
   V.scene.background.set(look.fog); V.scene.fog.color.set(look.fog); V.scene.fog.near = look.near; V.scene.fog.far = look.far;
   V.sky.color.set(look.sky); V.sky.groundColor.set(look.land); V.sky.intensity = look.amb;
   V.sun.color.set(look.sun); V.sun.intensity = look.bright; V.sun.castShadow = id !== 'yo' && V.slow < 3; V.sun.visible = id !== 'yo';
@@ -137,10 +137,10 @@ function buildWorld(stage) {
   const plant = (list, geo, mat, set, shadows) => {
     if (!list.length) return;
     const m = new THREE.InstancedMesh(geo.clone(), mat, list.length);
-    list.forEach((t, i) => { set(t, i); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, shade); });
+    list.forEach((t, i) => { set(t, i); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, shade); if (t.solid) V.stands.set(t.solid, { mesh: m, i }); });
     m.castShadow = shadows; m.computeBoundingSphere(); world.add(m); return m;
   };
-  const trees = stage.solids.map(t => ({ ...t, y: stage.ground(t.x, t.z).y }));
+  const trees = stage.solids.map(t => ({ ...t, solid: t, y: stage.ground(t.x, t.z).y }));
   // Two more rows far out, only to look at: they close the view where the land ends.
   for (let i = 0; i < pts.length; i += 3) for (const side of [-1, 1]) {
     const p = pts[i], out = 74 + roll() * 26, x = p.x + p.rx * side * out, z = p.z + p.rz * side * out, j = stage.nearest(x, z, 6);
@@ -197,7 +197,7 @@ function buildWorld(stage) {
     const m = id === 'yo' ? new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaab8cc, transparent: true, opacity: 0.32 })) : new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
     m.frustumCulled = false; world.add(m); V.fall = { mesh: m, at, down: id === 'yo' ? 9 : 1.3, streak: id === 'yo' ? 0.045 : 0.012 };
   }
-  V.eyeY = null; cabFor(id);
+  V.eyeY = null; cabFor(id); autoFor(id);
 }
 
 function moveFall(dt, c, eye) {
@@ -223,12 +223,15 @@ function fitView() {
 // The picture turns only as the car does: it follows the road's slope softly and never leans,
 // bobs or shakes (#709). Only the car's inside moves a little with the springs.
 function drawView(c, dt, input, info) {
-  fitView();
+  fitView(); V.plates.visible = !V.behind; V.auto.root.visible = V.auto.puffs.visible = V.behind;
   const cam = V.camera, sin = Math.sin(c.h), cos = Math.cos(c.h);
-  if (V.eyeY === null || Math.abs(V.eyeY - c.y) > 3) { V.eyeY = c.y; V.tilt = c.pitch; }
+  if (V.eyeY === null || Math.abs(V.eyeY - c.y) > 3) { V.eyeY = c.y; V.tilt = clamp(c.pitch, -0.3, 0.3); V.tail = null; clearDust(); }
   V.eyeY += (c.y - V.eyeY) * Math.min(1, dt * 14); V.tilt += (clamp(c.pitch, -0.3, 0.3) - V.tilt) * Math.min(1, dt * 5);
-  cam.position.set(c.x + cos * EYE.x - sin * EYE.z, V.eyeY + EYE.y, c.z + sin * EYE.x + cos * EYE.z);
-  cam.rotation.set(Math.atan(V.tilt) - 0.05, -c.h, 0, 'YXZ');
+  if (V.behind) { followCar(c, dt); drawAuto(c, dt, input); } else {
+    cam.position.set(c.x + cos * EYE.x - sin * EYE.z, V.eyeY + EYE.y, c.z + sin * EYE.x + cos * EYE.z);
+    cam.rotation.set(Math.atan(V.tilt) - 0.05, -c.h, 0, 'YXZ');
+  }
+  clearView(c);
   const from = V.look.from, at = V.sun.target.position.set(c.x + sin * 22, c.y, c.z - cos * 22);
   V.sun.position.set(at.x + from[0] * 80, at.y + from[1] * 80, at.z + from[2] * 80);
   if (V.beam.intensity) for (const [l, far, up] of [[V.beam, 45, 0.4], [V.flood, 14, 0.1]]) {
@@ -236,16 +239,18 @@ function drawView(c, dt, input, info) {
   }
   moveFall(dt, c, cam.position);
   V.renderer.autoClear = true; V.renderer.render(V.scene, cam);
-  drawCab(c, dt, input, info);
+  if (!V.behind) drawCab(c, dt, input, info);
   tune(dt);
 }
 // A slow phone is short of pixels: fewer of them first, then no shadows, then fewer again.
 const STEPS = [2, 1.5, 1.15, 1.15, 0.85];
 function tune(dt) {
   if (dt <= 0) return;
-  V.frames.push(dt); if (V.frames.length < 90) return;
-  const mid = V.frames.sort((a, b) => a - b)[45]; V.frames = [];
+  // A second and a half of play, or two seconds on a phone too slow for so many frames.
+  V.frames.push(dt); if (V.frames.length < 90 && V.frames.reduce((a, b) => a + b, 0) < 2) return;
+  const mid = V.frames.sort((a, b) => a - b)[V.frames.length >> 1]; V.frames = [];
   if (mid < 1 / 42 || V.slow >= STEPS.length - 1) return;
-  V.slow++; V.sun.castShadow = V.slow < 3 && V.stage.def.id !== 'yo';
+  // Shadows cost the most (on a Huawei PRA-LX1 22 frames a second with them, 59 without), so a phone that is far behind drops them at once.
+  V.slow = mid > 1 / 27 ? Math.max(3, V.slow + 1) : V.slow + 1; V.sun.castShadow = V.slow < 3 && V.stage.def.id !== 'yo';
   V.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, STEPS[V.slow])); V.w = 0;
 }
