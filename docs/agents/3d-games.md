@@ -8,6 +8,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 
 - To see how a 3D game plays, film it and have Astra watch: `python3 scripts/playtest.py film <slug> --ask` ([making-games.md](../making-games.md#having-astra-watch-a-film-of-the-game)).
 - While the view turns by itself, keep the runner's heading until the thumb moves. Otherwise a held thumb steers the game and makes it too easy.
+- Guard every division by a distance moved, and test starting a talk in the middle of a walk: one thrown
+  frame freezes the game.
 - Test camera and movement with real simultaneous touches (stick held plus jump held). A jump thumb counted as looking froze the camera unnoticed.
 - In a third-person game, stand with your back to a wall, in a corner and under a tree: a camera that only
   comes closer ends up inside the figure or the leaves. Myrskysaari v13 keeps it at least 2.8 m back and
@@ -140,6 +142,9 @@ come from the earlier test phone, which was not connected on 2026-12-24: do not 
 figure with them. On the same phone, run the same scene in both versions. Pass the URLs in
 one command in old, new, new, old order to try both orders without queuing twice.
 The exit code is 0 only when every URL was measured.
+
+Measure as soon as the drawing works, not at the end, in both orders and with enough rounds to see past
+the variation. Never quote a load time from a desktop that was slowed down on purpose.
 
 After about ten runs in half an hour the phone caps its own processor and every game measures a third of its
 real rate (Kotipuuhat v2: 30, then 11; #1087). Put a known game in the same command, and let the phone rest when that one is slow too.

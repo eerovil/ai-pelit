@@ -133,6 +133,9 @@ The host enforces limits from its own clock. Stamp live messages with the capped
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
 
+Before you merge a change to a shared world, connect a test player, and watch it for over five minutes
+after the deploy.
+
 Test a shared server with hand-made messages too: copied ids, fields out of range, and replies larger
 than the server's own limits.
 

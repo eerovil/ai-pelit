@@ -174,6 +174,21 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - See a new test fail without the fix, from the owner's exact state. Run each new parametrized
   case alone before you queue the suite.
 
+- **Order the last steps so that your selected tests need only one complete run:** film the game, run the model review
+  of the film and check the test phone first, make all the fixes together, then run those tests.
+- Before Ready, check every clause of the acceptance list against a test or a film you have watched.
+- Build the next version only on a head whose tests have passed, and let tests read the version number
+  from the game instead of naming it.
+- After a green deploy, ask for every file of the game until each answers 200 and is the merged one,
+  and only then start the play script: some files arrive later than others.
+- When what an address answers changes, update the live check for it in the same pull request.
+- Give a bot that plays a game through a limit of steps, and run browser tests under `timeout` with the
+  output in a file.
+- For Unohdetut, extend the shared `scripts/unohdetut_film.py` and `scripts/unohdetut_live.py` instead of
+  copying them for a version, and try them on the local build before the merge.
+- Before you report a finding, rule out your own setup: leave heroes that tests made out of live counts,
+  and confirm which version an address opens.
+
 ## Taking over a pull request, and specs
 
 - When you take over a pull request another Work started, read every earlier review comment and

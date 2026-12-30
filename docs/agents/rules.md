@@ -17,7 +17,9 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
    cannot tell), so a version `main` published since is not blamed on the branch (#555); a new
    version's number is still checked against the ref's tip too.
    `scripts/build.py` serves only the newest folder and writes `_redirects`, which sends an older
-   version's address (a link, a home-screen shortcut, a room code) to the newest. `public/sw.js`
+   version's address (a link, a home-screen shortcut, a room code) to the newest. The lines with a `*`
+   stay last there, and Cloudflare takes at most 2000 fixed lines and 100 with a `*`: after a change, try
+   old links on the live site. `public/sw.js`
    drops a phone's cached copy of an older version. `games/<slug>/thumb.webp` is outside the
    version folders and may be retaken.
 2. **One folder per game's version, self-contained.** Plain HTML, CSS and JavaScript in the folder, no
