@@ -488,3 +488,20 @@ def test_a_slow_phone_drops_the_shadows_at_once_and_the_car_keeps_a_patch_under_
       const pace = dt => { V.slow = 0; V.sun.castShadow = true; V.frames = []; let t = 0; for (let i = 0; i < 90 && !V.slow; i++) { tune(dt); t += dt; } return [...look(), t < 2.1]; };
       return [pace(1 / 60), pace(1 / 34), pace(1 / 22)]; }""")
     assert r == [[0, True, False, True], [1, True, False, True], [3, False, True, True]], r
+
+
+@pytest.mark.parametrize("inset", [0, 47])
+def test_b8_the_message_never_meets_the_numbers_or_the_notes(game, inset):
+    """The message's own text is measured: its element is as wide as the screen. 47 px is a phone's notch."""
+    page = game()
+    freeze(page)
+    for w, h in SIZES:
+        turn(page, {"width": w, "height": h})
+        r = page.evaluate("""top => {
+          document.documentElement.style.setProperty('--t', (innerHeight > innerWidth ? top : 0) + 'px');
+          setView(true); prepare(0); mode = 'x'; show('ajo'); S.going = true; S.hold = 0; S.car.damage = 90; const bad = [], seen = [];
+          const look = name => { S.car.vx = 55; S.car.gear = 6; Kartturi.shown = ''; hud(0.01); const words = document.createTreeWalker($('viesti'), NodeFilter.SHOW_TEXT), rects = []; while (words.nextNode()) { const q = document.createRange(); q.selectNodeContents(words.currentNode); rects.push(...q.getClientRects()); } seen.push($('viesti').textContent);
+            for (const id of ['mittari', 'nuotti', 'nuotti2', 'kello', 'kamera', 'tauko']) { const b = $(id).getBoundingClientRect(); for (const m of rects) if (m.left < b.right && b.left < m.right && m.top < b.bottom && b.top < m.bottom) bad.push(name + '+' + id); } };
+          S.added = 88; split(); look('split'); back(); look('back'); return { bad: [...new Set(bad)], seen }; }""", inset)
+        assert "Väliaika" in r["seen"][0] and "Takaisin tielle" in r["seen"][1], r
+        assert r["bad"] == [], (w, h, r)
