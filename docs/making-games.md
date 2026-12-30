@@ -206,6 +206,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   a save that is lost, a second round after a finished one, a 390 px phone, a timeout, running out
   of what a round spends, a finish tapped twice, a reload at each change of mode, an old result left
   showing after a mode switch. Test the whole change of state, not only the helper or the win.
+- **Test with positions and saves the game itself makes**, at every place where something can come to
+  rest, and check movement at the uneven frame rates of a real phone.
 - **Set up by state, play by real controls.** A test may place the scene, but proves a game can be
   played only through the taps a player makes, and it asserts the game's own decision, never a
   state it forced.

@@ -82,6 +82,8 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
   hit gets a flash, bits flying, a brief freeze of a few hundredths of a second and a slight shake.
   If everything is big, nothing is. Quiet sounds only (#337), and in first person never move
   the view.
+- **Every finishing action has a payoff one can see**, an animation of its own, already in the first
+  version. Test where the pieces come to rest.
 - **Give movement weight.** Bend before a jump, squash on landing, ease in and out, let hair or a
   scarf follow after. A sped-up walk does not look like running; a run is its own animation (#717).
 - **Forgive quietly.** Let a jump count just after the edge, and remember a tap that came just before
@@ -165,6 +167,8 @@ has chosen stays chosen.
 
 Play three rounds in a row, then answer honestly. A "no" is work left, not a note for later.
 
+- Playing as a newcomer with only the screen to go by: can every marker be used or is it explained, does an
+  open way look open, and does a shut one show why?
 - Did I want the third round, or did I only play it to finish the check?
 - Would someone who never saw the issue know what to do in ten seconds, with no text?
 - When I lost, did I know why?
