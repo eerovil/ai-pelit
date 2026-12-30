@@ -479,3 +479,12 @@ def test_b8_the_numbers_never_meet_a_note_or_a_button(game):
               for (const i of ids) { if (b[i].left < 0 || b[i].right > innerWidth || b[i].bottom > innerHeight) bad.push(i); for (const j of ids) if (i < j && hit(b[i], b[j])) bad.push(i + '+' + j); } } }
           return { seen, bad: [...new Set(bad)] }; }""")
         assert r["seen"] > 60 and r["bad"] == [], (w, h, r)
+
+
+def test_a_slow_phone_drops_the_shadows_at_once_and_the_car_keeps_a_patch_under_it(game):
+    page = game()
+    freeze(page)
+    r = page.evaluate("""() => { prepare(0); show('ajo'); setView(true); const out = [], look = () => { drawView(S.car, 0, hands(), {}); return [V.slow, V.sun.castShadow, V.auto.blob.visible]; };
+      const pace = dt => { V.slow = 0; V.sun.castShadow = true; V.frames = []; let t = 0; for (let i = 0; i < 90 && !V.slow; i++) { tune(dt); t += dt; } return [...look(), t < 2.1]; };
+      return [pace(1 / 60), pace(1 / 34), pace(1 / 22)]; }""")
+    assert r == [[0, True, False, True], [1, True, False, True], [3, False, True, True]], r

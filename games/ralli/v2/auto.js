@@ -5,6 +5,23 @@
 
 const WHEELS = { r: 0.33, x: 0.79, front: -1.27, rear: 1.28 };
 
+// Every separate piece costs a phone, twice with its shadow: the still pieces of one colour in a group
+// become one. Pieces with a picture on them stay as they are.
+function joinPieces(group) {
+  const byMat = new Map();
+  for (const o of group.children) if (o.isMesh && !o.material.map) { if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); }
+  for (const [m, list] of byMat) {
+    const pos = [], nor = [], shadow = list.some(o => o.castShadow);
+    for (const o of list) {
+      o.updateMatrix(); const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+      for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v);
+      group.remove(o);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    const one = new THREE.Mesh(g, m); one.castShadow = shadow; group.add(one);
+  }
+}
+
 function buildAuto() {
   const root = new THREE.Group(), body = new THREE.Group(); root.rotation.order = 'YXZ'; root.add(body);
   const mat = (color, more) => new THREE.MeshLambertMaterial({ color, ...more });
@@ -67,13 +84,19 @@ function buildAuto() {
     return { post, roll, front: z < 0 };
   });
 
+  for (const g of [body, bumper, ...wheels.map(w => w.roll)]) joinPieces(g);
+
+  // A soft patch on the ground for when the sun casts no shadows: without either the car seems to float.
+  const patch = texture(paint(64, 64, (q, w) => { const r = q.createRadialGradient(w / 2, w / 2, w * 0.2, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = r; q.fillRect(0, 0, w, w); }));
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false })); blob.position.y = 0.06; root.add(blob);
+
   // ---- What the wheels throw up: soft puffs that stay behind on the road ----
   const N = 48, geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage));
   const soft = texture(paint(64, 64, (q, w) => { const r = q.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = r; q.fillRect(0, 0, w, w); }));
   const puffs = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.1, map: soft, vertexColors: true, transparent: true, depthWrite: false })); puffs.frustumCulled = false;
   V.scene.add(root, puffs);
-  return { root, body, wheels, lit: [[paintwork, 0x0b2350], [yellow, 0x4a3a08], [white, 0x55524c], [dark, 0x07080a], [metal, 0x1c1d1f]], lamp, bumper, puffs, dust: Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, life: 0 })), next: 0, due: 0, colour: new THREE.Color(), x: 0, z: 0, y: 0 };
+  return { root, blob, body, wheels, lit: [[paintwork, 0x0b2350], [yellow, 0x4a3a08], [white, 0x55524c], [dark, 0x07080a], [metal, 0x1c1d1f]], lamp, bumper, puffs, dust: Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, life: 0 })), next: 0, due: 0, colour: new THREE.Color(), x: 0, z: 0, y: 0 };
 }
 
 const DUST = { sora: ['#b39f84', 0.42], yo: ['#6d7683', 0.2], lumi: ['#f4f7fc', 0.38] };
@@ -88,6 +111,7 @@ function drawAuto(c, dt, input) {
   const night = V.look.dark; A.braking = input.brake > 0.05 && c.vx > 0.5;
   A.lamp.color.set(A.braking ? 0xff2a1c : night ? 0xa01510 : 0x7a1512);
   A.bumper.rotation.z = c.damage > 40 ? -0.16 : 0; A.bumper.position.y = c.damage > 40 ? 0.35 : 0.42;   // a hard-hit car's bumper hangs
+  A.blob.visible = !V.sun.castShadow && c.air <= 0;
   drawDust(c, dt, A);
 }
 function drawDust(c, dt, A) {

@@ -57,6 +57,9 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   Shapes count too once a forest is made of round leaves: in Halkosavotta v1 (#1087), leaving out the
   instanced trees outside the picture (an `InstancedMesh` with `frustumCulled = false` draws them all) and
   8 × 5 balls for leaves took 280,000 triangles to 112,000 and the Huawei PRA-LX1 from about 20 to 29 frames a second.
+- A slow phone should not sit through every step: Ralli v1's `tune()` went down one step per 90 frames, so the Huawei drove
+  its first 12 seconds at 22 frames a second before the shadows went off (59 without). Ralli v2 judges after two seconds and
+  goes straight to "no shadows" when it is far behind, with a soft dark patch under the car instead.
 - A camera that comes down beside the work ends up inside leaves. Look at that view for a couple of dozen trees of every
   kind and direction, not one: in Halkosavotta v1 a neighbour's crown filled the picture, and every spruce's
   own low branches hid the sawing.

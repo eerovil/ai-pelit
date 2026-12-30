@@ -246,9 +246,11 @@ function drawView(c, dt, input, info) {
 const STEPS = [2, 1.5, 1.15, 1.15, 0.85];
 function tune(dt) {
   if (dt <= 0) return;
-  V.frames.push(dt); if (V.frames.length < 90) return;
-  const mid = V.frames.sort((a, b) => a - b)[45]; V.frames = [];
+  // A second and a half of play, or two seconds on a phone too slow for so many frames.
+  V.frames.push(dt); if (V.frames.length < 90 && V.frames.reduce((a, b) => a + b, 0) < 2) return;
+  const mid = V.frames.sort((a, b) => a - b)[V.frames.length >> 1]; V.frames = [];
   if (mid < 1 / 42 || V.slow >= STEPS.length - 1) return;
-  V.slow++; V.sun.castShadow = V.slow < 3 && V.stage.def.id !== 'yo';
+  // Shadows cost the most (on a Huawei PRA-LX1 22 frames a second with them, 59 without), so a phone that is far behind drops them at once.
+  V.slow = mid > 1 / 27 ? Math.max(3, V.slow + 1) : V.slow + 1; V.sun.castShadow = V.slow < 3 && V.stage.def.id !== 'yo';
   V.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, STEPS[V.slow])); V.w = 0;
 }
