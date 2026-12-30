@@ -174,8 +174,8 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
 - See a new test fail without the fix, from the owner's exact state. Run each new parametrized
   case alone before you queue the suite.
 
-- **Order the last steps so that the counted full run comes once:** film the game, run the model review
-  of the film and check the test phone first, make all the fixes together, then run the tests.
+- **Order the last steps so that your selected tests need only one complete run:** film the game, run the model review
+  of the film and check the test phone first, make all the fixes together, then run those tests.
 - Before Ready, check every clause of the acceptance list against a test or a film you have watched.
 - Build the next version only on a head whose tests have passed, and let tests read the version number
   from the game instead of naming it.
