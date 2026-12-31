@@ -119,9 +119,7 @@ async function launch() {
       const remote = await saves.remote();
       await start(remote.snapshot,remote);
     });
-    if (saves.hasPrevious) option(t('Edellinen tallennus','Previous save'),async () => {
-      await start(await saves.previous());
-    });
+    if (saves.hasPrevious) option(t('Edellinen tallennus','Previous save'),async () => start(await saves.previous()));
     if (saves.status() === 'conflict') notice.textContent = t(
       'Tallennukset eroavat. Jatkat puhelimesta. Verkkokopio säilyy erikseen.',
       'Saves differ. You can play locally. The server copy stays separate.');

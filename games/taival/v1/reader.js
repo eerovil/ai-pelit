@@ -151,7 +151,6 @@ function gameReader(engine, language) {
     if (wait || (scene.field && !internal.getUint8(0xea8) && internal.getUint8(0xeb1) === 2 &&
         iw(0xeb4) === table.wait && internal.getUint8(0xf9c))) {
       scene.prompt = 'continue';
-      scene.wait = wait;
       return scene;
     }
     if (task(table.pc)) scene.prompt = 'pc';
