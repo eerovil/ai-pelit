@@ -203,7 +203,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     }
     walkable(!!(scene.free || scene.busy));
     if (scene.stage && !error) battlefield(); // the bag and the team leave the last picture
-    if (field && !error) art.draw({ ...scene, point },now,friends);
+    if (field && !error) art.draw({ ...scene, point, glide:ticks*originalMs },now*speed,friends);
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
     const signature = JSON.stringify([prompt,scene.labels,scene.team,scene.count,scene.pocket,scene.money,scene.battler,
@@ -382,18 +382,18 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   // Moving the game's own cursor to what was tapped takes no time either.
   const hurry = () => !backup && (scene.fast || action?.index !== undefined);
 
+  const originalMs = 16.742, speed = 1.5, stepMs = originalMs/speed;
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
     if (error) return display(now);
     try {
-      budget = Math.min(100,budget+(last ? now-last : 17));
+      // Drop missed time on slow phones instead of racing through old input.
+      budget = Math.min(3*stepMs,budget+(last ? now-last : 17));
       last = now;
       const start = performance.now();
-      // Watch battles and healing at one and a half times the original speed.
-      const length = () => scene.moves && !backup ? 16.742/1.5 : 16.742;
-      while (budget >= length() || hurry()) {
-        budget = hurry() ? 0 : budget-length();
+      while (budget >= stepMs || hurry()) {
+        budget = hurry() ? 0 : budget-stepMs;
         roam.move(backup ? null : stick.direction(scene.free || scene.busy, scene.passing, scene.stairsOut && scene.facing));
         if (!advance()) {
           budget = 0;
@@ -401,14 +401,17 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
         }
         if (!backup && roam.behind()) advance(); // a slant is more squares than the straight way
         if (!backup && roam.crossing()) advance();
-        if (performance.now()-start > 13) break;
+        if (performance.now()-start > 13) {
+          budget %= stepMs;
+          break;
+        }
       }
     } catch (e) {
       switchBackup(false);
       error = true;
     }
     try { display(now); }
-    catch { // the phone cannot draw this place: look again after a second
+    catch { // the phone cannot draw this place: look again after 60 steps
       switchBackup(true);
       forced = 60;
       advance(); // draws the picture this shows

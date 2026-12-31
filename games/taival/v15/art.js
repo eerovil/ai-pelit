@@ -179,6 +179,7 @@ function phoneArt(engine, table, canvas) {
   }
 
   function draw(scene, now, peers) {
+    const glide = scene.glide ?? now;
     const next = work.getUint32(0x36dfc,true)-0x8000000;
     if (layout !== next) {
       layout = next;
@@ -204,8 +205,8 @@ function phoneArt(engine, table, canvas) {
       canvas.height = h;
     }
     const scale = Math.max(1,Math.min(w,h)/184);
-    const player = scene.point || position(scene.actor,scene.x,scene.y,now);
-    if (scene.point) tracks.set(scene.actor,{ ...player,fromX:player.x,fromY:player.y,time:now });
+    const player = scene.point || position(scene.actor,scene.x,scene.y,glide);
+    if (scene.point) tracks.set(scene.actor,{ ...player,fromX:player.x,fromY:player.y,time:glide });
     ctx.imageSmoothingEnabled = false;
     const [across,down] = beside.matches ? [0.27,0.5] : [0.5,0.36]; // where on the screen the player stands
     ctx.setTransform(scale,0,0,scale,Math.round(w*across-(player.x*16+8)*scale),
@@ -268,7 +269,7 @@ function phoneArt(engine, table, canvas) {
     const pose = (face,frame) => (hero.poses ??= {})[face+'/'+frame] ??= actor(byte(0x36e38+36*hero.i+4),face,frame);
     const actors = sprites.map(sprite => {
       const { i, image } = sprite, p = 0x36e38+i*36;
-      if (sprite !== hero || !scene.point) return { ...position(i,half(p+16)-7,half(p+18)-7,now),image };
+      if (sprite !== hero || !scene.point) return { ...position(i,half(p+16)-7,half(p+18)-7,glide),image };
       return { ...player,image:player.face ? pose(player.face,player.frame) : image };
     });
     if (hero) for (const peer of peers) actors.push({ ...peer,image:pose(peer.face),peer:true });

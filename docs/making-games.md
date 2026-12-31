@@ -142,7 +142,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   listed, and the game stopped for good. A timed pause inside a text is not printing: leave it alone, except in battle.
   v3 (#1100) also hurries battle waits, fades, doors and the listed screen changes, never a scene where the player
   walks or characters walk by themselves. Measure real play first: count steps by screen and running task, so the slow
-  parts are named and not guessed. Keep what one should see at a pace one can see (v9: 1.5 times).
+  parts are named and not guessed. Keep what one should see at a pace one can see (v15, #1126: 1.5 times throughout, including the original controls).
+  Time glides by completed steps so a slow phone does not stop halfway through each stride. Sample tiles by elapsed
+  time even when idle, leave music and network time alone, and discard missed steps on a slow phone.
 - **A wrapped game needs a way through screens nobody listed** (Taival v4, #1104). An unlisted or unreadable screen,
   or a listed one that waits with no button of ours, shows the original picture with a pad instead of an error. Set
   how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
