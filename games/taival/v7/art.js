@@ -144,8 +144,9 @@ function phoneArt(engine, table, canvas) {
     const player = scene.point || position(scene.actor,scene.x,scene.y,now);
     if (scene.point) tracks.set(scene.actor,{ ...player,fromX:player.x,fromY:player.y,time:now });
     ctx.imageSmoothingEnabled = false;
-    ctx.setTransform(scale,0,0,scale,Math.round(w*(beside.matches ? 0.27 : 0.5)-(player.x*16+8)*scale),
-      Math.round(h*(beside.matches ? 0.5 : 0.36)-(player.y*16+8)*scale));
+    const [across,down] = beside.matches ? [0.27,0.5] : [0.5,0.36]; // where on the screen the player stands
+    ctx.setTransform(scale,0,0,scale,Math.round(w*across-(player.x*16+8)*scale),
+      Math.round(h*down-(player.y*16+8)*scale));
     if (!layers) {
       layers = [0,1].map(() => {
         const surface = document.createElement('canvas');
@@ -171,7 +172,13 @@ function phoneArt(engine, table, canvas) {
     }
     if (now >= sample) {
       sample = now+100;
-      for (let y=-7; y<height+7; y++) for (let x=-7; x<width+8; x++) {
+      // Only what is in view and a little around it: a whole large map at once stops a phone for a second.
+      const reach = (at,share,size,limit) => {
+        const first = Math.floor(at-share*size/scale/16)-3;
+        return [Math.max(-7,first),Math.min(limit,first+Math.ceil(size/scale/16)+7)];
+      };
+      const [left,right] = reach(player.x,across,w,width+8), [top,bottom] = reach(player.y,down,h,height+7);
+      for (let y=top; y<bottom; y++) for (let x=left; x<right; x++) {
         const index = (y+7)*(width+15)+x+7;
         const id = half(grid+2*index)&1023;
         if (id !== 1023 && cells[index] !== id) {
@@ -211,6 +218,15 @@ function phoneArt(engine, table, canvas) {
       ctx.globalAlpha = 1;
     }
     ctx.drawImage(layers[1].canvas,-112,-112);
+    // A dark cave shows only this many dots around the player until a move lights it.
+    const dark = byte(internal.getUint32(0x5008,true)-0x2000000+0x30);
+    if (dark) {
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.rect(-w,-h,width*16+2*w,height*16+2*h);
+      ctx.arc(player.x*16+8,player.y*16+8,[72,56,40,24][dark-1] ?? 24,0,2*Math.PI);
+      ctx.fill('evenodd');
+    }
   }
   return { draw, creature };
 }

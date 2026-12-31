@@ -334,7 +334,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       if (++idle >= 299) return false;
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) {
-      if (!queue.length) return false;
+      if (!queue.length) return scene.held ? null : false; // a slow screen may not have taken the last key yet
       action = queue.shift();
     }
     if (release) {
