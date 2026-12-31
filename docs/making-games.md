@@ -143,6 +143,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   v3 (#1100) also hurries battle waits, fades, doors and the listed screen changes, never a scene where the player
   walks or characters walk by themselves. Measure real play first: count steps by screen and running task, so the slow
   parts are named and not guessed. Keep the flash of a hit in real time, or nobody sees it.
+- **A wrapped game needs a way through screens nobody listed** (Taival v4, #1104). An unlisted or unreadable screen,
+  or a listed one that waits with no button of ours, shows the original picture with a pad instead of an error. Set
+  how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
+  a new emulator build by running it beside the old one from the same saves and comparing the whole state; sound
+  leftovers from an earlier save differ even between two copies of the same build.
 
 - **Save the moment it is earned.** Save the level reached and the best score as soon as they
   happen, not only at the end of a perfect run: Sormiskeitti v3 ("Ei tallennu progress"),

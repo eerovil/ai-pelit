@@ -4,7 +4,9 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
   const walk = el('walk'), panel = el('panel'), combat = el('combat'), world = el('world');
   const speech = el('speech'), choices = el('choices'), letters = el('letters');
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
-  let idle = 0, waiting = 0, release = false, stable = 0, version = 0;
+  const controls = backupControls(engine);
+  let backup = false, quiet = 0, forced = 0, seen;
+  let idle = 0, release = false, stable = 0, version = 0;
   const stick = walkingStick(el('stick'), () => {
     idle = 0;
     return scene.free && !error;
@@ -13,6 +15,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
   function cancel() {
     action = null;
     stick.reset();
+    controls.reset();
     last = budget = 0;
     version++;
     shown = null;
@@ -120,9 +123,18 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
   }
 
   function display(now) {
-    world.hidden = !scene.field;
-    combat.hidden = !scene.battle;
-    walk.hidden = !scene.free || !!error;
+    if (scene.strange && !backup && !error) return;
+    el('backup').hidden = !backup;
+    world.hidden = backup || !scene.field;
+    combat.hidden = backup || !scene.battle;
+    walk.hidden = backup || !scene.free || !!error;
+    if (backup) {
+      panel.hidden = true;
+      el('place').textContent = t('Alkuperäinen näkymä','Original screen');
+      presence(null);
+      controls.draw();
+      return;
+    }
     if (scene.battle && !error) {
       fighter('hero',0);
       fighter('enemy',1);
@@ -148,7 +160,6 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
         'Game paused at an unfamiliar screen. Your save is safe.');
       button(t('Tarkista uudelleen','Check again'),() => {
         error = null;
-        waiting = 0;
         cancel();
       });
       return;
@@ -218,29 +229,55 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     if (['moves','bag','party','items','use','withdraw'].includes(prompt)) button(t('Takaisin','Back'),{key:'b'});
   }
 
-  function advance() {
-    scene = reader.inspect();
+  function switchBackup(on) {
+    backup = on;
+    quiet = 0;
+    cancel();
+  }
+
+  // Measured on the real file: unlisted screens in passing last up to 27 steps, quiet scenes up to 422.
+  const patience = () => scene.waits ? 4 : scene.strange ? 30 : 600;
+
+  function watch(drawn) {
+    const now = scene.strange+'|'+scene.message;
+    const known = scene.free || scene.result || scene.advance;
+    if (forced) forced--;
+    else if (backup && (known || (scene.prompt && stable >= 2))) switchBackup(false);
+    if (known || scene.prompt || now !== seen) quiet = 0;
+    else if (++quiet > patience() && drawn && !backup) switchBackup(true);
+    seen = now;
+  }
+
+  function phoneKey() {
     const direction = stick.direction(scene);
     if (scene.result) return false;
     if (scene.free && scene.stationary && !direction && !action) {
       if (++idle >= 299) return false;
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) return false;
-    let key = null;
-    if (release) release = false;
-    else if (action) {
-      key = nextKey(scene);
+    if (release) {
+      release = false;
+      return null;
+    }
+    if (action) {
+      const key = nextKey(scene);
       release = !!key;
-    } else if (scene.advance && ticks%8 === 2) key = 'a';
-    else if (direction) key = direction;
-    if (scene.prompt || scene.free) waiting = 0;
-    else if (++waiting > 3600) throw Error('wait');
-    const before = scene;
-    engine.tick(key);
+      return key;
+    }
+    return scene.advance && ticks%8 === 2 ? 'a' : direction;
+  }
+
+  function advance() {
+    scene = reader.inspect();
+    const key = backup ? controls.key() : phoneKey();
+    if (key === false) return false;
+    const before = scene, draw = backup || quiet >= patience();
+    engine.tick(key,draw);
     ticks++;
     scene = reader.inspect();
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;
     if (scene.result || (stable === 2 && !action && ['yes','gender','rival','action'].includes(scene.prompt))) save();
+    watch(draw);
     return true;
   }
 
@@ -252,18 +289,23 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       budget = Math.min(100,budget+(last ? now-last : 17));
       last = now;
       const start = performance.now();
-      while (budget >= 16.742 || scene.fast) {
-        budget = scene.fast ? 0 : budget-16.742;
+      while (budget >= 16.742 || (scene.fast && !backup)) {
+        budget = scene.fast && !backup ? 0 : budget-16.742;
         if (!advance()) {
           budget = 0;
           break;
         }
         if (performance.now()-start > 13) break;
       }
-      display(now);
     } catch (e) {
-      cancel();
+      switchBackup(false);
       error = true;
+    }
+    try { display(now); }
+    catch { // the phone cannot draw this place: look again after a second
+      switchBackup(true);
+      forced = 60;
+      advance(); // draws the picture this shows
       display(now);
     }
   }

@@ -28,6 +28,15 @@
     <div id="stick" role="img" aria-label="Liiku"></div>
     <div><button id="save">Tallenna</button><button id="talk">Tutki</button></div>
   </section>
+  <section id="backup" hidden>
+    <canvas id="screen" width="240" height="160"></canvas>
+    <div id="arrows">
+      <button data-key="up">↑</button><button data-key="left">←</button>
+      <button data-key="right">→</button><button data-key="down">↓</button>
+    </div>
+    <div id="system"><button data-key="select">Select</button><button data-key="start">Start</button></div>
+    <div id="ab"><button data-key="b">B</button><button data-key="a" class="primary">A</button></div>
+  </section>
   <section id="panel" class="card" hidden>
     <div id="portrait"></div>
     <p id="speech"></p>
@@ -44,6 +53,7 @@
 <script src="walking.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="town.js"></script>
+<script src="backup.js"></script>
 <script src="play.js"></script>
 <script src="main.js"></script>
 <script src="../../../back.js"></script>

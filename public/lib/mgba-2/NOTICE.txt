@@ -1,0 +1,6 @@
+mGBA, copyright Jeffrey Pfau and contributors, Mozilla Public License 2.0.
+The unmodified emulator source for this build is available at
+https://github.com/thenick775/mgba/tree/86d74811c72a87ac3312b39f6ecca6c3cf97844f
+See MPL-2.0.txt and inih.txt for license terms.
+The interface and build instructions are in scripts/mgba in
+https://github.com/eerovil/ai-pelit.

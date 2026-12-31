@@ -39,6 +39,9 @@ const taivalAddresses = {
     rivals: 0x08463124,
     letters: 0x083e22d0,
     doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
+    // Tasks and battle controllers that wait for a choice the phone has no buttons for.
+    waits: [0x0809cc99, 0x0809cfdd, 0x0809ac11, 0x0808c39d, 0x080cbb29],
+    choices: [0x0802e439, 0x0802ea11, 0x0802e675],
     transitions: new Set([0,
       0x0810d4a1, 0x08107ecd, 0x081279e1,
       0x08030aed, 0x08077765, 0x08030add, 0x080777e9, 0x08107f11, 0x0811ebd1, 0x080cc145, 0x08128185,
@@ -86,6 +89,9 @@ const taivalAddresses = {
     rivals: 0x08461ab4,
     letters: 0x083e024c,
     doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
+    // Tasks and battle controllers that wait for a choice the phone has no buttons for.
+    waits: [0x0809cca9, 0x0809cfed, 0x0809ac21, 0x0808c3ad, 0x080cbb39],
+    choices: [0x0802e439, 0x0802ea11, 0x0802e675],
     transitions: new Set([0,
       0x0810d4b1, 0x08107edd, 0x081279f1,
       0x08030aed, 0x08077765, 0x08030add, 0x080777e9, 0x08107f21, 0x0811ebe1, 0x080cc155, 0x08128195,

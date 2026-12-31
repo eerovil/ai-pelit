@@ -1,7 +1,7 @@
 'use strict';
 
 async function startEngine(rom, battery) {
-  const { default: create } = await import('../../../lib/mgba-1/core.mjs');
+  const { default: create } = await import('../../../lib/mgba-2/core.mjs');
   const core = await create();
   const heap = core.HEAPU8;
   const flash = heap.subarray(core._battery(), core._battery() + 0x20000);
@@ -24,10 +24,11 @@ async function startEngine(rom, battery) {
     work: region(2, 0x40000),
     internal: region(3, 0x8000),
     video: region(6, 0x18000),
-    tick(key = null) {
+    picture: new Uint32Array(heap.buffer, core._picture(), 240*160),
+    tick(key = null, draw = false) {
       const index = keys.indexOf(key);
       if (key !== null && index < 0) throw Error('key');
-      return core._tick(key === null ? 0 : 1 << index);
+      return core._tick(key === null ? 0 : 1 << index, draw);
     },
     battery: () => flash.slice(),
     freeze() {

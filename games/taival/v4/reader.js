@@ -115,7 +115,11 @@ function gameReader(engine, language) {
   function inspect() {
     const cb = iw(0x30f4);
     if (table.transitions.has(cb)) return { fast:true };
-    const scene = look(cb);
+    let scene;
+    try { scene = look(cb); }
+    catch { return { strange:true }; }
+    scene.waits = table.waits.some(callback => task(callback)) ||
+      (scene.battle && word(0x23bc8)&1 && table.choices.includes(iw(0x4fe0)));
     scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result &&
       (printing() || scene.battle || fading() || !!task(...table.doors)));
     return scene;
