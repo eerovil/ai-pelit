@@ -148,11 +148,29 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
   a new emulator build by running it beside the old one from the same saves and comparing the whole state; sound
   leftovers from an earlier save differ even between two copies of the same build.
+- **Read a wrapped game's menus instead of listing them** (Taival v10, #1105). Its questions, bag and shop all use the same
+  few records, so one reader for each kind covers the whole game. Words that exist only as dots are matched with the
+  game's own letters; anything that does not match goes to the original picture, never to a guessed button. Reach the
+  whole story with prepared private saves, and open every map once by a script: that found what nobody had listed (a
+  bicycle on a slope never stands still, so no button worked; "continue" replays old events that look like walking).
+- **Draw only what is in view of a large map** (Taival v10, #1105). Drawing a whole map at its edge stopped the Huawei for
+  about 0.65 s, the squares in view and three around them about 0.26 s.
+  Taival v12: compare the dots of each distinct visible tile once per sample. Water changes without a new tile number,
+  and a glow can change only the display palette.
+- **Friends on every map of a wrapped game** (Taival v14, #1106). Send the map's group and number with the place, and send
+  friends back tagged with the map they are on: at a map edge the number is one step ahead of the square, so skip that
+  step, however many times a fast screen draws it. Free walking changes the place on every frame: send 5 times a second with a friend on the map and once in 2 s
+  alone, measured 4.3 and 0.5. A "tell the others" button came from
+  an agent's plan and not from Eero, who had it taken out: check who a wish came from before building it.
+  Names above them (his choice) are page text over the canvas, as letters on the canvas's 184 dots are unreadable.
 - **A character drawn ahead of a wrapped game walks a list of squares** (Taival v6, #1108). The phone moves the drawn
   character and notes each square it enters; the wrapped game walks the same list by key presses and alone decides
   events. Anything that does not match the list sends the character back to the real square. At a map edge the map's
   number may change one step before the coordinates: take the shift from the coordinates, never from the number. The
   Huawei runs about 53 of its steps a second, so a way of walking that needs more steps is slower there.
+  In v13 (#1123) the thumb stays down through a change of map but sends no direction until walking is allowed.
+  Try holding straight through both ends of a crossing. Sideways stairs turn the player away from the return trip.
+  Check both directions and use the final facing, as the first frame can still face down. Grass belongs to its map square even between steps.
 - **A wrapped game's own picture can sit inside our screen** (Taival v9, #1115, Eero's choice: its real animations, none of
   its menus). Cut its text box off the bottom of the picture. Hide its other boxes in the drawing list it makes anew
   on every step, never in its own records, and draw ours only while its own are up. Stop copying the picture while it draws a list or
@@ -191,6 +209,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   with nothing to press. A tap counts only if the button meant the same thing when the finger came down. Test it by
   comparing each part's box from the first letter to the last. Never store your own data in `button.command`: the
   browser owns that name and turns an object into an empty text.
+- **One frame for every button and window** (Taival v11, #1117, Eero's choice). Rounded cards with soft shadows looked
+  "as if an AI made it". One `border-image` with its picture in a CSS variable dresses every screen: a small picture of
+  our own first, the wrapped game's own frame, read from the player's file, once that is open. Set `border` before
+  `border-image` (it resets it), size it to whole phone dots, and scope the rule to the game: `back.js` has buttons too.
 - **Check the small phone too.** Play at 360 × 640 (rule 4's smallest), 360 × 740 and 390 px wide,
   and sideways at 740 × 360, each size and state the request names. Long Finnish words and many
   player names must still fit (Hiihto v6's waiting line). Check full screens, not only empty ones,

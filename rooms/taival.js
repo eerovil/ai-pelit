@@ -1,4 +1,12 @@
-// Both languages use the same outdoor map. Each connection owns just one temporary pose.
+// Both languages use the same maps. Each connection owns just one temporary pose.
+const whole = (n,from,end) => Number.isSafeInteger(n) && n >= from && n < end;
+
+// Versions up to 13 know only the home town, in whole squares of 24 x 20.
+function oldPose([id,x,y,face]) {
+  const square = [Math.round(x/16),Math.round(y/16)];
+  return whole(square[0],0,24) && whole(square[1],0,20) ? [id,...square,face] : null;
+}
+
 export class Town {
   constructor(reserve) {
     this.reserve = reserve;
@@ -6,16 +14,16 @@ export class Town {
     this.next = 0;
   }
 
-  accept() {
+  accept(name) {
     if (this.players.size >= 24 || !this.reserve(20)) return new Response('busy',{status:503});
     const [client,socket] = Object.values(new WebSocketPair());
     socket.accept();
-    this.join(socket);
+    this.join(socket,name);
     return new Response(null,{status:101,webSocket:client});
   }
 
-  join(socket) {
-    const player = { id:++this.next, sequence:0, seen:Date.now(), start:0, count:0 };
+  join(socket, name = '') {
+    const player = { id:++this.next, name, sequence:0, seen:Date.now(), start:0, count:0 };
     this.players.set(socket,player);
     socket.addEventListener('message',event => this.receive(socket,event.data));
     socket.addEventListener('close',() => this.drop(socket));
@@ -44,13 +52,18 @@ export class Town {
         !this.reserve(1)) return this.drop(socket);
     let pose;
     try { pose = JSON.parse(data); } catch { return this.drop(socket); }
-    if (!Array.isArray(pose) || pose.length !== 6 || !pose.every(Number.isSafeInteger)) return this.drop(socket);
-    const [version,seq,map,x,y,face] = pose;
-    if (version !== 1 || seq <= player.sequence || map !== 0 ||
-        x < 0 || x >= 24 || y < 0 || y >= 20 || face < 1 || face > 4) return this.drop(socket);
+    if (!Array.isArray(pose) || !pose.every(Number.isSafeInteger)) return this.drop(socket);
+    if (pose[0] === 1 && pose.length === 6 && pose[2] === 0 && whole(pose[3],0,24) && whole(pose[4],0,20)) {
+      pose = [1,pose[1],3,0,pose[3]*16,pose[4]*16,pose[5]];
+    } else if (pose[0] !== 2) return this.drop(socket);
+    const [version,seq,group,map,x,y,face] = pose;
+    if (pose.length !== 7 || seq <= player.sequence || !whole(group,0,43) || !whole(map,0,256) ||
+        !whole(x,-256,16384) || !whole(y,-256,16384) || !whole(face,1,5)) return this.drop(socket);
     player.sequence = seq;
     player.seen = now;
-    player.pose = [player.id,x,y,face];
+    player.old = version === 1;
+    player.map = group+','+map;
+    player.pose = [player.id,x,y,face,player.name];
   }
 
   broadcast() {
@@ -59,10 +72,10 @@ export class Town {
     for (const [socket,p] of this.players) {
       if (!available || now-p.seen > 6500 || socket.bufferedAmount > 8192) this.drop(socket);
     }
-    const poses = Array.from(this.players.values(),p => p.pose).filter(Boolean);
     for (const [socket,p] of this.players) {
       if (!p.pose) continue;
-      const frame = JSON.stringify(poses.filter(pose => pose !== p.pose));
+      const poses = Array.from(this.players.values()).filter(q => q !== p && q.map === p.map).map(q => q.pose);
+      const frame = JSON.stringify(p.old ? poses.map(oldPose).filter(Boolean) : [p.map,poses]);
       if (frame === p.last && now-p.sent < 2000) continue;
       try {
         socket.send(frame);

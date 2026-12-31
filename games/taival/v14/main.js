@@ -89,6 +89,7 @@ async function launch() {
         const reader = gameReader(engine,language);
         if (remote) await saves.adopt(remote);
         const art = phoneArt(engine,reader.table,el('world'));
+        art.dress();
         const checkpoint = current => {
           status('saving');
           saves.save(current).catch(() => status('failed'));
@@ -99,6 +100,7 @@ async function launch() {
         el('stick').setAttribute('aria-label',t('Liiku','Move'));
         el('save').textContent = t('Tallenna','Save');
         el('talk').textContent = t('Tutki','Interact');
+        el('menu').textContent = t('Valikko','Menu');
         status(saves.status());
         playOpening(engine,reader,art,checkpoint,townPresence(),t,startSound(engine,taivalAddresses[language].songs));
         window.addEventListener('online',saves.sync);
@@ -109,9 +111,9 @@ async function launch() {
       }
     }
     options.replaceChildren();
-    el('heading').textContent = t('Kotikylä','Home town');
-    el('info').textContent = t('Valitse kumppani ja kohtaa kilpailijasi. Kokeilu päättyy ensimmäisen ottelun jälkeen.',
-      'Choose a partner and face your rival. The trial ends after the first battle.');
+    el('heading').textContent = t('Matka jatkuu','The journey goes on');
+    el('info').textContent = t('Koko seikkailu ensimmäisestä kumppanista lopputeksteihin.',
+      'The whole adventure, from your first partner to the end credits.');
     notice.textContent = '';
     if (saves.status() === 'new') {
       option(t('Aloita','Begin'),() => start(null));
