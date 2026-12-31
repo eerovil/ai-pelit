@@ -331,7 +331,7 @@ def test_thumb_walks_and_interact_waits_for_the_stop(browser):
           const tick = world.tick, points = [];
           world.tick = key => { if (key==='a') { world.keys.push('a:'+real()); key = null; } tick(key); };
           world.picture = engine.picture;
-          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},()=>[],fi=>fi,()=>{});
+          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},presence,fi=>fi,()=>{});
           const stick = el('stick'), box = stick.getBoundingClientRect();
           stick.setPointerCapture = () => {};
           const touch = (type,x=0,y=0) => stick.dispatchEvent(new PointerEvent(type,{pointerId:1,
@@ -548,9 +548,15 @@ def setup_phone(page):
         .filter(b=>getComputedStyle(b).display!=='none' && b.offsetParent).map(b=>b.textContent);
       window.hidden = [];
       window.box = fighter;
-      window.reader = {inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)};
+      // The shared world: friends' finds, and whether there is a connection.
+      window.finds = [];
+      window.sent = [];
+      window.connected = true;
+      window.presence = {meet:()=>[],finds:()=>finds,online:()=>connected,tell:find=>sent.push(find)};
+      window.reader = {caught:()=>window.catches || null,speciesName:id=>'LAJI'+id,placeName:id=>'PAIKKA'+id,
+        inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)};
       playOpening(engine, reader, art,
-        ()=>checkpoints.push(scene.prompt || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
+        ()=>checkpoints.push(scene.prompt || 'walk'),presence, fi=>fi, fast=>heard.push(fast));
       step(3);
     }""")
 
@@ -1417,45 +1423,212 @@ def test_backup_buttons(browser):
         page.close()
 
 
+def setup_town(page):
+    page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+    page.goto('https://localhost/')
+    page.add_script_tag(path=ROOT / 'public/lib/sulava-1/sulava.js')
+    page.add_script_tag(path=GAME / 'town.js')
+    page.evaluate("""() => {
+      window.now = 0;
+      performance.now = () => now;
+      window.WebSocket = class {
+        static OPEN = 1;
+        constructor(url) {
+          if (url.href !== 'wss://localhost/api/taival/town') throw Error('url');
+          window.current = this;
+          this.readyState = 1;
+          this.sent = [];
+        }
+        send(data) { this.sent.push(JSON.parse(data)); }
+        close() { this.closed = true; }
+        receive(...data) { this.onmessage({data:JSON.stringify(data)}); }
+      };
+      window.town = townPresence();
+      window.pose = {field:true,group:3,map:0,x:5,y:8,facing:1};
+      town.meet(pose); // the map's number comes a step before the square
+    }""")
+
+
 def test_town_disconnect_and_rejoin(browser):
     page = browser.new_page()
     try:
-        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
-        page.goto('https://localhost/')
-        page.add_script_tag(path=ROOT / 'public/lib/sulava-1/sulava.js')
-        page.add_script_tag(path=GAME / 'town.js')
+        setup_town(page)
         assert page.evaluate("""() => {
-          let now = 0, current;
-          performance.now = () => now;
-          window.WebSocket = class {
-            static OPEN = 1;
-            constructor(url) {
-              if (url.href !== 'wss://localhost/api/taival/town') throw Error('url');
-              current=this;
-              this.readyState=1;
-            }
-            send(data) { this.last=JSON.parse(data); }
-            close() { this.closed=true; }
-            receive(data) { this.onmessage({data:JSON.stringify(data)}); }
-          };
-          const update = townPresence(), pose={group:3,map:0,x:5,y:8,facing:1};
-          update(pose);
-          const old=current;
-          old.receive([[9,7,8,2]]);
-          const first=update(pose)[0];
-          old.receive([[9,7,8,4]]);
-          const turned=update(pose)[0].face;
-          update({...pose,group:4});
+          town.meet(pose,{x:5.5,y:8.0625});
+          const old=current, find=[1000,7,2,3,0,4,4];
+          old.receive('3,0',[[9,120,128,2]],[find]);
+          const first=town.meet(pose)[0];
+          old.receive('3,0',[[9,120,128,4]],[find]);
+          const turned=town.meet(pose)[0].face, told=town.finds();
+          document.dispatchEvent(new Event('visibilitychange')); // still in view: nothing happens
+          Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+          const offline=[town.meet(pose),town.finds(),town.online()];
+          Object.defineProperty(navigator,'onLine',{value:true});
           now+=3000;
-          update(pose);
-          old.receive([[9,8,8,2]]);
-          const stale=update(pose);
-          current.receive([[2,1,2,1]]);
-          const fresh=update(pose)[0].y;
+          town.meet(pose);
+          old.receive('3,0',[[9,128,128,2]],[find]);
+          const stale=[town.meet(pose),town.finds()];
+          current.receive('3,0',[[2,16,32,1]],[]);
+          const fresh=town.meet(pose)[0].y;
           now+=8000;
-          const expired=update(pose);
-          return [old.last,first,turned,old.closed,stale,fresh,expired,current.closed];
-        }""") == [[1, 1, 0, 5, 8, 1], {"x":7,"y":8,"face":2}, 4, True, [], 2, [], True]
+          const expired=town.meet(pose);
+          return [old.sent[0],first,turned,told,offline,old.closed,stale,fresh,expired,current.closed];
+        }""") == [[2, 1, 3, 0, 88, 129, 1], {"x": 7.5, "y": 8, "face": 2}, 4, [[1000, 7, 2, 3, 0, 4, 4]],
+                  [[], [], False], True, [[], []], 2, [], True]
+    finally:
+        page.close()
+
+
+def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""() => {
+          const walk = seconds => {
+            const before = current.sent.length;
+            for (let i=0; i<seconds*50; i++) {
+              now += 20;
+              current.receive(place,friends,[]);
+              pose.x += 0.05;
+              town.meet(pose);
+            }
+            return current.sent.length-before;
+          };
+          let place='3,0', friends=[];
+          town.meet(pose);
+          const alone=walk(10);
+          friends=[[9,80,128,2]];
+          walk(1);
+          const together=walk(10);
+          // Another map: the friend goes at once, and the first message has the square of the new map.
+          Object.assign(pose,{map:19});
+          const gone=[town.meet(pose).length,current.sent.at(-1)[3]];
+          Object.assign(pose,{x:3,y:39});
+          now+=20;
+          current.receive(place,friends,[]); // sent before the server knew
+          const late=town.meet(pose).length, first=current.sent.at(-1).slice(2);
+          current.receive('3,19',[[9,48,600,2]],[]);
+          const there=town.meet(pose).length;
+          // A battle: still there for the others, and the connection stays.
+          const before=current.sent.length;
+          for (let i=0; i<200; i++) {
+            now+=20;
+            current.receive('3,19',[],[]);
+            town.meet({battle:true});
+          }
+          return [alone,together,gone,late,first,there,current.sent.length-before,current.sent.at(-1).slice(2),!!current.closed];
+        }""") == [5, 50, [0, 0], 0, [3, 19, 48, 624, 1], 1, 2, [3, 19, 48, 624, 1], False]
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("frame", [
+    [], ["3,0"], ["3,0", [], None], ["3,0", [[0, 1, 1, 1]], []], ["3,0", [[1, 1, 1, 5]], []],
+    ["3,0", [[1, 1, 1, 1], [1, 2, 2, 1]], []], ["3,0", [[1, 99999, 1, 1]], []], ["3,0", [], [[5, 412, 0, 3, 0, 1, 1]]],
+    ["3,0", [], [[5, 1, 109, 3, 0, 1, 1]]], ["3,0", [], [[5, 1, 1, 3, 0, 1]]], ["3,0", [], [[5, 1, 1, 3, 0, 1, 1]] * 9],
+])
+def test_a_broken_message_only_ends_the_connection(browser, frame):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""frame => {
+          town.meet(pose);
+          const old=current;
+          old.receive(...frame);
+          return [old.closed,town.meet(pose),town.finds()];
+        }""", frame) == [True, [], []]
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_a_catch_can_be_told_and_finds_are_seen(browser, size):
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+    try:
+        setup_phone(page)
+        button = page.locator('#tell')
+        assert button.is_hidden() and page.locator('#news').is_hidden()
+        page.evaluate("""() => {
+          window.walk = {...scene};
+          window.catches = [7,2,3,0,4,3];
+          scene = {battle:true,message:'Kiinni!'};
+          step(3);
+        }""")
+        assert button.is_hidden()
+        page.evaluate("() => { scene = {...walk}; step(3); }")
+        assert button.is_visible() and page.evaluate("() => sent.length") == 0
+        # Without a connection there is nothing to press. It comes back with the connection.
+        page.evaluate("() => { connected = false; step(); }")
+        assert button.is_hidden()
+        page.evaluate("() => { connected = true; step(); }")
+        # The tap is lost on the way: the button stays, until the server has sent the find to everyone.
+        button.click()
+        page.evaluate("() => step(3)")
+        assert button.is_visible()
+        button.click()
+        page.evaluate("() => { finds = [[1000,...sent[0]]]; step(2); }")
+        assert button.is_hidden() and page.evaluate("() => sent") == [[7, 2, 3, 0, 4, 3]] * 2
+        news = page.locator('#news')
+        assert news.inner_text() == 'Kerroit muille\nLAJI7\nPAIKKA2'
+        # Friends' finds: the newest shows, also when it is right here. A tap takes it away, for good.
+        page.evaluate("() => { finds.push([1001,8,3,3,0,1,1],[1002,9,4,3,1,1,1]); step(2); }")
+        assert news.inner_text() == 'Kaveri löysi\nLAJI9\nPAIKKA4'
+        page.evaluate("() => { el('tell').hidden = false; }")
+        page.add_script_tag(path=ROOT / 'public/back.js')
+        overlaps = page.evaluate("""() => {
+          const parts = ['tell','news','save','menu','talk','stick','place','status'].map(el)
+            .concat(...document.querySelectorAll('.ai-pelit-back,#ai-pelit-back')).filter(n=>n.offsetWidth);
+          const box = n => n.getBoundingClientRect();
+          const bad = [];
+          for (const a of parts) {
+            const p = box(a);
+            if (p.left<0 || p.top<0 || p.right>innerWidth || p.bottom>innerHeight) bad.push([a.id,'outside']);
+            for (const b of parts) if (a!==b) {
+              const q = box(b);
+              if (p.left<q.right && q.left<p.right && p.top<q.bottom && q.top<p.bottom) bad.push([a.id,b.id]);
+            }
+          }
+          return bad;
+        }""")
+        assert overlaps == []
+        news.click()
+        page.evaluate("() => step(2)")
+        assert news.inner_text() == 'Löytyi täältä\nLAJI8\nPAIKKA3'
+        # One this phone's file cannot show is passed over, and play goes on.
+        page.evaluate("""() => {
+          const name = reader.speciesName;
+          reader.speciesName = id => { if (id===10) throw Error('image'); return name(id); };
+          finds.push([1003,10,3,3,0,1,1]);
+          step(3);
+        }""")
+        assert news.inner_text() == 'Löytyi täältä\nLAJI8\nPAIKKA3' and page.locator('#backup').is_hidden()
+        page.evaluate("() => { finds = []; step(2); }")
+        assert news.is_hidden()
+    finally:
+        page.close()
+
+
+def test_the_button_to_tell_goes_by_itself(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const walk = {...scene}, seen = [];
+          const battle = catches => {
+            window.catches = catches;
+            scene = {battle:true,message:'Ottelu'};
+            step(3);
+            scene = {...walk};
+            step(3);
+            seen.push(!el('tell').hidden);
+          };
+          battle([7,2,3,0,4,3]);
+          clock += 59000; step(); seen.push(!el('tell').hidden);
+          clock += 2000; step(); seen.push(!el('tell').hidden);
+          battle([8,2,3,0,4,3]);
+          battle(null); // a new battle without a catch
+          return [seen,sent];
+        }""") == [[True, True, False, True, False], []]
     finally:
         page.close()
 
@@ -1760,9 +1933,10 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
               restore(bytes) { state.set(bytes); window.restored = steps(); }};
           };""",
         'reader.js': """window.gameReader = () => ({inspect:()=>({field:true,group:3,map:0,actor:0,x:4,y:3,facing:1,%s}),
+            caught:()=>null,
             fighter:()=>({name:'Sumu',hp:12,max:18,level:5,species:1,moves:[]})});""" % scene,
         'art.js': "window.phoneArt = () => ({creature:()=>document.createElement('canvas'),draw() {},dress() {}});",
-        'town.js': "window.townPresence = () => () => [];",
+        'town.js': "window.townPresence = () => ({meet:()=>[],finds:()=>[],online:()=>false});",
     }
 
     def serve(route):
@@ -2077,6 +2251,39 @@ def test_menu_button_bag_team_and_shop_on_the_phone(browser):
                 "place": "Sumula", "menu": "start", "pockets": ["Tavarat", "Avainesineet ›"], "reachable": True,
                 "far": True, "next": "right", "changed": "down", "shop": "Rahaa 3000 ¥",
                 "amount": ["up,right,up", 13], "cards": [6, True, "down,down,down,down,down,a"]}
+    finally:
+        page.close()
+
+
+def test_a_catch_is_read_as_numbers(browser):
+    page = browser.new_page()
+    try:
+        setup_invented(page)
+        assert page.evaluate("() => {" + INVENTED + """
+          work.setUint8(0x36e10,88+2);
+          rom.setUint32(table.places-0x8000000+8,0x8700000,true);
+          write(0x8700000,'SUMULA');
+          write(table.species+11*7,'PILVI');
+          const at = internal.getUint32(0x5008,true)-0x2000000;
+          work.setInt16(at,12,true);
+          work.setInt16(at+2,30,true);
+          work.setUint8(at+4,3);
+          work.setUint8(at+5,19);
+          // The scrambled creature: its own number, its owner's, and the species in the block the number tells.
+          const id = 25, owner = 0x1234;
+          work.setUint32(0x2402c,id,true);
+          work.setUint32(0x24030,owner,true);
+          work.setUint32(0x2402c+32,(7^id^owner)>>>0,true);
+          const results = [0,1,2,4,7].map(result => {
+            work.setUint8(0x23e8a,result);
+            return reader.caught();
+          });
+          const lessons = [0x200,0x10000].map(kind => {
+            work.setUint32(0x22b4c,kind,true);
+            return reader.caught();
+          });
+          return [results,lessons,reader.speciesName(7),reader.placeName(2),reader.placeName(109)];
+        }""") == [[None, None, None, None, [7, 2, 3, 19, 12, 30]], [None, None], "PILVI", "SUMULA", ""]
     finally:
         page.close()
 

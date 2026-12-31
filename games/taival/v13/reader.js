@@ -137,13 +137,27 @@ function gameReader(engine, language) {
       most:buying ? half(0x39948) : internal.getUint16(p+12,true) };
   }
 
+  // A creature's data is scrambled by its own number.
+  function kind(p) {
+    const id = word(p), block = id%24 < 6 ? 0 : [1,1,2,3,2,3][id%24%6];
+    return (word(p+32+12*block)^id^word(p+4))&0xffff;
+  }
+
+  // What this battle ended in catching, and where: numbers only. Not in the lessons, where someone else throws.
+  function caught() {
+    const species = byte(0x23e8a) === 7 && !(word(0x22b4c)&0x10200) && kind(0x2402c), place = byte(0x36e10)-88;
+    if (!species || !placeName(place)) return null;
+    return [species,place,byte(save()+4),byte(save()+5),work.getInt16(save(),true),work.getInt16(save()+2,true)];
+  }
+
+  const placeName = place => place >= 0 && place < 109 ? text(rom.getUint32(table.places-0x8000000+4*place,true),30) : '';
+  const speciesName = species => text(table.species+11*species,11);
+
   function party() {
     if (byte(0x3b0a8)>>4&3) throw Error('team');
     const cursor = byte([8,10].includes(byte(0x3b0ab)) ? 0x3b0aa : 0x3b0a9);
     const team = Array.from({ length:byte(0x24029) },(_,i) => {
-      const p = 0x24284+100*i, id = word(p), sick = word(p+80);
-      const block = id%24 < 6 ? 0 : [1,1,2,3,2,3][id%24%6];
-      const species = (word(p+32+12*block)^id^word(p+4))&0xffff;
+      const p = 0x24284+100*i, sick = word(p+80), species = kind(p);
       if (species > 411) throw Error('species');
       return { species:byte(p+19)&4 ? 412 : species, name:text(0x2000008+p,10), level:byte(p+84),
         hp:half(p+86), max:half(p+88), sick:ailment(sick) };
@@ -245,12 +259,12 @@ function gameReader(engine, language) {
   function field() {
     const group = byte(save()+4), map = byte(save()+5);
     const free = !internal.getUint8(0xf9c) && !byte(0x3707e) && !fading();
-    const actor = byte(0x3707d), place = byte(0x36e10)-88;
+    const actor = byte(0x3707d);
     if (actor >= 16) throw Error('actor');
     const p = 0x36e38+36*actor;
     return { field:true, group, map, x:half(p+16)-7, y:half(p+18)-7, actor, free,
       busy:!free && !!task(table.push), // a boulder on the move: the thumb may stay down
-      place:place >= 0 && place < 109 ? text(rom.getUint32(table.places-0x8000000+4*place,true),30) : '',
+      place:placeName(byte(0x36e10)-88),
       facing:byte(p+24)&15, stationary:!byte(0x3707a) && !byte(0x3707b),
       rolling:byte(0x37080) === 2 }; // a bicycle on a slope
   }
@@ -417,5 +431,5 @@ function gameReader(engine, language) {
     if (!id) return {};
     return { message:text(table.things+44*id,14)+'\n'+text(rom.getUint32(thing(id)+20,true),200) };
   }
-  return { inspect, fighter, box, hideBoxes, table };
+  return { inspect, fighter, box, hideBoxes, caught, placeName, speciesName, table };
 }
