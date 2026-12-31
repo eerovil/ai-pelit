@@ -40,6 +40,7 @@ WORLD = """() => {
   song(302,at => [0xe7,60,127,0x98, 0xe7,72,127,0x98,...back(at)]);// 24 frames low, 24 high
   song(13,() => [0xe7,67,127,0x98,0xb1]);                          // a hit
   song(27,at => [...long,...back(at)]);                            // an effect that repeats
+  song(16,() => [0xe7,67,127,0x98,0xb1]);                          // a faint
   song(20,() => [0xe7,67,127,0x98,0xb1]);                          // an effect of no importance
   song(256,() => [0xff,48,127,0xb0,0xb1]);                         // a short tune, 1.6 s
   song(257,() => [0xb9]);                                          // unreadable commands
@@ -184,6 +185,30 @@ def test_fast_stretch_keeps_hits_and_skips_the_rest(page):
               "repeating": [[True, False], [True, False]]}
 
 
+def test_faint_is_heard_in_a_fast_stretch(page):
+    assert page.evaluate("""() => {
+      const p = phone();
+      p.watch(true);
+      game.start(1,16); p.watch(true);
+      return p.listen(.1).loud > .001;
+    }""")
+
+
+def test_music_and_effects_keep_their_quiet_levels(page):
+    # The same instrument at full strength: any change of either level shows here (#337, nothing loud).
+    music, effect = page.evaluate("""() => [[0,300],[1,13]].map(([order,song]) => {
+      const p = phone();
+      p.watch(false);
+      game.start(order,song); p.watch(false);
+      p.listen(.1);
+      const { loud } = p.listen(.2);
+      game.set(order,{stopped:true});
+      return loud;
+    })""")
+    assert .041 < music < .045
+    assert .072 < effect < .079
+
+
 def test_short_tune_plays_out_and_the_music_waits(page):
     assert page.evaluate("""() => {
       const p = phone();
@@ -288,6 +313,23 @@ def test_older_chrome_accepts_the_processor(page):
       (0,eval)(await (await fetch('songs.js')).text());
       return taken;
     }""") == ['taival', 'function']
+
+
+def test_sound_sleeps_when_the_page_was_left_while_loading(page):
+    page.evaluate(LISTEN)
+    page.evaluate("""() => {
+      Object.defineProperty(document,'hidden',{value:true,configurable:true});
+      game.start(0,300);
+      startSound(game.engine,game.songs);
+    }""")
+    page.wait_for_function("window.ear")
+    page.wait_for_timeout(500)
+    assert page.evaluate("[context.state, loudest()]") == ["suspended", 0]
+    page.evaluate("""() => {
+      Object.defineProperty(document,'hidden',{value:false,configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_function("loudest() > .001")
 
 
 @pytest.mark.parametrize("trouble", [

@@ -51,6 +51,7 @@ function startSound(engine, songs) {
     document.addEventListener('visibilitychange',() => {
       (document.hidden ? context.suspend() : context.resume()).catch(() => {});
     });
+    if (document.hidden) context.suspend().catch(() => {}); // the player left while the game was loading
     await context.audioWorklet.addModule('songs.js');
     const { buffer, byteOffset, byteLength } = engine.rom;
     const node = new AudioWorkletNode(context,'taival',{
