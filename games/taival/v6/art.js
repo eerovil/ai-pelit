@@ -65,7 +65,7 @@ function phoneArt(engine, table, canvas) {
     return pictures.get(key);
   }
 
-  function actor(id,face) {
+  function actor(id,face,frame = Math.min(face,3)-1) {
     if (id >= 64) throw Error('sprite');
     const p = 0x2063c+68*id, attr = half(p+4);
     const shape = byte(p+1)>>6, size = byte(p+3)>>6;
@@ -78,7 +78,7 @@ function phoneArt(engine, table, canvas) {
     let offset = 65536+(attr&1023)*32;
     if (face) {
       const images = work.getUint32(p+12,true)-0x8000000;
-      offset = ptr(images+8*(Math.min(face,3)-1));
+      offset = ptr(images+8*frame);
     }
     return bitmap(w,h,dot => {
       for (let y=0; y<h; y+=8) for (let x=0; x<w; x+=8) {
@@ -107,13 +107,12 @@ function phoneArt(engine, table, canvas) {
 
   function position(id,x,y,now) {
     let point = tracks.get(id);
-    if (!point || Math.hypot(point.x-x,point.y-y)>1.5) point = { x,y,fromX:x,fromY:y,time:now };
-    else if (point.x !== x || point.y !== y) {
-      point = { x,y,fromX:point.x,fromY:point.y,time:now };
-    }
-    tracks.set(id,point);
-    const t = Math.min(1,(now-point.time)/230);
-    return { x:point.fromX+(x-point.fromX)*t, y:point.fromY+(y-point.fromY)*t };
+    const t = point ? Math.min(1,(now-point.time)/230) : 1;
+    const shown = point ? { x:point.fromX+(point.x-point.fromX)*t, y:point.fromY+(point.y-point.fromY)*t } : { x,y };
+    if (point && point.x === x && point.y === y) return shown;
+    const from = Math.hypot(shown.x-x,shown.y-y) > 1.5 ? { x,y } : shown;
+    tracks.set(id,{ x,y,fromX:from.x,fromY:from.y,time:now });
+    return from;
   }
 
   function draw(scene, now, peers) {
@@ -142,7 +141,8 @@ function phoneArt(engine, table, canvas) {
       canvas.height = h;
     }
     const scale = Math.max(1,Math.min(w,h)/184);
-    const player = position(scene.actor,scene.x,scene.y,now);
+    const player = scene.point || position(scene.actor,scene.x,scene.y,now);
+    if (scene.point) tracks.set(scene.actor,{ ...player,fromX:player.x,fromY:player.y,time:now });
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(scale,0,0,scale,Math.round(w*(beside.matches ? 0.27 : 0.5)-(player.x*16+8)*scale),
       Math.round(h*(beside.matches ? 0.5 : 0.36)-(player.y*16+8)*scale));
@@ -192,19 +192,14 @@ function phoneArt(engine, table, canvas) {
     ctx.fillStyle = background;
     ctx.fillRect(-w,-h,width*16+2*w,height*16+2*h);
     ctx.drawImage(layers[0].canvas,-112,-112);
-    const actors = sprites.map(({i,image}) => {
-      const p = 0x36e38+i*36;
-      return { ...position(i,half(p+16)-7,half(p+18)-7,now),image };
-    });
     const hero = sprites.find(a => a.i === scene.actor);
-    if (hero && peers.length) {
-      const id = byte(0x36e38+36*hero.i+4);
-      hero.poses ??= [];
-      for (const peer of peers) {
-        const image = hero.poses[peer.face] ??= actor(id,peer.face);
-        actors.push({ ...peer,image,peer:true });
-      }
-    }
+    const pose = (face,frame) => (hero.poses ??= {})[face+'/'+frame] ??= actor(byte(0x36e38+36*hero.i+4),face,frame);
+    const actors = sprites.map(sprite => {
+      const { i, image } = sprite, p = 0x36e38+i*36;
+      if (sprite !== hero || !scene.point) return { ...position(i,half(p+16)-7,half(p+18)-7,now),image };
+      return { ...player,image:player.face ? pose(player.face,player.frame) : image };
+    });
+    if (hero) for (const peer of peers) actors.push({ ...peer,image:pose(peer.face),peer:true });
     for (const {x,y,image,peer} of actors.sort((a,b)=>a.y-b.y)) {
       const left = Math.round(x*16+8-image.width/2), foot = Math.round(y*16+16);
       if (peer) {

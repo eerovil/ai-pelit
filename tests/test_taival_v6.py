@@ -2,7 +2,7 @@
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v5"
+GAME = ROOT / "games/taival/v6"
 
 
 def test_local_translation(browser):
@@ -26,28 +26,335 @@ def test_local_translation(browser):
         page.close()
 
 
-def test_stick_counts_steps_not_frames(browser):
+def test_stick_pulls_equally_in_every_direction(browser):
     page = browser.new_page(has_touch=True)
     try:
         page.set_content('<button style="position:fixed;inset:0;width:100px;height:100px"></button>')
         page.add_script_tag(path=GAME / "walking.js")
-        page.evaluate("""() => {
-          const button = document.querySelector('button');
-          window.stick = walkingStick(button, () => true, () => {});
-          window.step = (x,y,free=true) => stick.direction({x,y,free});
-        }""")
+        page.evaluate("window.stick = walkingStick(document.querySelector('button'), () => true, () => {})")
+
+        def pull(x, y):
+            page.mouse.move(x, y)
+            aim = page.evaluate("stick.direction(true)")
+            return aim and [round(aim["x"], 2), round(aim["y"], 2)]
+
         page.mouse.move(75, 25)
         page.mouse.down()
-        assert page.evaluate('[step(1,2),step(1,2),step(2,2),step(2,1)]') == [
-            "right", "right", "up", "right"]
-        assert page.evaluate('step(3,1,false)') is None
-        assert page.evaluate('step(3,1)') is None
+        assert pull(75, 25) == [0.71, -0.71]
+        assert pull(65, 58) == [0.88, 0.47]
+        assert pull(20, 52) == [-1, 0]  # nearly straight is straight
+        assert pull(52, 53) is None  # the middle is no direction
+        assert pull(50, 90) == [0, 1]
+        assert page.evaluate("stick.direction(false)") is None
+        assert page.evaluate("stick.direction(true)") is None  # needs a new touch
         page.mouse.up()
         page.mouse.move(20, 50)
         page.mouse.down()
-        assert page.evaluate('step(3,1)') == "left"
+        assert pull(20, 50) == [-1, 0]
         page.mouse.up()
-        assert page.evaluate('step(3,1)') is None
+        assert page.evaluate("stick.direction(true)") is None
+    finally:
+        page.close()
+
+
+# An invented place and a small game that walks it by key presses, 16 steps a square, 8 to turn.
+WORLD = """() => {
+  const memory = n => new DataView(new ArrayBuffer(n));
+  const work = memory(0x40000), internal = memory(0x8000), rom = memory(4096);
+  const dirs = {down:[0,1,1],up:[0,-1,2],left:[-1,0,3],right:[1,0,4]};
+  const at = i => 0x36e38+36*i;
+  const w = window.world = {work,internal,rom,keys:[],locked:false,
+    place(i,x,y,px=x,py=y) {
+      work.setUint8(at(i),1);
+      [x,y,px,py].forEach((v,k) => work.setInt16(at(i)+16+2*k,v+7,true));
+    },
+    // rows of . open, # closed, > no way out to the right, v ledge down, 5 another height
+    map(rows) {
+      const width = rows[0].length, height = rows.length;
+      w.width = width; w.height = height;
+      internal.setUint32(0x5040,width+15,true);
+      internal.setUint32(0x5044,height+14,true);
+      internal.setUint32(0x5048,0x2000000,true);
+      work.setUint32(0x36dfc,0x8000000,true);
+      rom.setUint32(0,width,true);
+      rom.setUint32(4,height,true);
+      rom.setUint32(16,0x8000040,true);
+      rom.setUint32(20,0x8000040,true);
+      rom.setUint32(0x40+20,0x8000100,true);
+      rom.setUint32(0x104,0x30,true);
+      rom.setUint32(0x108,0x3b,true);
+      for (let y=0; y<height+14; y++) for (let x=0; x<width+15; x++) {
+        const c = rows[y-7]?.[x-7] ?? (w.beyond ? '.' : '#');
+        work.setUint16(2*(y*(width+15)+x),(c==='#' || c==='v' ? 0xc00 : 0)+(c==='5' ? 0x5000 : 0x3000)+(c==='>' ? 1 : c==='v' ? 2 : 0),true);
+      }
+    },
+    start(x,y,facing=1) { w.x=w.px=x; w.y=w.py=y; w.facing=facing; w.busy=0; w.place(0,x,y); },
+    open(x,y,key) {
+      const cell = (x,y) => work.getUint16(2*((y+7)*(w.width+15)+x+7),true);
+      const to = cell(x+dirs[key][0],y+dirs[key][1]);
+      if (key==='down' && (to&1023)===2) return 2;
+      for (let i=1; i<16; i++) for (const p of [at(i)+16,at(i)+20]) if (work.getUint8(at(i)) &&
+          work.getInt16(p,true)-7===x+dirs[key][0] && work.getInt16(p+2,true)-7===y+dirs[key][1]) return 0;
+      return to&0xc00 || (key==='right' && (cell(x,y)&1023)===1) || to>>12!==cell(x,y)>>12 ? 0 : 1;
+    },
+    tick(key) {
+      w.keys.push(key);
+      if (w.busy) {
+        if (--w.busy===0 && !w.turning) { w.px=w.x; w.py=w.y; }
+      } else if (key && !w.locked) {
+        const [dx,dy,facing] = dirs[key], still = !w.moving;
+        if (facing!==w.facing && still) { w.facing=facing; w.busy=8; w.turning=true; }
+        else {
+          w.facing = facing;
+          const n = w.open(w.x,w.y,key);
+          w.turning = !n;
+          w.busy = n ? 16*n : 8;
+          if (n) { w.x+=n*dx; w.y+=n*dy; }
+        }
+        w.moving = !w.turning;
+      } else w.moving = false;
+      w.place(0,w.x,w.y,w.px,w.py);
+    },
+    scene: () => ({field:true,group:3,map:0,actor:0,x:w.x,y:w.y,facing:w.facing,stationary:!w.busy,free:!w.locked}),
+  };
+  work.setUint8(0x37078,1);
+  window.begin = () => { window.roam = freeWalk(w); roam.follow(w.scene()); window.seen = []; };
+  // As play.js: the character's step, the game's, and one more when it is behind.
+  window.go = (n,aim) => {
+    if (aim) { const h = Math.hypot(aim.x,aim.y); aim = {x:aim.x/h,y:aim.y/h}; }
+    while (n--) {
+      roam.move(aim);
+      for (let i=0; i<2; i++) if (!i || roam.behind()) { w.tick(roam.key()); roam.follow(w.scene()); }
+      const v = roam.view();
+      if (v) seen.push([v.x,v.y,Math.hypot(v.x-w.x,v.y-w.y)]);
+    }
+    return roam.view();
+  };
+  window.real = () => [w.x,w.y];
+  window.biggest = f => Math.max(...seen.map(f));
+}"""
+
+
+def walk(browser, script):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / "roam.js")
+        page.evaluate(WORLD)
+        return page.evaluate(script)
+    finally:
+        page.close()
+
+
+def test_character_leaves_at_once_and_is_as_fast_on_a_slant(browser):
+    result = walk(browser, """() => {
+      world.map(Array(30).fill('.'.repeat(30)));
+      return [[1,0],[0,1],[1,1],[2,-1]].map(([x,y]) => {
+        world.start(12,12);
+        begin();
+        const first = go(2,{x,y});
+        const v = go(94,{x,y}), far = biggest(p=>p[2]);
+        go(40,null);
+        const end = roam.view();
+        return {moved:Math.hypot(first.x-12,first.y-12)>0, distance:Math.hypot(v.x-12,v.y-12), far,
+          settled:roam.still() && real().join()===[end.x,end.y].join(), near:Math.hypot(end.x-v.x,end.y-v.y)};
+      });
+    }""")
+    for way in result:
+        assert way["moved"] and way["settled"]
+        assert abs(way["distance"] - 6) < 0.1  # 96 steps of the original pace, whatever the angle
+        assert way["far"] < 1.5 and way["near"] <= 0.75
+
+
+def test_walls_corners_edges_and_heights(browser):
+    assert walk(browser, """() => {
+      const at = (rows,x,y,aim,n=60) => {
+        world.map(rows);
+        world.start(x,y);
+        begin();
+        const {x:a,y:b} = go(n,aim);
+        go(40,null);
+        return [a,b,...real()];
+      };
+      const near = (p,q) => p.every((v,i) => Math.abs(v-q[i])<0.07);
+      const room = ['....','....','....'];
+      if (!near(at(room,1,1,{x:-1,y:0}),[-0.2,1,0,1])) throw Error('wall');
+      if (!near(at(room,1,0,{x:1,y:-1}),[3.2,-0.2,3,0])) throw Error('slides');
+      if (!near(at(['>...'],0,0,{x:1,y:0}),[0.2,0,0,0])) throw Error('one-way edge');
+      if (!near(at(['.5..'],0,0,{x:1,y:0}),[0.2,0,0,0])) throw Error('height');
+      // Off the middle of the way, the character is led through a gap one square wide.
+      world.map(['#.##','....']);
+      world.start(1,1);
+      begin();
+      go(6,{x:1,y:0});
+      const {x,y} = go(30,{x:0,y:-1});
+      if (!near([x,y],[1.2,-0.2])) throw Error('gap '+[x,y]);
+      // A place that cannot be read is closed, and the real game still answers the push.
+      world.map(room);
+      world.start(1,1);
+      world.rom.setUint32(20+0x40,0x18000000,true);
+      begin();
+      go(3,{x:1,y:0});
+      if (roam.view().x>1.2) throw Error('unreadable');
+      go(60,{x:1,y:0});
+      return real()[0];
+    }""") >= 2
+
+
+def test_push_turn_and_ledge_reach_the_real_game(browser):
+    assert walk(browser, """() => {
+      world.map(['...','...','.v.','...','...']);
+      // A tap turns the real character with one press and leaves it on its square.
+      world.start(1,1,4);
+      begin();
+      go(2,{x:-1,y:0});
+      go(30,null);
+      const turned = [world.facing,...real(),world.keys.filter(Boolean).length];
+      // Pushing a wall or a sign holds the real key.
+      world.start(0,1,1);
+      begin();
+      world.keys.length = 0;
+      go(30,{x:-1,y:0});
+      const push = [world.facing,world.keys.filter(k=>k==='left').length>20];
+      // The game jumps the ledge and the character lands where it does, without a leap.
+      world.start(1,1,1);
+      begin();
+      let hop = 0, last = roam.view();
+      for (let i=0; i<60; i++) {
+        const v = go(1,world.y>1 ? null : {x:0,y:1});
+        hop = Math.max(hop,Math.hypot(v.x-last.x,v.y-last.y));
+        last = v;
+      }
+      return [turned,push,real(),[last.x,last.y],hop<0.13,roam.still()];
+    }""") == [[3, 1, 1, 1], [3, True], [1, 3], [1, 3], True, True]
+
+
+def test_map_edge_moves_the_character_with_the_map(browser):
+    assert walk(browser, """() => {
+      const field = Array(20).fill('.'.repeat(20));
+      const cross = (aim,late) => {
+        world.beyond = true;
+        world.map(field);
+        world.start(10,late ? 18 : 1);
+        begin();
+        let hop = 0, last = roam.view(), crossed = 0, far = 0;
+        for (let i=0; i<70; i++) {
+          let shift = [0,0];
+          const change = () => {
+            // The next map lies 3 squares to the side. Going down, the step comes before the new coordinates.
+            shift = [-3,late ? -20 : 20];
+            for (const k of ['x','px']) world[k]+=shift[0];
+            for (const k of ['y','py']) world[k]+=shift[1];
+            world.place(0,world.x,world.y,world.px,world.py);
+            crossed++;
+          };
+          roam.move(aim);
+          for (let n=0; n<3; n++) if (!n || (n===1 && roam.behind()) || (n===2 && roam.crossing())) {
+            const waiting = world.y===20, key = roam.key();
+            if (waiting && key) throw Error('pressed between maps');
+            world.tick(key);
+            if (late ? waiting : world.y===-1) change();
+            roam.follow(world.scene());
+          }
+          if (roam.crossing()) throw Error('drawn between maps');
+          const v = roam.view();
+          hop = Math.max(hop,Math.hypot(v.x-last.x-shift[0],v.y-last.y-shift[1]));
+          far = Math.max(far,Math.hypot(v.x-world.x,v.y-world.y));
+          last = v;
+        }
+        return crossed===1 && hop<0.13 && far<1.5;
+      };
+      return [[0,1],[1,1],[-2,1]].flatMap(([x,y]) => {
+        const h = Math.hypot(x,y);
+        return [cross({x:x/h,y:y/h},true),cross({x:x/h,y:-y/h},false)];
+      });
+    }""") == [True] * 6
+
+
+def test_someone_in_the_way_and_events_bring_the_character_back(browser):
+    assert walk(browser, """() => {
+      world.map(Array(9).fill('.'.repeat(12)));
+      // Someone stands ahead: the character stops beside them, also on the square they are leaving.
+      const beside = [[5,4,5,4],[5,3,5,4]].map(p => {
+        world.start(2,4,4);
+        world.place(1,...p);
+        begin();
+        go(80,{x:1,y:0});
+        return roam.view().x;
+      });
+      // Someone steps onto the square the character is already drawn on.
+      world.work.setUint8(0x36e38+36,0);
+      world.start(2,4,4);
+      begin();
+      while (roam.view().x<=2.55) go(1,{x:1,y:0});
+      world.start(2,4,4);
+      world.place(1,3,4);
+      go(1,{x:1,y:0});
+      go(20,null);
+      const back = [roam.view().x,real()[0],roam.still()];
+      // The game does not move although the way looks open.
+      world.work.setUint8(0x36e38+36,0);
+      world.start(2,4,4);
+      begin();
+      const tick = world.tick;
+      world.tick = () => {};
+      go(45,{x:1,y:0});
+      go(20,null);
+      const stuck = [roam.view().x,roam.still()];
+      world.tick = tick;
+      // An event takes over: no key is pressed, and the character starts again from the real square.
+      begin();
+      go(20,{x:1,y:1});
+      world.locked = true;
+      go(1,{x:1,y:1});
+      world.keys.length = 0;
+      go(20,{x:1,y:1});
+      const taken = [roam.view(),world.keys.some(Boolean)];
+      world.locked = false;
+      go(1,null);
+      const v = roam.view();
+      return [beside,back,stuck,taken,[v.x,v.y].join()===real().join()];
+    }""") == [[4.1875, 4.1875], [2, 2, True], [2, True], [None, False], True]
+
+
+def test_thumb_walks_and_interact_waits_for_the_stop(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page)
+        page.evaluate(WORLD)
+        assert page.evaluate("""() => {
+          world.map(Array(20).fill('.'.repeat(24)));
+          world.start(5,5);
+          const tick = world.tick, points = [];
+          world.tick = key => { if (key==='a') { world.keys.push('a:'+real()); key = null; } tick(key); };
+          world.picture = engine.picture;
+          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},()=>[],fi=>fi);
+          const stick = el('stick'), box = stick.getBoundingClientRect();
+          stick.setPointerCapture = () => {};
+          const touch = (type,x=0,y=0) => stick.dispatchEvent(new PointerEvent(type,{pointerId:1,
+            clientX:box.x+box.width/2+x,clientY:box.y+box.height/2+y}));
+          const presses = () => world.keys.filter(k=>k?.startsWith('a:'));
+          step(3);
+          touch('pointerdown',40,40);
+          step(2);
+          const started = points.at(-1).x>5 && points.at(-1).y>5;
+          step(60);
+          el('talk').click();
+          const early = presses().length;
+          step(60);
+          const {x,y} = points.at(-1), once = presses().join()==='a:'+real() && [x,y].join()===real().join();
+          // Walking on drops an Interact that has not happened yet.
+          touch('pointerup');
+          touch('pointerdown',-40,0);
+          step(30);
+          el('talk').click();
+          touch('pointerdown',0,40);
+          step(30);
+          touch('pointerup');
+          step(400);
+          const stops = world.keys.length;
+          step(20);
+          return [started,early,once,presses().length,world.keys.length===stops];
+        }""") == [True, 0, True, 1, True]
     finally:
         page.close()
 
@@ -67,7 +374,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v5/')
+        page.goto('https://localhost/games/taival/v6/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -188,7 +495,7 @@ def test_private_profile_never_replaced_on_conflict(browser):
 def setup_phone(page):
     page.set_content((GAME / "index.html").read_text().split("<script")[0])
     page.add_style_tag(path=GAME / "phone.css")
-    for script in ["walking", "backup", "play"]:
+    for script in ["walking", "roam", "backup", "play"]:
         page.add_script_tag(path=GAME / (script + ".js"))
     page.evaluate("""() => {
       window.el = id => document.getElementById(id);
@@ -199,7 +506,7 @@ def setup_phone(page):
       window.step = (n=1) => { while (n--) frame(clock+=17); };
       window.keys = [];
       window.checkpoints = [];
-      window.scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+      window.scene = {field:true,group:3,map:0,actor:0,x:4,y:3,stationary:true,free:true};
       const fighter = i => ({name:i?'Sumu':'Pilvi',hp:12,max:18,level:5,species:i+1,
         moves:[{name:'Loikka',pp:14},{name:'Tuuli',pp:8}]});
       const art = {
@@ -219,7 +526,12 @@ def setup_phone(page):
         draw() { if (window.undrawable) throw Error('map'); },
       };
       window.drawn = [];
-      window.engine = {picture:new Uint32Array(240*160), tick(key,draw) {
+      const memory = n => new DataView(new ArrayBuffer(n));
+      const work = memory(0x40000), internal = memory(0x8000), rom = memory(64);
+      work.setUint32(0x36dfc,0x8000000,true);
+      rom.setUint32(0,24,true);
+      rom.setUint32(4,20,true);
+      window.engine = {work, internal, rom, picture:new Uint32Array(240*160), tick(key,draw) {
         keys.push(key);
         drawn.push(draw);
         if (window.broken) throw Error('engine');
@@ -644,7 +956,7 @@ def test_backup_comes_and_goes(browser):
         assert page.evaluate("""() => {
           const shows = () => !el('backup').hidden;
           const until = limit => { let n=0; while (!shows() && n<limit) { step(); n++; } return n; };
-          const known = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+          const known = {field:true,group:3,map:0,actor:0,x:4,y:3,stationary:true,free:true};
           const check = (what,ok) => { if (!ok) throw Error(what+' '+keys.length); };
 
           // An unlisted screen in passing does not flash the backup and keeps the last view.
@@ -772,7 +1084,7 @@ def test_backup_buttons(browser):
           const away = presses(20);
           // Nothing carries over to the next known screen.
           touch('a','pointerdown',3);
-          scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+          scene = {field:true,group:3,map:0,actor:0,x:4,y:3,stationary:true,free:true};
           step(2);
           const after = presses(20);
           scene = {strange:true};
@@ -968,8 +1280,16 @@ def test_peer_uses_own_direction(browser):
             work.setUint8(0x2063c+3,i===4?16:0);
             art.draw({actor:0,x:0,y:0},i*110,[{x:1,y:1,face}]);
           }
-          return pixels;
-        }""") == [0, 0, 0, 1, 0, 2, 0, 30, 28, 30]
+          // The walking player has a picture and a place of its own, and slides from there when an event begins.
+          const places=[], place=ctx.setTransform.bind(ctx);
+          ctx.setTransform=(...a)=>{ places.push(a[4]); place(...a); };
+          pixels.push('walk');
+          art.draw({actor:0,x:0,y:0,point:{x:1,y:0,face:4,frame:1}},1000,[]);
+          art.draw({actor:0,x:0,y:0},1000,[]);
+          art.draw({actor:0,x:0,y:0},1115,[]);
+          art.draw({actor:0,x:0,y:0},1230,[]);
+          return [pixels.slice(0,12),places.map(x=>places[3]-x)];
+        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0]]
     finally:
         page.close()
 

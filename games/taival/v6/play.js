@@ -5,12 +5,13 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
   const speech = el('speech'), slots = [...el('choices').children];
   const cells = Array.from({ length:32 },() => el('letters').appendChild(document.createElement('button')));
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
-  const controls = backupControls(engine);
+  const controls = backupControls(engine), roam = freeWalk(engine);
   let backup = false, quiet = 0, forced = 0, seen;
   let idle = 0, release = false, stable = 0;
   let queue = [], viewed = false, card = false;
   const stick = walkingStick(el('stick'), () => {
     idle = 0;
+    if (scene.free) action = null; // walking on drops a Tutki that still waits for the character to stop
     return scene.free && !error;
   }, () => { idle = 0; });
 
@@ -44,7 +45,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
 
   el('save').onclick = save;
   el('talk').onclick = () => {
-    if (!error && !document.hidden && scene.free && scene.stationary && !action) {
+    if (!error && !document.hidden && scene.free && !action) {
       idle = 0;
       stick.reset();
       action = { prompt:undefined, key:'a', attempts:0 };
@@ -186,7 +187,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       fighter('hero',0);
       fighter('enemy',1);
     }
-    if (field && !error) art.draw(scene,now,presence(scene));
+    if (field && !error) art.draw({ ...scene, point:roam.view() },now,presence(scene));
     else presence(null);
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
@@ -302,9 +303,9 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
   }
 
   function phoneKey() {
-    const direction = stick.direction(scene);
     if (scene.result) return false;
-    if (scene.free && scene.stationary && !direction && !action) {
+    const still = roam.still();
+    if (scene.free && scene.stationary && still && !action) {
       if (++idle >= 299) return false;
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) {
@@ -315,13 +316,13 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       release = false;
       return null;
     }
-    if (action) {
+    if (action && (!scene.free || (still && scene.stationary))) {
       if (scene.held) return null; // the game was drawing and has not seen the last key come up
       const key = nextKey(scene);
       release = !!key;
       return key;
     }
-    return scene.advance && ticks%8 === 2 ? 'a' : direction;
+    return scene.advance && ticks%8 === 2 ? 'a' : roam.key();
   }
 
   function advance() {
@@ -332,6 +333,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     engine.tick(key,draw);
     ticks++;
     scene = reader.inspect();
+    roam.follow(scene);
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;
     if (scene.result || (stable === 2 && !action && ['yes','gender','rival','action'].includes(scene.prompt))) save();
     watch(draw);
@@ -348,10 +350,13 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       const start = performance.now();
       while (budget >= 16.742 || (scene.fast && !backup)) {
         budget = scene.fast && !backup ? 0 : budget-16.742;
+        roam.move(backup ? null : stick.direction(scene.free));
         if (!advance()) {
           budget = 0;
           break;
         }
+        if (!backup && roam.behind()) advance(); // a slant is more squares than the straight way
+        if (!backup && roam.crossing()) advance();
         if (performance.now()-start > 13) break;
       }
     } catch (e) {
