@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v16"
+GAME = ROOT / "games/taival/v17"
 
 
 def test_local_translation(browser):
@@ -274,6 +274,25 @@ def test_map_edge_moves_the_character_with_the_map(browser):
     }""") == [True] * 6
 
 
+def test_a_larger_next_map_is_not_drawn_before_the_coordinates_move_there(browser):
+    assert walk(browser, """() => {
+      world.map(['.'.repeat(5)]);
+      world.start(4,0);
+      begin();
+      const waits = [];
+      const show = () => { roam.follow(world.scene()); waits.push(roam.crossing()); };
+      world.place(0,world.x=5,0,4,0);
+      show();
+      world.rom.setUint32(0x200,50,true);
+      world.rom.setUint32(0x204,1,true);
+      world.work.setUint32(0x36dfc,0x8000200,true);
+      show();
+      world.place(0,world.x=0,0,-1,0);
+      show();
+      return waits;
+    }""") == [True, True, False]
+
+
 def test_someone_in_the_way_and_events_bring_the_character_back(browser):
     assert walk(browser, """() => {
       world.map(Array(9).fill('.'.repeat(12)));
@@ -378,7 +397,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v16/')
+        page.goto('https://localhost/games/taival/v17/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -654,6 +673,7 @@ def test_dialogue_runs_fast_without_pressing(browser):
     try:
         setup_phone(page)
         assert page.evaluate("""() => {
+          performance.now = () => 0; // a busy computer must not end a frame early here
           const text = (length, after) => {
             const end = keys.length+length, done = () => keys.length>=end;
             return {message:'Hei', get fast() { return !done(); },
@@ -1933,7 +1953,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v16/'
+    base = 'https://localhost/games/taival/v17/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1958,9 +1978,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v16/') and name in fakes:
+        if path.startswith('/games/taival/v17/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v16/'):
+        elif path.startswith('/games/taival/v17/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
@@ -2436,6 +2456,166 @@ def test_only_what_is_in_view_is_drawn_and_a_dark_cave_is_dark(browser):
           return [first,circles,[...ctx.getImageData(1,1,1,1).data]];
         }""") == [[True, True, True, True, False, False, True, False, 255, 255],
                   [[1288, 808, 72], [1288, 808, 24], [1288, 808, 24]], [0, 0, 0, 255]]
+    finally:
+        page.close()
+
+
+# Three invented areas: first, then beside it one with other second pictures, and a third below that one.
+AREAS = """() => {
+  const memory = n => new DataView(new ArrayBuffer(n));
+  const work = memory(0x40000), internal = memory(0x8000), video = memory(0x18000), rom = memory(0x4000);
+  const at = p => p+0x8000000;
+  const solid = (view,p) => { for (let i=0; i<32; i++) view.setUint8(p+i,0x11); };
+  const colors = {green:31<<5,white:0x7fff,grey:0x3def,red:31,blue:31<<10};
+  const main = 0x100, sets = {first:0x200,beside:0x280};
+  rom.setUint32(main+12,at(0x1000),true);
+  rom.setUint32(main+20,at(0x3000),true);
+  for (let id=1; id<4; id++) { // 1 green, 2 white, 3 grey
+    solid(video,id*32);
+    work.setUint16(0x371f8+32*(id-1)+2,Object.values(colors)[id-1],true);
+    for (let i=0; i<8; i++) rom.setUint16(0x1000+16*id+2*i,id|(id-1)<<12,true);
+  }
+  for (const [i,name] of ['first','beside'].entries()) {
+    const set = sets[name], sheet = 0x300+i*64, palette = 0x400+i*0x200;
+    rom.setUint32(set+4,at(sheet),true);
+    rom.setUint32(set+8,at(palette),true);
+    rom.setUint32(set+12,at(0x1000),true);
+    rom.setUint32(set+20,at(0x3000),true);
+    rom.setUint32(sheet,32*256+16,true);
+    for (let k=0; k<32; k++) rom.setUint8(sheet+5+k+(k>>3),0x11);
+    rom.setUint16(palette+7*32+2,colors[['red','blue'][i]],true);
+  }
+  for (let i=0; i<8; i++) rom.setUint16(0x1000+2*i,640|7<<12,true); // square 640 is the first of either second set
+  const joins = {first:[[4,2,1]],beside:[[3,-2,0],[1,0,2]],below:[[2,0,1]]}, areas = {};
+  rom.setUint32(0x20,at(0x40),true);
+  for (const [i,[name,second,square,border]] of [['first','first',640,2],['beside','beside',640,3],['below','first',1,3]].entries()) {
+    const layout = 0x800+i*32, header = 0x900+i*32, list = 0xa00+i*64, squares = 0xb00+i*256;
+    areas[name] = {layout,header,list,second,squares};
+    [10,10,at(0xe00+i*8),at(squares),at(main),at(sets[second])].forEach((v,k) => rom.setUint32(layout+4*k,v,true));
+    rom.setUint16(layout+24,257,true);
+    rom.setUint16(0xe00+i*8,border,true);
+    for (let k=0; k<100; k++) rom.setUint16(squares+2*k,square,true);
+    rom.setUint32(0x40+4*i,at(header),true);
+    rom.setUint32(header,at(layout),true);
+    rom.setUint32(header+12,at(list),true);
+    rom.setUint32(list,joins[name].length,true);
+    rom.setUint32(list+4,at(list+8),true);
+    joins[name].forEach(([way,aside,map],k) => {
+      rom.setUint8(list+8+12*k,way);
+      rom.setInt32(list+12+12*k,aside,true);
+      rom.setUint8(list+17+12*k,map);
+    });
+  }
+  rom.setUint16(areas.beside.squares+2*(3*10+1),1,true); // a square of the shared pictures in the second area
+  internal.setUint32(0x5040,25,true);
+  internal.setUint32(0x5048,0x2000000,true);
+  internal.setUint32(0x5008,0x2010000,true);
+  const enter = (name,strip=1023) => {
+    const { layout, list, second, squares } = areas[name];
+    work.setUint32(0x36dfc,at(layout),true);
+    work.setUint32(0x36e08,at(list),true);
+    for (let y=-7; y<17; y++) for (let x=-7; x<18; x++) {
+      const inside = x>=0 && y>=0 && x<10 && y<10;
+      work.setUint16(2*((y+7)*25+x+7),inside ? rom.getUint16(squares+2*(y*10+x),true) : strip,true);
+    }
+    solid(video,640*32);
+    work.setUint16(0x371f8+7*32+2,colors[second==='first' ? 'red' : 'blue'],true);
+  };
+  const phone = () => {
+    const canvas = document.body.appendChild(document.createElement('canvas'));
+    canvas.width = canvas.height = 184;
+    const art = phoneArt({work,internal,video,rom},{maps:at(0x20)},canvas), ctx = canvas.getContext('2d');
+    let shown;
+    return {
+      draw(x,y,now) { shown = {x,y}; art.draw({actor:0,point:shown},now,[]); },
+      color(x,y) {
+        const [r,g,b] = ctx.getImageData(92+16*(x-shown.x),Math.round(184*0.36-shown.y*16-8)+16*y+8,1,1).data;
+        const key = (r>>3)+(g>>3<<5)+(b>>3<<10);
+        return Object.keys(colors).find(name => colors[name]===key) || key;
+      },
+      picture: () => canvas.toDataURL(),
+    };
+  };
+  return {rom,video,work,areas,main,sets,enter,phone,at};
+}"""
+
+
+def test_neighbours_are_seen_past_the_edge_and_stay_when_the_area_changes(browser):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / 'art.js')
+        assert page.evaluate("""areas => {
+          const { video, work, enter, phone } = eval(areas)();
+          enter('first');
+          const { draw, color, picture } = phone();
+          draw(9,5,1000);
+          const seen=[color(9,5),color(10,5),color(14,11),color(11,5),color(12,12),color(14,1),color(8,11)];
+          const plain=CanvasRenderingContext2D.prototype.drawImage;
+          let painted=0;
+          CanvasRenderingContext2D.prototype.drawImage=function(...a) {
+            if (this.canvas.width===304) painted++;
+            return plain.apply(this,a);
+          };
+          draw(10,5,2000);
+          const before=picture();
+          painted=0;
+          enter('beside');
+          video.setUint32(640*32,0,true); // the new pictures arrive a moment later
+          draw(0,3,2010);
+          const crossed=[painted,picture()===before];
+          enter('beside');
+          draw(0,3,2200);
+          crossed.push(painted,picture()===before,color(-1,3));
+          enter('first');
+          draw(10,5,2210);
+          draw(10,5,2400);
+          crossed.push(painted,picture()===before);
+          // Water moves in the neighbour too.
+          for (let i=0; i<32; i++) video.setUint8(32+i,0x22);
+          work.setUint16(0x371f8+4,31,true);
+          draw(10,5,2600);
+          crossed.push(color(11,5),color(12,12));
+          // A flight to a joined area far from the edge shows nothing of the old place, not even for a moment.
+          enter('beside');
+          draw(9,9,2610);
+          const flown=picture(), fresh=phone();
+          fresh.draw(9,9,0);
+          return [seen,crossed,flown===fresh.picture()];
+        }""", AREAS) == [['red', 'blue', 'blue', 'green', 'green', 'grey', 'white'],
+                         [0, True, 0, True, 'red', 0, True, 'red', 'red'], True]
+    finally:
+        page.close()
+
+
+def test_a_neighbour_that_cannot_be_read_leaves_the_games_own_strip(browser):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / 'art.js')
+        assert page.evaluate("""areas => {
+          const breaks={
+            list:w=>w.rom.setUint32(w.areas.first.list+4,0,true),
+            header:w=>w.rom.setUint32(0x44,0x9ffffff,true),
+            direction:w=>w.rom.setUint8(w.areas.first.list+8,5),
+            width:w=>w.rom.setUint32(w.areas.beside.layout,0,true),
+            size:w=>w.rom.setUint32(w.areas.beside.layout+4,1<<20,true),
+            squares:w=>w.rom.setUint32(w.areas.beside.layout+12,0,true),
+            border:w=>w.rom.setUint16(w.areas.beside.layout+24,0,true),
+            main:w=>w.rom.setUint32(w.areas.beside.layout+16,w.at(w.sets.first),true),
+            pictures:w=>w.rom.setUint8(0x340,0x11),
+            colours:w=>w.rom.setUint32(w.sets.beside+8,0,true),
+          };
+          return Object.entries(breaks).filter(([,spoil])=>{
+            const w=eval(areas)();
+            spoil(w);
+            const seen=[1,1023].flatMap(strip=>{
+              w.enter('first',strip);
+              const {draw,color}=w.phone();
+              draw(9,5,0);
+              return [color(9,5),color(10,5),color(14,11)];
+            });
+            return String(seen)!=='red,green,green,red,white,white';
+          }).map(([name])=>name);
+        }""", AREAS) == []
     finally:
         page.close()
 

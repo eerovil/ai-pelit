@@ -159,6 +159,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   about 0.65 s, the squares in view and three around them about 0.26 s.
   Taival v12: compare the dots of each distinct visible tile once per sample. Water changes without a new tile number,
   and a glow can change only the display palette.
+  Taival v17 (#1133): one picture a little larger than the screen, whose squares wrap around, instead of one as large as
+  the map. A change of map then only moves the origin and paints nothing: the Huawei's pause at a crossing fell from
+  about 0.25 s to 0.05 s and walking rose from 39 to 49 steps a second. A small screen's game keeps only a strip of the
+  next map in memory, so read the neighbours from the file. Check by comparing each frame with the one before while
+  walking over every join, and the kept picture with one drawn fresh: that found a frame at a wrong place no one had seen.
 - **Friends on every map of a wrapped game** (Taival v14, #1106). Send the map's group and number with the place, and send
   friends back tagged with the map they are on: at a map edge the number is one step ahead of the square, so skip that
   step, however many times a fast screen draws it. Free walking changes the place on every frame: send 5 times a second with a friend on the map and once in 2 s
