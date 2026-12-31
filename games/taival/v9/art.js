@@ -52,17 +52,16 @@ function phoneArt(engine, table, canvas) {
     }
   }
 
-  function creature(id, back = false) {
+  function creature(id) {
     if (!id || id > 412) throw Error('species');
-    const key = id + (back ? 512 : 0);
-    if (!pictures.has(key)) {
-      const sheet = unpack(ptr((back ? table.back : table.front)-0x8000000+8*id),2048);
+    if (!pictures.has(id)) {
+      const sheet = unpack(ptr(table.front-0x8000000+8*id),2048);
       const palette = unpack(ptr(table.palette-0x8000000+8*id),32);
-      pictures.set(key,bitmap(64,64,dot => {
+      pictures.set(id,bitmap(64,64,dot => {
         for (let i=0; i<64; i++) block(dot,sheet,32*i,palette,0,i%8*8,i&56,0);
       }));
     }
-    return pictures.get(key);
+    return pictures.get(id);
   }
 
   function actor(id,face,frame = Math.min(face,3)-1) {
