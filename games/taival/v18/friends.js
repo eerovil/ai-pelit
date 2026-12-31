@@ -7,7 +7,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
   const warning = t('Pelaa tutun kanssa. Kaveri näkee joukkueesi. Seikkailu ei muutu.',
     'Play with someone you trust. They can see your team. Your adventure stays unchanged.');
   const friend = name => name || t('Kaveri','Friend');
-  let attempt, request = 0, lastFlush, lastFree = false, usable = false;
+  let attempt, saving = false, request = 0, lastFlush, lastFree = false, usable = false;
   function eligible() {
     if (!free() || document.hidden) return lastFree = false;
     if (!lastFree) {
@@ -36,6 +36,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     if (!attempt) return;
     const { side } = attempt;
     attempt = null;
+    tap = null;
     lastFree = false;
     presence.retire();
     switchGame();
@@ -43,7 +44,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     el('status').hidden = false;
     show(!result ? t('Ottelu peruttu','Battle cancelled') : result===3 ? t('Tasapeli','Draw') :
       result===side+1 ? t('Voitit!','You won!') : t('Hävisit','You lost'),
-      [t('Jatka','Continue'),() => { panel.hidden = true; }]);
+      [t('Jatka','Continue'),() => { saving = false; panel.hidden = true; }]);
   }
 
   function stop() {
@@ -85,6 +86,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     if (tap?.id===event.pointerId && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>10) tap = null;
   };
   main.onpointercancel = () => { tap = null; };
+  window.addEventListener('resize',main.onpointercancel);
   main.onpointerup = event => {
     main.onpointermove(event);
     if (tap?.id!==event.pointerId) return;
@@ -96,6 +98,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
   async function prepare(current) {
     show(t('Valmistellaan…','Preparing…'),[cancel,stop]);
     try {
+      saving = true;
       if (!await checkpoint(home)) throw Error('save');
       if (attempt!==current) return;
       const link = await linkBattle(home,current.side,document.documentElement.lang);
@@ -108,8 +111,9 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
   presence.event = (event,id,value,detail,blocks) => {
     if (event==='lost') return finish();
     if (event==='invite') {
-      if (attempt?.number && !attempt.id) attempt = null; // their invitation won the race
-      if (attempt || (!panel.hidden && !lastFree) || detail!==presence.token() || !eligible()) {
+      const crossed = attempt?.number && !attempt.id;
+      if ((!crossed && (attempt || !panel.hidden)) || !detail || detail!==presence.token() || !eligible()) {
+        if (attempt && !attempt.id) finish();
         presence.retire();
         return presence.send('cancel',id);
       }
@@ -117,7 +121,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
       attempt = { id,name:friend(value) };
       show(attempt.name+' · '+t('Otellaanko?','Battle?')+'\n'+warning,
         [t('Hyväksy','Accept'),() => {
-          if (!eligible()) return stop();
+          if (detail!==presence.token() || !eligible()) return stop();
           show(waiting,[cancel,stop]);
           presence.send('accept',id);
         }],[t('Kieltäydy','Decline'),stop]);
@@ -134,9 +138,11 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     if (event==='end') return finish(attempt.reported ? value : 0);
     if (event==='prepare') {
       if (!eligible() || ![0,1].includes(value)) return stop();
+      if (attempt.side!==undefined) return stop();
       attempt.side = value;
       prepare(attempt);
     } else if (event==='start') {
+      if (!attempt.link || attempt.active) return stop();
       attempt.active = true;
       exit.hidden = false;
       panel.hidden = true;
@@ -159,5 +165,6 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     return peers;
   }
   return { update,stop,get paused() { return !panel.hidden && !attempt?.active; },
+    get saving() { return saving; },
     get name() { return attempt?.name; } };
 }

@@ -5,7 +5,8 @@ function originalPicture(engine, canvas) {
   const context = canvas.getContext('2d');
   const image = context.createImageData(240,canvas.height), dots = new Uint32Array(image.data.buffer);
   return () => {
-    for (let i=0; i<dots.length; i++) dots[i] = engine.picture[i] | 0xff000000;
+    const picture = engine.picture;
+    for (let i=0; i<dots.length; i++) dots[i] = picture[i] | 0xff000000;
     context.putImageData(image,0,0);
   };
 }

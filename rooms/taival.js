@@ -104,7 +104,7 @@ export class Town {
       return;
     }
     if (pair.read) {
-      if (action==='data' && !pair.reports[side] && Array.isArray(blocks) && blocks.length && blocks.length<=16) {
+      if (action==='data' && whole(value,1,Infinity) && !pair.reports[side] && Array.isArray(blocks) && blocks.length && blocks.length<=16) {
         try {
           for (const [i,block] of blocks.entries()) pair.result = pair.read(side,value+i,block).result;
         } catch { return this.drop(player.socket); }

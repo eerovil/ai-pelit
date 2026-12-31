@@ -82,7 +82,7 @@ globalThis.TaivalBlocks = (() => {
 
   function command(b,side) {
     const [op,x,y,z] = b;
-    const sizes = {15:48,16:72,17:72,20:28,22:12,26:12,29:96,46:4,48:56,53:4,54:4,55:4};
+    const sizes = {6:4,15:48,16:72,17:72,20:28,22:12,26:12,29:96,46:4,48:56,53:4,54:4,55:4};
     let size = sizes[op] || 8;
     if (op===2 && x===3) size = 20;
     check(b.length===size);
@@ -103,9 +103,10 @@ globalThis.TaivalBlocks = (() => {
       case 4: case 7: case 8: case 9: case 10: case 41: case 42: case 45: case 47: case 49: case 50:
         return 1;
       case 5: check(x<6 && y<=1); return 3;
-      case 6: case 51: case 53: case 54: check(x<=3); return 2;
+      case 6: case 51: check(x<=1); return 2;
+      case 53: case 54: check(x<=3); return 2;
       case 15:
-        check(half(b,1)>0 && half(b,1)<=354);
+        check(half(b,1)>0 && half(b,1)<=354 && z<=5 && b[32]<=5);
         b.fill(0,14,16);
         b.fill(0,20,32);
         return 34;
@@ -124,7 +125,7 @@ globalThis.TaivalBlocks = (() => {
         check(b.subarray(16,20).every(pp => pp<=64));
         return 24;
       case 22:
-        check(x<=3 && y<=6 && z<=77);
+        check([0,1,2,4,20].includes(x) && y<=6 && z<=77);
         order(b.subarray(4,7));
         return 7;
       case 24: return 4;
@@ -135,6 +136,7 @@ globalThis.TaivalBlocks = (() => {
         stats(b,44,48,46);
         moves(b,16,40);
         check(half(b,50)<=374);
+        for (let p=6;p<16;p+=2) check(half(b,p)>0 && half(b,p)<=999);
         b.fill(0,28,40);
         b.fill(255,52,63);
         b.fill(255,64,72);
@@ -152,7 +154,7 @@ globalThis.TaivalBlocks = (() => {
         check(x<=1 && y<=1);
         for (let p=4;p<52;p+=8) b.fill(0,p+2,p+4);
         return 52;
-      case 52: check(x<32); return 4;
+      case 52: check(x<=27); return 4;
       case 55: check(x>=1 && x<=3); return 2;
       default: throw Error('command');
     }
@@ -170,7 +172,8 @@ globalThis.TaivalBlocks = (() => {
       }
     } else {
       const [type,who,attacker,target] = b;
-      check(type<=2 && who<2 && attacker<2 && target<2 && half(b,4)===b.length-8 && b[6]<4 && b[7]<4);
+      check(type<=2 && who<2 && attacker<2 && target<=2 && half(b,4)===b.length-8 && b[6]<4 && b[7]<4);
+      if (target===2) b[3] = 1-attacker; // past the last target after hitting both sides
       if (type===2) {
         check(b.length===16 && b[8]===side);
         b.fill(0,9);
@@ -185,24 +188,28 @@ globalThis.TaivalBlocks = (() => {
 
   function stream() {
     const sequence = [0,0], teams = [new Uint8Array(600),new Uint8Array(600)], pending = [];
+    const counts = [];
     let result;
     return (side,n,encoded) => {
       check((side===0 || side===1) && n===++sequence[side] && typeof encoded==='string' && encoded.length<=268);
       const b = Uint8Array.from(atob(encoded),c => c.charCodeAt(0));
       check(clean(side,n,b)===encoded);
       if (n>1 && n<=4) {
+        check(sequence[1-side]>=n-1);
         teams[side].set(b,(n-2)*200);
         if (n===4) {
           let count = 6;
           while (count && !teams[side][100*count-81]) count--;
           party(teams[side],side,count);
+          counts[side] = count;
         }
       } else if (n>4) {
         check(sequence.every(v => v>=4));
         const [type,who] = b, op = b[8];
         if (!type) {
           check(!result && !pending[who]);
-          pending[who] = { op, ack:[false,false], replied:[] };
+          if (op===5) check(b[9]<counts[who]);
+          pending[who] = { op, b, ack:[false,false], replied:[] };
           if (op===55) result = b[9];
         } else {
           const action = pending[who];
@@ -210,6 +217,8 @@ globalThis.TaivalBlocks = (() => {
           const expected = action.op===0 ? 29 : side!==who ? null : ({18:33,20:33,22:34})[action.op];
           if (type===1) {
             check(!action.replied[side] && expected===op && (op!==33 || (action.op===20)===(b[9]===10)));
+            if (op===34) check(b[9]===6 || b[9]<counts[who]);
+            if (action.op===20 && b[10]!==255) check(half(action.b,12+2*b[10]));
             action.replied[side] = true;
           } else {
             check(!expected || action.replied[side]);

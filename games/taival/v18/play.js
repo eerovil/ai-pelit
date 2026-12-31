@@ -49,9 +49,9 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   let left = false;
   function leave() {
+    if (!left && !error && !link && !match?.saving) checkpoint(home.engine);
     match?.stop();
     cancel();
-    if (!left) save();
     left = true;
   }
   window.addEventListener('pagehide',leave);

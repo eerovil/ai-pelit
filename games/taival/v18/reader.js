@@ -428,7 +428,7 @@ function gameReader(engine, language, side) {
   }
 
   // Which of the player's fighters the game is asking, if it waits in one of these.
-  const chooser = (...callbacks) => (side===1 ? [1] : [0,2]).find(b => word(0x23bc8)>>b&1 && callbacks.includes(iw(0x4fe0+4*b)));
+  const chooser = (...callbacks) => (side===1 ? [1] : [0,2]).find(b => (word(0x23bc8)>>b & (side===1 ? 17 : 1)) && callbacks.includes(iw(0x4fe0+4*b)));
 
   // The thing a menu or an amount is about. The shop and the computer keep it in the waiting task (p), the bag and its
   // cases in one place, which still holds the bag's last thing in the other two.
