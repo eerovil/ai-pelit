@@ -175,7 +175,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
         speech.textContent = t('Nimi','Name')+' · '+(scene.name || '＿');
         letters.style.gridTemplateColumns = 'repeat('+scene.cols+',1fr)';
         scene.letters.forEach((c,index) => button(c.trim() || '␣',{index},letters));
-        button(['ABC','abc','123'][scene.page],{key:'select'});
+        button(['123','abc','ABC'][scene.page],{key:'select'});
         button(t('Poista','Erase'),{key:'b'});
         button(t('Valmis','Done'),{key:'start'},choices,true);
         break;

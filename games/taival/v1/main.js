@@ -8,14 +8,16 @@ async function launch() {
   let language = profile?.build.split('-')[0];
   const t = (fi,en) => language === 'en' ? en : fi;
   const notice = el('notice'), options = el('options');
+  let busy = false;
   function option(label,run) {
     const button = document.createElement('button');
     button.textContent = label;
     button.onclick = async () => {
-      button.disabled = true;
+      if (busy) return;
+      busy = button.disabled = true;
       try { await run(); }
       catch { notice.textContent = 'Avaaminen epäonnistui. Tarkista tiedosto, verkkoyhteys ja tallennustila.'; }
-      finally { button.disabled = false; }
+      finally { busy = button.disabled = false; }
     };
     options.appendChild(button);
   }
@@ -66,7 +68,13 @@ async function launch() {
 
   async function menu(ready) {
     const saves = await TaivalSaves.open(store,profile,status);
-    const rom = ready || await Cartridge.open(file,language);
+    let rom;
+    try { rom = ready || await Cartridge.open(file,language); }
+    catch (error) {
+      if (error.message !== 'file') throw error;
+      pick();
+      return;
+    }
     let started = false;
     async function start(snapshot, remote) {
       if (started) return;
@@ -107,9 +115,12 @@ async function launch() {
       return;
     }
     option(t('Jatka','Continue'),async () => start(await saves.local()));
-    if (saves.status() === 'synced') option(t('Palauta verkosta','Restore backup'),async () => {
+    if (saves.status() !== 'pending') option(t('Palauta verkosta','Restore backup'),async () => {
       const remote = await saves.remote();
       await start(remote.snapshot,remote);
+    });
+    if (saves.hasPrevious) option(t('Edellinen tallennus','Previous save'),async () => {
+      await start(await saves.previous());
     });
     if (saves.status() === 'conflict') notice.textContent = t(
       'Tallennukset eroavat. Jatkat puhelimesta. Verkkokopio säilyy erikseen.',

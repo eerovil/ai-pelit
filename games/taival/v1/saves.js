@@ -45,7 +45,12 @@ const TaivalSaves = (() => {
     let progress = await store('progress');
     if (!progress) throw Error('progress');
     if (!Number.isSafeInteger(progress.revision) || progress.revision < 0 ||
-        (progress.revision && !progress.current)) throw Error('progress');
+        ((progress.revision || progress.pending) && !progress.current) ||
+        (progress.pending && progress.pending.base !== progress.revision) ||
+        (progress.successor && (!progress.pending || progress.successor.base !== progress.revision+1)) ||
+        (progress.current && progress.current.stamp !== (progress.successor || progress.pending || progress.current).stamp)) {
+      throw Error('progress');
+    }
 
     function params(iv, stamp, base) {
       const additionalData = new TextEncoder().encode(JSON.stringify([identity.profile, build, stamp, base]));
@@ -106,6 +111,7 @@ const TaivalSaves = (() => {
       sending = true;
       const pending = progress.pending;
       try {
+        await unseal(pending);
         const { revision, head } = await request(pending);
         if (revision !== pending.base + 1 || head !== revision) throw Error('conflict');
         await serialize(() => commit({
@@ -142,16 +148,20 @@ const TaivalSaves = (() => {
 
     function adopt(remoteSave) {
       return serialize(async () => {
-        if (progress.pending || progress.conflict || remoteSave.revision < progress.revision) throw Error('conflict');
+        if ((progress.pending && !progress.conflict) || remoteSave.revision < progress.revision) throw Error('conflict');
         const { record, revision } = remoteSave;
         if (revision !== record.base + 1) throw Error('revision');
         await unseal(record);
-        await commit({ current:record, revision, previous:progress.current });
+        const latest = await remote();
+        if (latest.revision !== revision || latest.record.stamp !== record.stamp) throw Error('conflict');
+        await commit({ current:record, revision, previous:progress.current,
+          branch:progress.conflict ? progress.current : progress.branch });
       });
     }
 
     return {
       save, sync, remote, adopt,
+      hasPrevious:!!progress.previous,
       local: () => progress.current ? unseal(progress.current) : null,
       previous: () => progress.previous ? unseal(progress.previous) : null,
       status: () => progress.conflict ? 'conflict' : progress.pending ? 'pending' : progress.current ? 'synced' : 'new',

@@ -110,12 +110,21 @@ def test_snapshot_retry_and_recovery(browser):
             if (offline) throw Error('lost');
             return Response.json({revision:server.revision, head:server.revision});
           };
-          let saves = await TaivalSaves.open(store, profile, status => changes.push(status));
+          let lost, lostAgain;
+          const second = new Promise(resolve=>lostAgain=resolve);
+          const attempted = new Promise(resolve => lost=resolve);
+          let saves = await TaivalSaves.open(store, profile, status => {
+            changes.push(status);
+            if (posted.length && status==='pending') lost();
+            if (posted.length===2 && status==='pending') lostAgain();
+          });
           await saves.save(engine);
+          await attempted;
           value = 7;
           await saves.save(engine);
           const pending = await store('progress');
           if (pending.pending.base !== 0 || pending.successor.base !== 1) throw Error('base');
+          await second;
           offline = false;
           let done;
           const synced = new Promise(resolve => done=resolve);
@@ -168,5 +177,198 @@ def test_private_profile_never_replaced_on_conflict(browser):
           return [results.map(r=>r.status).sort(), calls, reopened.status(),errors,
                   (await reopened.local()).state.length];
         }""") == [['fulfilled', 'rejected'], 1, 'conflict', 2, 0x61000]
+    finally:
+        page.close()
+
+
+def setup_phone(page):
+    page.set_content((GAME / "index.html").read_text().split("<script")[0])
+    page.add_style_tag(path=GAME / "phone.css")
+    for script in ["walking", "play"]:
+        page.add_script_tag(path=GAME / (script + ".js"))
+    page.evaluate("""() => {
+      window.el = id => document.getElementById(id);
+      el('launch').hidden = true;
+      document.querySelector('header').hidden = false;
+      window.clock = 0;
+      window.requestAnimationFrame = fn => window.frame = fn;
+      window.step = (n=1) => { while (n--) frame(clock+=17); };
+      window.keys = [];
+      window.checkpoints = [];
+      window.scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+      const fighter = i => ({name:i?'Sumu':'Pilvi',hp:12,max:18,level:5,species:i+1,
+        moves:[{name:'Loikka',pp:14},{name:'Tuuli',pp:8}]});
+      const art = {
+        creature(id) {
+          const image = document.createElement('canvas');
+          image.width = image.height = 64;
+          const ctx = image.getContext('2d');
+          ctx.fillStyle = id===1?'#ffc653':'#75d9c4';
+          ctx.beginPath();
+          ctx.arc(32,32,24,0,Math.PI*2);
+          ctx.fill();
+          ctx.fillStyle = '#153f37';
+          ctx.fillRect(22,25,4,8);
+          ctx.fillRect(38,25,4,8);
+          return image;
+        },
+        draw() {},
+      };
+      playOpening({tick:key=>keys.push(key)}, {inspect:()=>({...scene}),fighter}, art,
+        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi);
+      step(3);
+    }""")
+
+
+def test_checkpoint_and_prompt_ownership(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          step(320);
+          const count = keys.length;
+          step(5);
+          if (keys.length !== count) throw Error('idle');
+          el('save').click();
+          el('talk').click();
+          step(2);
+          scene = {prompt:'yes',cursor:0,message:'Jatketaanko?'};
+          step(4);
+          const stale = el('choices').lastChild;
+          stale.click();
+          step();
+          window.dispatchEvent(new Event('resize'));
+          scene = {prompt:'action',cursor:1,battle:true};
+          step(5);
+          stale.click();
+          step(2);
+          const move = el('choices').firstChild;
+          move.click();
+          move.click();
+          step();
+          scene.cursor=0;
+          step(2);
+          scene = {prompt:'moves',cursor:0,battle:true};
+          step(4);
+          el('choices').lastChild.click();
+          step(2);
+          scene = {prompt:'action',cursor:0,battle:true};
+          step(4);
+          window.dispatchEvent(new Event('pagehide'));
+          window.dispatchEvent(new Event('pagehide'));
+          return [keys.filter(Boolean),checkpoints];
+        }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'action', 'action', 'action']]
+    finally:
+        page.close()
+
+
+def test_phone_layout(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        for width, height in [(360, 640), (740, 360), (360, 740)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("""() => {
+              scene = {battle:true,prompt:'moves',cursor:1};
+              step(5);
+              const nodes = [...document.querySelectorAll('.fighter canvas, .fighter meter, #choices button')];
+              return nodes.length === 7 && nodes.every(node=>{
+                const r = node.getBoundingClientRect();
+                return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+                  r.height>0 && node===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              });
+            }""")
+        for result in [1, 2]:
+            assert page.evaluate("""result=>{
+              scene = {field:true,group:4,map:3};
+              step(2);
+              scene.result=result;
+              step(4);
+              return el('speech').textContent;
+            }""", result).startswith("Voitit" if result == 1 else "Hävisit")
+    finally:
+        page.close()
+
+
+def test_town_disconnect_and_rejoin(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=ROOT / 'public/lib/sulava-1/sulava.js')
+        page.add_script_tag(path=GAME / 'town.js')
+        assert page.evaluate("""() => {
+          let now = 0, current;
+          performance.now = () => now;
+          window.WebSocket = class {
+            static OPEN = 1;
+            constructor(url) {
+              if (url.href !== 'wss://localhost/api/taival/town') throw Error('url');
+              current=this;
+              this.readyState=1;
+            }
+            send(data) { this.last=JSON.parse(data); }
+            close() { this.closed=true; }
+            receive(data) { this.onmessage({data:JSON.stringify(data)}); }
+          };
+          const update = townPresence(), pose={group:3,map:0,x:5,y:8,facing:1};
+          update(pose);
+          const old=current;
+          old.receive([[9,7,8,2]]);
+          const first=update(pose)[0].x;
+          update({...pose,group:4});
+          now+=3000;
+          update(pose);
+          old.receive([[9,8,8,2]]);
+          const stale=update(pose);
+          current.receive([[2,1,2,1]]);
+          const fresh=update(pose)[0].y;
+          now+=8000;
+          const expired=update(pose);
+          return [old.last,first,old.closed,stale,fresh,expired,current.closed];
+        }""") == [[1, 1, 0, 5, 8, 1], 7, True, [], 2, [], True]
+    finally:
+        page.close()
+
+
+def test_cartridge_states_in_both_languages(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const reader=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
+          const cb=value=>internal.setUint32(0x30f4,value,true);
+          const table=reader.table;
+          cb(table.title);
+          if (!reader.inspect().advance) throw Error('intro');
+          internal.setUint32(0x5008,0x2000100,true);
+          work.setUint8(0x104,4);
+          work.setUint8(0x105,3);
+          work.setUint16(0x36e48,13,true);
+          work.setUint16(0x36e4a,10,true);
+          cb(table.field);
+          const s=reader.inspect();
+          if (!s.free || !s.stationary || s.x!==6 || s.y!==3) throw Error('position');
+          internal.setUint8(0xf9c,1);
+          work.setUint8(0x23e8a,1);
+          if (reader.inspect().result) throw Error('forced movement');
+          internal.setUint8(0xf9c,0);
+          for (const result of [1,2]) {
+            work.setUint8(0x23e8a,result);
+            if (reader.inspect().result!==result || reader.inspect().free) throw Error('result');
+          }
+          cb(table.battle);
+          work.setUint32(0x23bc8,1,true);
+          for (const prompt of ['action','moves']) {
+            internal.setUint32(0x4fe0,table[prompt],true);
+            if (reader.inspect().prompt!==prompt) throw Error('battle');
+          }
+          work.setUint8(0x23ffc,9);
+          try { reader.inspect(); return false; } catch (e) { if(e.message!=='cursor') throw e; }
+          cb(123);
+          try { reader.inspect(); return false; } catch (e) { return e.message==='scene'; }
+        })""") == [True, True]
     finally:
         page.close()
