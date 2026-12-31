@@ -2,11 +2,12 @@
 
 function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const walk = el('walk'), panel = el('panel'), combat = el('combat'), world = el('world');
-  const speech = el('speech'), slots = [...el('choices').children];
-  const cells = Array.from({ length:32 },() => el('letters').appendChild(document.createElement('button')));
+  const speech = el('speech');
+  const buttons = (parent,length) => Array.from({ length },() => el(parent).appendChild(document.createElement('button')));
+  const slots = buttons('choices',64), cells = buttons('letters',32);
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
   const controls = backupControls(engine), roam = freeWalk(engine);
-  let backup = false, redraw = false, quiet = 0, forced = 0, seen;
+  let asking, backup = false, redraw = false, quiet = 0, forced = 0, seen;
   let idle = 0, release = false, stable = 0;
   let queue = [], viewed = false, card = false;
   const stick = walkingStick(el('stick'), () => {
@@ -44,17 +45,17 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   });
 
   el('save').onclick = save;
-  el('talk').onclick = () => {
+  for (const [id,key] of [['talk','a'],['menu','start']]) el(id).onclick = () => {
     if (!error && !document.hidden && scene.free && !action) {
       idle = 0;
       stick.reset();
-      action = { prompt:undefined, key:'a', attempts:0 };
+      action = { prompt:undefined, key, attempts:0 };
     }
   };
 
   // The card's buttons are always the same ones in the same places. One without a command is an empty place.
-  function set(button, [label, command, icon = ''] = []) {
-    const meaning = command ? label+JSON.stringify(command) : '';
+  function set(button, [label, command, icon = '', mon] = []) {
+    const meaning = command ? label+JSON.stringify([command,mon]) : '';
     if (button.meaning === meaning) return;
     button.meaning = meaning;
     button.order = command;
@@ -62,6 +63,11 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     if (command) {
       button.textContent = label;
       button.dataset.icon = icon;
+      button.classList.toggle('mon',!!mon);
+      if (mon) {
+        button.style.setProperty('--picture',`url(${art.creature(mon.species).toDataURL()})`);
+        button.style.setProperty('--hp',mon.hp/mon.max);
+      }
     }
     button.classList.toggle('off',!command);
     button.setAttribute('aria-disabled',!command);
@@ -93,8 +99,9 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     shown = null;
   }
 
-  // Letters can be typed ahead. Any other press closes the buttons until the game has taken it.
-  const busy = () => [action,...queue].some(a => a && (a.prompt !== 'name' || ['select','start'].includes(a.key)));
+  // Letters and amounts can be tapped ahead. Any other press closes the buttons until the game has taken it.
+  const ahead = { name:key => !['select','start'].includes(key), amount:key => !['a','b'].includes(key) };
+  const busy = () => [action,...queue].some(a => a && !ahead[a.prompt]?.(a.key));
 
   function nextKey(s) {
     if (!action) return null;
@@ -109,6 +116,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
         action = null;
         return null;
       }
+      action.attempts = 0;
     }
     if (prompt === 'name' && index !== undefined) {
       const x = index%s.cols, y = Math.floor(index/s.cols);
@@ -126,7 +134,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       action.expected = { x:s.cols,y:2 };
       return 'start';
     } else if (index !== undefined && s.cursor !== index) {
-      const grid = prompt === 'action' || prompt === 'moves';
+      const grid = ['actions','moves','safari'].includes(prompt);
       const horizontal = grid && ((s.cursor^index)&1);
       const delta = Math.sign(index-s.cursor);
       action.expected = { cursor:grid ? s.cursor^(horizontal ? 1 : 2) : s.cursor+delta };
@@ -134,12 +142,16 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       return delta>0 ? 'down' : 'up';
     }
     action = null;
-    return key === 'start' ? 'a' : key || 'a';
+    return prompt === 'name' && key === 'start' ? 'a' : key || 'a';
   }
+
+  const ailment = sick => sick ? ' · '+t(['Unessa','Myrkytetty','Palovamma','Jäässä','Halvaus'],
+    ['Asleep','Poisoned','Burned','Frozen','Paralysed'])[sick-1] : '';
 
   const drawBattle = originalPicture(engine,el('arena'));
   function battlefield() {
     drawBattle();
+    combat.classList.toggle('whole',!!scene.whole);
     const sky = engine.picture[0];
     combat.style.backgroundColor = `rgb(${sky&255} ${sky>>8&255} ${sky>>16&255})`; // the picture's sky goes on above it
     fighter('hero',0);
@@ -152,7 +164,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       node.replaceChildren();
       return;
     }
-    const signature = [mon.level,mon.hp,mon.max,mon.name].join('/');
+    const signature = [mon.level,mon.hp,mon.max,mon.name,mon.sick].join('/');
     if (node.dataset.signature === signature && node.childElementCount) return;
     node.dataset.signature = signature;
     const stats = document.createElement('div'), health = document.createElement('meter');
@@ -161,21 +173,21 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     level.textContent = t('T. ','Lv. ')+mon.level;
     health.max = mon.max;
     health.value = mon.hp;
-    stats.append(name,level,health,mon.hp+' / '+mon.max);
+    stats.append(name,level,health,mon.hp+' / '+mon.max+ailment(mon.sick));
     node.replaceChildren(stats);
   }
 
   function display(now) {
-    const { field, battle, prompt:asked, message, result } = scene;
+    const { field, battle, prompt:asked, message } = scene;
     // Between two screens the last view stays, with nothing to press.
-    if (viewed && !backup && !error && !(field || battle || asked || message || result || scene.picture || scene.advance)) {
+    if (viewed && !backup && !error && !(field || battle || asked || message || scene.picture || scene.advance)) {
       walkable(false);
       offer();
       shown = null;
       return;
     }
     viewed = true;
-    if (error || result || asked || message || battle || !field) card = true;
+    if (error || asked || message || battle || !field) card = true;
     else if (scene.free) card = false;
     el('backup').hidden = !backup;
     world.hidden = backup || !field;
@@ -189,31 +201,34 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       controls.draw();
       return;
     }
-    walkable(!!scene.free);
+    walkable(!!(scene.free || scene.busy));
     if (scene.stage && !error) battlefield(); // the bag and the team leave the last picture
     if (field && !error) art.draw({ ...scene, point:roam.view() },now,presence(scene));
     else presence(null);
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
-    const signature = [prompt,result,field,battle,scene.map,scene.picture,
-      message,scene.name,scene.page,error,busy(),card].join('|');
+    const signature = JSON.stringify([prompt,scene.labels,scene.team,scene.count,scene.pocket,scene.money,scene.battler,
+      field,battle,scene.place,scene.picture,message,scene.name,scene.page,error,busy(),card]);
     if (signature === shown) return;
     shown = signature;
     el('place').textContent = battle ? t('Ottelu','Battle') :
-      field ? (scene.group === 3 ? t('Kotikylä','Home town') :
-        scene.map === 3 ? t('Laboratorio','Lab') : t('Kylässä','Indoors')) : 'Taival';
+      scene.place || 'Taival';
     el('portrait').replaceChildren(...scene.picture && !error ? [art.creature(scene.picture)] : []);
     panel.classList.toggle('naming',prompt === 'name');
     const { text, ...buttons } = view(prompt);
     if (!card) speech.textContent = '';
     else if (text || message) speech.textContent = text || message;
     else if (!speech.textContent && !battle) speech.textContent = t('Matka alkaa…','The journey begins…');
+    // The screens of the game's own menus and long questions get a taller card.
+    panel.classList.toggle('tall',!error && !!(scene.screen || scene.labels?.length > 4));
+    panel.classList.toggle('fit',!scene.screen);
     offer(busy() ? {} : buttons);
+    if (prompt !== asking) slots[scene.cursor]?.scrollIntoView({ block:'nearest' });
+    asking = prompt;
   }
 
   function walkable(on) {
-    el('stick').classList.toggle('off',!on);
-    el('talk').classList.toggle('off',!on);
+    for (const id of ['stick','talk','menu']) el(id).classList.toggle('off',!on);
   }
 
   // What the card says and offers. Each action keeps its own place on every screen.
@@ -226,14 +241,8 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
         cancel();
       }],
     };
-    if (scene.result) return {
-      text:(scene.result === 1 ? t('Voitit!','You won!') : t('Hävisit ottelun.','You lost the battle.'))+
-        t(' Kokeilu päättyy tähän.',' This is the end of the trial.'),
-      next:[t('Tallenna','Save'),save],
-    };
-    const list = labels => labels.map((label,index) => [label,{index}]);
+    const list = labels => labels.map((label,index) => label ? [label,{index}] : []);
     const next = [t('Jatka','Continue'),{key:'a'}], back = [t('Takaisin','Back'),{key:'b'},'back'];
-    const only = (label, there = true) => ({ options:there ? [[label,{key:'a'}]] : [], back });
     switch (prompt) {
       case 'continue': return { next };
       case 'yes': return { options:list([t('Kyllä','Yes'),t('Ei','No')]) };
@@ -260,28 +269,46 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
         return { next, text:t('Taso nousi!','Level up!')+'\n'+names.slice(start,start+3)
           .map((label,i) => label+' '+scene.stats[start+i]).join(' · ') };
       }
-      case 'action': return {
-        text:t('Mitä teet?','What will you do?'),
-        options:list([t('Taistele','Fight'),t('Reppu','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
+      case 'actions': return {
+        text:(scene.pairs ? reader.fighter(scene.battler).name+' · ' : '')+t('Mitä teet?','What will you do?'), back:scene.battler ? back : [],
+        options:list([t('Taistele','Fight'),t('Laukku','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
+      };
+      case 'safari': return {
+        text:t('Safaripalloja: ','Safari Balls: ')+scene.balls,
+        options:list([t('Heitä pallo','Throw a ball'),t('Syötti','Bait'),t('Kivi','Rock'),t('Pakene','Run')]),
       };
       case 'moves': return {
         text:t('Valitse liike','Choose a move'), back,
-        options:list(reader.fighter(0).moves.map(move => move.name+' · '+move.pp)),
+        options:list(reader.fighter(scene.battler).moves.map(move => move.name+' · '+move.pp)),
       };
-      case 'pc': {
-        const [items,mail,off] = list([t('Tavarasäilö','Item storage'),t('Posti','Mail'),t('Sammuta','Turn off')]);
-        return { options:[items,mail], back:off };
+      case 'menu': return {
+        text:scene.message || (scene.field ? t('Valikko','Menu') : t('Mitä teet?','What will you do?')),
+        options:list(scene.labels), back:scene.stuck ? [] : back,
+      };
+      case 'list': {
+        const pockets = t(['Tavarat','Avainesineet','Pallot'],['Items','Key items','Balls']), { pocket } = scene;
+        return {
+          text:pockets[pocket] || (scene.money !== null ? t('Rahaa ','Money ')+scene.money+' ¥' : t('Valitse','Choose')),
+          options:list(scene.labels), back,
+          page:pocket > 0 ? ['‹ '+pockets[pocket-1],{key:'left'}] : [],
+          next:pocket !== null && pocket < 2 ? [pockets[pocket+1]+' ›',{key:'right'}] : [],
+        };
       }
-      case 'storage': {
-        const [take,put,cancel] = list([t('Nosta','Withdraw'),t('Talleta','Deposit'),t('Peruuta','Cancel')]);
-        return { options:[take,put], back:[...cancel,'back'] };
-      }
-      case 'items': return { text:t('Tavarasäilö','Item storage'), ...only(t('Lääke','Potion'),scene.potion) };
-      case 'bag': return { text:t('Reppu','Bag'), ...only(t('Lääke','Potion'),scene.potion) };
-      case 'withdraw': return only(t('Nosta','Withdraw'));
-      case 'use': return only(t('Käytä','Use'));
+      case 'amount': return {
+        text:scene.message+'\n'+scene.count+' / '+scene.most, back,
+        options:[['−1',{key:'down'}],['+1',{key:'up'}],['−10',{key:'left'}],['+10',{key:'right'}]],
+        next:[t('Valitse ','Choose ')+scene.count,{key:'a'}],
+      };
       case 'party': return {
-        text:t('Joukkue','Team')+' · '+reader.fighter(0).name, ...only(t('Hoida','Heal'),scene.healing),
+        text:scene.moving ? t('Minne siirretään?','Move where?') : t('Joukkue','Team'), back,
+        options:scene.team.map((mon,index) => [mon.name+'\n'+(mon.species === 412 ? '' :
+          t('T. ','Lv. ')+mon.level+' · '+mon.hp+'/'+mon.max+ailment(mon.sick)),{index},'',mon]),
+      };
+      case 'forget': return {
+        text:scene.message ? t('Uusi liike: ','New move: ')+scene.message+'\n'+
+          t('Minkä vanhan liikkeen tilalle?','Which old move does it replace?') :
+          t('Mikä liike unohdetaan?','Which move should be forgotten?'),
+        options:list(scene.labels), back:!scene.message ? back : [t('Älä opettele','Do not learn'),{key:'b'}],
       };
     }
     return {};
@@ -299,7 +326,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   function watch(drawn) {
     const now = scene.strange+'|'+scene.message;
-    const known = scene.free || scene.result || scene.advance;
+    const known = scene.free || scene.advance;
     if (forced) forced--;
     else if (backup && (known || (scene.prompt && stable >= 2))) switchBackup(false);
     if (known || scene.prompt || now !== seen) quiet = 0;
@@ -307,15 +334,15 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     seen = now;
   }
 
+  let braking = false;
   function phoneKey() {
-    if (scene.result) return false;
     const still = roam.still();
     if (scene.free && scene.stationary && still && !action) {
       if (++idle >= 299) return false;
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) {
       if (!queue.length) {
-        if (!redraw) return false;
+        if (!scene.held && !redraw) return false; // a slow screen may not have taken the last key yet
         redraw = false; // one step more, as the original view's last picture has the original's boxes in it
         return null;
       }
@@ -325,8 +352,10 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       release = false;
       return null;
     }
-    if (action && (!scene.free || (still && scene.stationary))) {
-      if (scene.held) return null; // the game was drawing and has not seen the last key come up
+    braking = !!action && scene.free && (scene.rolling || braking);
+    if (braking && !scene.stationary) return 'b'; // a bicycle on a slope stops only on its brake
+    if (action && (!scene.free || braking || (still && scene.stationary))) {
+      if (scene.held && !braking) return null; // the game was drawing and has not seen the last key come up
       const key = nextKey(scene);
       release = !!key;
       return key;
@@ -346,10 +375,13 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     sound(before.fast && !backup);
     roam.follow(scene);
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;
-    if (scene.result || (stable === 2 && !action && ['yes','gender','rival','action'].includes(scene.prompt))) save();
+    if (stable === 2 && !action && ['yes','gender','rival','actions'].includes(scene.prompt)) save();
     watch(draw);
     return true;
   }
+
+  // Moving the game's own cursor to what was tapped takes no time either.
+  const hurry = () => !backup && (scene.fast || action?.index !== undefined);
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -361,9 +393,9 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       const start = performance.now();
       // Battle animations play at one and a half times the original's speed: the owner's choice.
       const length = () => scene.moves && !backup ? 16.742/1.5 : 16.742;
-      while (budget >= length() || (scene.fast && !backup)) {
-        budget = scene.fast && !backup ? 0 : budget-length();
-        roam.move(backup ? null : stick.direction(scene.free));
+      while (budget >= length() || hurry()) {
+        budget = hurry() ? 0 : budget-length();
+        roam.move(backup ? null : stick.direction(scene.free || scene.busy));
         if (!advance()) {
           budget = 0;
           break;

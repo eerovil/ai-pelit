@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v9"
+GAME = ROOT / "games/taival/v10"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v9/')
+        page.goto('https://localhost/games/taival/v10/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -541,6 +541,7 @@ def setup_phone(page):
         drawn.push(draw);
         if (window.broken) throw Error('engine');
         if (draw) this.picture.fill(0x3366cc);
+        window.answer?.(key); // a made-up game that takes the press at once
       }};
       // The buttons of the card that can be pressed now, by their words.
       window.live = () => [...document.querySelectorAll('#panel button:not(.off)')]
@@ -549,7 +550,7 @@ def setup_phone(page):
       window.box = fighter;
       window.reader = {inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)};
       playOpening(engine, reader, art,
-        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
+        ()=>checkpoints.push(scene.prompt || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
       step(3);
     }""")
 
@@ -573,26 +574,25 @@ def test_checkpoint_and_prompt_ownership(browser):
           step();
           stale.onpointerdown();
           window.dispatchEvent(new Event('resize'));
-          scene = {prompt:'action',cursor:1,battle:true};
+          scene = {prompt:'actions',cursor:1,battle:true};
           step(5);
           stale.click();
           step(2);
           const move = el('choices').children[0];
           move.click();
           move.click();
-          step();
-          scene.cursor=0;
-          step(2);
+          answer = key => { if (key === 'left') scene.cursor = 0; };
+          step(3);
           scene = {prompt:'moves',cursor:0,battle:true};
           step(4);
           el('back').click();
           step(2);
-          scene = {prompt:'action',cursor:0,battle:true};
+          scene = {prompt:'actions',cursor:0,battle:true};
           step(4);
           window.dispatchEvent(new Event('pagehide'));
           window.dispatchEvent(new Event('pagehide'));
           return [keys.filter(Boolean),checkpoints];
-        }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'action', 'action', 'action']]
+        }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'yes', 'actions', 'actions', 'actions']]
     finally:
         page.close()
 
@@ -673,8 +673,8 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
             internal.setUint32(0x5090,place==='party' ? partyText : 0,true);
             internal.setUint8(0x5094,Number(place==='party'));
             for (const state of [0,4,5]) if (!at(table[place],1,state)[0]) throw Error('slow '+place);
-            // Pauses and silent waits belong to the battle, its bag and its team screen; elsewhere they keep their length.
-            const battle=['battle','bag','party'].includes(place);
+            // Pauses and silent waits belong to battles and the game's own menus; elsewhere they keep their length.
+            const battle=!['field','story'].includes(place);
             for (const [active,state] of [[1,6],[0,0]]) {
               const [fast,prompt]=at(table[place],active,state);
               if (fast!==battle || prompt) throw Error('wait '+place);
@@ -699,8 +699,8 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
           if (at(table.field,0,0)[0]) throw Error('finished door');
           // The player's turn in battle waits.
           work.setUint32(0x23bc8,1,true);
-          for (const turn of ['action','moves']) {
-            internal.setUint32(0x4fe0,table[turn],true);
+          for (const turn of ['actions','moves']) {
+            internal.setUint32(0x4fe0,[table[turn]].flat()[0],true);
             const [fast,prompt]=at(table.battle,0,0);
             if (fast || prompt!==turn) throw Error('turn');
           }
@@ -708,6 +708,12 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
           if (at(table.battle,0,0)[2]!=='') throw Error('old message is back');
           const again=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
           if (again.inspect().message!=='AB') throw Error('message of an opened save');
+          // What stood in memory before the battle's own text is no part of it, in an opened save either.
+          [0xc3,0xc4,0xbb,0xbc,0xff].forEach((c,i)=>work.setUint8(0x2298a+i,c));
+          work.setUint32(printer,0x202298f,true);
+          const opened=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
+          if (opened.inspect().message!=='AB') throw Error('stray letters');
+          work.setUint32(printer,0x2030003,true);
           internal.setUint8(0xf9c,0);
           if (at(table.field,1,0)[0]) throw Error('walking');
           // Back from naming the partner, and from the bag or team screen to the battle.
@@ -745,14 +751,6 @@ def test_phone_layout(browser):
                   r.height>0 && node===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
               });
             }""")
-        for result in [1, 2]:
-            assert page.evaluate("""result=>{
-              scene = {field:true,group:4,map:3};
-              step(2);
-              scene.result=result;
-              step(4);
-              return el('speech').textContent;
-            }""", result).startswith("Voitit" if result == 1 else "Hävisit")
     finally:
         page.close()
 
@@ -854,7 +852,7 @@ def test_reader_tells_what_to_watch_and_follows_the_original_boxes(browser):
             rom.setUint8(4,code);
             check('instruction '+code,want);
           }
-          internal.setUint32(0x4fe0,table.action,true);
+          internal.setUint32(0x4fe0,table.actions[0],true);
           busy(1);
           check('a turn','100');
           internal.setUint32(0x30f4,table.bag,true);
@@ -904,6 +902,12 @@ def test_reader_tells_what_to_watch_and_follows_the_original_boxes(browser):
           const before=new Uint8Array(work.buffer).join();
           reader.hideBoxes();
           seen.push(gone(), new Uint8Array(work.buffer).join()===before);
+          // Two against two keeps the original's four boxes, and ours stay away.
+          work.setUint8(0x23bcc,4);
+          fill();
+          reader.hideBoxes();
+          if (gone().includes('1') || reader.box(0) || reader.box(1)) throw Error('two against two');
+          work.setUint8(0x23bcc,2);
           work.setUint8(at(1)+62,5); // not visible
           seen.push(reader.box(0));
           // Leftovers that do not fit together: nothing is hidden and there is no box of ours.
@@ -933,7 +937,7 @@ def test_places_stay_while_text_arrives(browser):
               const text = 'Tervetuloa maailmaan, jossa ihmiset ja olennot elävät rinnakkain. Epäjärjestelmällisyys kuuluu asiaan.';
               const seen = {}, wrong = [];
               const look = () => {
-                for (const node of document.querySelectorAll('#panel, #speech, #choices button, #back, #next, #combat, #arena, .fighter>div')) {
+                for (const node of document.querySelectorAll('#panel, #speech, #choices button:nth-child(-n+4), #back, #next, #combat, #arena, .fighter>div')) {
                   if (!node.offsetParent) { wrong.push('gone '+node.id); continue; }
                   const r = node.getBoundingClientRect();
                   const name = node.id || node.parentNode.id+[...node.parentNode.children].indexOf(node);
@@ -963,7 +967,7 @@ def test_places_stay_while_text_arrives(browser):
               scene = {...fight,message:'Alkaa'};
               step(3);
               talk(fight);
-              for (const prompt of ['action','moves','bag','party','use','level']) {
+              for (const prompt of ['actions','moves','yes','level']) {
                 scene = {...fight,prompt,cursor:0,potion:true,healing:true,page:6,stats:[1,2,3,4,5,6]};
                 step(4);
                 look();
@@ -1016,7 +1020,7 @@ def test_a_tap_counts_only_on_what_it_began_on(browser):
           for (let i=0; i<3; i++) { down(next); next.click(); }
           result.push(pressed());
           // Down on one choice, up on another in the same place: nothing.
-          scene = {battle:true,prompt:'action',cursor:0};
+          scene = {battle:true,prompt:'actions',cursor:0};
           step(4);
           down(first);
           scene = {battle:true,prompt:'moves',cursor:0};
@@ -1041,28 +1045,30 @@ def test_every_choice_presses_its_own_line(browser):
         setup_phone(page)
         assert page.evaluate("""() => {
           const names = ['Ilmari','Tuisku','Aarni','Kaisla'], result = {};
-          for (const [prompt,last] of [['yes',1],['gender',1],['rival',4],['pc',2],['storage',2]]) {
+          for (const [prompt,last] of [['yes',1],['gender',1],['rival',4],['menu',5],['list',5],['forget',5],['actions',3],['moves',2],['safari',3]]) {
             const words = [];
             for (let i=0; ; i++) {
               // A made-up game: the cursor follows the presses, and A takes its line.
-              scene = {field:true,message:'?',prompt,cursor:0,names};
+              scene = {field:true,message:'?',prompt,cursor:0,names,labels:['A','B','C','D','E'],pocket:null,money:null,battler:0,balls:9};
               step(4);
               const button = [...document.querySelectorAll('#panel button:not(.off)')].filter(b=>b.offsetParent)[i];
               if (!button) break;
               const label = button.textContent;
               button.click();
-              let from = keys.length, taken = false;
-              for (let n=0; n<60 && !taken; n++) {
-                step();
-                if (scene.held) scene.held--;
-                for (const key of keys.slice(from).filter(Boolean)) {
-                  if (scene.held) throw Error('pressed before the last key was seen to come up');
-                  if (key==='down') { scene.cursor++; scene.held = 3; }
-                  if (key==='up') scene.cursor--;
-                  if (key==='a') taken = true;
+              let taken = false;
+              answer = key => {
+                if (scene.held) {
+                  scene.held--;
+                  if (key) throw Error('pressed before the last key was seen to come up');
                 }
-                from = keys.length;
-              }
+                const by = {down:prompt==='actions'||prompt==='moves'||prompt==='safari' ? 2 : 1,right:1,left:-1};
+                by.up = -by.down;
+                if (by[key]) { scene = {...scene,cursor:scene.cursor+by[key],held:3}; }
+                if (key==='a') taken = true;
+                if (key==='b') { taken = true; scene.cursor = last; }
+              };
+              for (let n=0; n<60 && !taken; n++) step();
+              answer = null;
               words[scene.cursor] = label;
               scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
               step(5);
@@ -1071,8 +1077,10 @@ def test_every_choice_presses_its_own_line(browser):
             result[prompt] = words.join();
           }
           return result;
-        }""") == {"yes": "Kyllä,Ei", "gender": "Poika,Tyttö", "rival": "Oma nimi,Ilmari,Tuisku,Aarni,Kaisla",
-                  "pc": "Tavarasäilö,Posti,Sammuta", "storage": "Nosta,Talleta,Peruuta"}
+        }""") == {
+            "yes": "Kyllä,Ei", "gender": "Poika,Tyttö", "rival": "Oma nimi,Ilmari,Tuisku,Aarni,Kaisla",
+            "menu": "A,B,C,D,E,Takaisin", "list": "A,B,C,D,E,Takaisin", "forget": "A,B,C,D,E,Älä opettele", "actions": "Taistele,Laukku,Joukkue,Pakene",
+            "moves": "Loikka · 14,Tuuli · 8,Takaisin", "safari": "Heitä pallo,Syötti,Kivi,Pakene"}
     finally:
         page.close()
 
@@ -1102,8 +1110,7 @@ def test_typing_ahead_keeps_the_keyboard_still(browser):
           const pages = [['ABCDEF  GHIJKL  MNOPQRS TUVWXYZ '],['abcdefghijklmnopqrstuvwxyz      '],['0123456789!?....          ......']];
           const small = page => ({prompt:'name',page,cols:page ? 8 : 6,letters:[...pages[page][0]].filter((_,i)=>page || i%8<6)});
           scene = {...small(1),name:'',x:0,y:0};
-          const game = () => {
-            const key = keys.at(-1);
+          answer = key => {
             if (key==='right') scene.x++;
             if (key==='left') scene.x--;
             if (key==='down') scene.y++;
@@ -1114,7 +1121,7 @@ def test_typing_ahead_keeps_the_keyboard_still(browser):
             else if (key==='a') scene.name += scene.letters[scene.y*scene.cols+scene.x];
             if (key==='select') scene = {...scene,...small((scene.page+1)%3),x:0,y:0};
           };
-          const run = n => { while (n--) { const from=keys.length; step(); if (keys.length>from) game(); } };
+          const run = step;
           run(5);
           const cells = [...el('letters').children], press = c => cells.find(b=>b.textContent===c && !b.classList.contains('off')).click();
           const still = live().length;
@@ -1367,41 +1374,38 @@ def test_cartridge_states_in_both_languages(browser):
           cb(table.field);
           const s=reader.inspect();
           if (!s.free || !s.stationary || s.x!==6 || s.y!==3) throw Error('position');
-          internal.setUint8(0xf9c,1);
-          work.setUint8(0x23e8a,1);
-          if (reader.inspect().result) throw Error('forced movement');
-          internal.setUint8(0xf9c,0);
+          // A save from the trial, made where it used to end after a battle: the player walks on.
           for (const result of [1,2]) {
             work.setUint8(0x23e8a,result);
-            if (reader.inspect().result!==result || reader.inspect().free) throw Error('result');
+            if (!reader.inspect().free) throw Error('goes on after the first battle');
           }
+          work.setUint8(0x3adfa,2);
+          if (!reader.inspect().strange) throw Error('the replay is not walking');
+          work.setUint8(0x3adfa,0);
           cb(table.battle);
           work.setUint32(0x23bc8,1,true);
-          for (const prompt of ['action','moves']) {
-            internal.setUint32(0x4fe0,table[prompt],true);
+          for (const prompt of ['actions','moves']) {
+            internal.setUint32(0x4fe0,[table[prompt]].flat()[0],true);
             if (reader.inspect().prompt!==prompt) throw Error('battle');
           }
           work.setUint8(0x23ffc,9);
           if (!reader.inspect().strange) throw Error('cursor');
-          // Choices with no buttons of their own: multiple choice, grid, shop, computer and list, and ordinary battle.
-          const shift=lang==='fi' ? 16 : 0;
+          // What the phone has no buttons for waits for the original picture, and so does a menu it cannot read.
           internal.setUint8(0xf9c,1);
           internal.setUint8(0x5094,1);
-          for (const [task,waits] of [[0x0809cc99,true],[0x0809cfdd,true],[0x0809ac11,true],[0x0808c39d,true],
-              [0x080cbb29,true],[0x0809cc9b,false]]) {
-            internal.setUint32(0x5090,task+shift,true);
+          for (const [task,known] of [...table.waits.map(task=>[task,'waits']),[table.menus[0],'strange'],
+              [table.lists[0],'strange'],[table.waits[0]+2,undefined]]) {
+            internal.setUint32(0x5090,task,true);
             cb(table.field);
             const s=reader.inspect();
-            if (!!s.waits!==waits || s.prompt || s.strange) throw Error('field waits');
+            if (s.prompt || !!s.waits!==(known==='waits') || !!s.strange!==(known==='strange')) throw Error('field '+known);
           }
           internal.setUint8(0x5094,0);
           cb(table.battle);
-          for (const controller of [0x0802e439,0x0802ea11,0x0802e675]) {
-            internal.setUint32(0x4fe0,controller,true);
-            work.setUint32(0x23bc8,1,true);
-            if (!reader.inspect().waits) throw Error('battle waits');
-            work.setUint32(0x23bc8,0,true);
-            if (reader.inspect().waits) throw Error('the other side');
+          for (const [side,waits] of [[1,true],[0,false]]) { // choosing a target in a battle of two against two
+            internal.setUint32(0x4fe0,table.target,true);
+            work.setUint32(0x23bc8,side,true);
+            if (reader.inspect().waits!==waits) throw Error('target');
           }
           cb(123);
           return reader.inspect().strange;
@@ -1450,6 +1454,7 @@ def test_peer_uses_own_direction(browser):
           work.setUint32(0x36dfc,0x8000000,true);
           internal.setUint32(0x5040,16,true);
           internal.setUint32(0x5048,0x2000000,true);
+          internal.setUint32(0x5008,0x2001000,true);
           for (const i of [0,4]) rom.setUint32(i,1,true);
           for (const i of [8,16,20,76,84]) rom.setUint32(i,0x8000040,true);
           rom.setUint16(24,257,true);
@@ -1631,7 +1636,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v9/'
+    base = 'https://localhost/games/taival/v10/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1656,9 +1661,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v9/') and name in fakes:
+        if path.startswith('/games/taival/v10/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v9/'):
+        elif path.startswith('/games/taival/v10/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
@@ -1703,3 +1708,362 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
         assert last > 40 and page.evaluate('restored') == last
     finally:
         context.close()
+
+
+# A made-up cartridge: every letter is a column pattern of its own, and a window holds the words as dots.
+INVENTED = """
+  const work = new DataView(new ArrayBuffer(0x40000)), internal = new DataView(new ArrayBuffer(0x8000));
+  const rom = new DataView(new ArrayBuffer(0x1000000));
+  const reader = gameReader({ work, internal, rom },'fi'), { table } = reader;
+  const code = c => c === ' ' ? 0 : c >= 'a' && c <= 'z' ? c.charCodeAt(0)+116 : c >= 'A' && c <= 'Z' ? c.charCodeAt(0)+122 :
+    c >= '0' && c <= '9' ? c.charCodeAt(0)+113 : 0;
+  const write = (p,words) => {
+    const view = p>>>24 === 8 ? rom : work;
+    [...words].forEach((c,i) => view.setUint8((p&0xffffff)+i,code(c)));
+    view.setUint8((p&0xffffff)+words.length,255);
+  };
+  // A letter is 5 dots wide: a full column, its number in dots and a full column again.
+  const dot = (c,x,y) => y < 10 && (x === 0 || x === 4 || (x < 4 && (x === 2 ? y < 8 && c>>y&1 : 0)));
+  for (let c = 1; c < 256; c++) for (let y = 0; y < 14; y++) for (let x = 0; x < 5; x++) if (dot(c,x,y)) {
+    const at = table.font-0x8000000+64*c+32*(y>>3)+2*(y&7);
+    rom.setUint16(at,rom.getUint16(at,true) | 1<<(14-2*x),true);
+  }
+  const cb = value => internal.setUint32(0x30f4,value,true);
+  const task = (callback,data=[]) => {
+    internal.setUint32(0x5090,callback,true);
+    internal.setUint8(0x5094,1);
+    data.forEach(([at,value]) => internal.setUint16(0x5098+at,value,true));
+  };
+  internal.setUint32(0x5008,0x2010000,true);
+  internal.setUint32(0x500c,0x2018000,true);
+  internal.setUint8(0xf9c,1);
+  work.setUint32(0x18f20,0x5a5a,true); // the game hides money and counts behind this number
+  const window = 0x204b4+12*3, tiles = 0x8000;
+  const showMenu = (words,cursor) => {
+    [0,1,cursor,0,words.length-1,3,0,0,16].forEach((v,i) => work.setUint8(0x3ade4+i,v));
+    work.setUint8(window+3,16);
+    work.setUint8(window+4,2*words.length+1);
+    work.setUint32(window+8,0x2000000+tiles,true);
+    for (let i = 0; i < 32*16*(2*words.length+1); i++) work.setUint8(tiles+i,0x11);
+    const put = (x,y) => {
+      const at = tiles+32*((y>>3)*16+(x>>3))+4*(y&7)+(x>>1&3), shift = 4*(x&1);
+      work.setUint8(at,work.getUint8(at)&~(15<<shift) | 2<<shift);
+    };
+    put(2,5+cursor*16);
+    words.forEach((word,i) => [...word].forEach((letter,n) => {
+      for (let x = 0; x < 5; x++) for (let y = 0; y < 14; y++) if (dot(code(letter),x,y)) put(8+6*n+x,1+16*i+y);
+    }));
+  };
+"""
+
+
+def setup_invented(page):
+    page.goto("about:blank")
+    for name in ["addresses", "reader"]:
+        page.add_script_tag(path=GAME / (name + ".js"))
+
+
+def test_menus_are_read_in_the_games_own_words(browser):
+    page = browser.new_page()
+    try:
+        setup_invented(page)
+        assert page.evaluate("() => {" + INVENTED + """
+          cb(table.field);
+          work.setUint8(0x36e10,88+2); // the place's number
+          rom.setUint32(table.places-0x8000000+8,0x8700000,true);
+          write(0x8700000,'SUMULA');
+          task(table.startTask);
+          work.setUint32(0x370f0,table.startMenu,true);
+          const seen = [];
+          for (const [words,cursor] of [[['LAUKKU','JOUKKO','POISTU'],0],[['LAUKKU','JOUKKO','POISTU'],2],[['OSTA','MYY'],1]]) {
+            showMenu(words,cursor);
+            const s = reader.inspect();
+            seen.push([s.place,s.prompt,s.labels.join(),s.cursor]);
+          }
+          // Dots that are no letter: never a guessed button.
+          work.setUint8(tiles+32*17+8,0x23);
+          const broken = reader.inspect();
+          showMenu(['OSTA'],0);
+          work.setUint8(0x3ade6,5); // a cursor outside the menu
+          return [seen,broken,reader.inspect()];
+        }""") == [[["SUMULA", "menu", "LAUKKU,JOUKKO,POISTU", 0], ["SUMULA", "menu", "LAUKKU,JOUKKO,POISTU", 2],
+                   ["SUMULA", "menu", "OSTA,MYY", 1]], {"strange": True}, {"strange": True}]
+    finally:
+        page.close()
+
+
+def test_bag_shop_and_team_are_read(browser):
+    page = browser.new_page()
+    try:
+        setup_invented(page)
+        assert page.evaluate("() => {" + INVENTED + """
+          const names = ['Marja','Kivi'], rows = 0x20000-0x4000, found = {};
+          names.forEach((name,i) => write(0x2015000+16*i,name));
+          names.forEach((_,i) => {
+            work.setUint32(rows+8*i,0x2015000+16*i,true);
+            work.setUint32(rows+8*i+4,i+1,true);
+            rom.setUint16(table.things-0x8000000+44*(i+1)+16,100*(i+1),true);
+          });
+          work.setUint32(rows+20,0xfffffffe,true); // the row that only closes the list
+          const list = cursor => {
+            task(table.listData);
+            internal.setUint32(0x5098,0x2000000+rows,true);
+            [[12,3],[24,0],[26,cursor]].forEach(([at,v]) => internal.setUint16(0x5098+at,v,true));
+            internal.setUint32(0x5090+40,table.lists[0],true);
+            internal.setUint8(0x5094+40,1);
+          };
+          list(1);
+          for (const pocket of [0,1,2]) {
+            work.setUint16(0x3ad02,pocket,true);
+            work.setUint32(0x3988c+8*pocket,0x2016000,true);
+            [[7,0],[1,4]].forEach(([count,at]) => work.setUint16(0x16002+at,count^0x5a5a,true));
+            cb(table.bag);
+            const s = reader.inspect();
+            found['pocket'+pocket] = [s.prompt,s.pocket,s.labels.join(),s.cursor];
+          }
+          cb(table.buy);
+          work.setUint32(0x10290,3000^0x5a5a,true);
+          const shop = reader.inspect();
+          found.shop = [shop.money,shop.labels.join()];
+          internal.setUint8(0x5094+40,0);
+          task(table.amounts[0],[[16,3],[4,9]]);
+          const amount = reader.inspect();
+          found.amount = [amount.prompt,amount.count,amount.most];
+          // The bag's last thing is still remembered: the shop and the computer ask about their own.
+          work.setUint16(0x3ad30,1,true);
+          rom.setUint32(table.things-0x8000000+44+20,0x8700100,true);
+          rom.setUint32(table.things-0x8000000+88+20,0x8700200,true);
+          write(0x8700100,'vanha');
+          write(0x8700200,'kova');
+          names.forEach((name,i) => write(table.things+44*(i+1),name));
+          const about = screen => { cb(screen); return reader.inspect().message; };
+          task(table.buyAmount,[[10,2],[2,1],[4,9]]);
+          found.buying = about(table.buy);
+          work.setUint16(0x10298+4*3,2,true); // the computer's fourth line
+          task(table.amounts[0],[[10,0],[2,3],[16,1],[4,9]]);
+          found.stored = about(table.itemPc);
+          found.bag = about(table.bag);
+          found.storedMenu = table.menus.map(callback => {
+            task(callback,[[2,3]]);
+            showMenu(['OTA','POIS'],0);
+            return about(table.itemPc);
+          }).every(words => words === 'Kivi\\nkova');
+
+          work.setUint8(0x24029,6);
+          for (let i = 0; i < 6; i++) {
+            const p = 0x24284+100*i;
+            write(0x2000008+p,'Pilvi'+i);
+            work.setUint16(p+32,i+1,true);
+            [[84,5],[80,i ? 0 : 3]].forEach(([at,v]) => work.setUint8(p+at,v));
+            work.setUint16(p+86,10+i,true);
+            work.setUint16(p+88,20,true);
+          }
+          work.setUint8(0x3b0a9,4);
+          cb(table.party);
+          task(table.partyInput);
+          const team = reader.inspect();
+          found.team = [team.prompt,team.team.map(m => m.name).join(),team.cursor,team.team[0].sick,team.team[5].hp];
+          work.setUint16(0x24284+32,500,true);
+          found.unknown = reader.inspect();
+          return found;
+        }""") == {
+            "pocket0": ["list", 0, "Marja × 7,Kivi", 1], "pocket1": ["list", 1, "Marja × 7,Kivi", 1],
+            "pocket2": ["list", 2, "Marja × 7,Kivi", 1], "shop": [3000, "Marja · 100 ¥,Kivi · 200 ¥"],
+            "amount": ["amount", 3, 9], "buying": "Kivi\nkova", "stored": "Kivi\nkova", "bag": "Marja\nvanha",
+            "storedMenu": True, "team": ["party", ",".join(f"Pilvi{i}" for i in range(6)), 4, 1, 15],
+            "unknown": {"strange": True}}
+    finally:
+        page.close()
+
+
+def test_field_moves_are_forgotten_only_at_the_move_deleter(browser):
+    page = browser.new_page()
+    try:
+        setup_invented(page)
+        read = page.evaluate("() => {" + INVENTED + """
+          const p = 0x20000, moves = [15,33,57,0];
+          work.setUint32(0x3b140,0x2000000+p,true);
+          work.setUint8(p+0x3288,2);
+          cb(table.moveScreen);
+          task(table.forget);
+          [[15,'Raivaus'],[33,'Loikka'],[57,'Aalto'],[40,'Tuuli']].forEach(([id,name]) => write(table.attacks+13*id,name));
+          moves.forEach((id,i) => work.setUint16(p+0x3258+2*i,id,true));
+          return [40,0].map(added => {
+            work.setUint16(p+0x3260,added,true);
+            const s = reader.inspect();
+            return [s.prompt,s.message,s.labels];
+          });
+        }""")
+        assert read == [["forget", "Tuuli", ["", "Loikka", "", ""]], ["forget", "", ["Raivaus", "Loikka", "Aalto", ""]]]
+        setup_phone(page)
+        assert page.evaluate("""read => read.map(([prompt,message,labels]) => {
+          scene = {screen:true,prompt,message,labels,cursor:0};
+          step(5);
+          return [el('speech').textContent,live()];
+        })""", read) == [
+            ["Uusi liike: Tuuli\nMinkä vanhan liikkeen tilalle?", ["Loikka", "Älä opettele"]],
+            ["Mikä liike unohdetaan?", ["Raivaus", "Loikka", "Aalto", "Takaisin"]]]
+    finally:
+        page.close()
+
+
+def test_menu_button_bag_team_and_shop_on_the_phone(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        for width, height in [(360, 640), (360, 740), (740, 360)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("""() => {
+              const button = word => [...document.querySelectorAll('#panel button:not(.off)')]
+                .find(b=>b.offsetParent && b.textContent.startsWith(word));
+              const pressed = (words,n=40) => {
+                const from = keys.length;
+                for (const word of words) button(word).click();
+                step(n);
+                return keys.slice(from).filter(Boolean).join();
+              };
+              const seen = {};
+              scene = {field:true,group:3,map:0,actor:0,x:4,y:3,stationary:true,free:true,place:'Sumula'};
+              step(4);
+              seen.place = el('place').textContent;
+              const from = keys.length;
+              el('menu').click();
+              step(4);
+              seen.menu = keys.slice(from).filter(Boolean).join();
+              // A long pocket: the game's cursor walks to a far line, and only then takes it.
+              const labels = Array.from({length:30},(_,i)=>'Marja '+i);
+              const bag = {screen:true,prompt:'list',labels,cursor:0,pocket:0,money:null};
+              answer = key => { scene = {...scene,cursor:scene.cursor+(key==='down')-(key==='up')}; };
+              scene = bag;
+              step(4);
+              seen.pockets = [el('speech').textContent,button('Avain').textContent];
+              const last = button('Marja 29');
+              last.scrollIntoView();
+              const r = last.getBoundingClientRect(), b = el('back').getBoundingClientRect();
+              seen.reachable = r.top>=0 && r.bottom<=innerHeight && b.bottom<=innerHeight && b.height>=40 &&
+                document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===last;
+              const far = pressed(['Marja 29']);
+              seen.far = far === Array(29).fill('down').join()+',a';
+              seen.next = pressed(['Avain']);
+              // The list changes under the finger: nothing is taken.
+              answer = key => { if (key==='down') scene = {...bag,prompt:'menu',labels:['Käytä'],cursor:0}; };
+              scene = {...bag};
+              step(4);
+              seen.changed = pressed(['Marja 5']);
+              answer = null;
+              scene = {...bag,pocket:null,money:3000,labels:['Marja · 100 ¥']};
+              step(4);
+              seen.shop = el('speech').textContent;
+              scene = {screen:true,prompt:'amount',message:'Montako?',count:1,most:12};
+              answer = key => { scene = {...scene,count:scene.count+(key==='up')+10*(key==='right')}; };
+              step(4);
+              seen.amount = [pressed(['+1','+10','+1','Valitse']).split(',').filter(k=>k!=='a').join(),scene.count];
+              const team = Array.from({length:6},(_,i)=>({species:i+1,name:'Pilvi'+i,level:5,hp:9,max:18,sick:0}));
+              scene = {screen:true,prompt:'party',team,cursor:0,message:''};
+              answer = key => { scene = {...scene,cursor:scene.cursor+(key==='down')}; };
+              step(4);
+              const cards = [...document.querySelectorAll('#choices .mon')].filter(b=>b.offsetParent);
+              seen.cards = [cards.length,cards.every(c=>c.textContent.includes('9/18')),pressed(['Pilvi5'])];
+              answer = null;
+              return seen;
+            }""") == {
+                "place": "Sumula", "menu": "start", "pockets": ["Tavarat", "Avainesineet ›"], "reachable": True,
+                "far": True, "next": "right", "changed": "down", "shop": "Rahaa 3000 ¥",
+                "amount": ["up,right,up", 13], "cards": [6, True, "down,down,down,down,down,a"]}
+    finally:
+        page.close()
+
+
+def test_first_tap_after_a_slow_screen_and_the_brake_on_a_slope(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          // A slow screen opens with the last press still held: the game goes on until it has seen the key come up.
+          const team = [{species:1,name:'Pilvi',level:5,hp:9,max:18,sick:0}];
+          let slow = 3;
+          answer = () => { if (slow && !--slow) scene = {...scene,held:false}; };
+          scene = {screen:true,prompt:'party',team,cursor:0,held:true};
+          step(6);
+          el('choices').children[0].click();
+          let from = keys.length;
+          step(6);
+          const first = keys.slice(from).filter(Boolean);
+          // A bicycle rolls down a slope: a tap brakes, and the menu opens when it stands.
+          const slope = {field:true,group:3,map:0,actor:0,x:4,y:3,facing:1,free:true,stationary:false,rolling:true};
+          let braked = 0;
+          answer = key => {
+            braked = key==='b' ? braked+1 : 0;
+            if (key==='start') { scene = {field:true,prompt:'menu',labels:['Laukku'],cursor:0}; answer = null; }
+            else scene = braked>3 ? {...slope,stationary:true,rolling:false} : slope;
+          };
+          scene = slope;
+          step(4);
+          el('menu').click();
+          from = keys.length;
+          step(20);
+          return [first,[...new Set(keys.slice(from).filter(Boolean))],el('choices').children[0].textContent];
+        }""") == [["a"], ["b", "start"], "Laukku"]
+    finally:
+        page.close()
+
+
+def test_thumb_stays_down_while_a_boulder_moves(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const stick = el('stick'), r = stick.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+          stick.setPointerCapture = () => {};
+          const finger = (type,dy) => stick.dispatchEvent(new PointerEvent(type,{pointerId:1,clientX:x,clientY:y+dy}));
+          const walking = scene, leaning = () => !!stick.style.getPropertyValue('--y');
+          finger('pointerdown',0);
+          finger('pointermove',-50);
+          step(2);
+          scene = {...walking,free:false,busy:true};
+          step(5);
+          const pushing = [leaning(),stick.classList.contains('off')];
+          scene = {...walking,free:false};
+          step(2);
+          return [pushing,leaning()];
+        }""") == [[True, False], False]
+    finally:
+        page.close()
+
+
+def test_only_what_is_in_view_is_drawn_and_a_dark_cave_is_dark(browser):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / 'art.js')
+        assert page.evaluate("""() => {
+          const memory=n=>new DataView(new ArrayBuffer(n));
+          const work=memory(0x40000), internal=memory(0x8000), video=memory(0x18000), rom=memory(0x4000);
+          const canvas=document.body.appendChild(document.createElement('canvas'));
+          canvas.width=canvas.height=184;
+          const art=phoneArt({work,internal,video,rom},{},canvas), size=100;
+          work.setUint32(0x36dfc,0x8000000,true);
+          internal.setUint32(0x5040,size+15,true);
+          internal.setUint32(0x5048,0x2000000,true);
+          internal.setUint32(0x5008,0x203f000,true);
+          for (const i of [0,4]) rom.setUint32(i,size,true);
+          for (const i of [8,16,20,76,84]) rom.setUint32(i,0x8000040,true);
+          rom.setUint16(24,257,true);
+          const read=work.getUint16.bind(work), cells=new Set();
+          work.getUint16=(at,little)=>{ if (at<2*(size+15)*(size+14)) cells.add(at/2); return read(at,little); };
+          const has=(x,y)=>cells.has((y+7)*(size+15)+x+7);
+          art.draw({actor:0,point:{x:50,y:50}},1000,[]);
+          const first=[cells.size<size*size/20,has(50,50),has(45,48),has(55,55),has(80,50),has(50,90)];
+          cells.clear();
+          art.draw({actor:0,point:{x:80,y:50}},1200,[]);
+          first.push(has(80,50),has(50,50));
+          const ctx=canvas.getContext('2d'), arc=ctx.arc.bind(ctx), circles=[];
+          ctx.arc=(...a)=>{ circles.push(a.slice(0,3)); arc(...a); };
+          for (const dark of [0,1,4,8]) {
+            work.setUint8(0x3f030,dark);
+            art.draw({actor:0,point:{x:80,y:50}},1300,[]);
+          }
+          return [first,circles,[...ctx.getImageData(1,1,1,1).data]];
+        }""") == [[True, True, True, True, False, False, True, False],
+                  [[1288, 808, 72], [1288, 808, 24], [1288, 808, 24]], [0, 0, 0, 255]]
+    finally:
+        page.close()

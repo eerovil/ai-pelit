@@ -148,6 +148,13 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
   a new emulator build by running it beside the old one from the same saves and comparing the whole state; sound
   leftovers from an earlier save differ even between two copies of the same build.
+- **Read a wrapped game's menus instead of listing them** (Taival v10, #1105). Its questions, bag and shop all use the same
+  few records, so one reader for each kind covers the whole game. Words that exist only as dots are matched with the
+  game's own letters; anything that does not match goes to the original picture, never to a guessed button. Reach the
+  whole story with prepared private saves, and open every map once by a script: that found what nobody had listed (a
+  bicycle on a slope never stands still, so no button worked; "continue" replays old events that look like walking).
+- **Draw only what is in view of a large map** (Taival v10, #1105). Drawing a whole map at its edge stopped the Huawei for
+  about 0.65 s, the squares in view and three around them about 0.26 s.
 - **A character drawn ahead of a wrapped game walks a list of squares** (Taival v6, #1108). The phone moves the drawn
   character and notes each square it enters; the wrapped game walks the same list by key presses and alone decides
   events. Anything that does not match the list sends the character back to the real square. At a map edge the map's
