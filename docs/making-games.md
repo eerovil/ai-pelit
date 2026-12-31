@@ -148,6 +148,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
   a new emulator build by running it beside the old one from the same saves and comparing the whole state; sound
   leftovers from an earlier save differ even between two copies of the same build.
+- **A press for a wrapped game counts only once the game has seen the last key come up** (Taival v5, #1103). A game that
+  spends a step drawing misses a release, and the next press looks like one long hold. Read the game's own key register
+  before the next key; "Peruuta" in one menu took three taps until then.
 
 - **Save the moment it is earned.** Save the level reached and the best score as soon as they
   happen, not only at the end of a perfect run: Sormiskeitti v3 ("Ei tallennu progress"),
@@ -172,6 +175,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Design for portrait and landscape from the first version.** Every game needed a new version
   for landscape (#95). Menus and end screens fit without scrolling in both (two columns sideways),
   and turning the phone keeps the round.
+- **Buttons keep their places while text arrives** (Taival v5, #1103, Eero's wish). Make the buttons once in a card of a
+  fixed size; one that cannot be used is an empty place, not a missing button. Between two screens keep the last view
+  with nothing to press. A tap counts only if the button meant the same thing when the finger came down. Test it by
+  comparing each part's box from the first letter to the last. Never store your own data in `button.command`: the
+  browser owns that name and turns an object into an empty text.
 - **Check the small phone too.** Play at 360 × 640 (rule 4's smallest), 360 × 740 and 390 px wide,
   and sideways at 740 × 360, each size and state the request names. Long Finnish words and many
   player names must still fit (Hiihto v6's waiting line). Check full screens, not only empty ones,
