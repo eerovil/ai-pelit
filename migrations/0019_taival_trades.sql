@@ -3,6 +3,7 @@ CREATE TABLE taival_trades (
   profile TEXT NOT NULL,
   base INTEGER NOT NULL,
   original TEXT NOT NULL,
+  ticket TEXT NOT NULL,
   deadline INTEGER NOT NULL,
   outcome TEXT NOT NULL DEFAULT 'open',
   stamp TEXT,
@@ -11,6 +12,7 @@ CREATE TABLE taival_trades (
   PRIMARY KEY(trade, profile)
 );
 CREATE UNIQUE INDEX taival_active ON taival_trades(profile) WHERE outcome='open';
+CREATE INDEX taival_submitted ON taival_trades(profile) WHERE stamp IS NOT NULL;
 CREATE INDEX taival_history ON taival_trades(profile, outcome, base DESC);
 CREATE INDEX taival_expiry ON taival_trades(deadline) WHERE outcome='open';
 
@@ -26,4 +28,5 @@ BEGIN
   INSERT INTO taival_receipts SELECT profile,stamp,digest,base+1 FROM taival_trades WHERE trade=NEW.trade;
   SELECT CASE WHEN changes()<>2 THEN RAISE(ABORT,'missing receipt') END;
   UPDATE taival_trades SET outcome='committed', ciphertext=NULL WHERE trade=NEW.trade;
+  SELECT CASE WHEN changes()<>2 THEN RAISE(ABORT,'missing decision') END;
 END;

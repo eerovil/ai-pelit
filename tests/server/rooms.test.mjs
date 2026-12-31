@@ -19,6 +19,8 @@ globalThis.WebSocketPair = class {
 };
 // Node's Response refuses status 101; Cloudflare's takes it with the client end of the socket.
 globalThis.Response = class {
+  static json(value) { return new Response(JSON.stringify(value)); }
+  get ok() { return this.status>=200 && this.status<300; }
   constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.webSocket = init.webSocket; }
   async json() { return JSON.parse(this.body); }
 };
@@ -1224,3 +1226,94 @@ test('Taival refuses an acceptance with extra fields before starting preparation
   assert.deepEqual(a.sent.at(-1),['pair','end',id,0]);
   assert.ok(!a.sent.some(m => m[1]==='prepare'));
 });
+
+function tradeRecord(kind=64,item=0,edit=()=>{}) {
+  const b = Buffer.alloc(100);
+  b.fill(187,8,18);
+  b[18] = b[19] = 2;
+  b.fill(188,20,27);
+  b.writeUInt16LE(kind,32);
+  b.writeUInt16LE(item,34);
+  b[44] = b[52] = 1;
+  b[84] = 20;
+  b[85] = 255;
+  for (let i=86;i<100;i+=2) b[i] = 45;
+  edit(b);
+  let sum = 0;
+  for (let i=32;i<80;i+=2) sum += b.readUInt16LE(i);
+  b.writeUInt16LE(sum&65535,28);
+  return b.toString('base64');
+}
+
+test('Taival checks the whole record, held items and unlocks before trading',async()=>{
+  await import('../../rooms/taival.js');
+  const {inspect,preview} = TaivalTrade;
+  const evolve = (n,item,national=false)=>preview(inspect(tradeRecord(n,item),national),national);
+  assert.equal(evolve(64,0),65);
+  assert.equal(evolve(93,195),0);
+  assert.equal(evolve(95,199,true),208);
+  assert.equal(evolve(61,187,true),186);
+  assert.equal(evolve(117,201,true),230);
+  assert.equal(evolve(137,218,true),233);
+  for (const [kind,item] of [[95,199],[208,0],[252,0],[0,0],[412,0],[1,121],[1,132],[1,339]]) {
+    assert.throws(()=>evolve(kind,item));
+  }
+  for (const [p,v] of [[8,252],[26,253],[18,1],[19,6],[75,64],[44,0],[45,3],[85,0],[84,101],[86,46],[90,0]]) {
+    assert.throws(()=>inspect(tradeRecord(1,0,b=>b[p]=v),true));
+  }
+  const bad = Buffer.from(tradeRecord(),'base64');
+  bad[28]++;
+  assert.throws(()=>inspect(bad.toString('base64'),true));
+  assert.throws(()=>inspect(tradeRecord().slice(1),true));
+});
+
+for (const fault of ['none','preview','salt']) {
+  test('Taival resets approval on changes and verifies both reveals privately, fault '+fault,async t=>{
+    const {town,players:[a,b,c]} = await battleTown(t);
+    const {bindTrade,exchange} = await import('../../rooms/trading.js');
+    a.say('invite',1,'trade',1,2,1);
+    assert.equal(a.sent.at(-1)[1],'busy');
+    for (const s of [a,b]) s.say(19,2,5,4,0,0,2,2);
+    a.say('invite',2,'trade',2,2,2);
+    const pair = town.players.get(a).pair, {id,trade,seats} = pair;
+    b.say('accept',id);
+    const records = [];
+    for (const i of [0,1]) {
+      const ticket = seats[i].ticket;
+      assert.deepEqual([a,b][i].sent.at(-1),['pair','prepare',id,i,trade,ticket]);
+      const binding = {action:'bind',trade,ticket,profile:'p'+i,base:1,stamp:'s'};
+      assert.equal(bindTrade(town,{...binding,ticket:'bad'}).status,409);
+      if (i) assert.equal(bindTrade(town,{...binding,profile:'p0'}).status,409);
+      assert.ok(bindTrade(town,binding).ok);
+      await exchange(town,pair,i,['prepared',id,true]);
+      records.push([i,tradeRecord(64+i),TaivalTrade.nonce()]);
+    }
+    const offer = async i=>{
+      const hash = await TaivalTrade.commit(trade,i,...records[i]);
+      const values = TaivalTrade.inspect(records[i][1],true);
+      if (i && fault==='preview') values[2]++;
+      await exchange(town,pair,i,['offer',id,hash,values]);
+    };
+    await offer(0);
+    await offer(1);
+    const old = pair.round;
+    a.say('confirm',id,old);
+    b.say('change',id);
+    await offer(1);
+    a.say('confirm',id,old);
+    b.say('confirm',id,pair.round);
+    assert.equal(a.sent.at(-1)[1],'offers');
+    assert.ok(!JSON.stringify(a.sent).includes(records[1][1]));
+    a.say('confirm',id,pair.round);
+    assert.equal(b.sent.at(-1)[1],'reveal');
+    await exchange(town,pair,0,['record',id,pair.round,records[0]]);
+    assert.equal(b.sent.at(-1)[1],'reveal');
+    if (fault==='salt') records[1][2] = TaivalTrade.nonce();
+    await exchange(town,pair,1,['record',id,pair.round,records[1]]);
+    for (const [i,s] of [a,b].entries()) {
+      if (fault==='none') assert.deepEqual(s.sent.at(-1),['pair','incoming',id,records[1-i]]);
+      else assert.equal(s.sent.at(-1)[1],'end');
+    }
+    assert.deepEqual(c.sent,[]);
+  });
+}

@@ -191,3 +191,10 @@ header [data-icon]:before { width:17px!important; height:17px!important }
 #match button:first-of-type:not(:last-child) { border-image-source:var(--held) }
 #exitMatch { width:82px; height:44px; margin-top:-6px; font-size:15px }
 header:has(#exitMatch:not([hidden])) #place { max-width:42vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+
+#match.trade>div { max-height:94%; font-size:14px; padding:10px; gap:6px }
+#match.trade button { white-space:pre-line; line-height:1.15; padding:0 10px }
+@media (orientation:landscape) {
+  #match.trade>div { width:min(660px,94%); grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #match.trade p,#match.trade button:last-child { grid-column:1/-1 }
+}

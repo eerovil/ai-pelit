@@ -437,5 +437,5 @@ function gameReader(engine, language, side) {
     if (!id) return {};
     return { message:text(table.things+44*id,14)+'\n'+text(rom.getUint32(thing(id)+20,true),200) };
   }
-  return { inspect, fighter, box, hideBoxes, table };
+  return { text, ailment, inspect, fighter, box, hideBoxes, table };
 }

@@ -1324,10 +1324,12 @@ async function taivalSave(request, env, url) {
     const town = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
     return tradeSave(body,verifier,db,town,url.origin,digest,validSnapshot,json,fail);
   }
+  const legacy = request.headers.get('x-taival')!=='trade';
+  const accessible = legacy ? ' AND NOT EXISTS (SELECT 1 FROM taival_trades s WHERE s.profile=taival.profile AND s.stamp IS NOT NULL)' : '';
   if (Object.keys(body).length === 2) {
     if (!await allowed(0)) return fail(503,'busy');
     const row = await db.prepare(
-      'SELECT revision, stamp, ciphertext FROM taival WHERE profile=? AND verifier=? AND build=?'
+      'SELECT revision, stamp, ciphertext FROM taival WHERE profile=? AND verifier=? AND build=?'+accessible
     ).bind(profile, verifier, build).first();
     return row ? json(row) : fail(404, 'unavailable');
   }
@@ -1341,7 +1343,7 @@ async function taivalSave(request, env, url) {
       .bind(profile, verifier, build, stamp, ciphertext)
     : db.prepare(`UPDATE taival SET revision=revision+1, stamp=?1, ciphertext=?2
         WHERE profile=?3 AND verifier=?4 AND build=?5 AND revision=?6
-        AND NOT EXISTS (SELECT 1 FROM taival_receipts WHERE profile=?3 AND stamp=?1)`)
+        AND NOT EXISTS (SELECT 1 FROM taival_receipts WHERE profile=?3 AND stamp=?1)${accessible}`)
       .bind(stamp, ciphertext, profile, verifier, build, base);
   // A replay can refer to an older head. Return its receipt without advancing again.
   const [, , result] = await db.batch([

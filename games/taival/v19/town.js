@@ -42,13 +42,13 @@ function townPresence() {
         }
         const [map,poses] = message, ids = new Set();
         if (poses.length > 23) return leave();
-        for (const [id,x,y,face,name,ready=0] of map === place ? poses : []) { // the others are on a map just left
+        for (const [id,x,y,face,name,ready=0,trade=0] of map === place ? poses : []) { // the others are on a map just left
           if (!whole(id,1,Infinity) || ids.has(id) || !whole(x,-256,16384) || !whole(y,-256,16384) || !whole(face,1,5) ||
                !whole(ready,0,Infinity) || typeof name !== 'string' || name.length > 32) return leave();
           ids.add(id);
           const track = tracks.get(id)?.track ?? AiPelitSulava.track({jump:4});
           track.push(null,{x:x/16,y:y/16});
-          tracks.set(id,{track,face,name,ready});
+          tracks.set(id,{track,face,name,ready,trade});
         }
         for (const id of tracks.keys()) if (!ids.has(id)) tracks.delete(id);
         received = performance.now();
@@ -89,16 +89,16 @@ function townPresence() {
           if (socket.bufferedAmount > 1024) leave();
           else {
             published = available;
-            socket.send(JSON.stringify(presence.event ? [18,++sequence,...pose,available] : [2,++sequence,...pose]));
+            socket.send(JSON.stringify(presence.event ? [presence.trade ? 19 : 18,++sequence,...pose,available] : [2,++sequence,...pose]));
             previous = pose;
             sent = now;
           }
         }
       }
     } catch { leave(); }
-    return Array.from(tracks,([id,{track,face,name,ready}]) => {
+    return Array.from(tracks,([id,{track,face,name,ready,trade}]) => {
       const peer = { ...track.at(),face,name };
-      if (ready && available && published===available) Object.assign(peer,{ id,ready });
+      if (ready && available && published===available) Object.assign(peer,{ id,ready,...(trade===1 ? {trade:true} : {}) });
       return peer;
     });
   }

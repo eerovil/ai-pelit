@@ -18,7 +18,7 @@ export function bindTrade(town,{action,trade,ticket,profile,base,stamp}) {
     }
     if (seat.head?.profile!==profile || seat.head.base!==base || seat.head.stamp!==stamp) break;
     if (action==='bind') return Response.json(true);
-    if (action==='register' && pair.revealed) return Response.json(pair.seats.map(s=>s.head));
+    if (action==='register' && pair.revealed) return Response.json(pair.seats.map(s=>({...s.head,ticket:s.ticket})));
   }
   return new Response(null,{status:409});
 }
@@ -40,23 +40,26 @@ export async function exchange(town,pair,side,[action,id,value,data]) {
       return;
     }
     if (!pair.round) return cancel();
-    if (action==='offer' && !pair.frozen) {
+    if (action==='change' && !pair.frozen) {
+      seat.hash = seat.preview = null;
+    } else if (action==='offer' && !pair.frozen) {
       if (typeof value!=='string' || value.length!==44) return cancel();
       TaivalTrade.preview(data,seat.national && seats[1-side].national);
       seat.hash = value;
       seat.preview = data;
-      for (const s of seats) s.yes = false;
-      pair.round++;
-      both('offers',()=>[pair.round,seats.map(s=>s.preview),seats.map(s=>s.hash)]);
-      return;
-    }
-    if (action==='confirm' && !pair.frozen && seats.every(s=>s.hash)) {
-      if (value!==pair.round) return;
+    } else if (action==='confirm' && !pair.frozen) {
+      if (value!==pair.round || !seats.every(s=>s.hash)) return;
       seat.yes = true;
       if (seats.every(s=>s.yes)) {
         pair.frozen = true;
         both('reveal',()=>[pair.round]);
       }
+      return;
+    }
+    if (!pair.frozen && (action==='change' || action==='offer')) {
+      for (const s of seats) s.yes = false;
+      pair.round++;
+      both('offers',()=>[pair.round,seats.map(s=>s.preview),seats.map(s=>s.hash)]);
       return;
     }
     if (action==='record' && pair.frozen && !seat.checking) {

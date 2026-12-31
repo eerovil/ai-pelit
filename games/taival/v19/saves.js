@@ -6,19 +6,23 @@ const TaivalSaves = (() => {
   const id = () => Array.from(random(16), b => b.toString(16).padStart(2, '0')).join('');
 
   async function database() {
-    const db = await new Promise((resolve, reject) => {
-      const open = indexedDB.open('taival', 1);
+    let db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('taival');
       open.onupgradeneeded = () => open.result.createObjectStore('game');
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
       open.onblocked = () => reject(Error('blocked'));
     });
     db.onversionchange = () => db.close();
-    return (name, value) => new Promise((resolve, reject) => {
+    const store = (name, value) => new Promise((resolve, reject) => {
       const tx = db.transaction('game', value === undefined ? 'readonly' : 'readwrite');
       const store = tx.objectStore('game');
       let request;
-      if (name === 'create') {
+      if (name==='boundary') {
+        store.delete(IDBKeyRange.bound(['draft'], ['draft', []]));
+        store.put(value.profile,'profile');
+        request = store.put(value.progress,'progress');
+      } else if (name === 'create') {
         store.add(value.file, 'file');
         store.add({ revision:0 }, 'progress');
         request = store.add(value.profile, 'profile');
@@ -30,6 +34,17 @@ const TaivalSaves = (() => {
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error || Error('storage'));
     });
+    store.upgrade = async () => {
+      if (db.version>=2) return;
+      db.close();
+      db = await new Promise((resolve,reject)=>{
+        const open = indexedDB.open('taival',2);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = open.onblocked = () => reject(Error('upgrade'));
+      });
+      db.onversionchange = () => db.close();
+    };
+    return store;
   }
 
   async function create(store, file, language) {
@@ -47,7 +62,27 @@ const TaivalSaves = (() => {
         !/^[0-9a-f]{32}$/.test(profile.profile)) throw Error('profile');
     const identity = { profile: profile.profile, build };
     let progress = await store('progress');
-    if (!progress) throw Error('progress');
+    const pendingTrade = profile.trade || progress?.trade;
+    if (pendingTrade || progress?.upload || !progress || progress.floor!==profile.floor ||
+        profile.floor && (!(progress.current?.base>=profile.floor-1) || !(progress.revision>=profile.floor))) {
+      try {
+        const history = await request({action:'history'});
+        const trade = history.active || pendingTrade;
+        const decision = trade ? await request({action:'cancel',trade}) : history.latest;
+        if (decision && !['committed','cancelled'].includes(decision.outcome) || trade && !decision) throw Error();
+        const {revision,record} = await remote();
+        const floor = Math.max(profile.floor||0,(history.latest?.base+1)||0,decision?.outcome==='committed' ? decision.base+1 : 0);
+        if (revision<floor || decision && (revision<decision.base ||
+            decision.outcome==='committed' && revision===decision.base+1 && record.stamp!==decision.stamp)) throw Error();
+        if (floor) await store.upgrade();
+        progress = decision?.outcome==='cancelled' && progress?.current?.stamp===record.stamp
+          ? {...progress,trade:null,upload:null,floor,revision,current:record}
+          : {current:record,revision,floor};
+        await store('boundary',{profile:{...profile,trade:null,floor},progress});
+        profile.floor = floor;
+        profile.trade = null;
+      } catch { throw Error('waiting'); }
+    }
     if (!Number.isSafeInteger(progress.revision) || progress.revision < 0 ||
         ((progress.revision || progress.pending) && !progress.current) ||
         (progress.pending && progress.pending.base !== progress.revision) ||
@@ -90,7 +125,7 @@ const TaivalSaves = (() => {
     async function request(record) {
       const response = await fetch('/api/taival/save', {
         method:'POST', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(12000),
-        headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + token },
+        headers:{ 'X-Taival':'trade', 'Content-Type':'application/json', Authorization:'Bearer ' + token },
         body: JSON.stringify({ ...identity, ...record }),
       });
       if (!response.ok) throw Error(response.status === 409 ? 'conflict' : 'offline');
@@ -110,7 +145,13 @@ const TaivalSaves = (() => {
       notify(next.conflict ? 'conflict' : next.pending ? 'pending' : 'synced');
     }
 
-    async function sync() {
+    let uploading;
+    function sync() {
+      if (!sending) uploading = upload();
+      return uploading;
+    }
+
+    async function upload() {
       if (sending || progress.conflict || !progress.pending) return;
       sending = true;
       const pending = progress.pending;
@@ -129,7 +170,7 @@ const TaivalSaves = (() => {
       } finally {
         sending = false;
       }
-      if (progress.pending) sync();
+      if (progress.pending) await sync();
     }
 
     // Saves are numbered, so the next opening knows whether the draft is newer than the finished save.
@@ -138,21 +179,28 @@ const TaivalSaves = (() => {
       return serialize(async () => {
         const slot = progress.pending ? 'successor' : 'pending';
         const current = await seal(bytes, progress.revision + Number(!!progress.pending));
-        await commit({ ...progress, order, previous:progress.current, current, [slot]:current });
+        await commit({ ...progress, scene:false, order, previous:progress.current, current, [slot]:current });
       });
     }
 
-    function save(engine) {
-      const bytes = new Uint8Array(size), order = ++newest, draft = [order];
+    function snapshot(engine) {
+      const bytes = new Uint8Array(size);
       bytes.set(engine.freeze());
       bytes.set(engine.battery(), 0x61000);
+      return bytes;
+    }
+
+    function save(engine) {
+      const bytes = snapshot(engine), order = ++newest;
+      const draft = [progress.floor ? {order,floor:progress.floor} : order];
       // Chromium moves a value over 64 kB to a file, which a closing page does not finish.
       for (let i = 0; i < size; i += 60000) draft.push(bytes.slice(i, i+60000));
       store('draft', draft).catch(() => {}); // the save itself goes on and tells if it fails
       return finish(bytes, order).then(() => { sync(); });
     }
 
-    const [order, ...parts] = await store('draft');
+    const [first, ...parts] = await store('draft');
+    const order = progress.floor ? first?.floor===progress.floor && first.order : first;
     if (order > newest) {
       const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
       if (bytes.length === size) await finish(bytes, order);
@@ -174,16 +222,51 @@ const TaivalSaves = (() => {
         await unseal(record);
         const latest = await remote();
         if (latest.revision !== revision || latest.record.stamp !== record.stamp) throw Error('conflict');
-        await commit({ order:++newest, current:record, revision, previous:progress.current,
+        await commit({ order:++newest, current:record, revision, floor:progress.floor, previous:progress.current,
           branch:progress.conflict ? progress.current : progress.branch });
       });
     }
 
+    async function prepare(trade,ticket) {
+      await tail;
+      await sync();
+      if (sending || progress.pending || progress.conflict) throw Error('pending');
+      const {revision:base,current} = progress;
+      const {record,snapshot:frozen} = await remote();
+      if (record.base!==base-1 || record.stamp!==current.stamp) throw Error('stale');
+      const bound = {trade,ticket,base,stamp:record.stamp};
+      await request({...bound,action:'bind'});
+      return {
+        frozen,
+        async register(engine) {
+          const upload = await seal(snapshot(engine),base);
+          await unseal(upload);
+          const row = await request({...bound,action:'register'});
+          if (row.outcome!=='open' || row.base!==base) throw Error('closed');
+          return async () => {
+            await store.upgrade();
+            await store('boundary',{profile:{...profile,trade},progress:{...progress,trade,upload}});
+            let status = await request({action:'stage',trade,ticket,...upload});
+            const until = performance.now()+65000;
+            for (let delay=400;status.outcome==='open' && performance.now()<until;delay=Math.min(5000,delay*2)) {
+              await new Promise(resolve=>setTimeout(resolve,delay));
+              status = await request({action:'status',trade});
+            }
+            if (status.outcome==='committed' && status.base===base && status.stamp===upload.stamp) {
+              const floor = base+1;
+              await store('boundary',{profile:{...profile,floor},progress:{current:upload,revision:floor,floor,scene:true}});
+            }
+          };
+        },
+      };
+    }
+
+    const previous = () => progress.previous && (!progress.floor || progress.previous.base>=progress.floor-1);
     return {
-      save, sync, remote, adopt,
-      hasPrevious:!!progress.previous,
+      save, sync, remote, adopt, prepare,
+      hasPrevious:!!previous(), scene:progress.scene,
       local: () => progress.current ? unseal(progress.current) : null,
-      previous: () => progress.previous ? unseal(progress.previous) : null,
+      previous: () => previous() ? unseal(progress.previous) : null,
       status: () => progress.conflict ? 'conflict' : progress.pending ? 'pending' : progress.current ? 'synced' : 'new',
     };
   }

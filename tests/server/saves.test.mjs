@@ -122,16 +122,22 @@ test('a test player\'s saves go with it', async () => {
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM saves').get().n, 0);
 });
 
-test('Taival keeps private revisions separate and retries a lost reply once', async () => {
+function backups() {
   const env = { DB: makeD1() };
   const origin = 'https://pelit.test';
-  async function send(data, token = A+A, site = origin) {
+  async function send(data, token = A+A, site = origin, modern = false) {
     const body = JSON.stringify(data);
     const headers = { origin: site, authorization: 'Bearer ' + token, 'content-length': String(body.length) };
+    if (modern) headers['x-taival']='trade';
     const response = await handle(new Request(origin + '/api/taival/save', { method:'POST', headers, body }), env);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     return [response.status, await response.json()];
   }
+  return {env, send};
+}
+
+test('Taival keeps private revisions separate and retries a lost reply once', async () => {
+  const {env,send} = backups();
   const read = { profile:A, build:'fi-1' };
   assert.equal((await send(read))[0], 503);
   let quota = false;
@@ -173,4 +179,85 @@ test('Taival keeps private revisions separate and retries a lost reply once', as
   assert.deepEqual(await send(read), [200,{ revision:2, stamp:updated.stamp, ciphertext:next.ciphertext }]);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM taival_receipts').get().n, 2);
   assert.notEqual(env.DB.raw.prepare('SELECT verifier FROM taival').get().verifier, A+A);
+});
+
+async function trading() {
+  const {env,send} = backups(), db = env.DB.raw;
+  const seats = [A,B].map((profile,i)=>({profile,build:i?'en-1':'fi-1',base:1,stamp:C,ticket:i?A:B}));
+  let busy = false;
+  env.ROOMS = {idFromName:n=>n,get:()=>({fetch:async r=>{
+    if (busy) return new Response(null,{status:503});
+    if (r.url.endsWith('/pair')) return Response.json(seats);
+    return new Response(null,{status:204});
+  }})};
+  const ciphertext = 'q'.repeat(64);
+  const post = (i,data={},modern=true) => send({profile:seats[i].profile,build:seats[i].build,...data},
+    seats[i].profile.repeat(2),undefined,modern);
+  for (const i of [0,1]) assert.equal((await post(i,{stamp:C,ciphertext,base:0}))[0],200);
+  const register = {action:'register',trade:D};
+  for (const s of seats) assert.equal((await post(seats.indexOf(s),{...register,...s}))[1].outcome,'open');
+  const stage = (i,more={})=>post(i,{...seats[i],action:'stage',trade:D,stamp:D,ciphertext,...more});
+  const state = (i,action='status')=>post(i,{action,trade:D}).then(r=>r[1].outcome);
+  return {db,post,stage,state,ciphertext,quota:value=>busy=value};
+}
+
+test('Taival publishes once, retains receipts, refuses legacy access and never replays over later saves',async()=>{
+  const {db,post,stage,state,ciphertext,quota} = await trading();
+  assert.equal((await stage(0,{ticket:A}))[0],404);
+  assert.equal((await stage(0,{stamp:C}))[0],409);
+  quota(true);
+  assert.equal((await stage(0))[0],503);
+  quota(false);
+  assert.equal((await stage(0))[1].outcome,'open');
+  assert.equal((await stage(0,{ciphertext:'p'.repeat(64)}))[0],409);
+  assert.equal((await post(0))[1].revision,1);
+  assert.equal((await post(0,{},false))[0],404);
+  assert.equal((await post(0,{base:1,ciphertext,stamp:A},false))[0],409);
+  await Promise.all([stage(1),stage(1),stage(0)]);
+  for (const i of [0,1]) {
+    assert.equal(await state(i,'cancel'),'committed');
+    assert.equal((await post(i,{action:'history'}))[1].latest.stamp,D);
+    assert.equal((await post(i))[1].revision,2);
+    assert.equal((await post(i,{base:2,stamp:D,ciphertext}))[0],409);
+    assert.equal((await post(i,{base:2,stamp:A,ciphertext}))[0],200);
+    assert.equal((await stage(i))[1].outcome,'committed');
+    assert.equal((await post(i))[1].revision,3);
+  }
+  assert.equal(db.prepare('SELECT count(ciphertext) n FROM taival_trades').get().n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM taival_receipts').get().n,6);
+});
+
+test('Taival aborts both replacements on a failed write or a skipped row',async()=>{
+  const {db,post,stage,state} = await trading();
+  await stage(0);
+  for (const op of ['UPDATE ON taival','INSERT ON taival_receipts','UPDATE OF outcome ON taival_trades']) {
+    for (const id of [A,B]) {
+      db.exec(`CREATE TRIGGER stop BEFORE ${op} WHEN NEW.profile='${id}' BEGIN SELECT RAISE(IGNORE); END`);
+      assert.ok((await stage(1))[0]>=400);
+      for (const i of [0,1]) {
+        assert.equal(await state(i),'open');
+        assert.equal((await post(i))[1].revision,1);
+      }
+      assert.equal(db.prepare('SELECT count(*) n FROM taival_receipts').get().n,2);
+      db.exec('DROP TRIGGER stop');
+    }
+  }
+  assert.equal((await stage(1))[1].outcome,'committed');
+});
+
+test('Taival never commits a cancelled, expired or superseded pair',async()=>{
+  for (const reason of ['cancel','expired','advance','race']) {
+    const {db,post,stage,state,ciphertext} = await trading();
+    await stage(0);
+    if (reason==='cancel') await state(0,'cancel');
+    if (reason==='expired') db.exec('UPDATE taival_trades SET deadline=0');
+    if (reason==='advance') assert.equal((await post(1,{base:1,stamp:A,ciphertext}))[0],200);
+    if (reason==='race') await Promise.all([state(0,'cancel'),stage(1)]);
+    await stage(1);
+    const outcome = await state(0);
+    if (reason!=='race') assert.equal(outcome,'cancelled');
+    assert.equal(await state(1),outcome);
+    for (const i of [0,1]) assert.equal((await post(i))[1].stamp,outcome==='committed'?D:i && reason==='advance'?A:C);
+    assert.equal(db.prepare('SELECT count(ciphertext) n FROM taival_trades').get().n,0);
+  }
 });
