@@ -50,8 +50,8 @@ function freeWalk({ work, internal, rom }) {
   }
 
   // At a map edge the game takes a step before its coordinates move to the new map.
-  const crossing = () => here.x < 0 || here.y < 0 ||
-    here.x >= rom.getUint32(layout(),true) || here.y >= rom.getUint32(layout()+4,true);
+  const crossing = () => !!at && (here.x < 0 || here.y < 0 ||
+    here.x >= rom.getUint32(layout(),true) || here.y >= rom.getUint32(layout()+4,true));
 
   function goHome() {
     trail = [];
@@ -131,10 +131,11 @@ function freeWalk({ work, internal, rom }) {
       face = across > along*bias ? towards('x',aim.x) : towards('y',aim.y);
       walk();
     } else {
-      const to = end(), left = Math.hypot(to.x-at.x,to.y-at.y), share = left > PACE ? PACE/left : 1;
-      at.x += (to.x-at.x)*share;
-      at.y += (to.y-at.y)*share;
-      if (share === 1) {
+      const to = end(), left = Math.hypot(to.x-at.x,to.y-at.y);
+      if (left > PACE) {
+        at.x += (to.x-at.x)*(PACE/left);
+        at.y += (to.y-at.y)*(PACE/left);
+      } else {
         Object.assign(at,to);
         home = false;
       }
@@ -174,7 +175,6 @@ function freeWalk({ work, internal, rom }) {
     return point;
   }
 
-  return { follow, move, key, still, view,
-    behind:() => !!at && (trail.length > 1 || (trail.length === 1 && lag() > 0.75)),
-    crossing:() => !!at && crossing() };
+  return { follow, move, key, still, view, crossing,
+    behind:() => !!at && (trail.length > 1 || (trail.length === 1 && lag() > 0.75)) };
 }
