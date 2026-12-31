@@ -1,6 +1,6 @@
 # Rebuilding the browser core
 
-The site ships a precompiled GBA core. The phone owns the clock and renderer.
+The site ships a precompiled GBA core. The phone owns the clock and draws the known screens itself; a step draws the original picture only when asked (`_tick(buttons, 1)`, then `_picture()`).
 No emulator window, file system persistence, network, audio output or threads are needed.
 Use Emscripten 4.0.10, CMake 3.31.6 and Ninja in a scratch directory with bridge.c.
 

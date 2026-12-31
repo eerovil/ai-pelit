@@ -83,7 +83,6 @@ async function launch() {
         const engine = await startEngine(rom,snapshot?.battery);
         if (snapshot) engine.restore(snapshot.state);
         const reader = gameReader(engine,language);
-        reader.inspect();
         if (remote) await saves.adopt(remote);
         const art = phoneArt(engine,reader.table,el('world'));
         const checkpoint = current => {

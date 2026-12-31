@@ -58,7 +58,7 @@ def test_one_frame_and_restore(browser):
     def serve(route):
         name = route.request.url.split('/')[-1]
         if name == 'core.mjs' or name == 'core.wasm':
-            route.fulfill(path=ROOT / 'public/lib/mgba-1' / name,
+            route.fulfill(path=ROOT / 'public/lib/mgba-2' / name,
                           content_type='application/wasm' if name.endswith('wasm') else 'text/javascript')
         elif name == 'engine.js':
             route.fulfill(path=GAME / name, content_type='text/javascript')
@@ -81,8 +81,12 @@ def test_one_frame_and_restore(browser):
           for (const bad of [() => core.tick('diagonal'), () => core.restore(saved.slice(1))]) {
             try { bad(); return false; } catch (e) { if (!['key','size'].includes(e.message)) throw e; }
           }
-          return [first, next, third, core.tick(), core.battery().length];
-        }""") == [1, 2, 3, 2, 131072]
+          // Forced blank is drawn white, only by a step that asks for the picture.
+          core.picture.fill(0);
+          core.tick();
+          const blank = [core.picture[0],core.tick(null,true) && core.picture[0],core.picture.at(-1)];
+          return [first, next, third, core.battery().length, core.picture.length, ...blank];
+        }""") == [1, 2, 3, 131072, 38400, 0, 0xffffff, 0xffffff]
     finally:
         page.close()
 
@@ -184,7 +188,7 @@ def test_private_profile_never_replaced_on_conflict(browser):
 def setup_phone(page):
     page.set_content((GAME / "index.html").read_text().split("<script")[0])
     page.add_style_tag(path=GAME / "phone.css")
-    for script in ["walking", "play"]:
+    for script in ["walking", "backup", "play"]:
         page.add_script_tag(path=GAME / (script + ".js"))
     page.evaluate("""() => {
       window.el = id => document.getElementById(id);
@@ -212,9 +216,16 @@ def setup_phone(page):
           ctx.fillRect(38,25,4,8);
           return image;
         },
-        draw() {},
+        draw() { if (window.undrawable) throw Error('map'); },
       };
-      playOpening({tick:key=>keys.push(key)}, {inspect:()=>({...scene}),fighter}, art,
+      window.drawn = [];
+      const engine = {picture:new Uint32Array(240*160), tick(key,draw) {
+        keys.push(key);
+        drawn.push(draw);
+        if (window.broken) throw Error('engine');
+        if (draw) this.picture.fill(0x3366cc);
+      }};
+      playOpening(engine, {inspect:()=>({...scene}),fighter}, art,
         ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi);
       step(3);
     }""")
@@ -362,7 +373,8 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
               ...lang==='fi' ? [0x080cc155,0x08128195] : [0x080cc145,0x08128185]]) {
             if (!at(back,0,0)[0]) throw Error('transition');
           }
-          try { at(123,1,0); return false; } catch (e) { return e.message==='scene'; }
+          internal.setUint32(0x30f4,123,true);
+          return JSON.stringify(reader.inspect())==='{"strange":true}';
         })""") == [True, True]
     finally:
         page.close()
@@ -392,6 +404,163 @@ def test_phone_layout(browser):
               step(4);
               return el('speech').textContent;
             }""", result).startswith("Voitit" if result == 1 else "Hävisit")
+    finally:
+        page.close()
+
+
+def test_backup_comes_and_goes(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const shows = () => !el('backup').hidden;
+          const until = limit => { let n=0; while (!shows() && n<limit) { step(); n++; } return n; };
+          const known = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+          const check = (what,ok) => { if (!ok) throw Error(what+' '+keys.length); };
+
+          // An unlisted screen in passing does not flash the backup and keeps the last view.
+          scene = {strange:true};
+          step(28);
+          check('passing',!shows() && !el('world').hidden && el('panel').hidden);
+          scene = {...known};
+          step(3);
+          check('nothing drawn yet',!drawn.some(Boolean) && !shows());
+
+          // An unlisted screen that stays: the original picture, at normal speed, with nothing pressed.
+          scene = {strange:true,fast:true};
+          keys.length = 0;
+          step(60);
+          check('strange',shows() && el('world').hidden && el('walk').hidden && el('panel').hidden);
+          let from = keys.length;
+          step(50);
+          check('normal speed',keys.length-from<=51);
+          check('no presses',!keys.some(Boolean));
+          const dot = [...el('screen').getContext('2d').getImageData(239,159,1,1).data];
+          check('picture '+dot,dot.join()==='204,102,51,255');
+
+          // Screen changes and a choice that is not ready yet keep it; the player walking ends it.
+          scene = {fast:true};
+          step(5);
+          scene = {field:true};
+          step(5);
+          check('stays',shows());
+          scene = {...known};
+          step(2);
+          check('leaves',!shows() && !el('world').hidden && !el('walk').hidden);
+          from = drawn.length;
+          step(20);
+          check('no drawing',!drawn.slice(from).some(Boolean));
+
+          // A known wait shows it at once and a silent scene only after 600 steps without a new message.
+          scene = {field:true,message:'Hei',waits:true};
+          const quick = until(100);
+          check('quick '+quick,quick<=6);
+          scene = {prompt:'yes',cursor:0,message:'Hei'};
+          step(5);
+          check('choice',!shows() && el('choices').children.length===2);
+          scene = {field:true,message:'Yksi'};
+          step(500);
+          scene.message = 'Kaksi';
+          step(500);
+          check('talking',!shows());
+          const slow = until(200);
+          check('silent '+slow,shows() && slow>90 && slow<110);
+
+          // A place the phone cannot draw is shown the original way instead of stopping the game.
+          scene = {...known};
+          step(2);
+          undrawable = true;
+          step(2);
+          check('undrawable',shows());
+          undrawable = false;
+          step(70);
+          check('drawable',!shows());
+
+          // Leaving the page saves here too.
+          scene = {strange:true};
+          step(60);
+          const saved = checkpoints.length;
+          window.dispatchEvent(new Event('pagehide'));
+          check('saves',checkpoints.length===saved+1 && shows());
+
+          // Only a failing emulator stops the game, and nothing is saved over the last good place.
+          broken = true;
+          step();
+          check('stopped',!shows() && el('speech').textContent.includes('pysähtyi'));
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new Event('pagehide'));
+          check('not saved',checkpoints.length===saved+1);
+          return true;
+        }""")
+    finally:
+        page.close()
+
+
+def test_backup_buttons(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page)
+        page.evaluate("""() => {
+          scene = {strange:true};
+          step(60);
+          window.touch = (key,type,finger=1) => document.querySelector('[data-key='+key+']').dispatchEvent(
+            new PointerEvent(type,{pointerId:finger,bubbles:true}));
+          Element.prototype.setPointerCapture = () => {};
+          // The presses the game sees: each run of the same button.
+          window.presses = n => {
+            const from = keys.length;
+            step(n);
+            const seen = [];
+            keys.slice(from).forEach((key,i,all) => { if (key===all[i-1]) seen.at(-1)[1]++; else seen.push([key,1]); });
+            return seen.filter(([key]) => key);
+          };
+        }""")
+        for key in ["up", "down", "left", "right", "a", "b", "start", "select"]:
+            assert page.evaluate("""key => {
+              touch(key,'pointerdown');
+              touch(key,'pointerup');
+              return presses(20);
+            }""", key) == [[key, 4]]
+        assert page.evaluate("""() => {
+          const tap = key => { touch(key,'pointerdown'); touch(key,'pointerup'); };
+          tap('a');
+          tap('a');
+          const twice = presses(30);
+          touch('down','pointerdown');
+          const held = presses(50);
+          touch('down','pointercancel');
+          const released = presses(20);
+          // A new finger takes over, and the old one letting go does not end it.
+          touch('left','pointerdown',1);
+          step(10);
+          touch('a','pointerdown',2);
+          touch('left','pointerup',1);
+          const taken = presses(20);
+          window.dispatchEvent(new Event('blur'));
+          const away = presses(20);
+          // Nothing carries over to the next known screen.
+          touch('a','pointerdown',3);
+          scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+          step(2);
+          const after = presses(20);
+          scene = {strange:true};
+          step(60);
+          return [twice,held.length===1 && held[0][0]==='down' && held[0][1]>=50,released,taken.map(([key])=>key),away,after,presses(20)];
+        }""") == [[['a', 4], ['a', 4]], True, [], ['a'], [], [], []]
+        for width, height in [(360, 640), (740, 360), (360, 740)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("""() => {
+              step(2);
+              const chip = {right:70,bottom:34};
+              const nodes = [...document.querySelectorAll('#screen, #backup button')];
+              return nodes.length === 9 && nodes.every(node=>{
+                const r = node.getBoundingClientRect();
+                return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+                  (r.left>chip.right || r.top>chip.bottom) && r.width>=(node.id ? 270 : 44) && r.height>=44 &&
+                  (!node.id || Math.abs(r.width/r.height-1.5)<.02) &&
+                  node===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              });
+            }""")
     finally:
         page.close()
 
@@ -474,9 +643,29 @@ def test_cartridge_states_in_both_languages(browser):
             if (reader.inspect().prompt!==prompt) throw Error('battle');
           }
           work.setUint8(0x23ffc,9);
-          try { reader.inspect(); return false; } catch (e) { if(e.message!=='cursor') throw e; }
+          if (!reader.inspect().strange) throw Error('cursor');
+          // Choices with no buttons of their own: multiple choice, grid, shop, computer and list, and ordinary battle.
+          const shift=lang==='fi' ? 16 : 0;
+          internal.setUint8(0xf9c,1);
+          internal.setUint8(0x5094,1);
+          for (const [task,waits] of [[0x0809cc99,true],[0x0809cfdd,true],[0x0809ac11,true],[0x0808c39d,true],
+              [0x080cbb29,true],[0x0809cc9b,false]]) {
+            internal.setUint32(0x5090,task+shift,true);
+            cb(table.field);
+            const s=reader.inspect();
+            if (!!s.waits!==waits || s.prompt || s.strange) throw Error('field waits');
+          }
+          internal.setUint8(0x5094,0);
+          cb(table.battle);
+          for (const controller of [0x0802e439,0x0802ea11,0x0802e675]) {
+            internal.setUint32(0x4fe0,controller,true);
+            work.setUint32(0x23bc8,1,true);
+            if (!reader.inspect().waits) throw Error('battle waits');
+            work.setUint32(0x23bc8,0,true);
+            if (reader.inspect().waits) throw Error('the other side');
+          }
           cb(123);
-          try { reader.inspect(); return false; } catch (e) { return e.message==='scene'; }
+          return reader.inspect().strange;
         })""") == [True, True]
     finally:
         page.close()

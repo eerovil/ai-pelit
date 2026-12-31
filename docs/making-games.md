@@ -137,6 +137,7 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 
 - **Taival v1 has an owner-approved exception to rule 5** (#1096). Its file, encryption key and snapshots stay outside the linked-phone transfer in IndexedDB. Only an encrypted backup goes to the save service. Use invented data for public evidence. Check peer poses independently of the local animation, including the mirrored right-facing pose.
 - **Fast-forward and pressing are two separate flags** (Taival v2, #1098). Speed up only while the wrapped game's own text
+- **A wrapped game needs a way through screens nobody listed** (Taival v4, #1104). An unlisted or unreadable screen, or a listed one that waits with no button of ours, shows the original picture with a pad instead of an error. Set how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove a new emulator build by running it beside the old one from the same saves and comparing the whole state; sound leftovers from an earlier save differ even between two copies of the same build.
   printer is running, never because a message is on screen, and give no time credit to what follows. Play the optional
   branches privately too: in v1, naming the partner and leaving the bag or team in battle reached screens nobody had
   listed, and the game stopped for good. A timed pause inside a text is not printing: leave it alone, except in battle.
