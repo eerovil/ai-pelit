@@ -62,6 +62,10 @@ const taivalCode = {
   safari: 0x080dd5a5,
   moves: [0x0802ea11, 0x080e7989],
   target: 0x0802e675,
+  grass: 0x080db3ed,
+  tracks: 0x080dbafd,
+  impact: 0x080dcce1,
+  ripple: 0x080dcd1d,
   doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
   // Tasks that wait for a choice or a quick press the phone has no buttons for.
   waits: [0x0809cfdd, 0x0805d305, 0x08106be9, 0x080469fd],

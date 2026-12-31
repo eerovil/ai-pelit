@@ -689,6 +689,13 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
             }
           }
           internal.setUint8(0x5094,1);
+          internal.setUint32(0x5090,0x08083bd1,true);
+          if (at(table.field,0,0)[0] || !reader.inspect().moves) throw Error('healing pace');
+          if (!at(table.field,1,0)[0] || reader.inspect().moves) throw Error('healing text');
+          internal.setUint8(0x5094,0);
+          at(table.field,0,0);
+          if (reader.inspect().moves) throw Error('healing over');
+          internal.setUint8(0x5094,1);
           // Just outside, first, inside, last and just outside of the door and stair tasks.
           for (const [callback,door] of [[0x0807dd05,false],[0x0807dfbd,true],[0x0807e80d,true],
               [0x0807ec35,true],[0x0807f205,false]]) {
@@ -2156,14 +2163,87 @@ def test_only_what_is_in_view_is_drawn_and_a_dark_cave_is_dark(browser):
           cells.clear();
           art.draw({actor:0,point:{x:80,y:50}},1200,[]);
           first.push(has(80,50),has(50,50));
+          // The same square number can have new pixels. Stay still, then revisit the old view.
+          video.setUint8(0,1);
+          work.setUint16(0x371fa,31,true);
           const ctx=canvas.getContext('2d'), arc=ctx.arc.bind(ctx), circles=[];
+          for (const [now,x] of [[1400,80],[1600,50]]) {
+            art.draw({actor:0,point:{x,y:50}},now,[]);
+            first.push(ctx.getImageData(92,66,1,1).data[0]);
+          }
           ctx.arc=(...a)=>{ circles.push(a.slice(0,3)); arc(...a); };
           for (const dark of [0,1,4,8]) {
             work.setUint8(0x3f030,dark);
-            art.draw({actor:0,point:{x:80,y:50}},1300,[]);
+            art.draw({actor:0,point:{x:80,y:50}},1800,[]);
           }
           return [first,circles,[...ctx.getImageData(1,1,1,1).data]];
-        }""") == [[True, True, True, True, False, False, True, False],
+        }""") == [[True, True, True, True, False, False, True, False, 255, 255],
                   [[1288, 808, 72], [1288, 808, 24], [1288, 808, 24]], [0, 0, 0, 255]]
+    finally:
+        page.close()
+
+
+def test_map_effects_follow_feet_and_healing_machine(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'art']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        page.evaluate(WORLD)
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const {work,rom,internal}=world, video=new DataView(new ArrayBuffer(0x18000));
+          world.map(['...']);
+          world.start(0,0);
+          rom.setUint32(8,0x8000080,true);
+          rom.setUint16(24,257,true);
+          rom.setUint32(76,0x8000080,true);
+          rom.setUint32(256,2,true);
+          internal.setUint32(0x5008,0x2001000,true);
+          const canvas=document.body.appendChild(document.createElement('canvas'));
+          canvas.width=canvas.height=184;
+          const art=phoneArt({work,rom,internal,video},taivalAddresses[lang],canvas);
+          const ctx=canvas.getContext('2d'), draws=[];
+          ctx.drawImage=(image,x,y)=>{
+            if (image.width===8) draws.push([x,y,...image.getContext('2d').getImageData(0,0,1,1).data.slice(0,2)]);
+          };
+          const show=now=>{
+            draws.length=0;
+            art.draw({...world.scene(),point:{x:0.75,y:0}},now,[]);
+            return draws.filter(([x,y])=>x!==16 || y!==8);
+          };
+          const sprite=(i,code,x,y)=>{
+            const p=0x2063c+i*68;
+            work.setUint8(p+62,1);
+            work.setUint32(p+28,code,true);
+            work.setUint16(p+32,x,true);
+            work.setUint16(p+34,y,true);
+            work.setUint16(p+4,1,true);
+            return p;
+          };
+          const grass=sprite(1,lang==='fi'?0x080db3fd:0x080db3ed,120,80);
+          work.setUint8(grass+53,255);
+          for (const k of [48,50]) work.setUint16(grass+k,7,true);
+          video.setUint8(65568,1);
+          work.setUint16(0x377fa,31,true);
+          const seen=[show(0)];
+          video.setUint8(65568,2);
+          work.setUint16(0x377fc,992,true);
+          seen.push(show(20));
+          work.setUint16(grass+48,8,true);
+          seen.push(show(30)); // grass still active on the previous square
+          work.setUint8(grass+62,0);
+          seen.push(show(40));
+          const ball=sprite(2,0x080841d9,93,36);
+          seen.push(show(60));
+          work.setUint16(0x377fc,1023,true);
+          const monitor=sprite(3,0x0808424d,128,24);
+          work.setUint8(sprite(4,0x080841d9,99,36)+1,192); // invalid shape
+          seen.push(show(80));
+          work.setUint8(monitor+62,5);
+          work.setUint8(ball+62,0);
+          seen.push(show(100));
+          work.setUint8(0x2063c+4*68+62,0);
+          return seen;
+        })""") == [[[[16, 4, 255, 0]], [[16, 4, 0, 255]], [], [], [[-23, -40, 0, 255]],
+                    [[12, -52, 255, 255], [-23, -40, 255, 255]], []]] * 2
     finally:
         page.close()

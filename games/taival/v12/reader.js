@@ -305,7 +305,7 @@ function gameReader(engine, language) {
     scene.stage = cb === table.battle && !(fading() && active && !byte(0x37ee1)) &&
       !(instruction>>>24 === 8 && [0x5a,0x5b,0x67,0x6c,0xf3].includes(read(instruction)));
     const passing = !scene.free && !scene.prompt, typing = passing && printing();
-    scene.moves = !!(passing && !typing && scene.stage && active); // an animation to watch
+    scene.moves = !!(passing && !typing && ((scene.stage && active) || (scene.field && task(0x08083bd1)))); // an animation to watch
     scene.fast = scene.advance || (passing && !scene.moves &&
       (typing || scene.battle || scene.screen || fading() || !!task(...table.doors)));
     return scene;

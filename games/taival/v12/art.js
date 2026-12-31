@@ -79,7 +79,7 @@ function phoneArt(engine, table, canvas) {
     return pictures.get(id);
   }
 
-  function actor(id,face,frame = Math.min(face,3)-1) {
+  function actor(id,face,frame = Math.min(face,3)-1, palette = 0x373f8) {
     if (id >= 64) throw Error('sprite');
     const p = 0x2063c+68*id, attr = half(p+4);
     const shape = byte(p+1)>>6, size = byte(p+3)>>6;
@@ -96,16 +96,63 @@ function phoneArt(engine, table, canvas) {
     }
     return bitmap(w,h,dot => {
       for (let y=0; y<h; y+=8) for (let x=0; x<w; x+=8) {
-        block(dot,face ? rom : video,offset,work,0x373f8+32*(attr>>12),flip&1 ? w-x-8 : x,flip&2 ? h-y-8 : y,flip);
+        block(dot,face ? rom : video,offset,work,palette+32*(attr>>12),flip&1 ? w-x-8 : x,flip&2 ? h-y-8 : y,flip);
         offset += 32;
       }
     });
   }
 
+  const effectCodes = new Set([table.grass,table.tracks,table.impact,table.ripple,0x080826a9,0x080841d9,0x0808424d]);
+  // The machine uses screen coordinates. Ground effects move with the map, except our own grass.
+  function effects(scene,player,actors) {
+    const signed = p => work.getInt16(p,true);
+    // The map coordinates already name the next square during a step.
+    const remaining = p => {
+      const moved = internal.getInt32(p,true);
+      return moved-16*Math.sign(moved);
+    };
+    for (let i=0; i<64; i++) {
+      const p = 0x2063c+i*68, flags = byte(p+62);
+      if ((flags&5) !== 1) continue;
+      const code = work.getUint32(p+28,true);
+      if (!effectCodes.has(code)) continue;
+      try {
+        let x = scene.x+(signed(p+32)+signed(p+36)-120)/16;
+        let y = scene.y+(signed(p+34)+signed(p+38)-80)/16;
+        if (code === table.grass && byte(p+53) === 255) {
+          if (half(p+48) !== scene.x+7 || half(p+50) !== scene.y+7) continue;
+          x = player.x;
+          y = player.y;
+        } else if (flags&2) {
+          x += (signed(0x21bc8)+remaining(0x5060))/16;
+          y += (signed(0x21bca)+remaining(0x5064))/16;
+        }
+        // The glow changes only the display palette.
+        const image = actor(i,0,0,0x377f8);
+        // A whole clump centred on the walker would hide everything but the hat.
+        if (code === table.grass) image.getContext('2d').clearRect(0,0,image.width,image.height-8);
+        actors.push({x,y:y+(image.height/2-8)/16,image,order:code === table.tracks ? -Infinity : y});
+      } catch { /* A missing picture must not interrupt play. */ }
+    }
+  }
+
   function tile(id) {
-    if (!tiles.has(id)) {
-      const set = sets[Number(id>=640)], local = id >= 640 ? id-640 : id;
-      const base = ptr(set+12)+16*local;
+    let entry = tiles.get(id);
+    if (entry?.sample === sample) return entry;
+    const set = sets[Number(id>=640)], local = id >= 640 ? id-640 : id;
+    const base = ptr(set+12)+16*local;
+    // Water and flowers change their dots in video memory without changing the square number.
+    const words = entry?.words || new Uint32Array(64);
+    let changed = !entry;
+    for (let i=0; i<8; i++) {
+      const start = (rom.getUint16(base+2*i,true)&1023)*32;
+      for (let j=0; j<8; j++) {
+        const word = video.getUint32(start+4*j,true);
+        if (words[i*8+j] !== word) changed = true;
+        words[i*8+j] = word;
+      }
+    }
+    if (changed) {
       const layer = (rom.getUint32(ptr(set+20)+4*local,true)>>29)&3;
       const draw = (start,end) => bitmap(16,16,dot => {
         for (let i=start; i<end; i++) {
@@ -114,9 +161,11 @@ function phoneArt(engine, table, canvas) {
             (i&1)*8,(i&2)*4,part>>10,i<4);
         }
       });
-      tiles.set(id,layer === 1 ? [draw(0,8)] : [draw(0,4),draw(4,8)]);
+      entry = { words, parts:layer === 1 ? [draw(0,8)] : [draw(0,4),draw(4,8)] };
+      tiles.set(id,entry);
     }
-    return tiles.get(id);
+    entry.sample = sample;
+    return entry;
   }
 
   function position(id,x,y,now) {
@@ -174,12 +223,12 @@ function phoneArt(engine, table, canvas) {
       const brush = pattern.getContext('2d');
       for (let i=0; i<bw*bh; i++) {
         const id = rom.getUint16(border+i*2,true)&1023;
-        for (const part of tile(id)) brush.drawImage(part,i%bw*16,Math.floor(i/bw)*16);
+        for (const part of tile(id).parts) brush.drawImage(part,i%bw*16,Math.floor(i/bw)*16);
       }
       background = ctx.createPattern(pattern,'repeat');
     }
-    function paint(x,y,id) {
-      const [ground,cover] = tile(id), left = (x+7)*16, top = (y+7)*16;
+    function paint(x,y,[ground,cover]) {
+      const left = (x+7)*16, top = (y+7)*16;
       layers[0].drawImage(ground,left,top);
       layers[1].clearRect(left,top,16,16);
       if (cover) layers[1].drawImage(cover,left,top);
@@ -195,9 +244,11 @@ function phoneArt(engine, table, canvas) {
       for (let y=top; y<bottom; y++) for (let x=left; x<right; x++) {
         const index = (y+7)*(width+15)+x+7;
         const id = half(grid+2*index)&1023;
-        if (id !== 1023 && cells[index] !== id) {
-          paint(x,y,id);
-          cells[index] = id;
+        if (id === 1023) continue;
+        const entry = tile(id);
+        if (cells[index] !== entry) {
+          paint(x,y,entry.parts);
+          cells[index] = entry;
         }
       }
       sprites = [];
@@ -221,7 +272,8 @@ function phoneArt(engine, table, canvas) {
       return { ...player,image:player.face ? pose(player.face,player.frame) : image };
     });
     if (hero) for (const peer of peers) actors.push({ ...peer,image:pose(peer.face),peer:true });
-    for (const {x,y,image,peer} of actors.sort((a,b)=>a.y-b.y)) {
+    effects(scene,player,actors);
+    for (const {x,y,image,peer} of actors.sort((a,b)=>(a.order ?? a.y)-(b.order ?? b.y))) {
       const left = Math.round(x*16+8-image.width/2), foot = Math.round(y*16+16);
       if (peer) {
         ctx.fillStyle = '#42edd2';
