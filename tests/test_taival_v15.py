@@ -528,7 +528,11 @@ def setup_phone(page):
           ctx.fillRect(38,25,4,8);
           return image;
         },
-        draw(scene,now) { window.mapTime = now; if (window.undrawable) throw Error('map'); },
+        draw(scene,now) {
+          window.mapTime = now;
+          window.glide = scene.glide;
+          if (window.undrawable) throw Error('map');
+        },
       };
       window.drawn = [];
       const memory = n => new DataView(new ArrayBuffer(n));
@@ -616,6 +620,10 @@ def test_ordinary_pace_and_no_catch_up_after_a_stall(browser):
           });
           let now = 0;
           performance.now = () => now += 20;
+          scene = {field:true,moves:true};
+          run(1,20);
+          const before = glide;
+          if (run(8,20)!==8 || !(Math.abs(glide-before-8*16.742)<0.01)) throw Error('slow glide');
           const stalled = run(10,100);
           performance.now = () => now;
           return [rates.every(n => n===152 || n===153),heard.every(fast => !fast),
@@ -1732,6 +1740,11 @@ def test_peer_uses_own_direction(browser):
           art.draw({actor:0,x:0,y:0},1000,[]);
           art.draw({actor:0,x:0,y:0},1115,[]);
           art.draw({actor:0,x:0,y:0},1230,[]);
+          // At 50 steps/s the camera is still gliding after eight steps of a sixteen-step walk.
+          art.draw({actor:0,x:0,y:0,point:{x:1,y:0},glide:0},1300,[]);
+          art.draw({actor:0,x:0,y:0,glide:0},1300,[]);
+          art.draw({actor:0,x:0,y:0,glide:8*16.742},1300+8*30,[]);
+          art.draw({actor:0,x:0,y:0,glide:16*16.742},1300+16*30,[]);
           // Names above the others, as text, gone with their owner and out of a cave's light.
           const names=document.body.appendChild(document.createElement('div'));
           names.id='names';
@@ -1743,8 +1756,8 @@ def test_peer_uses_own_direction(browser):
           const labels=[seen(near,{...far,name:''}),seen(near,far)];
           work.setUint8(0x1030,3);
           labels.push(seen(near,far),seen());
-          return [pixels.slice(0,12),places.slice(0,4).map(x=>places[3]-x),labels];
-        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0],
+          return [pixels.slice(0,12),places.slice(0,8).map(x=>places[3]-x),labels];
+        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0, 16, 16, 7, 0],
               [[['<b>Äijä', 124, 59]], [['<b>Äijä', 124, 59], ['Kaukana', 188, 59]], [['<b>Äijä', 124, 59]], []]]
     finally:
         page.close()
@@ -2385,7 +2398,7 @@ def test_only_what_is_in_view_is_drawn_and_a_dark_cave_is_dark(browser):
           work.setUint16(0x371fa,31,true);
           const ctx=canvas.getContext('2d'), arc=ctx.arc.bind(ctx), circles=[];
           for (const [now,x] of [[1400,80],[1600,50]]) {
-            art.draw({actor:0,point:{x,y:50}},now,[]);
+            art.draw({actor:0,glide:1200,point:{x,y:50}},now,[]);
             first.push(ctx.getImageData(92,66,1,1).data[0]);
           }
           ctx.arc=(...a)=>{ circles.push(a.slice(0,3)); arc(...a); };

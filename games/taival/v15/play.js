@@ -203,7 +203,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     }
     walkable(!!(scene.free || scene.busy));
     if (scene.stage && !error) battlefield(); // the bag and the team leave the last picture
-    if (field && !error) art.draw({ ...scene, point },now*speed,friends);
+    if (field && !error) art.draw({ ...scene, point, glide:ticks*originalMs },now*speed,friends);
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
     const signature = JSON.stringify([prompt,scene.labels,scene.team,scene.count,scene.pocket,scene.money,scene.battler,
@@ -382,7 +382,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   // Moving the game's own cursor to what was tapped takes no time either.
   const hurry = () => !backup && (scene.fast || action?.index !== undefined);
 
-  const speed = 1.5, stepMs = 16.742/speed;
+  const originalMs = 16.742, speed = 1.5, stepMs = originalMs/speed;
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
@@ -411,7 +411,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       error = true;
     }
     try { display(now); }
-    catch { // the phone cannot draw this place: look again after a second
+    catch { // the phone cannot draw this place: look again after 60 steps
       switchBackup(true);
       forced = 60;
       advance(); // draws the picture this shows
