@@ -2810,3 +2810,61 @@ def test_link_cancel_during_checkpoint(browser, exit_reason):
         assert page.evaluate("sent") == [['accept', 8]] + ([] if exit_reason == 'lost' else [['cancel', 8]])
     finally:
         page.close()
+
+
+def test_tap_tracks_identity_and_retires_unanswered_request(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page, battle=True)
+        assert page.evaluate("""() => {
+          const main=document.querySelector('main');
+          const tap=(type,x=110)=>main.dispatchEvent(new PointerEvent('pointer'+type,{clientX:x,clientY:100}));
+          const labels=[3,9].map(id=>{
+            const label=el('names').appendChild(document.createElement('span'));
+            label.style.transform='translate(100px,80px)';
+            label.textContent='Kai';
+            label.peer={name:'Kai',id,ready:8};
+            label.height=30;
+            return label;
+          });
+          tap('down'); tap('move',130); tap('up');
+          if (!el('match').hidden) throw Error('drag');
+          tap('down');
+          labels[0].peer.ready=10;
+          labels[1].hidden=true;
+          tap('up');
+          if (!el('match').hidden) throw Error('old walker');
+          labels[1].hidden=false;
+          tap('down'); tap('up');
+          const buttons=el('match').querySelectorAll('button');
+          if (buttons.length!==3) throw Error('overlap');
+          buttons[1].click();
+          el('match').querySelector('button').click();
+          presence.event('waiting',42,'Kai',1);
+          presence.event('prepare',42,0);
+          return [sent,checkpoints];
+        }""") == [[['invite', 1, 'battle', 7, 9, 8], ['withdraw', 1]], []]
+    finally:
+        page.close()
+
+
+def test_link_leave_while_waiting_does_not_count_as_a_win(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page, battle=True)
+        page.evaluate("""() => {
+          presence.event('invite',6,'Kai',7);
+          el('match').querySelector('button').click();
+          presence.event('prepare',6,1);
+        }""")
+        page.evaluate("""() => {
+          presence.event('start',6);
+          step(120,1000);
+          el('exitMatch').click();
+          presence.event('end',6,2);
+        }""")
+        assert page.evaluate('sent.at(-1)') == ['cancel', 6]
+        assert page.get_by_text('Ottelu peruttu').is_visible()
+        assert page.evaluate('checkpoints') == ['walk']
+    finally:
+        page.close()

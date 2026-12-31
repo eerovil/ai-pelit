@@ -80,7 +80,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     }).map(label => label.peer);
   }
   main.onpointerdown = event => {
-    if (event.target===main) tap = { id:event.pointerId,x:event.clientX,y:event.clientY,peers:under(event) };
+    if (event.target===main) tap = { id:event.pointerId,x:event.clientX,y:event.clientY,peers:under(event).map(({id,ready})=>({id,ready})) };
   };
   main.onpointermove = event => {
     if (tap?.id===event.pointerId && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>10) tap = null;
