@@ -142,7 +142,7 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   listed, and the game stopped for good. A timed pause inside a text is not printing: leave it alone, except in battle.
   v3 (#1100) also hurries battle waits, fades, doors and the listed screen changes, never a scene where the player
   walks or characters walk by themselves. Measure real play first: count steps by screen and running task, so the slow
-  parts are named and not guessed. Keep the flash of a hit in real time, or nobody sees it.
+  parts are named and not guessed. Keep what one should see at a pace one can see (v9: 1.5 times).
 - **A wrapped game needs a way through screens nobody listed** (Taival v4, #1104). An unlisted or unreadable screen,
   or a listed one that waits with no button of ours, shows the original picture with a pad instead of an error. Set
   how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
@@ -153,6 +153,12 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   events. Anything that does not match the list sends the character back to the real square. At a map edge the map's
   number may change one step before the coordinates: take the shift from the coordinates, never from the number. The
   Huawei runs about 53 of its steps a second, so a way of walking that needs more steps is slower there.
+- **A wrapped game's own picture can sit inside our screen** (Taival v9, #1115, Eero's choice: its real animations, none of
+  its menus). Cut its text box off the bottom of the picture. Hide its other boxes in the drawing list it makes anew
+  on every step, never in its own records, and draw ours only while its own are up. Stop copying the picture while it draws a list or
+  a question. Watch at 1.5 times its pace what moves without text, and hurry the rest. Let our health number follow its
+  bar: its stored number changes only after the bar has stopped. The Huawei draws about 48 steps a second, so measure
+  a whole turn there (10-13 s).
 - **A press for a wrapped game counts only once the game has seen the last key come up** (Taival v5, #1103). A game that
   spends a step drawing misses a release, and the next press looks like one long hold. Read the game's own key register
   before the next key; "Peruuta" in one menu took three taps until then.
