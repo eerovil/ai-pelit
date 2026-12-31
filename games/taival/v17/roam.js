@@ -10,7 +10,7 @@ function freeWalk({ work, internal, rom }) {
   const keys = [null,'down','up','left','right'];
   const dx = [0,0,0,-1,1], dy = [0,1,-1,0,0], opposite = [0,2,1,4,3];
   const edges = [[],[0x33,0x36,0x37],[0x32,0x34,0x35],[0x31,0x35,0x37],[0x30,0x34,0x36]];
-  let scene, here, past, at = null, trail, home, aim, face, pushing, stride, waited;
+  let scene, here, past, land, at = null, trail, home, aim, face, pushing, stride, waited;
 
   const half = p => work.getInt16(p,true);
   const pointer = p => rom.getUint32(p,true)-0x8000000;
@@ -49,9 +49,9 @@ function freeWalk({ work, internal, rom }) {
     } catch { return false; }
   }
 
-  // At a map edge the game takes a step before its coordinates move to the new map.
+  // At a map edge the game takes a step, and may already name the new map, before its coordinates move there.
   const crossing = () => !!at && (here.x < 0 || here.y < 0 ||
-    here.x >= rom.getUint32(layout(),true) || here.y >= rom.getUint32(layout()+4,true));
+    here.x >= rom.getUint32(land,true) || here.y >= rom.getUint32(land+4,true));
 
   function goHome() {
     trail = [];
@@ -68,6 +68,7 @@ function freeWalk({ work, internal, rom }) {
     const before = { x:half(p+20)-7, y:half(p+22)-7 };
     if (!at) {
       at = { ...now };
+      land = layout();
       trail = [];
       home = pushing = false;
       face = scene.facing;
@@ -75,6 +76,7 @@ function freeWalk({ work, internal, rom }) {
     } else {
       const x = before.x-past.x, y = before.y-past.y;
       if (Math.max(Math.abs(x),Math.abs(y)) > 2) {
+        land = layout();
         for (const point of [at,here,...trail]) {
           point.x += x;
           point.y += y;

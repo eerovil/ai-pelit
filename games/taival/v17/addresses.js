@@ -105,6 +105,7 @@ const taivalAddresses = {
     frame: 0x08470d6c,
     frameColors: 0x0847190c,
     songs: 0x084a32cc,
+    maps: 0x083526a8,
   },
   fi: {
     ...Object.fromEntries(Object.entries(taivalCode).map(([name,value]) => [name,taivalFinnish(value)])),
@@ -119,5 +120,6 @@ const taivalAddresses = {
     frame: 0x0846f6fc,
     frameColors: 0x0847029c,
     songs: 0x084a12a8,
+    maps: 0x08350bb8,
   },
 };

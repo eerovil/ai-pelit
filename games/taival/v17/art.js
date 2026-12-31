@@ -7,9 +7,10 @@ function phoneArt(engine, table, canvas) {
   const half = p => work.getUint16(p,true);
   const ptr = p => rom.getUint32(p,true)-0x8000000;
   const beside = matchMedia('(orientation:landscape) and (max-height:520px)'); // the card is beside the player, not below
-  const pictures = new Map(), tiles = new Map(), tracks = new Map();
+  const pictures = new Map(), tiles = new Map(), tracks = new Map(), sheets = new Map();
   const labels = [];
-  let cells, layers, background, sample = 0, sprites = [], layout, width, height, sets, border, bw, bh;
+  let cells, layers, cols, rows, sample = 0, sampled, sprites = [], here, areas = [];
+  const origin = { x:0, y:0 }; // the present area's corner on the drawn ground, which stays when the area changes
 
   function unpack(start, length) {
     const data = new DataView(new ArrayBuffer(length));
@@ -136,18 +137,72 @@ function phoneArt(engine, table, canvas) {
     }
   }
 
-  function tile(id) {
-    let entry = tiles.get(id);
+  function area(layout, joins) {
+    const [width,height,border,squares,main,second] = Array.from({ length:6 },(_,i) => i < 2 ? rom.getUint32(layout+4*i,true) : ptr(layout+4*i));
+    return { layout, joins, width, height, border, squares, main, second, x:0, y:0,
+      bw:rom.getUint8(layout+24), bh:rom.getUint8(layout+25) };
+  }
+
+  // The areas a screen can reach from the present one. One that cannot be read is left out.
+  function surround() {
+    areas = [here];
+    for (const from of areas) {
+      let count = 0;
+      try { count = Math.min(16,rom.getUint32(from.joins,true)); } catch { /* no neighbours */ }
+      for (let i=0; i<count; i++) try {
+        const p = ptr(from.joins+4)+12*i, way = rom.getUint8(p), aside = rom.getInt32(p+4,true);
+        const header = ptr(ptr(table.maps-0x8000000+4*rom.getUint8(p+8))+4*rom.getUint8(p+9));
+        const next = area(ptr(header),rom.getUint32(header+12,true)-0x8000000), { width, height, second } = next;
+        next.x = from.x+[NaN,aside,aside,-width,from.width][way];
+        next.y = from.y+[NaN,from.height,-height,aside,aside][way];
+        const near = Math.max(next.x-here.width,-next.x-width,next.y-here.height,-next.y-height) < 32;
+        if (!near || !width || !height || !next.bw || !next.bh || next.main !== here.main || areas.some(a => a.layout === next.layout)) continue;
+        // Reading the last ones now finds a broken address here and not in the middle of a picture.
+        rom.getUint16(next.squares+2*width*height-2);
+        rom.getUint16(next.border+2*next.bw*next.bh-2);
+        for (const end of [ptr(second+8)+32*13,ptr(second+12)+16*384,ptr(second+20)+4*384]) rom.getUint8(end-1);
+        if (second !== here.second && !sheets.has(second)) {
+          const start = ptr(second+4), sheet = new Uint8Array(12288);
+          sheet.set(new Uint8Array(unpack(start,Math.min(sheet.length,rom.getUint32(start,true)>>>8)).buffer));
+          sheets.set(second,new DataView(sheet.buffer));
+        }
+        areas.push(next);
+      } catch { /* drawn as border */ }
+    }
+    areas.sort((a,b) => a.layout-b.layout); // the same order from every area, so that a border between two stays the same
+  }
+
+  const wrap = (n,size) => (n%size+size)%size;
+
+  // The present area comes from the running game and the others from the file. Past them all is the nearest one's border.
+  function square(x, y) {
+    const gap = a => Math.max(0,a.x-x,x-a.x-a.width+1,a.y-y,y-a.y-a.height+1);
+    let from = gap(here) ? areas.reduce((a,b) => gap(b) < gap(a) ? b : a) : here, id = 1023;
+    if (from !== here && !gap(from)) id = rom.getUint16(from.squares+2*((y-from.y)*from.width+x-from.x),true)&1023;
+    else if (x >= -7 && y >= -7 && x < here.width+8 && y < here.height+7) {
+      id = half(internal.getUint32(0x5048,true)-0x2000000+2*((y+7)*(here.width+15)+x+7))&1023;
+      if (id !== 1023) from = here; // the game's own strip of a neighbour that was left out
+    }
+    if (id === 1023) id = rom.getUint16(from.border+2*(wrap(y-from.y,from.bh)*from.bw+wrap(x-from.x,from.bw)),true)&1023;
+    return tile(id,from.second);
+  }
+
+  function tile(id, second) {
+    const key = id < 640 ? id : second*1024+id;
+    let entry = tiles.get(key);
     if (entry?.sample === sample) return entry;
-    const set = sets[Number(id>=640)], local = id >= 640 ? id-640 : id;
+    const set = id < 640 ? here.main : second, local = id%640;
+    // Another area's second picture set is not in the running game's memory.
+    const sheet = id >= 640 && second !== here.second && sheets.get(second);
+    const dots = n => sheet && n >= 640 ? [sheet,(n-640)*32] : [video,n*32];
     const base = ptr(set+12)+16*local;
     // Water and flowers change their dots in video memory without changing the square number.
     const words = entry?.words || new Uint32Array(64);
     let changed = !entry;
     for (let i=0; i<8; i++) {
-      const start = (rom.getUint16(base+2*i,true)&1023)*32;
+      const [source,start] = dots(rom.getUint16(base+2*i,true)&1023);
       for (let j=0; j<8; j++) {
-        const word = video.getUint32(start+4*j,true);
+        const word = source.getUint32(start+4*j,true);
         if (words[i*8+j] !== word) changed = true;
         words[i*8+j] = word;
       }
@@ -156,13 +211,13 @@ function phoneArt(engine, table, canvas) {
       const layer = (rom.getUint32(ptr(set+20)+4*local,true)>>29)&3;
       const draw = (start,end) => bitmap(16,16,dot => {
         for (let i=start; i<end; i++) {
-          const part = rom.getUint16(base+2*i,true);
-          block(dot,video,(part&1023)*32,work,0x371f8+32*(part>>12),
-            (i&1)*8,(i&2)*4,part>>10,i<4);
+          const part = rom.getUint16(base+2*i,true), palette = part>>12;
+          const colors = sheet && palette > 6 ? [rom,ptr(second+8)+32*palette] : [work,0x371f8+32*palette];
+          block(dot,...dots(part&1023),...colors,(i&1)*8,(i&2)*4,part>>10,i<4);
         }
       });
       entry = { words, parts:layer === 1 ? [draw(0,8)] : [draw(0,4),draw(4,8)] };
-      tiles.set(id,entry);
+      tiles.set(key,entry);
     }
     entry.sample = sample;
     return entry;
@@ -181,24 +236,25 @@ function phoneArt(engine, table, canvas) {
   function draw(scene, now, peers) {
     const glide = scene.glide ?? now;
     const next = work.getUint32(0x36dfc,true)-0x8000000;
-    if (layout !== next) {
-      layout = next;
-      width = rom.getUint32(layout,true);
-      height = rom.getUint32(layout+4,true);
-      sets = [ptr(layout+16),ptr(layout+20)];
-      border = ptr(layout+8);
-      bw = rom.getUint8(layout+24);
-      bh = rom.getUint8(layout+25);
-      cells = new Array((width+15)*(height+14));
-      layers = null;
-      sample = 0;
-      tiles.clear();
+    const entered = here?.layout !== next;
+    if (entered) {
+      const joined = areas.find(a => a.layout === next);
+      here = area(next,work.getUint32(0x36e08,true)-0x8000000);
+      surround();
       tracks.clear();
+      if (joined) {
+        origin.x += joined.x;
+        origin.y += joined.y;
+        for (const [key,entry] of tiles) if (entry.sample !== sample) tiles.delete(key);
+        sample = now+100; // the game may still be loading the new area's pictures
+      } else {
+        tiles.clear();
+        sampled = null;
+      }
     }
-    const grid = internal.getUint32(0x5048,true)-0x2000000;
-    if (internal.getUint32(0x5040,true) !== width+15 || !bw || !bh) throw Error('map');
+    if (internal.getUint32(0x5040,true) !== here.width+15 || !here.bw || !here.bh) throw Error('map');
     const ratio = Math.max(1,Math.min(canvas.clientWidth,canvas.clientHeight)/184);
-    const w = Math.ceil(canvas.clientWidth/ratio), h = Math.ceil(canvas.clientHeight/ratio);
+    const [w,h] = [canvas.clientWidth,canvas.clientHeight].map(n => Math.ceil(n/ratio-1e-9)); // a rounding error would show seams
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
@@ -211,47 +267,37 @@ function phoneArt(engine, table, canvas) {
     const [across,down] = beside.matches ? [0.27,0.5] : [0.5,0.36]; // where on the screen the player stands
     ctx.setTransform(scale,0,0,scale,Math.round(w*across-(player.x*16+8)*scale),
       Math.round(h*down-(player.y*16+8)*scale));
-    if (!layers) {
+    const wide = Math.ceil(w/scale/16)+7, high = Math.ceil(h/scale/16)+7;
+    if (cols !== wide || rows !== high) {
+      cols = wide;
+      rows = high;
+      cells = [];
+      sampled = null;
       layers = [0,1].map(() => {
         const surface = document.createElement('canvas');
-        surface.width = (width+15)*16;
-        surface.height = (height+14)*16;
+        surface.width = cols*16;
+        surface.height = rows*16;
         return surface.getContext('2d',{willReadFrequently:true});
       });
-      const pattern = document.createElement('canvas');
-      pattern.width = bw*16;
-      pattern.height = bh*16;
-      const brush = pattern.getContext('2d');
-      for (let i=0; i<bw*bh; i++) {
-        const id = rom.getUint16(border+i*2,true)&1023;
-        for (const part of tile(id).parts) brush.drawImage(part,i%bw*16,Math.floor(i/bw)*16);
-      }
-      background = ctx.createPattern(pattern,'repeat');
     }
-    function paint(x,y,[ground,cover]) {
-      const left = (x+7)*16, top = (y+7)*16;
-      layers[0].drawImage(ground,left,top);
-      layers[1].clearRect(left,top,16,16);
-      if (cover) layers[1].drawImage(cover,left,top);
-    }
-    if (now >= sample) {
+    const spot = { x:player.x+origin.x, y:player.y+origin.y };
+    const left = Math.floor(spot.x-across*w/scale/16), top = Math.floor(spot.y-down*h/scale/16);
+    const refresh = now >= sample || !sampled || Math.max(Math.abs(spot.x-sampled.x),Math.abs(spot.y-sampled.y)) > 2;
+    if (refresh) {
       sample = now+100;
-      // Only what is in view and a little around it: a whole large map at once stops a phone for a second.
-      const reach = (at,share,size,limit) => {
-        const first = Math.floor(at-share*size/scale/16)-3;
-        return [Math.max(-7,first),Math.min(limit,first+Math.ceil(size/scale/16)+7)];
-      };
-      const [left,right] = reach(player.x,across,w,width+8), [top,bottom] = reach(player.y,down,h,height+7);
-      for (let y=top; y<bottom; y++) for (let x=left; x<right; x++) {
-        const index = (y+7)*(width+15)+x+7;
-        const id = half(grid+2*index)&1023;
-        if (id === 1023) continue;
-        const entry = tile(id);
-        if (cells[index] !== entry) {
-          paint(x,y,entry.parts);
-          cells[index] = entry;
+      sampled = spot;
+      // Only what is in view and three squares around it. The ground wraps around: a square keeps its place while in view.
+      for (let y=top-3; y<top-3+rows; y++) for (let x=left-3; x<left-3+cols; x++) {
+        const entry = square(x-origin.x,y-origin.y), column = wrap(x,cols), row = wrap(y,rows);
+        if (cells[row*cols+column] === entry) continue;
+        cells[row*cols+column] = entry;
+        for (const [i,layer] of layers.entries()) {
+          layer.clearRect(column*16,row*16,16,16);
+          if (entry.parts[i]) layer.drawImage(entry.parts[i],column*16,row*16);
         }
       }
+    }
+    if (refresh || entered) {
       sprites = [];
       for (let i=0; i<16; i++) {
         const p = 0x36e38+i*36;
@@ -262,9 +308,12 @@ function phoneArt(engine, table, canvas) {
         sprites.push({ i, image:actor(byte(p+4)) });
       }
     }
-    ctx.fillStyle = background;
-    ctx.fillRect(-w,-h,width*16+2*w,height*16+2*h);
-    ctx.drawImage(layers[0].canvas,-112,-112);
+    const lay = ({ canvas }) => {
+      for (const y of [0,rows]) for (const x of [0,cols]) {
+        ctx.drawImage(canvas,(left-wrap(left,cols)+x-origin.x)*16,(top-wrap(top,rows)+y-origin.y)*16);
+      }
+    };
+    lay(layers[0]);
     const hero = sprites.find(a => a.i === scene.actor);
     const pose = (face,frame) => (hero.poses ??= {})[face+'/'+frame] ??= actor(byte(0x36e38+36*hero.i+4),face,frame);
     const actors = sprites.map(sprite => {
@@ -284,14 +333,14 @@ function phoneArt(engine, table, canvas) {
       ctx.drawImage(image,left,foot-image.height);
       ctx.globalAlpha = 1;
     }
-    ctx.drawImage(layers[1].canvas,-112,-112);
+    lay(layers[1]);
     // A dark cave shows only this many dots around the player until a move lights it.
     const dark = byte(internal.getUint32(0x5008,true)-0x2000000+0x30);
     const light = dark ? [72,56,40][dark-1] ?? 24 : Infinity;
     if (dark) {
       ctx.fillStyle = '#000';
       ctx.beginPath();
-      ctx.rect(-w,-h,width*16+2*w,height*16+2*h);
+      ctx.rect(player.x*16-w,player.y*16-h,2*w,2*h);
       ctx.arc(player.x*16+8,player.y*16+8,light,0,2*Math.PI);
       ctx.fill('evenodd');
     }
