@@ -547,7 +547,8 @@ def setup_phone(page):
         .filter(b=>getComputedStyle(b).display!=='none' && b.offsetParent).map(b=>b.textContent);
       window.hidden = [];
       window.box = fighter;
-      playOpening(engine, {inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)}, art,
+      window.reader = {inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)};
+      playOpening(engine, reader, art,
         ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
       step(3);
     }""")
@@ -796,12 +797,26 @@ def test_battle_picture_is_the_originals_own_without_its_boxes(browser):
           step(10);
           hidden.length = 0;
           seen.backup = [el('backup').hidden,run(200),hidden.length,dots('screen',239,159)];
+          // Once it closes at a prompt, one step without a key draws the picture without the original's boxes.
+          let bare = false;
+          reader.hideBoxes = () => { bare = true; };
+          engine.tick = (key,draw) => { keys.push(key); if (draw) engine.picture.fill(bare ? 0x0000ff : 0x00ff00); bare = false; };
+          seen.closed = ['continue','action'].map(prompt => {
+            scene = {battle:true,stage:true,waits:true};
+            step(10);
+            const open = !el('backup').hidden;
+            scene = {battle:true,stage:true,prompt,cursor:0};
+            step(10);
+            const from = keys.length;
+            step(300);
+            return [open,el('backup').hidden,dots('arena',0,0)[0],keys.length-from,keys.at(-1)];
+          });
           const near = (n,want) => Math.abs(n-want) < 4;
           return {...seen,pace:near(seen.pace,304.6),normal:near(seen.normal,203.1),
             backup:seen.backup.map((x,i) => i === 1 ? near(x,203.1) : x)};
         }""") == {'red': [[255, 0, 0, 255], [255, 0, 0, 255], 'rgb(255, 0, 0)'], 'pace': True, 'watched': True,
                   'normal': True, 'one': 1, 'still': [[255, 0, 0, 255], 2, 0],
-                  'backup': [False, True, 0, [0, 255, 0, 255]]}
+                  'backup': [False, True, 0, [0, 255, 0, 255]], 'closed': [[True, True, 255, 0, None]] * 2}
     finally:
         page.close()
 

@@ -6,7 +6,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const cells = Array.from({ length:32 },() => el('letters').appendChild(document.createElement('button')));
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
   const controls = backupControls(engine), roam = freeWalk(engine);
-  let backup = false, quiet = 0, forced = 0, seen;
+  let backup = false, redraw = false, quiet = 0, forced = 0, seen;
   let idle = 0, release = false, stable = 0;
   let queue = [], viewed = false, card = false;
   const stick = walkingStick(el('stick'), () => {
@@ -289,6 +289,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   function switchBackup(on) {
     backup = on;
+    redraw = !on;
     quiet = 0;
     cancel();
   }
@@ -313,7 +314,11 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       if (++idle >= 299) return false;
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) {
-      if (!queue.length) return false;
+      if (!queue.length) {
+        if (!redraw) return false;
+        redraw = false; // one step more, as the original view's last picture has the original's boxes in it
+        return null;
+      }
       action = queue.shift();
     }
     if (release) {
