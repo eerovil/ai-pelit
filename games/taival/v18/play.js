@@ -6,14 +6,16 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const buttons = (parent,length) => Array.from({ length },() => el(parent).appendChild(document.createElement('button')));
   const slots = buttons('choices',64), cells = buttons('letters',32);
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
-  const controls = backupControls(engine), roam = freeWalk(engine);
+  const home = {engine,reader}, screen = { get picture() { return engine.picture; } };
+  let link, side, peers;
+  const controls = backupControls(screen), roam = freeWalk(engine);
   let asking, backup = false, redraw = false, quiet = 0, forced = 0, seen;
   let idle = 0, release = false, stable = 0;
   let queue = [], viewed = false, card = false;
   const stick = walkingStick(el('stick'), () => {
     idle = 0;
     if (scene.free) action = null; // walking on drops a Tutki that still waits for the character to stop
-    return scene.free && !error;
+    return scene.free && !error && !match?.paused;
   }, () => { idle = 0; });
 
   function cancel() {
@@ -26,12 +28,28 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     shown = null;
   }
 
+  function switchGame(next,seat=0) {
+    cancel();
+    link = next;
+    side = seat;
+    ({engine,reader} = next || home);
+    scene = reader.inspect();
+    backup = release = redraw = braking = false;
+    quiet = stable = forced = idle = 0;
+    speech.textContent = '';
+    sound(false,engine);
+  }
+  const match = presence.send && friendBattles(engine,presence,t,checkpoint,switchGame,() =>
+    !link && !error && !backup && scene.free && scene.stationary && !scene.held && !scene.passing &&
+    !scene.prompt && !action && !release && !queue.length && roam.still() && !stick.active);
+
   function save() {
-    if (!error) checkpoint(engine);
+    if (!error && !link && !match?.paused) checkpoint(home.engine);
   }
 
   let left = false;
   function leave() {
+    match?.stop();
     cancel();
     if (!left) save();
     left = true;
@@ -46,7 +64,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   el('save').onclick = save;
   for (const [id,key] of [['talk','a'],['menu','start']]) el(id).onclick = () => {
-    if (!error && !document.hidden && scene.free && !action) {
+    if (!match?.paused && !error && !document.hidden && scene.free && !action) {
       idle = 0;
       stick.reset();
       action = { prompt:undefined, key, attempts:0 };
@@ -148,14 +166,14 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const ailment = sick => sick ? ' · '+t(['Unessa','Myrkytetty','Palovamma','Jäässä','Halvaus'],
     ['Asleep','Poisoned','Burned','Frozen','Paralysed'])[sick-1] : '';
 
-  const drawBattle = originalPicture(engine,el('arena'));
+  const drawBattle = originalPicture(screen,el('arena'));
   function battlefield() {
     drawBattle();
     combat.classList.toggle('whole',!!scene.whole);
     const sky = engine.picture[0];
     combat.style.backgroundColor = `rgb(${sky&255} ${sky>>8&255} ${sky>>16&255})`; // the picture's sky goes on above it
-    fighter('hero',0);
-    fighter('enemy',1);
+    fighter('hero',side || 0);
+    fighter('enemy',side ? 0 : 1);
   }
 
   function fighter(id, i) {
@@ -179,7 +197,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   function display(now) {
     const { field, battle, prompt:asked, message } = scene;
-    const point = roam.view(), friends = presence(scene,point);
+    const point = roam.view(), friends = peers || presence(scene,point);
     // Between two screens the last view stays, with nothing to press.
     if (viewed && !backup && !error && !(field || battle || asked || message || scene.picture || scene.advance)) {
       walkable(false);
@@ -210,13 +228,14 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       field,battle,scene.place,scene.picture,message,scene.name,scene.page,error,busy(),card]);
     if (signature === shown) return;
     shown = signature;
-    el('place').textContent = battle ? t('Ottelu','Battle') :
+    el('place').textContent = link ? match.name : battle ? t('Ottelu','Battle') :
       scene.place || 'Taival';
     el('portrait').replaceChildren(...scene.picture && !error ? [art.creature(scene.picture)] : []);
     panel.classList.toggle('naming',prompt === 'name');
     const { text, ...buttons } = view(prompt);
     if (!card) speech.textContent = '';
     else if (text || message) speech.textContent = text || message;
+    else if (link) speech.textContent = t('Odotetaan…','Waiting…');
     else if (!speech.textContent && !battle) speech.textContent = t('Matka alkaa…','The journey begins…');
     // The screens of the game's own menus and long questions get a taller card.
     panel.classList.toggle('tall',!error && !!(scene.screen || scene.labels?.length > 4));
@@ -269,8 +288,8 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
           .map((label,i) => label+' '+scene.stats[start+i]).join(' · ') };
       }
       case 'actions': return {
-        text:(scene.pairs ? reader.fighter(scene.battler).name+' · ' : '')+t('Mitä teet?','What will you do?'), back:scene.battler ? back : [],
-        options:list([t('Taistele','Fight'),t('Laukku','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
+        text:(scene.pairs ? reader.fighter(scene.battler).name+' · ' : '')+t('Mitä teet?','What will you do?'), back:!link && scene.battler ? back : [],
+        options:link ? [[t('Taistele','Fight'),{index:0}],[t('Joukkue','Team'),{index:2}]] : list([t('Taistele','Fight'),t('Laukku','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
       };
       case 'safari': return {
         text:t('Safaripalloja: ','Safari Balls: ')+scene.balls,
@@ -341,7 +360,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) {
       if (!queue.length) {
-        if (!scene.held && !redraw) return false; // a slow screen may not have taken the last key yet
+        if (!link && !scene.held && !redraw) return false; // a slow screen may not have taken the last key yet
         redraw = false; // one step more, as the original view's last picture has the original's boxes in it
         return null;
       }
@@ -359,7 +378,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       release = !!key;
       return key;
     }
-    return scene.advance && ticks%8 === 2 ? 'a' : roam.key();
+    return scene.advance && ticks%8 === 2 ? 'a' : link ? null : roam.key();
   }
 
   function advance() {
@@ -368,50 +387,55 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     if (key === false) return false;
     const before = scene, draw = backup || quiet >= patience() || scene.stage;
     if (scene.stage && !backup) reader.hideBoxes();
-    engine.tick(key,draw);
+    if (link) link.tick(key,draw);
+    else engine.tick(key,draw);
     ticks++;
     scene = reader.inspect();
-    sound(before.fast && !backup);
-    roam.follow(scene);
+    sound(before.fast && !backup,engine);
+    if (!link) roam.follow(scene);
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;
     if (stable === 2 && !action && ['yes','gender','rival','actions'].includes(scene.prompt)) save();
-    watch(draw);
+    if (!link) watch(draw);
     return true;
   }
 
   // Moving the game's own cursor to what was tapped takes no time either.
-  const hurry = () => !backup && (scene.fast || action?.index !== undefined);
+  const hurry = () => !backup && ((!link && scene.fast) || action?.index !== undefined);
 
   const originalMs = 16.742, speed = 1.5, stepMs = originalMs/speed;
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    if (error) return display(now);
     try {
+      peers = match?.update(link ? {} : scene,roam.view(),now);
+      if (match?.paused || link?.done) return;
+      if (error) return display(now);
       // Drop missed time on slow phones instead of racing through old input.
       budget = Math.min(3*stepMs,budget+(last ? now-last : 17));
       last = now;
       const start = performance.now();
       while (budget >= stepMs || hurry()) {
         budget = hurry() ? 0 : budget-stepMs;
-        roam.move(backup ? null : stick.direction(scene.free || scene.busy, scene.passing, scene.stairsOut && scene.facing));
+        if (!link) roam.move(backup ? null : stick.direction(scene.free || scene.busy, scene.passing, scene.stairsOut && scene.facing));
         if (!advance()) {
           budget = 0;
           break;
         }
-        if (!backup && roam.behind()) advance(); // a slant is more squares than the straight way
-        if (!backup && roam.crossing()) advance();
+        if (!link && !backup && roam.behind()) advance(); // a slant is more squares than the straight way
+        if (!link && !backup && roam.crossing()) advance();
         if (performance.now()-start > 13) {
           budget %= stepMs;
           break;
         }
       }
     } catch (e) {
+      if (link) return match.stop();
       switchBackup(false);
       error = true;
     }
     try { display(now); }
     catch { // the phone cannot draw this place: look again after 60 steps
+      if (link) return match.stop();
       switchBackup(true);
       forced = 60;
       advance(); // draws the picture this shows

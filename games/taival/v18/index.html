@@ -18,7 +18,7 @@
     <div id="options"></div>
     <input id="file" type="file" accept=".gba" hidden>
   </section>
-  <header hidden><span id="place"></span><span id="status"></span></header>
+  <header hidden><span id="place"></span><span id="status"></span><button id="exitMatch" hidden></button></header>
   <section id="combat" hidden>
     <canvas id="arena" width="240" height="112"></canvas>
     <div id="enemy" class="fighter"></div>
@@ -48,6 +48,7 @@
     <button id="back"></button>
     <button id="next"></button>
   </section>
+  <section id="match" hidden></section>
 </main>
 <script src="cartridge.js"></script>
 <script src="saves.js"></script>
@@ -59,6 +60,9 @@
 <script src="roam.js"></script>
 <script src="../../../lib/sulava-1/sulava.js"></script>
 <script src="town.js"></script>
+<script src="../../../lib/taival-1/blocks.js"></script>
+<script src="link.js"></script>
+<script src="friends.js"></script>
 <script src="backup.js"></script>
 <script src="sound.js"></script>
 <script src="play.js"></script>

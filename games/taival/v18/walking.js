@@ -50,5 +50,5 @@ function walkingStick(element, wake, release) {
     if (!aim || backX*aim.x < Math.abs(aim.y)) backX = 0;
     return free && !backX ? aim : null;
   }
-  return { direction, reset };
+  return { direction, reset, get active() { return finger!==null; } };
 }

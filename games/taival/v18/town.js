@@ -103,6 +103,7 @@ function townPresence() {
     });
   }
 
+  presence.retire = () => { available = 0; };
   presence.token = () => published===available ? available : 0;
   presence.send = (...args) => {
     try {
