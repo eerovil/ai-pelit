@@ -85,3 +85,88 @@ def test_one_frame_and_restore(browser):
         }""") == [1, 2, 3, 2, 131072]
     finally:
         page.close()
+
+
+def test_snapshot_retry_and_recovery(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / "saves.js")
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          const profile = await TaivalSaves.create(store, new Blob(['private']), 'fi');
+          const changes = [], posted = [];
+          let server, offline = true, value = 1;
+          const engine = {freeze:()=>new Uint8Array(0x61000).fill(value),
+                          battery:()=>new Uint8Array(0x20000).fill(value+1)};
+          window.fetch = async (url, options) => {
+            const body = JSON.parse(options.body);
+            if (url !== '/api/taival/save' || options.cache !== 'no-store' ||
+                options.headers.Authorization !== 'Bearer '+profile.token) throw Error('request');
+            if (!body.stamp) return Response.json(server);
+            posted.push(body);
+            server = {...body, revision:body.base+1};
+            if (offline) throw Error('lost');
+            return Response.json({revision:server.revision, head:server.revision});
+          };
+          let saves = await TaivalSaves.open(store, profile, status => changes.push(status));
+          await saves.save(engine);
+          value = 7;
+          await saves.save(engine);
+          const pending = await store('progress');
+          if (pending.pending.base !== 0 || pending.successor.base !== 1) throw Error('base');
+          offline = false;
+          let done;
+          const synced = new Promise(resolve => done=resolve);
+          saves = await TaivalSaves.open(store, profile, s => { if (s==='synced') done(); });
+          saves.sync();
+          await synced;
+          const current = await saves.local(), previous = await saves.previous();
+          const remote = await saves.remote();
+          const wrong = await TaivalSaves.open(store, {...profile,build:'en-1'}, ()=>{});
+          let rejected = 0;
+          try { await wrong.local(); } catch { rejected++; }
+          server.ciphertext = 'AAAA' + server.ciphertext.slice(4);
+          try { await saves.remote(); } catch { rejected++; }
+          const broken = await TaivalSaves.open((key,x) => x ? Promise.reject(Error('full')) : store(key),profile,()=>{});
+          value = 9;
+          try { await broken.save(engine); } catch { rejected++; }
+          return [current.state[1],current.battery[0],previous.state[1],remote.snapshot.state[0],
+                  (await broken.local()).state[0],rejected,profile.key.extractable,localStorage.length,
+                  posted.slice(0,-1).every(p=>JSON.stringify(p)===JSON.stringify(posted[0])),
+                  Object.keys(posted.at(-1)).sort(),posted.at(-1).base,changes.includes('pending')];
+        }""") == [7, 8, 1, 7, 7, 3, False, 0, True,
+                  ['base', 'build', 'ciphertext', 'profile', 'stamp'], 1, True]
+    finally:
+        page.close()
+
+
+def test_private_profile_never_replaced_on_conflict(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / "saves.js")
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          const create = () => TaivalSaves.create(store, new Blob(['one']), 'en');
+          const results = await Promise.allSettled([create(),create()]);
+          const profile = await store('profile');
+          let done, calls = 0;
+          const conflict = new Promise(resolve=>done=resolve);
+          const saves = await TaivalSaves.open(store, profile, s => { if(s==='conflict')done(); });
+          window.fetch = async () => { calls++; return Response.json({revision:1,head:2}); };
+          await saves.save({freeze:()=>new Uint8Array(0x61000), battery:()=>new Uint8Array(0x20000)});
+          await conflict;
+          saves.sync();
+          const reopened = await TaivalSaves.open(store, profile, ()=>{});
+          reopened.sync();
+          let errors = 0;
+          try { await reopened.adopt({revision:2}); } catch { errors++; }
+          try { await TaivalSaves.open(async()=>undefined, profile, ()=>{}); } catch { errors++; }
+          return [results.map(r=>r.status).sort(), calls, reopened.status(),errors,
+                  (await reopened.local()).state.length];
+        }""") == [['fulfilled', 'rejected'], 1, 'conflict', 2, 0x61000]
+    finally:
+        page.close()
