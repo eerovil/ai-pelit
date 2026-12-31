@@ -32,9 +32,11 @@ function gameReader(engine, language) {
     return result.replace(/\s+/g,' ').trim();
   }
 
-  function task(callback) {
+  const fading = () => !!(byte(0x37abf)&128);
+
+  function task(callback, last = callback) {
     for (let i = 0x5090; i < 0x5310; i += 40) {
-      if (internal.getUint8(i+4) === 1 && iw(i) === callback) return i;
+      if (internal.getUint8(i+4) === 1 && iw(i) >= callback && iw(i) <= last) return i;
     }
   }
 
@@ -66,7 +68,7 @@ function gameReader(engine, language) {
     const save = iw(0x5008)-0x2000000;
     const group = byte(save+4), map = byte(save+5);
     const locked = internal.getUint8(0xf9c);
-    const free = !locked && !byte(0x3707e) && !(byte(0x37abf)&128);
+    const free = !locked && !byte(0x3707e) && !fading();
     const outcome = byte(0x23e8a);
     const result = free && group === 4 && map === 3 && [1,2].includes(outcome) ? outcome : 0;
     const actor = byte(0x3707d);
@@ -112,9 +114,10 @@ function gameReader(engine, language) {
 
   function inspect() {
     const cb = iw(0x30f4);
-    if (table.transitions.has(cb)) return {};
+    if (table.transitions.has(cb)) return { fast:true };
     const scene = look(cb);
-    scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result && printing());
+    scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result &&
+      (printing() || !!scene.battle || fading() || !!task(...table.doors)));
     return scene;
   }
 
@@ -128,7 +131,7 @@ function gameReader(engine, language) {
       if (dialogue() || task(table.withdrawn) || task(table.deposited)) {
         return { ...scene, prompt:'continue', message };
       }
-      if (byte(0x37abf)&128 || task(table.pcOn)) return scene;
+      if (fading() || task(table.pcOn)) return scene;
       if (task(table.itemList)) return { prompt:'items', potion:half(save+0x298) === 13 };
       if (task(table.itemChoice)) return { prompt:'withdraw' };
       if (task(table.partyInput)) return { ...scene, prompt:'party', healing:byte(0x3b0ab) === 3 };
