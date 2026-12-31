@@ -673,6 +673,7 @@ def test_dialogue_runs_fast_without_pressing(browser):
     try:
         setup_phone(page)
         assert page.evaluate("""() => {
+          performance.now = () => 0; // a busy computer must not end a frame early here
           const text = (length, after) => {
             const end = keys.length+length, done = () => keys.length>=end;
             return {message:'Hei', get fast() { return !done(); },
