@@ -57,13 +57,6 @@ header span:not(:empty) { border-image-width:calc(5*var(--dot)); padding:8px 12p
 #save,#menu,#talk { position:absolute; right:var(--right); width:118px; height:62px; bottom:var(--bottom) }
 #save,#menu { width:55px; height:48px; bottom:calc(var(--bottom) + 70px) }
 #save { right:calc(var(--right) + 63px) }
-#tell { position:absolute; right:var(--right); bottom:calc(var(--bottom) + 126px); width:118px; height:48px; font-size:14px }
-#news {
-  position:absolute; right:var(--right); top:calc(var(--top) + 38px); min-height:62px; padding:9px 26px 9px 60px;
-  text-align:left; white-space:pre-line; font-size:12px; line-height:1.25; border-image-slice:8;
-  background:var(--picture) 7px 50%/50px no-repeat,linear-gradient(var(--paper) 0 0) center/calc(100% - 8px) calc(100% - 8px) no-repeat;
-}
-#news:after { content:"×"; position:absolute; right:10px; top:7px; font-size:16px }
 /* Doors and other short stops are over before the controls would dim. */
 #walk .off { opacity:.4; transition-delay:.3s }
 

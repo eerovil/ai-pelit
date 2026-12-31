@@ -178,7 +178,7 @@ function phoneArt(engine, table, canvas) {
     return from;
   }
 
-  function draw(scene, now, peers, finds = []) {
+  function draw(scene, now, peers) {
     const next = work.getUint32(0x36dfc,true)-0x8000000;
     if (layout !== next) {
       layout = next;
@@ -271,12 +271,6 @@ function phoneArt(engine, table, canvas) {
       if (sprite !== hero || !scene.point) return { ...position(i,half(p+16)-7,half(p+18)-7,now),image };
       return { ...player,image:player.face ? pose(player.face,player.frame) : image };
     });
-    for (const [,species,,group,map,x,y] of finds) {
-      if (group !== scene.group || map !== scene.map) continue;
-      ctx.globalAlpha = 0.7;
-      ctx.drawImage(creature(species),x*16-8,y*16-16,32,32);
-      ctx.globalAlpha = 1;
-    }
     if (hero) for (const peer of peers) actors.push({ ...peer,image:pose(peer.face),peer:true });
     effects(scene,player,actors);
     for (const {x,y,image,peer} of actors.sort((a,b)=>(a.order ?? a.y)-(b.order ?? b.y))) {

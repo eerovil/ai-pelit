@@ -10,8 +10,6 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   let asking, backup = false, redraw = false, quiet = 0, forced = 0, seen;
   let idle = 0, release = false, stable = 0;
   let queue = [], viewed = false, card = false;
-  let found = null, until = 0, news;
-  const told = new Set(), dismissed = new Set(), known = new Map();
   const stick = walkingStick(el('stick'), () => {
     idle = 0;
     if (scene.free) action = null; // walking on drops a Tutki that still waits for the character to stop
@@ -54,38 +52,6 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       action = { prompt:undefined, key, attempts:0 };
     }
   };
-
-  el('tell').onclick = () => {
-    told.add(String(found));
-    presence.tell(found);
-  };
-  el('news').onclick = () => dismissed.add(news[0]);
-
-  // The button waits until the server has sent the find back, for a minute at most.
-  function share(now, finds) {
-    if (found && (now > (until ||= now+60000) || finds.some(([,...find]) => String(find) === String(found)))) found = null;
-    el('tell').hidden = !found || !presence.online();
-    news = finds.findLast(([id]) => !dismissed.has(id));
-    el('news').hidden = !news;
-    if (!news) return;
-    const [id,,,group,map] = news, { picture,words } = known.get(id);
-    const head = told.has(String(news.slice(1))) ? t('Kerroit muille','You told others') :
-      group === scene.group && map === scene.map ? t('Löytyi täältä','Found here') : t('Kaveri löysi','A friend found');
-    if (el('news').textContent === head+words) return;
-    el('news').textContent = head+words;
-    el('news').style.setProperty('--picture',picture);
-  }
-
-  // A find this file has no words or picture for is left out: another phone's message never stops play.
-  function readable([id,species,place]) {
-    if (!known.has(id)) {
-      try {
-        known.set(id,{ picture:`url(${art.creature(species).toDataURL()})`,
-          words:'\n'+reader.speciesName(species)+'\n'+reader.placeName(place) });
-      } catch { known.set(id,null); }
-    }
-    return known.get(id);
-  }
 
   // The card's buttons are always the same ones in the same places. One without a command is an empty place.
   function set(button, [label, command, icon = '', mon] = []) {
@@ -213,7 +179,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   function display(now) {
     const { field, battle, prompt:asked, message } = scene;
-    const friends = presence.meet(scene,roam.view()), finds = presence.finds().filter(readable);
+    const friends = presence(scene,roam.view());
     // Between two screens the last view stays, with nothing to press.
     if (viewed && !backup && !error && !(field || battle || asked || message || scene.picture || scene.advance)) {
       walkable(false);
@@ -237,8 +203,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     }
     walkable(!!(scene.free || scene.busy));
     if (scene.stage && !error) battlefield(); // the bag and the team leave the last picture
-    if (field && !error) art.draw({ ...scene, point:roam.view() },now,friends,finds);
-    if (!walk.hidden) share(now,finds);
+    if (field && !error) art.draw({ ...scene, point:roam.view() },now,friends);
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
     const signature = JSON.stringify([prompt,scene.labels,scene.team,scene.count,scene.pocket,scene.money,scene.battler,
@@ -406,10 +371,6 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     engine.tick(key,draw);
     ticks++;
     scene = reader.inspect();
-    if (scene.battle) {
-      found = reader.caught();
-      until = 0;
-    }
     sound(before.fast && !backup);
     roam.follow(scene);
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;

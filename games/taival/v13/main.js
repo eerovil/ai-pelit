@@ -101,7 +101,6 @@ async function launch() {
         el('save').textContent = t('Tallenna','Save');
         el('talk').textContent = t('Tutki','Interact');
         el('menu').textContent = t('Valikko','Menu');
-        el('tell').textContent = t('Kerro muille','Tell others');
         status(saves.status());
         playOpening(engine,reader,art,checkpoint,townPresence(),t,startSound(engine,taivalAddresses[language].songs));
         window.addEventListener('online',saves.sync);

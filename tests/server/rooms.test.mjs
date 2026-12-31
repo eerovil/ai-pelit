@@ -962,7 +962,7 @@ test('Taival sends only current town poses and retires old socket identities', a
     assert.deepEqual(a.sent.at(-1),[]);
     for (const data of ['bad','x'.repeat(97),'[1,2,0,5,5,1,123]','[2,1,0,1,0,1]','null','[]','[4,1,3,0,1,1,1]',
                         '[2,1,43,0,1,1,1]','[2,1,3,256,1,1,1]','[2,1,3,0,-257,1,1]','[2,1,3,0,1,16384,1]','[2,1,3,0,1,1,0]',
-                        '[2,1,3,0,1,1.5,1]','[2,1,3,0,1,1,1,1]','[3,7,2,3,0,4,4]',
+                        '[2,1,3,0,1,1.5,1]','[2,1,3,0,1,1,1,1]','[3,1,3,0,1,1,1]',
                         '[1,1,1,1,1,1]','[1,1,0,24,1,1]','[1,1,0,1,-1,1]','[1,1,0,1,1,5]']) {
       const bad = connect();
       bad.messageHandler({data});
@@ -986,9 +986,8 @@ test('Taival sends only current town poses and retires old socket identities', a
   }
 });
 
-test('Taival friends meet on every map, and a find reaches everyone for 15 minutes', async (t) => {
+test('Taival friends meet on every map, and older versions in the home town', async () => {
   const { Town } = await import('../../rooms/taival.js');
-  t.mock.timers.enable({apis:['Date','setInterval'],now:1e12});
   const town = new Town(() => true);
   const connect = () => {
     const socket = new FakeSocket();
@@ -1006,44 +1005,16 @@ test('Taival friends meet on every map, and a find reaches everyone for 15 minut
     a.at(3,0,100,-9,4);
     b.at(3,19,100,40,4);
     // The home town is one place for both versions, outside the old version's area only for the new one.
-    assert.deepEqual(last(a),['3,0',[[1,96,128,2]],[]]);
+    assert.deepEqual(last(a),['3,0',[[1,96,128,2]]]);
     assert.deepEqual(old.sent.at(-1),[]);
     a.at(3,0,100,129,4);
     assert.deepEqual(last(old),[[2,6,8,4]]);
-    assert.deepEqual(b.sent.at(-1),['3,19',[],[]]);
+    assert.deepEqual(b.sent.at(-1),['3,19',[]]);
     a.at(3,19,8,40,1);
-    assert.deepEqual(last(b),['3,19',[[2,8,40,1]],[]]);
+    assert.deepEqual(last(b),['3,19',[[2,8,40,1]]]);
     assert.deepEqual(old.sent.at(-1),[]);
     a.at(4,19,8,40,1); // the same number in another group is another place
-    assert.deepEqual(last(b),['3,19',[],[]]);
-
-    const find = [7,2,3,19,4,5], stamp = Date.now();
-    a.say(3,...find);
-    a.say(3,...find);
-    b.say(3,8,2,3,19,4,5);
-    assert.deepEqual(last(b),['3,19',[],[[stamp,...find],[stamp+1,8,2,3,19,4,5]]]);
-    assert.deepEqual(a.sent.at(-1)[2].length,2);
-    assert.deepEqual(old.sent.at(-1),[]);
-    for (const bad of [[0,2,3,19,4,5],[412,2,3,19,4,5],[7,109,3,19,4,5],[7,2,43,19,4,5],[7,2,3,256,4,5],
-                       [7,2,3,19,-17,5],[7,2,3,19,4,1024],[7,2,3,19,4],[7,2,3,19,4,5,6]]) {
-      const other = connect();
-      other.at(5,1,0,0,1);
-      other.say(3,...bad);
-      assert.ok(other.closed,String(bad));
-    }
-    // Everyone goes, one comes back within the time and sees what is left of it.
-    for (const socket of [old,a,b]) town.drop(socket);
-    t.mock.timers.setTime(stamp+15*60000-1);
-    const c = connect();
-    c.at(3,1,0,0,1);
-    assert.equal(last(c)[2].length,2);
-    t.mock.timers.setTime(stamp+15*60000);
-    c.at(3,1,0,0,1);
-    assert.equal(last(c)[2].length,1);
-    t.mock.timers.setTime(stamp+15*60000+1);
-    assert.deepEqual(last(c)[2],[]);
-    for (let i=1; i<=9; i++) c.say(3,i,2,3,19,4,5);
-    assert.deepEqual(last(c)[2].map(f => f[1]),[2,3,4,5,6,7,8,9]);
+    assert.deepEqual(last(b),['3,19',[]]);
   } finally {
     for (const socket of town.players.keys()) town.drop(socket);
   }

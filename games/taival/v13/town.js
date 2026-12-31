@@ -3,11 +3,10 @@
 function townPresence() {
   const tracks = new Map();
   const whole = (n,from,end) => Number.isSafeInteger(n) && n >= from && n < end;
-  let socket, retry = 0, delay = 1000, sequence, received, sent, previous, pose, place, finds = [];
+  let socket, retry = 0, delay = 1000, sequence, received, sent, previous, pose, place;
 
   function leave() {
     tracks.clear();
-    finds = [];
     const old = socket;
     socket = null;
     old?.close();
@@ -30,10 +29,8 @@ function townPresence() {
       if (current !== socket) return;
       try {
         if (typeof event.data !== 'string' || event.data.length > 2048) return leave();
-        const [map,poses,told] = JSON.parse(event.data), ids = new Set();
-        if (poses.length > 23 || told.length > 8 || !told.every(find => find.length === 7 &&
-            find.every(Number.isSafeInteger) && whole(find[1],1,412) && whole(find[2],0,109))) return leave();
-        finds = told;
+        const [map,poses] = JSON.parse(event.data), ids = new Set();
+        if (poses.length > 23) return leave();
         for (const [id,x,y,face] of map === place ? poses : []) { // the others are on a map just left
           if (!whole(id,1,Infinity) || ids.has(id) || !whole(x,-256,16384) || !whole(y,-256,16384) || !whole(face,1,5)) return leave();
           ids.add(id);
@@ -61,7 +58,7 @@ function townPresence() {
     }
   }
 
-  function meet(scene, point) {
+  return (scene, point) => {
     const now = performance.now();
     look(scene,point);
     if (document.hidden || !navigator.onLine || !pose) {
@@ -89,11 +86,5 @@ function townPresence() {
       const point = track.at();
       return point && { ...point,face };
     }).filter(Boolean);
-  }
-
-  const online = () => !!previous && socket?.readyState === WebSocket.OPEN;
-  function tell(find) {
-    if (online()) socket.send(JSON.stringify([3,...find]));
-  }
-  return { meet, tell, online, finds:() => finds };
+  };
 }

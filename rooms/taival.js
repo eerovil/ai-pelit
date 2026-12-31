@@ -1,6 +1,5 @@
 // Both languages use the same maps. Each connection owns just one temporary pose.
 const whole = (n,from,end) => Number.isSafeInteger(n) && n >= from && n < end;
-const LASTS = 15*60000;
 
 // Versions up to 12 know only the home town, in whole squares of 24 x 20.
 function oldPose([id,x,y,face]) {
@@ -13,7 +12,6 @@ export class Town {
     this.reserve = reserve;
     this.players = new Map();
     this.next = 0;
-    this.finds = []; // [when told, species, place name, group, map, x, y]
   }
 
   accept() {
@@ -55,7 +53,6 @@ export class Town {
     let pose;
     try { pose = JSON.parse(data); } catch { return this.drop(socket); }
     if (!Array.isArray(pose) || !pose.every(Number.isSafeInteger)) return this.drop(socket);
-    if (pose[0] === 3 && player.pose) return this.tell(pose.slice(1),now) || this.drop(socket);
     if (pose[0] === 1 && pose.length === 6 && pose[2] === 0 && whole(pose[3],0,24) && whole(pose[4],0,20)) {
       pose = [1,pose[1],3,0,pose[3]*16,pose[4]*16,pose[5]];
     } else if (pose[0] !== 2) return this.drop(socket);
@@ -69,27 +66,16 @@ export class Town {
     player.pose = [player.id,x,y,face];
   }
 
-  tell(find,now) {
-    const [species,place,group,map,x,y] = find;
-    if (find.length !== 6 || !whole(species,1,412) || !whole(place,0,109) || !whole(group,0,43) ||
-        !whole(map,0,256) || !whole(x,-16,1024) || !whole(y,-16,1024)) return false;
-    if (!this.finds.some(([,...known]) => String(known) === String(find))) {
-      this.finds = [...this.finds,[Math.max(now,(this.finds.at(-1)?.[0] || 0)+1),...find]].slice(-8);
-    }
-    return true;
-  }
-
   broadcast() {
     const now = Date.now();
     const available = this.reserve(0);
     for (const [socket,p] of this.players) {
       if (!available || now-p.seen > 6500 || socket.bufferedAmount > 8192) this.drop(socket);
     }
-    this.finds = this.finds.filter(([told]) => now-told < LASTS);
     for (const [socket,p] of this.players) {
       if (!p.pose) continue;
       const poses = Array.from(this.players.values()).filter(q => q !== p && q.pose && q.map === p.map).map(q => q.pose);
-      const frame = JSON.stringify(p.old ? poses.map(oldPose).filter(Boolean) : [p.map,poses,this.finds]);
+      const frame = JSON.stringify(p.old ? poses.map(oldPose).filter(Boolean) : [p.map,poses]);
       if (frame === p.last && now-p.sent < 2000) continue;
       try {
         socket.send(frame);
