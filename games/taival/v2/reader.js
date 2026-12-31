@@ -99,16 +99,33 @@ function gameReader(engine, language) {
     }
   }
 
+  // Text still arriving. States 1-3 wait for a press, 6 is a timed pause, and an old message stays in an inactive printer.
+  function printing() {
+    for (let i = 0x20034; i < 0x204b4; i += 36) {
+      if (byte(i+27) && ![1,2,3,6].includes(byte(i+28))) {
+        work.setUint8(i+30,0); // no wait before the next letter, for phones that cannot run much faster
+        return true;
+      }
+    }
+    return false;
+  }
+
   function inspect() {
     const cb = iw(0x30f4);
     if (table.transitions.has(cb)) return {};
+    const scene = look(cb);
+    scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result && printing());
+    return scene;
+  }
+
+  function look(cb) {
     if (cb === table.intro || cb === table.title) return { advance:true };
     if (cb === table.name) return naming();
     if (cb === table.bag || cb === table.party || cb === table.itemPc) {
       const deposit = cb === table.bag && byte(0x3ad00) === 3;
       const scene = { battle:cb !== table.itemPc && !deposit };
       const save = iw(0x5008)-0x2000000;
-      if (dialogue() || task(table.withdrawn) || task(table.deposited) || task(table.partyText)) {
+      if (dialogue() || task(table.withdrawn) || task(table.deposited)) {
         return { ...scene, prompt:'continue', message };
       }
       if (byte(0x37abf)&128 || task(table.pcOn)) return scene;

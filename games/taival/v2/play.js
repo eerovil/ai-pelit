@@ -252,12 +252,12 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       budget = Math.min(100,budget+(last ? now-last : 17));
       last = now;
       const start = performance.now();
-      while (budget >= 16.742 || scene.advance) {
+      while (budget >= 16.742 || scene.fast) {
+        budget = scene.fast ? 0 : budget-16.742;
         if (!advance()) {
           budget = 0;
           break;
         }
-        if (!scene.advance) budget -= 16.742;
         if (performance.now()-start > 13) break;
       }
       display(now);

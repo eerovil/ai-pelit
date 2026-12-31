@@ -2,7 +2,7 @@
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v1"
+GAME = ROOT / "games/taival/v2"
 
 
 def test_local_translation(browser):
@@ -67,7 +67,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v1/')
+        page.goto('https://localhost/games/taival/v2/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -258,6 +258,87 @@ def test_checkpoint_and_prompt_ownership(browser):
           window.dispatchEvent(new Event('pagehide'));
           return [keys.filter(Boolean),checkpoints];
         }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'action', 'action', 'action']]
+    finally:
+        page.close()
+
+
+def test_dialogue_runs_fast_without_pressing(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const text = (length, after) => {
+            const end = keys.length+length, done = () => keys.length>=end;
+            return {message:'Hei', get fast() { return !done(); },
+              get prompt() { return done() ? after : undefined; }};
+          };
+          const run = n => { const from=keys.length; step(n); return keys.slice(from); };
+          const pages = [{field:true},{battle:true}].map(place => {
+            scene = Object.defineProperties({...place},Object.getOwnPropertyDescriptors(text(300,'continue')));
+            const printed = run(3), waited = run(200);
+            return [printed.length>=300, printed.concat(waited).some(Boolean), waited.length,
+                    el('choices').textContent];
+          });
+          // The rest of the scene keeps its own pace, also right after the text ends.
+          scene = Object.defineProperties({battle:true},Object.getOwnPropertyDescriptors(text(300)));
+          clock += 100;
+          step();
+          const animation = run(20).length;
+          // A slow phone still gets its frame back.
+          let now = 0;
+          performance.now = () => now += 5;
+          scene = {field:true,message:'Hei',fast:true};
+          return [pages, animation, run(1).length];
+        }""") == [[[True, False, 0, 'Jatka']] * 2, 20, 3]
+    finally:
+        page.close()
+
+
+def test_only_arriving_text_is_fast(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const reader=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
+          const table=reader.table, printer=0x20034+36, partyText=lang==='fi' ? 0x08120339 : 0x08120329;
+          const at=(callback,active,state)=>{
+            internal.setUint32(0x30f4,callback,true);
+            work.setUint8(printer+27,active);
+            work.setUint8(printer+28,state);
+            work.setUint8(printer+30,4);
+            const {fast,prompt,message}=reader.inspect();
+            if (work.getUint8(printer+30)!==(fast ? 0 : 4)) throw Error('letter wait');
+            return [!!fast,prompt,message];
+          };
+          internal.setUint32(0x5008,0x2000100,true);
+          [0xbb,0xbc,0xff].forEach((c,i)=>work.setUint8(0x30001+i,c));
+          work.setUint32(printer,0x2030003,true);
+          internal.setUint8(0xf9c,1);
+          for (const place of ['field','story','battle','bag','party','itemPc']) {
+            // The team screen's own task lives through the whole message.
+            internal.setUint32(0x5090,place==='party' ? partyText : 0,true);
+            internal.setUint8(0x5094,Number(place==='party'));
+            for (const state of [0,4,5]) if (!at(table[place],1,state)[0]) throw Error('slow '+place);
+            const [paused,early]=at(table[place],1,6);
+            if (paused || early) throw Error('timed pause '+place);
+            for (const state of [1,2,3]) {
+              const [fast,prompt]=at(table[place],1,state);
+              if (fast || prompt!=='continue') throw Error('page '+place);
+            }
+            if (at(table[place],0,0)[0]) throw Error('old message '+place);
+          }
+          if (at(table.battle,0,0)[2]!=='AB') throw Error('message kept');
+          internal.setUint8(0xf9c,0);
+          if (at(table.field,1,0)[0]) throw Error('walking');
+          // Back from naming the partner, and from the bag or team screen to the battle.
+          for (const back of [0x08030add,0x080777e9,
+              ...lang==='fi' ? [0x080cc155,0x08128195] : [0x080cc145,0x08128185]]) {
+            if (at(back,1,0)[0]) throw Error('transition');
+          }
+          try { at(123,1,0); return false; } catch (e) { return e.message==='scene'; }
+        })""") == [True, True]
     finally:
         page.close()
 
