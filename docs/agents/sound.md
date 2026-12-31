@@ -117,3 +117,21 @@ Register short local recordings in music.js, musical marks under the music switc
 Use confirmed personal progress for rewards and seed silently on reconnect. Check
 the new routes by ear, including overlapping attacks, with music on and off.
 Measure the additional cold download and keep provenance and sizes in SOURCE.
+
+## Sound made on the audio thread (AudioWorklet, #1112)
+
+Taival v8 plays songs from the player's own file in an `AudioWorklet`: `sound.js` watches the
+game and posts messages, `songs.js` makes the sound at the speaker's pace. Read them before you
+write another one. What it taught:
+
+- Write `process` as a method of the class. Chrome 130 looks for it on the prototype and refuses
+  the class when it is a field or set in the constructor; newer Chrome takes both, so only a run
+  on the phone shows it. `addModule()` still succeeds: an error thrown inside the module is
+  swallowed, and the first sign is "node name is not defined" from `new AudioWorkletNode`.
+- A message arrives between two blocks at any moment. Anything it starts must be complete before
+  the next `process`: one undefined volume makes `NaN`, and an echo buffer keeps that for ever.
+- Test the arithmetic by calling the class in an ordinary page. A test of the real worklet needs a
+  real local server: `page.route` does not serve the worklet's file.
+- Suspend the context yourself when the page is hidden; `back.js` only resumes it.
+- Pace: about 15 % of the audio thread on the Huawei test phone, after the inner loops were
+  written without allocations. Measure there, and not on this host.
