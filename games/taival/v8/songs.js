@@ -605,11 +605,13 @@ class SoundDesk {
 if (globalThis.AudioWorkletProcessor) registerProcessor('taival', class extends AudioWorkletProcessor {
   constructor({ processorOptions:{ rom } }) {
     super();
-    const desk = new SoundDesk(new SongEngine(rom, sampleRate));
-    this.port.onmessage = ({ data }) => desk.take(data, currentTime);
-    this.process = (_, [[left, right]]) => {
-      desk.render(left, right);
-      return true;
-    };
+    this.desk = new SoundDesk(new SongEngine(rom, sampleRate));
+    this.port.onmessage = ({ data }) => this.desk.take(data, currentTime);
+  }
+
+  // A method and not a field: Chrome 130 refuses the class otherwise.
+  process(_, [[left, right]]) {
+    this.desk.render(left, right);
+    return true;
   }
 });

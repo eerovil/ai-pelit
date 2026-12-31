@@ -280,6 +280,16 @@ def test_sound_starts_without_a_step_and_sleeps_with_the_page(page):
     page.wait_for_function("loudest() > .001")
 
 
+def test_older_chrome_accepts_the_processor(page):
+    # Chrome 130 looks for process on the class before it takes it.
+    assert page.evaluate("""async () => {
+      window.AudioWorkletProcessor = class {};
+      window.registerProcessor = (name,processor) => window.taken = [name,typeof processor.prototype.process];
+      (0,eval)(await (await fetch('songs.js')).text());
+      return taken;
+    }""") == ['taival', 'function']
+
+
 @pytest.mark.parametrize("trouble", [
     "delete window.AudioContext",
     "delete window.AudioWorkletNode",
