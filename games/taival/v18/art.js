@@ -342,14 +342,18 @@ function phoneArt(engine, table, canvas) {
       ctx.arc(player.x*16+8,player.y*16+8,light,0,2*Math.PI);
       ctx.fill('evenodd');
     }
-    const named = actors.filter(a => a.name && Math.hypot(a.x-player.x,a.y-player.y)*16 < light);
+    const named = actors.filter(a => (a.name || a.ready) && Math.hypot(a.x-player.x,a.y-player.y)*16 < light);
     while (labels.length < named.length) labels.push(document.getElementById('names').appendChild(document.createElement('span')));
     const { e, f } = ctx.getTransform(), size = canvas.clientWidth/w;
     for (const [i,label] of labels.entries()) {
       label.hidden = i >= named.length;
       if (label.hidden) continue;
       const { x, y, image, name } = named[i];
-      if (label.textContent !== name) label.textContent = name;
+      label.peer = named[i];
+      label.classList.toggle("available",!!named[i].ready);
+      label.height = image.height*scale*size;
+      const title = named[i].ready ? "⚔ "+(name || named[i].id) : name;
+      if (label.textContent !== title) label.textContent = title;
       label.style.transform = `translate(${(e+(x*16+8)*scale)*size}px,${(f+(y*16+9-image.height)*scale)*size}px) translate(-50%,-100%)`;
     }
   }

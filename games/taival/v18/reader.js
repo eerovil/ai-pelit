@@ -1,6 +1,6 @@
 'use strict';
 
-function gameReader(engine, language) {
+function gameReader(engine, language, side) {
   const table = taivalAddresses[language];
   const { work, internal, rom } = engine;
   const byte = p => work.getUint8(p);
@@ -137,17 +137,19 @@ function gameReader(engine, language) {
       most:buying ? half(0x39948) : internal.getUint16(p+12,true) };
   }
 
+  function partyMember(p) {
+    const id = word(p), sick = word(p+80);
+    const block = id%24 < 6 ? 0 : [1,1,2,3,2,3][id%24%6];
+    const species = (word(p+32+12*block)^id^word(p+4))&0xffff;
+    if (species > 411) throw Error('species');
+    return { species:byte(p+19)&4 ? 412 : species, name:text(0x2000008+p,10), level:byte(p+84),
+      hp:half(p+86), max:half(p+88), sick:ailment(sick) };
+  }
+
   function party() {
     if (byte(0x3b0a8)>>4&3) throw Error('team');
     const cursor = byte([8,10].includes(byte(0x3b0ab)) ? 0x3b0aa : 0x3b0a9);
-    const team = Array.from({ length:byte(0x24029) },(_,i) => {
-      const p = 0x24284+100*i, id = word(p), sick = word(p+80);
-      const block = id%24 < 6 ? 0 : [1,1,2,3,2,3][id%24%6];
-      const species = (word(p+32+12*block)^id^word(p+4))&0xffff;
-      if (species > 411) throw Error('species');
-      return { species:byte(p+19)&4 ? 412 : species, name:text(0x2000008+p,10), level:byte(p+84),
-        hp:half(p+86), max:half(p+88), sick:ailment(sick) };
-    });
+    const team = Array.from({ length:byte(0x24029) },(_,i) => partyMember(0x24284+100*i));
     return { prompt:'party', team, cursor:Math.min(cursor,team.length), moving:byte(0x3b0ab) === 8 };
   }
 
@@ -189,6 +191,20 @@ function gameReader(engine, language) {
   }
 
   function fighter(i) {
+    if (side===1) {
+      const index = half(0x23bce+2*i);
+      if (index>=6) return null;
+      const mon = partyMember((i===side ? 0x24284 : 0x2402c)+100*index);
+      const choices = 0x22bc4+512*i;
+      mon.moves = [];
+      if (byte(choices)===20) {
+        for (let j=0;j<4;j++) {
+          const id = half(choices+4+2*j);
+          if (id) mon.moves.push({ name:text(table.attacks+13*id,13), pp:byte(choices+12+j) });
+        }
+      }
+      return mon.max ? mon : null;
+    }
     const p = 0x23be4 + 88*i, species = half(p);
     if (!species || species > 411 || !half(p+44)) return null;
     const moves = [];
@@ -410,7 +426,7 @@ function gameReader(engine, language) {
   }
 
   // Which of the player's fighters the game is asking, if it waits in one of these.
-  const chooser = (...callbacks) => [0,2].find(b => word(0x23bc8)>>b&1 && callbacks.includes(iw(0x4fe0+4*b)));
+  const chooser = (...callbacks) => (side===1 ? [1] : [0,2]).find(b => (word(0x23bc8)>>b & (side===1 ? 17 : 1)) && callbacks.includes(iw(0x4fe0+4*b)));
 
   // The thing a menu or an amount is about. The shop and the computer keep it in the waiting task (p), the bag and its
   // cases in one place, which still holds the bag's last thing in the other two.

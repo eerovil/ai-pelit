@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v17"
+GAME = ROOT / "games/taival/v18"
 
 
 def test_local_translation(browser):
@@ -397,7 +397,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v17/')
+        page.goto('https://localhost/games/taival/v18/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -515,12 +515,12 @@ def test_private_profile_never_replaced_on_conflict(browser):
         page.close()
 
 
-def setup_phone(page):
+def setup_phone(page, battle=False):
     page.set_content((GAME / "index.html").read_text().split("<script")[0])
     page.add_style_tag(path=GAME / "phone.css")
-    for script in ["walking", "roam", "backup", "play"]:
+    for script in ["walking", "roam", "backup", "friends", "play"]:
         page.add_script_tag(path=GAME / (script + ".js"))
-    page.evaluate("""() => {
+    page.evaluate("""battle => {
       window.el = id => document.getElementById(id);
       el('launch').hidden = true;
       document.querySelector('header').hidden = false;
@@ -572,10 +572,27 @@ def setup_phone(page):
       window.hidden = [];
       window.box = fighter;
       window.reader = {inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)};
-      playOpening(engine, reader, art,
-        ()=>checkpoints.push(scene.prompt || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
+      window.presence = ()=>[];
+      if (battle) {
+        window.sent = [];
+        performance.now = ()=>clock;
+        window.battleTeam = ()=>{};
+        Object.assign(presence,{send:(...a)=>sent.push(a), token:()=>7, retire:()=>{}});
+        window.turn = {battle:true,stage:true,prompt:'actions',battler:1,cursor:0};
+        window.presses = [];
+        window.linkBattle = async () => ({
+          reader:{...reader,inspect:()=>({...turn})},engine:{picture:engine.picture},
+          get ending() { return window.ending; },
+          tick:key=>presses.push(key),flush:send=>{ if(window.result)send('result',result); },
+        });
+      }
+      playOpening(engine, reader, art, home=>{
+        if(home!==engine) throw Error('wrong save');
+        checkpoints.push(scene.prompt || 'walk');
+        return window.saving ?? true;
+      },presence,fi=>fi, fast=>heard.push(fast));
       step(3);
-    }""")
+    }""", battle)
 
 
 def test_checkpoint_and_prompt_ownership(browser):
@@ -1953,7 +1970,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v17/'
+    base = 'https://localhost/games/taival/v18/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1978,9 +1995,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v17/') and name in fakes:
+        if path.startswith('/games/taival/v18/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v17/'):
+        elif path.startswith('/games/taival/v18/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
@@ -2683,5 +2700,177 @@ def test_grass_stays_on_its_square_and_healing_machine_animates(browser):
           return seen;
         })""") == [[[[4, 4, 255, 0]], [[4, 4, 0, 255]], [[20, 4, 0, 255]], [[20, 4, 0, 255]], [], [[-23, -40, 0, 255]],
                     [[12, -52, 255, 255], [-23, -40, 255, 255]], []]] * 2
+    finally:
+        page.close()
+
+
+def test_town_only_advertises_fresh_idle_walkers(browser):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""() => {
+          town.event=(...args)=>window.notice=args;
+          town(pose,null,true);
+          current.receive('3,0',[[2,80,128,1,'Kai',9],[3,80,128,1,'Kai']]);
+          const peers=town(pose,null,true).map(p=>[p.id,p.ready]);
+          now+=210;
+          town({},null,false);
+          now+=210;
+          town(pose,null,true);
+          const fresh=town.token();
+          current.receive('pair','invite',12,'Kai',fresh);
+          const invite=notice;
+          current.bufferedAmount=1025;
+          town.send('accept',12);
+          return [current.sent.map(m=>[m[0],m[7]]),peers,invite,current.closed,notice];
+        }""") == [[[18, 1], [18, 0], [18, 2]], [[2, 9], [None, None]],
+                  ['invite', 12, 'Kai', 2], True, ['lost']]
+    finally:
+        page.close()
+
+
+def test_link_guest_chooses_after_leader_acknowledges(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const rom=new DataView(new ArrayBuffer(0x1000000)), reader=gameReader({work,internal,rom},lang,1);
+          internal.setUint32(0x30f4,reader.table.battle,true);
+          internal.setUint32(0x4fe4,reader.table.actions[0],true);
+          work.setUint32(0x23bc8,32,true);
+          const choice=reader.inspect();
+          work.setUint16(0x23bd0,2,true);
+          work.setUint16(0x24284+200+88,20,true);
+          work.setUint16(0x24284+200+86,7,true);
+          const p=0x22bc4+512;
+          work.setUint8(p,20);
+          work.setUint8(p+4,1);
+          work.setUint8(p+12,3);
+          const guest=reader.fighter(1);
+          return [choice.prompt,choice.battler,guest.hp,guest.moves[0].pp];
+        })""") == [['actions', 1, 7, 3]] * 2
+    finally:
+        page.close()
+
+
+def test_friend_battle_is_disposable_and_only_confirmed_results_count(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page, battle=True)
+        page.evaluate("""() => {
+          window.ask=id=>presence.event('invite',id,'Kai',7);
+          ask(5);
+        }""")
+        page.get_by_text("Kieltäydy").click()
+        assert page.evaluate('sent') == [['cancel', 5]]
+        page.get_by_text("Jatka", exact=True).click()
+        page.evaluate("step(); ask(6)")
+        page.get_by_text("Hyväksy").click()
+        page.evaluate("presence.event('prepare',6,1)")
+        assert page.evaluate("sent.at(-1)") == ['ready', 6]
+        page.evaluate("window.before=keys.length; presence.event('start',6); step(5)")
+        assert page.evaluate("live()") == ['Taistele', 'Joukkue']
+        assert 'Sumu' in page.locator('#hero').inner_text()
+        page.evaluate("window.resized=false; window.onresize=()=>{ step(4); window.resized=true; }")
+        page.set_viewport_size({"width": 740, "height": 360})
+        page.wait_for_function("resized", polling=20)
+        page.evaluate("step(4)")
+        page.get_by_text('Taistele', exact=True).click()
+        page.evaluate("step(4); el('save').click(); turn.prompt=null; turn.message='Kesken'; step(3)")
+        assert page.locator('#speech').inner_text() == 'Kesken'
+        page.evaluate("window.ending=true; step(3)")
+        assert page.locator('#speech').inner_text() == 'Odotetaan…'
+        page.evaluate("turn.message='Pakeni'; window.result=2; step(20)")
+        assert page.locator('#speech').inner_text() == 'Odotetaan…'
+        assert page.evaluate("[presses.includes('a'),keys.length===before,checkpoints,sent.at(-1)]") == [
+            True, True, ['walk'], ['result', 6, 2]]
+        assert not page.get_by_text('Voitit!').is_visible()
+        page.evaluate("presence.event('end',6,2)")
+        assert page.get_by_text("Voitit!").is_visible()
+        page.get_by_text("Jatka", exact=True).click()
+        page.evaluate("step(3); el('save').click()")
+        assert page.evaluate("[keys.length>before,checkpoints]") == [True, ['walk', 'walk']]
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize('exit_reason', ['failed', 'lost', 'pagehide'])
+def test_link_cancel_during_checkpoint(browser, exit_reason):
+    page = browser.new_page()
+    try:
+        setup_phone(page, battle=True)
+        page.evaluate("""() => {
+          window.saving=new Promise(resolve=>window.finishSave=resolve);
+          presence.event('invite',8,'Kai',7);
+          el('match').querySelector('button').click();
+          presence.event('prepare',8,1);
+        }""")
+        if exit_reason == 'lost':
+            page.evaluate("presence.event('lost')")
+        if exit_reason == 'pagehide':
+            page.evaluate("dispatchEvent(new Event('pagehide'))")
+        page.evaluate("ok=>finishSave(ok)", exit_reason != 'failed')
+        assert page.get_by_text('Ottelu peruttu').is_visible()
+        assert page.evaluate("sent") == [['accept', 8]] + ([] if exit_reason == 'lost' else [['cancel', 8]])
+    finally:
+        page.close()
+
+
+def test_tap_tracks_identity_and_retires_unanswered_request(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page, battle=True)
+        assert page.evaluate("""() => {
+          const main=document.querySelector('main');
+          const tap=(type,x=110)=>main.dispatchEvent(new PointerEvent('pointer'+type,{clientX:x,clientY:100}));
+          const labels=[3,9].map(id=>{
+            const label=el('names').appendChild(document.createElement('span'));
+            label.style.transform='translate(100px,80px)';
+            label.textContent='Kai';
+            label.peer={name:'Kai',id,ready:8};
+            label.height=30;
+            return label;
+          });
+          tap('down'); tap('move',130); tap('up');
+          if (!el('match').hidden) throw Error('drag');
+          tap('down');
+          labels[0].peer.ready=10;
+          labels[1].hidden=true;
+          tap('up');
+          if (!el('match').hidden) throw Error('old walker');
+          labels[1].hidden=false;
+          tap('down'); tap('up');
+          const buttons=el('match').querySelectorAll('button');
+          if (buttons.length!==3) throw Error('overlap');
+          buttons[1].click();
+          el('match').querySelector('button').click();
+          presence.event('waiting',42,'Kai',1);
+          presence.event('prepare',42,0);
+          return [sent,checkpoints];
+        }""") == [[['invite', 1, 'battle', 7, 9, 8], ['withdraw', 1]], []]
+    finally:
+        page.close()
+
+
+def test_link_leave_while_waiting_does_not_count_as_a_win(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page, battle=True)
+        page.evaluate("""() => {
+          presence.event('invite',6,'Kai',7);
+          el('match').querySelector('button').click();
+          presence.event('prepare',6,1);
+        }""")
+        page.evaluate("""() => {
+          presence.event('start',6);
+          step(120,1000);
+          el('exitMatch').click();
+          presence.event('end',6,2);
+        }""")
+        assert page.evaluate('sent.at(-1)') == ['cancel', 6]
+        assert page.get_by_text('Ottelu peruttu').is_visible()
+        assert page.evaluate('checkpoints') == ['walk']
     finally:
         page.close()

@@ -133,6 +133,9 @@ The host enforces limits from its own clock. Stamp live messages with the capped
 that moves the figure, send the sender's running signed angle, and add a stall test. Commit a
 counter only after the play is confirmed, and reset it per match.
 
+In Taival a player stays visible during menus and battles. Only offer a challenge with the current
+availability number from both walkers. Reserve both sockets together and retire both numbers on exit.
+
 Before you merge a change to a shared world, connect a test player, and watch it for over five minutes
 after the deploy.
 

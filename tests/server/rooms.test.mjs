@@ -1031,3 +1031,196 @@ test('A Taival nickname comes through the site to the shared world, cleaned', as
   assert.deepEqual(Array.from(players.values(),player => player.name),['Äijä & Co','','']);
   for (const socket of players.keys()) room.liveTown.drop(socket);
 });
+
+async function battleTown(t) {
+  const { Town } = await import('../../rooms/taival.js');
+  const town = new Town(() => true);
+  t.after(() => { for (const socket of town.players.keys()) town.drop(socket); });
+  const players = [1,2,3].map(id => {
+    const s = new FakeSocket();
+    town.join(s,'Kai');
+    s.say = (...args) => s.messageHandler({data:JSON.stringify(args)});
+    s.pose = (token=1,map=4) => s.say(18,town.players.get(s).sequence+1,5,map,0,0,2,token);
+    s.invite = (request=1,target=2,token=1) => s.say('invite',request,'battle',token,target,token);
+    s.pose();
+    return s;
+  });
+  const [a,b] = players;
+  function start() {
+    a.invite();
+    const id = a.sent.at(-1)[2];
+    b.say('accept',id);
+    a.say('ready',id);
+    assert.deepEqual(b.sent.at(-1),['pair','prepare',id,1]);
+    b.say('ready',id);
+    for (const s of [a,b]) assert.deepEqual(s.sent.at(-1),['pair','start',id]);
+    return id;
+  }
+  return {town,players,start};
+}
+
+test('Taival reserves two available walkers once, even with crossed requests and identical names', async t => {
+  const {town,players:[a,b,c]} = await battleTown(t);
+  a.invite();
+  const id = a.sent.at(-1)[2];
+  assert.deepEqual(b.sent.at(-1),['pair','invite',id,'Kai',1]);
+  b.invite(2,1);
+  c.invite(3);
+  assert.deepEqual(b.sent.at(-1),['pair','busy',2]);
+  assert.deepEqual(c.sent,[['pair','busy',3]]);
+  a.say('withdraw',1);
+  assert.deepEqual(b.sent.at(-1),['pair','end',id,0]);
+  a.pose(2);
+  b.pose(2);
+  a.invite(4);
+  assert.deepEqual(a.sent.at(-1),['pair','busy',4]);
+  a.invite(5,2,2);
+  const next = a.sent.at(-1)[2];
+  b.say('accept',id);
+  a.say('cancel',id);
+  a.say('withdraw',1);
+  b.say('accept',next);
+  assert.deepEqual(a.sent.at(-1),['pair','prepare',next,0]);
+  b.pose(2,5);
+  assert.deepEqual(a.sent.at(-1),['pair','end',next,0]);
+  assert.equal(town.players.get(b).pair,null);
+});
+
+test('Taival rejects unavailable players, expires requests and cancels on preparation failure', async t => {
+  const {town,players:[a,b,c]} = await battleTown(t);
+  b.pose(0);
+  a.invite();
+  assert.deepEqual(a.sent.at(-1),['pair','busy',1]);
+  c.invite(2,1);
+  town.players.get(a).pair.deadline = 0;
+  a.say('accept',c.sent.at(-1)[2]);
+  assert.equal(a.sent.at(-1)[1],'end');
+  a.pose(2);
+  b.pose(2);
+  a.invite(3,2,2);
+  b.say('accept',b.sent.at(-1)[2]);
+  town.players.get(a).pair.deadline = 0;
+  town.broadcast();
+  assert.equal(town.players.get(b).pair,null);
+});
+
+function trialTeam(side) {
+  const team = new Uint8Array(200);
+  team[32] = team[44] = 1;
+  team[52] = 10;
+  team[28] = 12;
+  team[84] = 50;
+  for (let p=86;p<100;p+=2) team[p] = 30;
+  team.fill(77,8,18);
+  const header = new Uint8Array(32);
+  header.set([1,2,1]);
+  return [header,team,new Uint8Array(200),new Uint8Array(200)].map((b,i) => TaivalBlocks.clean(side,i+1,b));
+}
+
+for (const end of ['confirm','disconnect','disagree','lag']) {
+  test('Taival confirms only two live matching reports, '+end, async t => {
+    const {town,players:[a,b,c],start} = await battleTown(t);
+    const id = start(), teams = [trialTeam(0),trialTeam(1)];
+    for (let i=0;i<4;i++) for (const [side,s] of [a,b].entries()) {
+      s.say('data',id,i+1,[teams[side][i]]);
+      assert.deepEqual(a.sent.at(-1),b.sent.at(-1));
+    }
+    const result = end==='confirm' ? 3 : 1;
+    a.say('data',id,5,[btoa(String.fromCharCode(0,0,0,0,4,0,0,0,55,result,0,0))]);
+    a.say('result',id,result);
+    a.say('result',id,result);
+    assert.equal(a.sent.at(-1)[1],'data');
+    assert.equal(c.sent.length,0);
+    if (end==='disconnect') b.closeHandler();
+    else {
+      if (end==='lag') town.players.get(a).seen -= 6600;
+      b.say('result',id,end==='disagree' ? 2 : result);
+    }
+    assert.deepEqual(a.sent.at(-1),['pair','end',id,end==='confirm' ? 3 : 0]);
+    b.closeHandler();
+    assert.equal(a.sent.filter(m => m[1]==='end').length,1);
+  });
+}
+
+test('Taival ignores an in-flight team block after the other player leaves', async t => {
+  const {town,players:[a,b],start} = await battleTown(t);
+  const id = start();
+  a.say('data',id,1,[trialTeam(0)[0]]);
+  b.say('data',id,1,[trialTeam(1)[0]]);
+  b.say('cancel',id);
+  a.say('data',id,2,[trialTeam(0)[1]]);
+  assert.ok(town.players.has(a));
+  assert.deepEqual(a.sent.at(-1),['pair','end',id,0]);
+  a.pose(2);
+  assert.equal(town.players.get(a).ready,2);
+  a.messageHandler({data:JSON.stringify([18,3,5,4,0,0,2,3]).padEnd(97)});
+  assert.ok(a.closed);
+});
+
+test('Taival sends anonymous team records and rejects unsafe link fields before delivery', async () => {
+  await import('../../rooms/taival.js');
+  const {clean,stream,party} = TaivalBlocks;
+  const team = trialTeam(0);
+  const bytes = Uint8Array.from(atob(team[1]),c=>c.charCodeAt(0));
+  assert.deepEqual([...bytes.slice(4,8)],[1,0,0,0]);
+  assert.ok(bytes.slice(8,18).every(n=>n===255));
+  assert.equal(bytes[84],50);
+  bytes[86] = 0;
+  assert.throws(()=>party(bytes,0,1));
+  bytes[86] = 10;
+  bytes[32] ^= 1;
+  assert.throws(()=>clean(0,2,bytes));
+  assert.throws(()=>stream()(0,2,team[1]));
+  const read = stream();
+  read(0,1,team[0]);
+  assert.throws(()=>read(0,2,team[1]));
+  const command = (...data)=>Uint8Array.of(0,1,0,1,data.length,0,0,0,...data);
+  assert.throws(()=>clean(1,5,command(6,0,0,0)));
+  assert.throws(()=>clean(0,5,command(3,0,0,0,0,0,0,0)));
+  assert.throws(()=>clean(0,5,command(52,28,0,0,0,0,0,0)));
+  assert.throws(()=>clean(0,5,command(2,42,0,255,255,0,0,0)));
+  const message = command(16,...Array(71).fill(0));
+  message.set([253,2,1,0,255,100],28);
+  clean(0,5,message);
+  assert.deepEqual([...message.subarray(28,34)],[253,2,1,0,255,0]);
+  for (const text of [[253,0,209,0,0,210,0,255],[69,8,255,255,255,255,255,255]]) {
+    message.set([...text,99],28);
+    const encoded = clean(0,5,message);
+    assert.deepEqual([...message.subarray(28,29+text.length)],[...text,0]);
+    assert.equal(clean(0,5,message),encoded);
+  }
+  message.set([69,9,255,255,255,255,255],28);
+  clean(0,5,message);
+  assert.deepEqual([...message.subarray(28,31)],[255,0,0]);
+  const turn = stream(), other = trialTeam(1);
+  for (let i=0;i<4;i++) {
+    turn(0,i+1,team[i]);
+    turn(1,i+1,other[i]);
+  }
+  turn(0,5,clean(0,5,command(6,0,0,0)));
+  assert.throws(()=>turn(0,6,clean(0,6,command(6,0,0,0))));
+});
+
+for (const fault of ['gap','payload','role','overflow','budget']) {
+  test('Taival closes a bad sender and releases the peer on '+fault, async t => {
+    const {town,players:[a,b],start} = await battleTown(t);
+    const id = start();
+    if (fault==='budget') town.reserve = ()=>false;
+    if (fault==='role') a.say('accept',id);
+    else a.say('data',id,fault==='gap' ? 2 : 1,
+      fault==='overflow' ? Array(17).fill('') : [fault==='payload' ? 'AA==' : trialTeam(0)[0]]);
+    assert.ok(a.closed);
+    assert.deepEqual(b.sent.at(-1),['pair','end',id,0]);
+    assert.equal(town.players.get(b).pair,null);
+  });
+}
+
+test('Taival refuses an acceptance with extra fields before starting preparation', async t => {
+  const {players:[a,b]} = await battleTown(t);
+  a.invite();
+  const id = a.sent.at(-1)[2];
+  b.say('accept',id,0);
+  assert.ok(b.closed);
+  assert.deepEqual(a.sent.at(-1),['pair','end',id,0]);
+  assert.ok(!a.sent.some(m => m[1]==='prepare'));
+});

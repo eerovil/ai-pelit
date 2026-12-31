@@ -92,7 +92,7 @@ async function launch() {
         art.dress();
         const checkpoint = current => {
           status('saving');
-          saves.save(current).catch(() => status('failed'));
+          return saves.save(current).then(() => true,() => { status('failed'); return false; });
         };
         el('launch').hidden = true;
         document.querySelector('header').hidden = false;
