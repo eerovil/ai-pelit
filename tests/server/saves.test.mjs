@@ -121,3 +121,56 @@ test('a test player\'s saves go with it', async () => {
   assert.equal(await cleanTestPlayers(env), 1);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM saves').get().n, 0);
 });
+
+test('Taival keeps private revisions separate and retries a lost reply once', async () => {
+  const env = { DB: makeD1() };
+  const origin = 'https://pelit.test';
+  async function send(data, token = A+A, site = origin) {
+    const body = JSON.stringify(data);
+    const headers = { origin: site, authorization: 'Bearer ' + token, 'content-length': String(body.length) };
+    const response = await handle(new Request(origin + '/api/taival/save', { method:'POST', headers, body }), env);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return [response.status, await response.json()];
+  }
+  const read = { profile:A, build:'fi-1' };
+  assert.equal((await send(read))[0], 503);
+  let quota = false;
+  env.ROOMS = {
+    idFromName: name => name,
+    get(name) {
+      assert.equal(name,'unohdetut-v2');
+      return {fetch(request) {
+        assert.match(request.url,/^https:\/\/pelit\.test\/taival\/reserve\?rows=\d+$/);
+        assert.equal(request.headers.get('authorization'),null);
+        return new Response(null,{status:quota ? 204 : 503});
+      }};
+    },
+  };
+  assert.equal((await send(read))[0], 503);
+  quota = true;
+  const first = { ...read, base:0, stamp:B, ciphertext:'a'.repeat(64) };
+  const next = { ...first, base:1, stamp:C, ciphertext:'b'.repeat(64) };
+  assert.equal((await send(read))[0], 404);
+  assert.equal((await send(next))[0], 409);
+  assert.equal((await send(first, A+A, 'https://other.test'))[0], 403);
+  for (const bad of [{ base:-1 }, { stamp:null }, { ciphertext:'?' }, { name:'x' }, { build:'fi' }]) {
+    assert.equal((await send({ ...first, ...bad }))[0], 400);
+  }
+  assert.equal((await send({ ...first, ciphertext:'x'.repeat(710000) }))[0], 413);
+  const race = async (data, stamp) => {
+    const results = await Promise.all([send(data), send({ ...data, stamp })]);
+    assert.deepEqual(results.map(r => r[0]).sort(), [200,409]);
+    return results[0][0] === 200 ? data : { ...data, stamp };
+  };
+  const created = await race(first, A);
+  assert.equal((await send(read, B+B))[0], 404);
+  assert.equal((await send(next, B+B))[0], 409);
+  assert.equal((await send({ ...next, build:'en-1' }))[0], 409);
+  const updated = await race(next, D);
+  assert.deepEqual(await send(created), [200,{ revision:1, head:2 }]);
+  assert.equal((await send({ ...created, ciphertext:next.ciphertext }))[0], 409);
+  assert.equal((await send({ ...updated, base:2 }))[0], 409);
+  assert.deepEqual(await send(read), [200,{ revision:2, stamp:updated.stamp, ciphertext:next.ciphertext }]);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM taival_receipts').get().n, 2);
+  assert.notEqual(env.DB.raw.prepare('SELECT verifier FROM taival').get().verifier, A+A);
+});

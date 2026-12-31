@@ -135,6 +135,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 
 ## Progress and saves
 
+- **Taival v1 has an owner-approved exception to rule 5** (#1096). Its file, encryption key and snapshots stay outside the linked-phone transfer in IndexedDB. Only an encrypted backup goes to the save service. Use invented data for public evidence. Check peer poses independently of the local animation, including the mirrored right-facing pose.
+
 - **Save the moment it is earned.** Save the level reached and the best score as soon as they
   happen, not only at the end of a perfect run: Sormiskeitti v3 ("Ei tallennu progress"),
   Piano v2 (save after every song, even without a fail).

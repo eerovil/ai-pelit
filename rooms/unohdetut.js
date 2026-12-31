@@ -1128,12 +1128,15 @@ export class Budget {
   }
   // A report may spend spare capacity but must never slow or close play.
   reserveReport(now,reads) {
+    return this.reserve(now,20,reads+2,0);
+  }
+  reserve(now,units,reads,rows) {
     const trial=Object.create(Budget.prototype);
     let dirty=false;
     trial.db={put:()=>{dirty=true;}};
     trial.day=structuredClone(this.day);
     trial.free={...this.free};
-    if(trial.check(now,20,0,reads+2)!=='ok') return false;
+    if(trial.check(now,units,rows,reads)!=='ok') return false;
     if(dirty) this.db.put('day',trial.day);
     this.day=trial.day;
     this.free=trial.free;

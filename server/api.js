@@ -1292,6 +1292,62 @@ function saveData(data) {
   return new TextEncoder().encode(text).length <= SAVE_MAX ? text : null;
 }
 
+async function taivalSave(request, env, url) {
+  if (request.headers.get('origin') !== url.origin) return fail(403, 'origin');
+  const auth = request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/);
+  if (!auth) return fail(403, 'credentials');
+  const length = Number(request.headers.get('content-length'));
+  if (!length || length > 710000) return fail(413, 'length');
+  const body = await readBody(request, 710000);
+  const { profile, build, base, stamp, ciphertext } = body || {};
+  const id = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+  if (!id(profile) || !['en-1', 'fi-1'].includes(build)) return fail(400, 'profile');
+  async function digest(text) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  }
+  const verifier = await digest(auth[1]);
+  const db = env.DB;
+  async function allowed(rows) {
+    if (!env.ROOMS) return false;
+    const obj = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
+    const res = await obj.fetch(new Request(url.origin+'/taival/reserve?rows='+rows,{method:'POST'}));
+    return res.status === 204;
+  }
+  if (Object.keys(body).length === 2) {
+    if (!await allowed(0)) return fail(503,'busy');
+    const row = await db.prepare(
+      'SELECT revision, stamp, ciphertext FROM taival WHERE profile=? AND verifier=? AND build=?'
+    ).bind(profile, verifier, build).first();
+    return row ? json(row) : fail(404, 'unavailable');
+  }
+  if (Object.keys(body).length !== 5 || !id(stamp) || !Number.isSafeInteger(base) ||
+      base < 0 || base >= Number.MAX_SAFE_INTEGER || typeof ciphertext !== 'string' ||
+      ciphertext.length < 40 || ciphertext.length % 4 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(ciphertext)) {
+    return fail(400, 'snapshot');
+  }
+  if (!await allowed(2+Math.ceil(ciphertext.length/16384))) return fail(503,'busy');
+  const hash = await digest(JSON.stringify([build, base, ciphertext]));
+  const write = base === 0
+    ? db.prepare('INSERT INTO taival VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(profile) DO NOTHING')
+      .bind(profile, verifier, build, stamp, ciphertext)
+    : db.prepare(`UPDATE taival SET revision=revision+1, stamp=?1, ciphertext=?2
+        WHERE profile=?3 AND verifier=?4 AND build=?5 AND revision=?6
+        AND NOT EXISTS (SELECT 1 FROM taival_receipts WHERE profile=?3 AND stamp=?1)`)
+      .bind(stamp, ciphertext, profile, verifier, build, base);
+  // A replay can refer to an older head. Return its receipt without advancing again.
+  const [, , result] = await db.batch([
+    write,
+    db.prepare(`INSERT INTO taival_receipts SELECT profile, stamp, ?, revision FROM taival
+      WHERE profile=? AND verifier=? AND build=? AND stamp=? AND revision=?
+      ON CONFLICT(profile,stamp) DO NOTHING`).bind(hash, profile, verifier, build, stamp, base + 1),
+    db.prepare(`SELECT r.revision, t.revision AS head FROM taival_receipts r JOIN taival t USING(profile)
+      WHERE r.profile=? AND t.verifier=? AND t.build=? AND r.stamp=? AND r.digest=?`)
+      .bind(profile, verifier, build, stamp, hash),
+  ]);
+  return result.results.length ? json(result.results[0]) : fail(409, 'conflict');
+}
+
 async function readSaves(env, body) {
   const id = String(body.player || '');
   if (!ID.test(id)) return fail(400, 'bad player');
@@ -1378,6 +1434,10 @@ async function route(request, env, jobs) {
     return body ? addScore(env, body) : fail(400, 'bad body');
   }
   // Read with the phone's own id: these two look up its player themselves.
+  if (path === '/api/taival/save' && method === 'POST') {
+    try { return await taivalSave(request, env, url); }
+    catch { return fail(503, 'storage unavailable'); }
+  }
   if (path === '/api/saves/read' && method === 'POST') {
     const body = await readBody(request);
     return body ? readSaves(env, body) : fail(400, 'bad body');
@@ -1588,6 +1648,10 @@ async function world(request, env, ctx) {
     if (request.headers.get('origin') !== url.origin) return fail(403,'same origin only');
   }
   if (!env.ROOMS) return fail(503,'no world');
+  if (url.pathname === '/api/taival/town') {
+    const obj = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
+    return obj.fetch(new Request(url.origin+url.pathname,{headers:{Upgrade:'websocket'}}));
+  }
   // Branch previews share the namespace but must never join the live world.
   const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
   const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
@@ -1638,7 +1702,7 @@ async function paper(request, env, admin) {
 export async function handle(request, env, ctx) {
   const sheet = new URL(request.url).pathname.match(/^\/api\/(admin\/)?paperi$/);
   if (sheet) return paper(request, env, !!sheet[1]);
-  if (['/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
+  if (['/api/taival/town','/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
   if (/^\/api\/voice\/ice\/?$/.test(new URL(request.url).pathname)) return iceServers(request, env);
   if (/^\/api\/rooms\/?$/.test(new URL(request.url).pathname)) return publicRooms(request, env);
   const rooms = new URL(request.url).pathname.match(/^\/api\/rooms\/([^/]*)$/);

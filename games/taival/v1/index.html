@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Taival</title>
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<canvas id="world" hidden></canvas>
+<main>
+  <section id="launch">
+    <div class="brand"><span>01 &nbsp; / &nbsp; KOTIKYLÄ</span><h1>Taival</h1></div>
+    <div class="card">
+      <h2 id="heading">Avaa oma seikkailusi</h2>
+      <p id="info">Pelitiedosto pysyy puhelimellasi. Varmuuskopio salataan täällä. Jos poistat sivuston tiedot, menetät avaimen ja tallennuksen.</p>
+      <div id="options"></div>
+      <input id="file" type="file" accept=".gba" hidden>
+      <p id="notice" role="status">Avataan…</p>
+    </div>
+  </section>
+  <header hidden><span id="place"></span><span id="status"></span></header>
+  <section id="combat" hidden>
+    <div id="enemy" class="fighter"></div>
+    <div id="hero" class="fighter"></div>
+  </section>
+  <section id="walk" hidden>
+    <div id="stick" role="img" aria-label="Liiku"></div>
+    <div><button id="save">Tallenna</button><button id="talk">Tutki</button></div>
+  </section>
+  <section id="panel" class="card" hidden>
+    <div id="portrait"></div>
+    <p id="speech"></p>
+    <div id="letters"></div>
+    <div id="choices"></div>
+  </section>
+</main>
+<script src="cartridge.js"></script>
+<script src="saves.js"></script>
+<script src="engine.js"></script>
+<script src="addresses.js"></script>
+<script src="reader.js"></script>
+<script src="art.js"></script>
+<script src="walking.js"></script>
+<script src="../../../lib/sulava-1/sulava.js"></script>
+<script src="town.js"></script>
+<script src="play.js"></script>
+<script src="main.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>

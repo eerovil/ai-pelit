@@ -1,0 +1,510 @@
+"""Taival — public fixtures contain only invented bytes."""
+
+from conftest import ROOT
+
+GAME = ROOT / "games/taival/v1"
+
+
+def test_local_translation(browser):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / "cartridge.js")
+        assert page.evaluate("""() => {
+          const source = Uint8Array.of(10,20,30,40);
+          const patch = (...actions) => Uint8Array.of(66,80,83,49,132,132,128,
+            ...actions.map(x => x + 128), ...new Array(12).fill(0));
+          const valid = patch(0, 6, 4, 2, 7);
+          const output = Cartridge.translate(source, valid);
+          for (const bad of [patch(16), patch(0), patch(13), patch(15), patch(14,2),
+                             patch(14,3), valid.slice(0,-1), new Uint8Array(24)]) {
+            try { Cartridge.translate(source, bad); return false; }
+            catch (e) { if (e.message !== 'patch') throw e; }
+          }
+          return [[...source], [...output]];
+        }""") == [[10, 20, 30, 40], [10, 30, 40, 20]]
+    finally:
+        page.close()
+
+
+def test_stick_counts_steps_not_frames(browser):
+    page = browser.new_page(has_touch=True)
+    try:
+        page.set_content('<button style="position:fixed;inset:0;width:100px;height:100px"></button>')
+        page.add_script_tag(path=GAME / "walking.js")
+        page.evaluate("""() => {
+          const button = document.querySelector('button');
+          window.stick = walkingStick(button, () => true, () => {});
+          window.step = (x,y,free=true) => stick.direction({x,y,free});
+        }""")
+        page.mouse.move(75, 25)
+        page.mouse.down()
+        assert page.evaluate('[step(1,2),step(1,2),step(2,2),step(2,1)]') == [
+            "right", "right", "up", "right"]
+        assert page.evaluate('step(3,1,false)') is None
+        assert page.evaluate('step(3,1)') is None
+        page.mouse.up()
+        page.mouse.move(20, 50)
+        page.mouse.down()
+        assert page.evaluate('step(3,1)') == "left"
+        page.mouse.up()
+        assert page.evaluate('step(3,1)') is None
+    finally:
+        page.close()
+
+
+def test_one_frame_and_restore(browser):
+    page = browser.new_page()
+
+    def serve(route):
+        name = route.request.url.split('/')[-1]
+        if name == 'core.mjs' or name == 'core.wasm':
+            route.fulfill(path=ROOT / 'public/lib/mgba-1' / name,
+                          content_type='application/wasm' if name.endswith('wasm') else 'text/javascript')
+        elif name == 'engine.js':
+            route.fulfill(path=GAME / name, content_type='text/javascript')
+        else:
+            route.fulfill(body='<script src="engine.js"></script>', content_type='text/html')
+
+    try:
+        page.route('**/*', serve)
+        page.goto('https://localhost/games/taival/v1/')
+        assert page.evaluate("""async () => {
+          const rom = new Uint8Array(0x1000000);
+          rom.set([254,255,255,234]); // ARM branch to self
+          rom[0xb2] = 0x96;
+          const core = await startEngine(rom);
+          const first = core.tick();
+          const saved = core.freeze();
+          const next = core.tick('right');
+          const third = core.tick();
+          core.restore(saved);
+          for (const bad of [() => core.tick('diagonal'), () => core.restore(saved.slice(1))]) {
+            try { bad(); return false; } catch (e) { if (!['key','size'].includes(e.message)) throw e; }
+          }
+          return [first, next, third, core.tick(), core.battery().length];
+        }""") == [1, 2, 3, 2, 131072]
+    finally:
+        page.close()
+
+
+def test_snapshot_retry_and_recovery(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / "saves.js")
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          const profile = await TaivalSaves.create(store, new Blob(['private']), 'fi');
+          const changes = [], posted = [];
+          let server, offline = true, value = 1;
+          const engine = {freeze:()=>new Uint8Array(0x61000).fill(value),
+                          battery:()=>new Uint8Array(0x20000).fill(value+1)};
+          window.fetch = async (url, options) => {
+            const body = JSON.parse(options.body);
+            if (url !== '/api/taival/save' || options.cache !== 'no-store' ||
+                options.headers.Authorization !== 'Bearer '+profile.token) throw Error('request');
+            if (!body.stamp) return Response.json(server);
+            posted.push(body);
+            server = {...body, revision:body.base+1};
+            if (offline) throw Error('lost');
+            return Response.json({revision:server.revision, head:server.revision});
+          };
+          let lost, lostAgain;
+          const second = new Promise(resolve=>lostAgain=resolve);
+          const attempted = new Promise(resolve => lost=resolve);
+          let saves = await TaivalSaves.open(store, profile, status => {
+            changes.push(status);
+            if (posted.length && status==='pending') lost();
+            if (posted.length===2 && status==='pending') lostAgain();
+          });
+          await saves.save(engine);
+          await attempted;
+          value = 7;
+          await saves.save(engine);
+          const pending = await store('progress');
+          if (pending.pending.base !== 0 || pending.successor.base !== 1) throw Error('base');
+          await second;
+          offline = false;
+          let done;
+          const synced = new Promise(resolve => done=resolve);
+          saves = await TaivalSaves.open(store, profile, s => { if (s==='synced') done(); });
+          saves.sync();
+          await synced;
+          const current = await saves.local(), previous = await saves.previous();
+          const remote = await saves.remote();
+          const wrong = await TaivalSaves.open(store, {...profile,build:'en-1'}, ()=>{});
+          let rejected = 0;
+          try { await wrong.local(); } catch { rejected++; }
+          server.ciphertext = 'AAAA' + server.ciphertext.slice(4);
+          try { await saves.remote(); } catch { rejected++; }
+          const broken = await TaivalSaves.open((key,x) => x ? Promise.reject(Error('full')) : store(key),profile,()=>{});
+          value = 9;
+          try { await broken.save(engine); } catch { rejected++; }
+          return [current.state[1],current.battery[0],previous.state[1],remote.snapshot.state[0],
+                  (await broken.local()).state[0],rejected,profile.key.extractable,localStorage.length,
+                  posted.slice(0,-1).every(p=>JSON.stringify(p)===JSON.stringify(posted[0])),
+                  Object.keys(posted.at(-1)).sort(),posted.at(-1).base,changes.includes('pending')];
+        }""") == [7, 8, 1, 7, 7, 3, False, 0, True,
+                  ['base', 'build', 'ciphertext', 'profile', 'stamp'], 1, True]
+    finally:
+        page.close()
+
+
+def test_private_profile_never_replaced_on_conflict(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / "saves.js")
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          const create = () => TaivalSaves.create(store, new Blob(['one']), 'en');
+          const results = await Promise.allSettled([create(),create()]);
+          const profile = await store('profile');
+          let done, calls = 0;
+          const conflict = new Promise(resolve=>done=resolve);
+          const saves = await TaivalSaves.open(store, profile, s => { if(s==='conflict')done(); });
+          window.fetch = async () => { calls++; return Response.json({revision:1,head:2}); };
+          await saves.save({freeze:()=>new Uint8Array(0x61000), battery:()=>new Uint8Array(0x20000)});
+          await conflict;
+          saves.sync();
+          const reopened = await TaivalSaves.open(store, profile, ()=>{});
+          reopened.sync();
+          let errors = 0;
+          try { await reopened.adopt({revision:2}); } catch { errors++; }
+          try { await TaivalSaves.open(async()=>undefined, profile, ()=>{}); } catch { errors++; }
+          return [results.map(r=>r.status).sort(), calls, reopened.status(),errors,
+                  (await reopened.local()).state.length];
+        }""") == [['fulfilled', 'rejected'], 1, 'conflict', 2, 0x61000]
+    finally:
+        page.close()
+
+
+def setup_phone(page):
+    page.set_content((GAME / "index.html").read_text().split("<script")[0])
+    page.add_style_tag(path=GAME / "phone.css")
+    for script in ["walking", "play"]:
+        page.add_script_tag(path=GAME / (script + ".js"))
+    page.evaluate("""() => {
+      window.el = id => document.getElementById(id);
+      el('launch').hidden = true;
+      document.querySelector('header').hidden = false;
+      window.clock = 0;
+      window.requestAnimationFrame = fn => window.frame = fn;
+      window.step = (n=1) => { while (n--) frame(clock+=17); };
+      window.keys = [];
+      window.checkpoints = [];
+      window.scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+      const fighter = i => ({name:i?'Sumu':'Pilvi',hp:12,max:18,level:5,species:i+1,
+        moves:[{name:'Loikka',pp:14},{name:'Tuuli',pp:8}]});
+      const art = {
+        creature(id) {
+          const image = document.createElement('canvas');
+          image.width = image.height = 64;
+          const ctx = image.getContext('2d');
+          ctx.fillStyle = id===1?'#ffc653':'#75d9c4';
+          ctx.beginPath();
+          ctx.arc(32,32,24,0,Math.PI*2);
+          ctx.fill();
+          ctx.fillStyle = '#153f37';
+          ctx.fillRect(22,25,4,8);
+          ctx.fillRect(38,25,4,8);
+          return image;
+        },
+        draw() {},
+      };
+      playOpening({tick:key=>keys.push(key)}, {inspect:()=>({...scene}),fighter}, art,
+        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi);
+      step(3);
+    }""")
+
+
+def test_checkpoint_and_prompt_ownership(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          step(320);
+          const count = keys.length;
+          step(5);
+          if (keys.length !== count) throw Error('idle');
+          el('save').click();
+          el('talk').click();
+          step(2);
+          scene = {prompt:'yes',cursor:0,message:'Jatketaanko?'};
+          step(4);
+          const stale = el('choices').lastChild;
+          stale.click();
+          step();
+          window.dispatchEvent(new Event('resize'));
+          scene = {prompt:'action',cursor:1,battle:true};
+          step(5);
+          stale.click();
+          step(2);
+          const move = el('choices').firstChild;
+          move.click();
+          move.click();
+          step();
+          scene.cursor=0;
+          step(2);
+          scene = {prompt:'moves',cursor:0,battle:true};
+          step(4);
+          el('choices').lastChild.click();
+          step(2);
+          scene = {prompt:'action',cursor:0,battle:true};
+          step(4);
+          window.dispatchEvent(new Event('pagehide'));
+          window.dispatchEvent(new Event('pagehide'));
+          return [keys.filter(Boolean),checkpoints];
+        }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'action', 'action', 'action']]
+    finally:
+        page.close()
+
+
+def test_phone_layout(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        for width, height in [(360, 640), (740, 360), (360, 740)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("""() => {
+              scene = {battle:true,prompt:'moves',cursor:1};
+              step(5);
+              const nodes = [...document.querySelectorAll('.fighter canvas, .fighter meter, #choices button')];
+              return nodes.length === 7 && nodes.every(node=>{
+                const r = node.getBoundingClientRect();
+                return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+                  r.height>0 && node===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              });
+            }""")
+        for result in [1, 2]:
+            assert page.evaluate("""result=>{
+              scene = {field:true,group:4,map:3};
+              step(2);
+              scene.result=result;
+              step(4);
+              return el('speech').textContent;
+            }""", result).startswith("Voitit" if result == 1 else "Hävisit")
+    finally:
+        page.close()
+
+
+def test_town_disconnect_and_rejoin(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=ROOT / 'public/lib/sulava-1/sulava.js')
+        page.add_script_tag(path=GAME / 'town.js')
+        assert page.evaluate("""() => {
+          let now = 0, current;
+          performance.now = () => now;
+          window.WebSocket = class {
+            static OPEN = 1;
+            constructor(url) {
+              if (url.href !== 'wss://localhost/api/taival/town') throw Error('url');
+              current=this;
+              this.readyState=1;
+            }
+            send(data) { this.last=JSON.parse(data); }
+            close() { this.closed=true; }
+            receive(data) { this.onmessage({data:JSON.stringify(data)}); }
+          };
+          const update = townPresence(), pose={group:3,map:0,x:5,y:8,facing:1};
+          update(pose);
+          const old=current;
+          old.receive([[9,7,8,2]]);
+          const first=update(pose)[0];
+          old.receive([[9,7,8,4]]);
+          const turned=update(pose)[0].face;
+          update({...pose,group:4});
+          now+=3000;
+          update(pose);
+          old.receive([[9,8,8,2]]);
+          const stale=update(pose);
+          current.receive([[2,1,2,1]]);
+          const fresh=update(pose)[0].y;
+          now+=8000;
+          const expired=update(pose);
+          return [old.last,first,turned,old.closed,stale,fresh,expired,current.closed];
+        }""") == [[1, 1, 0, 5, 8, 1], {"x":7,"y":8,"face":2}, 4, True, [], 2, [], True]
+    finally:
+        page.close()
+
+
+def test_cartridge_states_in_both_languages(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const reader=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
+          const cb=value=>internal.setUint32(0x30f4,value,true);
+          const table=reader.table;
+          cb(table.title);
+          if (!reader.inspect().advance) throw Error('intro');
+          internal.setUint32(0x5008,0x2000100,true);
+          work.setUint8(0x104,4);
+          work.setUint8(0x105,3);
+          work.setUint16(0x36e48,13,true);
+          work.setUint16(0x36e4a,10,true);
+          cb(table.field);
+          const s=reader.inspect();
+          if (!s.free || !s.stationary || s.x!==6 || s.y!==3) throw Error('position');
+          internal.setUint8(0xf9c,1);
+          work.setUint8(0x23e8a,1);
+          if (reader.inspect().result) throw Error('forced movement');
+          internal.setUint8(0xf9c,0);
+          for (const result of [1,2]) {
+            work.setUint8(0x23e8a,result);
+            if (reader.inspect().result!==result || reader.inspect().free) throw Error('result');
+          }
+          cb(table.battle);
+          work.setUint32(0x23bc8,1,true);
+          for (const prompt of ['action','moves']) {
+            internal.setUint32(0x4fe0,table[prompt],true);
+            if (reader.inspect().prompt!==prompt) throw Error('battle');
+          }
+          work.setUint8(0x23ffc,9);
+          try { reader.inspect(); return false; } catch (e) { if(e.message!=='cursor') throw e; }
+          cb(123);
+          try { reader.inspect(); return false; } catch (e) { return e.message==='scene'; }
+        })""") == [True, True]
+    finally:
+        page.close()
+
+
+def test_keyboard_pages_and_punctuation(browser):
+    page = browser.new_page(viewport={"width": 740, "height": 360})
+    try:
+        setup_phone(page)
+        for script in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (script + '.js'))
+        assert page.evaluate("""() => {
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const rom=new DataView(new ArrayBuffer(0x1000000));
+          const reader=gameReader({work,internal,rom},'fi');
+          internal.setUint32(0x30f4,reader.table.name,true);
+          work.setUint32(0x3998c,0x2000000,true);
+          work.setUint8(0x1e10,2);
+          const keys=new Uint8Array(rom.buffer,reader.table.letters-0x8000000);
+          keys.set([...Array.from({length:16},(_,i)=>0xab+i),44,45,46]);
+          return [1,2,0].map(page=>{
+            work.setUint8(0x1e22,page);
+            scene=reader.inspect();
+            step(5);
+            if (el('panel').scrollHeight > el('panel').clientHeight) throw Error('keyboard clipped');
+            return [el('choices').firstChild.textContent, scene.letters.join('').trim()];
+          });
+        }""") == [['abc', ''], ['123', "!?.-·…“”‘'♂♀¥,×/ &+"], ['ABC', '']]
+    finally:
+        page.close()
+
+
+def test_peer_uses_own_direction(browser):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / 'art.js')
+        assert page.evaluate("""() => {
+          const memory=n=>new DataView(new ArrayBuffer(n));
+          const work=memory(0x40000), internal=memory(0x8000), video=memory(0x18000), rom=memory(2048);
+          const canvas=document.body.appendChild(document.createElement('canvas'));
+          canvas.width=canvas.height=184;
+          const art=phoneArt({work,internal,video,rom},{},canvas);
+          work.setUint32(0x36dfc,0x8000000,true);
+          internal.setUint32(0x5040,16,true);
+          internal.setUint32(0x5048,0x2000000,true);
+          for (const i of [0,4]) rom.setUint32(i,1,true);
+          for (const i of [8,16,20,76,84]) rom.setUint32(i,0x8000040,true);
+          rom.setUint16(24,257,true);
+          work.setUint8(0x36e38,1);
+          for (const i of [16,18]) work.setUint16(0x36e38+i,7,true);
+          work.setUint32(0x2063c+12,0x8000100,true);
+          for (let i=0;i<3;i++) {
+            rom.setUint32(256+i*8,0x8000200+i*32,true);
+            rom.setUint8(512+i*32,i+1);
+            work.setUint16(0x373fa+i*2,31<<(i*5),true);
+          }
+          video.setUint8(65536,1);
+          const ctx=canvas.getContext('2d'), draw=ctx.drawImage.bind(ctx);
+          const pixels=[];
+          ctx.drawImage=(image,...args)=>{
+            if(image.width===8) {
+              const data=image.getContext('2d').getImageData(0,0,8,1).data;
+              pixels.push(data.indexOf(255));
+            }
+            draw(image,...args);
+          };
+          for(const [i,face] of [1,2,3,4,4].entries()) {
+            work.setUint8(0x2063c+3,i===4?16:0);
+            art.draw({actor:0,x:0,y:0},i*110,[{x:1,y:1,face}]);
+          }
+          return pixels;
+        }""") == [0, 0, 0, 1, 0, 2, 0, 30, 28, 30]
+    finally:
+        page.close()
+
+
+def test_pick_reopen_and_restore_backup(browser):
+    page = browser.new_page(has_touch=True)
+    server = {}
+
+    def backup(route):
+        body = route.request.post_data_json
+        if 'stamp' in body:
+            server.update(body, revision=body['base'] + 1)
+            route.fulfill(json={'revision': server['revision'], 'head': server['revision']})
+        else:
+            route.fulfill(json=server)
+
+    def visit():
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / 'saves.js')
+        page.evaluate("""() => {
+          window.Cartridge = {async open(file, lang) {
+            if (await file.text() !== 'test') throw Error('file');
+            return lang;
+          }};
+          window.startEngine = async lang => ({
+            lang, freeze:()=>new Uint8Array(0x61000).fill(17), battery:()=>new Uint8Array(0x20000),
+            restore(state) { this.first=state[0]; }
+          });
+          window.gameReader = () => ({inspect() {}});
+          window.phoneArt = window.townPresence = ()=>{};
+          window.playOpening = (engine,reader,art,checkpoint) => {
+            window.played=[engine.lang,engine.first];
+            if (!engine.first) checkpoint(engine);
+          };
+        }""")
+        page.add_script_tag(path=GAME / 'main.js')
+
+    try:
+        html = (GAME / 'index.html').read_text().split('<script')[0]
+        page.route('**/*', lambda route: route.fulfill(body=html, content_type='text/html'))
+        page.route('**/api/taival/save', backup)
+        visit()
+        for data in [b'wrong', b'test']:
+            with page.expect_file_chooser() as picker:
+                page.get_by_text('Valitse pelitiedosto').tap()
+            picker.value.set_files({'name': 'test.gba', 'mimeType': 'application/octet-stream', 'buffer': data})
+            if data == b'wrong':
+                page.get_by_text('Väärä tiedosto.', exact=False).wait_for()
+        page.get_by_text('Suomi', exact=True).tap()
+        page.get_by_text('Aloita', exact=True).tap()
+        page.get_by_text('Varmuuskopioitu').wait_for()
+        visit()
+        page.get_by_text('Palauta verkosta').tap()
+        page.wait_for_function('window.played')
+        assert page.evaluate('played') == ['fi', 17]
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          return (await store('progress')).previous.stamp;
+        }""") == server['stamp']
+        visit()
+        page.get_by_text('Jatka', exact=True).tap()
+        page.wait_for_function('window.played')
+        assert page.evaluate('played') == ['fi', 17]
+    finally:
+        page.close()

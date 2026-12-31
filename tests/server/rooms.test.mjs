@@ -936,3 +936,50 @@ test('a slowly arriving message to the list does not undo another room\'s', asyn
   await slow;
   assert.deepEqual((await list('pallo')).map((r) => r.code).sort(), ['KISA', 'PELI']);
 });
+
+test('Taival sends only current town poses and retires old socket identities', async () => {
+  const { Town } = await import('../../rooms/taival.js');
+  let open = true;
+  const town = new Town(() => open);
+  const connect = () => {
+    const socket = new FakeSocket();
+    socket.addEventListener = (name,listener) => socket[name+'Handler'] = listener;
+    town.join(socket);
+    socket.pose = (...args) => socket.messageHandler({data:JSON.stringify(args)});
+    return socket;
+  };
+  const a = connect(), b = connect();
+  try {
+    a.pose(1,1,0,6,8,2);
+    b.pose(1,1,0,7,9,3);
+    town.broadcast();
+    assert.deepEqual(a.sent,[[[2,7,9,3]]]);
+    assert.deepEqual(b.sent,[[[1,6,8,2]]]);
+    b.pose(1,1,0,8,9,1);
+    assert.ok(b.closed);
+    b.pose(1,2,0,9,9,1);
+    town.broadcast();
+    assert.deepEqual(a.sent.at(-1),[]);
+    for (const data of ['bad','x'.repeat(97),'[1,2,0,5,5,1,123]','[2,1,0,1,0,1]',
+                        '[1,1,1,1,1,1]','[1,1,0,24,1,1]','[1,1,0,1,-1,1]','[1,1,0,1,1,5]']) {
+      const bad = connect();
+      bad.messageHandler({data});
+      assert.ok(bad.closed);
+    }
+    const fast = connect();
+    for (let i=1;i<=15;i++) fast.pose(1,i,0,5,5,1);
+    assert.ok(fast.closed);
+    const stale = connect(), slow = connect();
+    town.players.get(stale).seen -= 7000;
+    slow.bufferedAmount = 10000;
+    town.broadcast();
+    assert.ok(stale.closed && slow.closed);
+    open = false;
+    town.broadcast();
+    assert.ok(a.closed);
+    assert.equal(town.timer,null);
+    assert.equal(town.accept().status,503);
+  } finally {
+    for (const socket of town.players.keys()) town.drop(socket);
+  }
+});
