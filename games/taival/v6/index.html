@@ -10,14 +10,12 @@
 <canvas id="world" hidden></canvas>
 <main>
   <section id="launch">
-    <div class="brand"><span>01 &nbsp; / &nbsp; KOTIKYLÄ</span><h1>Taival</h1></div>
-    <div class="card">
-      <h2 id="heading">Avaa oma seikkailusi</h2>
-      <p id="info">Pelitiedosto pysyy puhelimellasi. Varmuuskopio salataan täällä. Jos poistat sivuston tiedot, menetät avaimen ja tallennuksen.</p>
-      <div id="options"></div>
-      <input id="file" type="file" accept=".gba" hidden>
-      <p id="notice" role="status">Avataan…</p>
-    </div>
+    <h1>Taival</h1>
+    <h2 id="heading">Avaa oma seikkailusi</h2>
+    <p id="info">Pelitiedosto pysyy puhelimellasi. Varmuuskopio salataan täällä. Jos poistat sivuston tiedot, menetät avaimen ja tallennuksen.</p>
+    <p id="notice" role="status">Avataan…</p>
+    <div id="options"></div>
+    <input id="file" type="file" accept=".gba" hidden>
   </section>
   <header hidden><span id="place"></span><span id="status"></span></header>
   <section id="combat" hidden>
@@ -26,7 +24,8 @@
   </section>
   <section id="walk" hidden>
     <div id="stick" role="img" aria-label="Liiku"></div>
-    <div><button id="save">Tallenna</button><button id="talk">Tutki</button></div>
+    <button id="save" data-icon="save">Tallenna</button>
+    <button id="talk" data-icon="look">Tutki</button>
   </section>
   <section id="backup" hidden>
     <canvas id="screen" width="240" height="160"></canvas>
@@ -35,13 +34,16 @@
       <button data-key="right">→</button><button data-key="down">↓</button>
     </div>
     <div id="system"><button data-key="select">Select</button><button data-key="start">Start</button></div>
-    <div id="ab"><button data-key="b">B</button><button data-key="a" class="primary">A</button></div>
+    <div id="ab"><button data-key="b">B</button><button data-key="a">A</button></div>
   </section>
-  <section id="panel" class="card" hidden>
-    <div id="portrait"></div>
+  <div id="portrait"></div>
+  <section id="panel" hidden>
     <p id="speech"></p>
+    <button id="page"></button>
     <div id="letters"></div>
-    <div id="choices"></div>
+    <div id="choices"><button></button><button></button><button></button><button></button></div>
+    <button id="back"></button>
+    <button id="next"></button>
   </section>
 </main>
 <script src="cartridge.js"></script>

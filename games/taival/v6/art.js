@@ -6,6 +6,7 @@ function phoneArt(engine, table, canvas) {
   const byte = p => work.getUint8(p);
   const half = p => work.getUint16(p,true);
   const ptr = p => rom.getUint32(p,true)-0x8000000;
+  const beside = matchMedia('(orientation:landscape) and (max-height:520px)'); // the card is beside the player, not below
   const pictures = new Map(), tiles = new Map(), tracks = new Map();
   let cells, layers, background, sample = 0, sprites = [], layout, width, height, sets, border, bw, bh;
 
@@ -143,8 +144,8 @@ function phoneArt(engine, table, canvas) {
     const player = scene.point || position(scene.actor,scene.x,scene.y,now);
     if (scene.point) tracks.set(scene.actor,{ ...player,fromX:player.x,fromY:player.y,time:now });
     ctx.imageSmoothingEnabled = false;
-    ctx.setTransform(scale,0,0,scale,Math.round(w/2-(player.x*16+8)*scale),
-      Math.round(h*0.44-(player.y*16+8)*scale));
+    ctx.setTransform(scale,0,0,scale,Math.round(w*(beside.matches ? 0.27 : 0.5)-(player.x*16+8)*scale),
+      Math.round(h*(beside.matches ? 0.5 : 0.36)-(player.y*16+8)*scale));
     if (!layers) {
       layers = [0,1].map(() => {
         const surface = document.createElement('canvas');

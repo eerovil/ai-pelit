@@ -148,6 +148,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   how long to wait before showing it from runs on the real file (screens in passing 27 steps, quiet scenes 422). Prove
   a new emulator build by running it beside the old one from the same saves and comparing the whole state; sound
   leftovers from an earlier save differ even between two copies of the same build.
+- **A character drawn ahead of a wrapped game walks a list of squares** (Taival v6, #1108). The phone moves the drawn
+  character and notes each square it enters; the wrapped game walks the same list by key presses and alone decides
+  events. Anything that does not match the list sends the character back to the real square. At a map edge the map's
+  number may change one step before the coordinates: take the shift from the coordinates, never from the number. The
+  Huawei runs about 53 of its steps a second, so a way of walking that needs more steps is slower there.
 
 - **Save the moment it is earned.** Save the level reached and the best score as soon as they
   happen, not only at the end of a perfect run: Sormiskeitti v3 ("Ei tallennu progress"),
