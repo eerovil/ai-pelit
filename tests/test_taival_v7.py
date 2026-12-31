@@ -1,5 +1,9 @@
 """Taival — public fixtures contain only invented bytes."""
 
+from urllib.parse import urlsplit
+
+import pytest
+
 from conftest import ROOT
 
 GAME = ROOT / "games/taival/v7"
@@ -1353,5 +1357,183 @@ def test_pick_reopen_and_restore_backup(browser):
         page.get_by_text('Jatka', exact=True).tap()
         page.wait_for_function('window.played')
         assert page.evaluate('played') == ['fi', 17]
+    finally:
+        page.close()
+
+
+def test_draft_is_used_only_when_it_is_the_newest(browser):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / "saves.js")
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          const profile = await TaivalSaves.create(store, new Blob(['private']), 'fi');
+          let server, value;
+          window.fetch = async (url, options) => {
+            const body = JSON.parse(options.body);
+            if (!body.stamp) return Response.json(server);
+            throw Error('offline');
+          };
+          const engine = {freeze:()=>new Uint8Array(0x61000).fill(value),
+                          battery:()=>new Uint8Array(0x20000).fill(value+1)};
+          const open = (use=store) => TaivalSaves.open(use, profile, ()=>{});
+          const values = async saves => [saves.local,saves.previous].map(f=>f()).reduce(
+            async (all,one) => [...await all,(await one)?.state[0]],[]);
+          // The page dies before a save is finished: only the draft gets written.
+          const dying = (key,x) => key==='progress' && x ? new Promise(()=>{}) : store(key,x);
+          const seen = {};
+          value = 1;
+          await (await open()).save(engine);
+          const old = await store('progress');
+          delete old.order; // as v6 left it
+          await store('progress',old);
+          await store('draft',[0]);
+          let saves = await open(dying);
+          value = 2;
+          saves.save(engine);
+          value = 3;
+          saves.save(engine);
+          await store('draft');
+          seen.newest = await values(await open());
+          const {stamp} = (await store('progress')).current;
+          seen.battery = (await (await open()).local()).battery[0];
+          seen.once = stamp===(await store('progress')).current.stamp;
+          // A finished save beats an older draft, and the next one is numbered after both.
+          saves = await open((key,x) => key==='draft' && x ? Promise.reject(Error('full')) : store(key,x));
+          value = 4;
+          await saves.save(engine);
+          seen.failedDraft = await values(await open());
+          await store('draft',[99,new Uint8Array(5)]);
+          seen.broken = await values(await open());
+          value = 5;
+          (await open(dying)).save(engine);
+          await store('draft');
+          seen.afterBroken = await values(await open());
+          // Nothing is finished if the storage is full: the draft waits for the next opening.
+          value = 6;
+          (await open(dying)).save(engine);
+          await store('draft');
+          await open((key,x) => x ? Promise.reject(Error('full')) : store(key)).catch(()=>{ seen.full = true; });
+          seen.later = await values(await open());
+          // A restored backup is newer than the draft it replaces.
+          const progress = await store('progress');
+          await store('progress',{...progress,conflict:true});
+          const {stamp:other,ciphertext,base} = progress.previous;
+          server = {stamp:other,ciphertext,revision:base+1};
+          saves = await open();
+          await saves.adopt(await saves.remote());
+          seen.restored = (await values(await open()))[0];
+          return seen;
+        }""") == {'newest': [3, 1], 'battery': 4, 'once': True, 'failedDraft': [4, 3], 'broken': [4, 3],
+                  'afterBroken': [5, 4], 'full': True, 'later': [6, 5], 'restored': 5}
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("scene", ["free:true,stationary:true", "message:'Hei'",
+                                   "battle:true,message:'Osuma'"], ids=["walk", "talk", "battle"])
+@pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
+def test_leaving_keeps_the_last_step(browser, way, scene):
+    context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
+    base = 'https://localhost/games/taival/v7/'
+    fakes = {
+        'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
+        # Bytes that do not compress, so the save is slow. The first ones count the steps.
+        'engine.js': """window.startEngine = async () => {
+            const state = new Uint8Array(0x61000), count = new DataView(state.buffer), memory = n => new DataView(new ArrayBuffer(n));
+            for (let i=0; i<state.length; i+=65536) crypto.getRandomValues(state.subarray(i,i+65536));
+            count.setUint32(0,0);
+            window.steps = () => count.getUint32(0);
+            const work = memory(0x40000);
+            work.setUint32(0x36dfc,0x8000000,true);
+            return {work, internal:memory(0x8000), rom:memory(64), picture:new Uint32Array(240*160),
+              tick() { count.setUint32(0,steps()+1); localStorage.steps = steps(); },
+              freeze:()=>state.slice(), battery:()=>new Uint8Array(0x20000),
+              restore(bytes) { state.set(bytes); window.restored = steps(); }};
+          };""",
+        'reader.js': """window.gameReader = () => ({inspect:()=>({field:true,group:3,map:0,actor:0,x:4,y:3,facing:1,%s}),
+            fighter:()=>({name:'Sumu',hp:12,max:18,level:5,species:1,moves:[]})});""" % scene,
+        'art.js': "window.phoneArt = () => ({creature:()=>document.createElement('canvas'),draw() {}});",
+        'town.js': "window.townPresence = () => () => [];",
+    }
+
+    def serve(route):
+        path = urlsplit(route.request.url).path
+        name = path.split('/')[-1]
+        if path.startswith('/games/taival/v7/') and name in fakes:
+            route.fulfill(body=fakes[name], content_type='text/javascript')
+        elif path.startswith('/games/taival/v7/'):
+            route.fulfill(path=GAME / (name or 'index.html'))
+        elif name in ('back.js', 'sulava.js'):
+            route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
+        elif path == '/':
+            route.fulfill(body='<p>Hylly</p>', content_type='text/html')
+        else:
+            route.abort()
+
+    try:
+        context.route('**/*', serve)
+        context.set_default_timeout(8000)
+        page = context.new_page()
+        page.goto('https://localhost/')
+        page.evaluate("""async () => {
+          const file = document.head.appendChild(document.createElement('script'));
+          file.src = '/games/taival/v7/saves.js';
+          await new Promise(done => file.onload = done);
+          await TaivalSaves.create(await TaivalSaves.database(), new Blob(['test']), 'fi');
+        }""")
+        for start in ['Aloita', 'Jatka']:  # the second time over an earlier save
+            page.goto(base)
+            page.get_by_text(start, exact=True).tap()
+            page.wait_for_function("window.steps && steps() > (window.restored || 0)+20")
+            if way == 'chip':
+                page.locator('#ai-pelit-back').tap()
+                page.locator('#ai-pelit-valikko a').tap()
+            elif way == 'back':
+                page.go_back()
+            elif way == 'close':
+                page.close(run_before_unload=True)
+                page = context.new_page()
+            else:
+                page.evaluate("""() => {
+                  Object.defineProperty(document,'hidden',{get:()=>true});
+                  document.dispatchEvent(new Event('visibilitychange'));
+                }""")
+                page.get_by_text('Puhelimessa · odottaa').wait_for()
+            if way in ('chip', 'back'):
+                page.get_by_text('Hylly').wait_for()
+        last = page.goto('https://localhost/') and page.evaluate('+localStorage.steps')
+        page.goto(base)
+        page.get_by_text('Jatka', exact=True).tap()
+        page.wait_for_function('window.restored')
+        assert last > 40 and page.evaluate('restored') == last
+    finally:
+        context.close()
+
+
+def test_one_tap_opens_the_file_picker(browser):
+    page = browser.new_page(has_touch=True)
+    try:
+        page.set_default_timeout(8000)
+        page.route('**/*', lambda route: route.fulfill(body='<html><body></body></html>', content_type='text/html'))
+        page.route('**/back.js', lambda route: route.fulfill(path=ROOT / 'public/back.js'))
+        page.goto('https://localhost/')
+        page.evaluate("document.body.innerHTML = `%s`" % (GAME / 'index.html').read_text().split('<main>')[1].split('</main>')[0])
+        page.evaluate("window.Cartridge = {async open(file) { if (await file.text() !== 'test') throw Error('file'); }}")
+        page.add_script_tag(path=GAME / 'saves.js')
+        page.add_script_tag(path=GAME / 'main.js')
+        page.add_script_tag(url='/back.js')
+        for data in [b'wrong', b'test']:
+            with page.expect_file_chooser(timeout=5000) as picker:
+                page.get_by_text('Valitse pelitiedosto').tap()
+            assert not page.evaluate('!!document.fullscreenElement')
+            picker.value.set_files({'name': 'test.gba', 'mimeType': 'application/octet-stream', 'buffer': data})
+            page.get_by_text('Väärä tiedosto.' if data == b'wrong' else 'Kieli valitaan', exact=False).wait_for()
+        page.evaluate("() => { window.startEngine = async () => { throw Error('test'); }; }")
+        page.get_by_text('Suomi', exact=True).tap()
+        page.get_by_text('Aloita', exact=True).tap()
+        page.wait_for_function('document.fullscreenElement')
     finally:
         page.close()

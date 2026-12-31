@@ -22,7 +22,11 @@ const TaivalSaves = (() => {
         store.add(value.file, 'file');
         store.add({ revision:0 }, 'progress');
         request = store.add(value.profile, 'profile');
-      } else request = value === undefined ? store.get(name) : store.put(value, name);
+      } else if (name === 'draft' && value) {
+        value.forEach((part, i) => { request = store.put(part, ['draft', i]); });
+        tx.commit?.(); // without this the write dies with a page that is being left
+      } else if (name === 'draft') request = store.getAll(IDBKeyRange.bound(['draft'], ['draft', []]));
+      else request = value === undefined ? store.get(name) : store.put(value, name);
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error || Error('storage'));
     });
@@ -128,15 +132,31 @@ const TaivalSaves = (() => {
       if (progress.pending) sync();
     }
 
-    function save(engine) {
-      const bytes = new Uint8Array(size);
-      bytes.set(engine.freeze());
-      bytes.set(engine.battery(), 0x61000);
+    // Saves are numbered, so the next opening knows whether the draft is newer than the finished save.
+    let newest = progress.order || 0;
+    function finish(bytes, order) {
       return serialize(async () => {
         const slot = progress.pending ? 'successor' : 'pending';
         const current = await seal(bytes, progress.revision + Number(!!progress.pending));
-        await commit({ ...progress, previous:progress.current, current, [slot]:current });
-      }).then(() => { sync(); });
+        await commit({ ...progress, order, previous:progress.current, current, [slot]:current });
+      });
+    }
+
+    function save(engine) {
+      const bytes = new Uint8Array(size), order = ++newest, draft = [order];
+      bytes.set(engine.freeze());
+      bytes.set(engine.battery(), 0x61000);
+      // Chromium moves a value over 64 kB to a file, which a closing page does not finish.
+      for (let i = 0; i < size; i += 60000) draft.push(bytes.slice(i, i+60000));
+      store('draft', draft).catch(() => {}); // the save itself goes on and tells if it fails
+      return finish(bytes, order).then(() => { sync(); });
+    }
+
+    const [order, ...parts] = await store('draft');
+    if (order > newest) {
+      const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+      if (bytes.length === size) await finish(bytes, order);
+      newest = order;
     }
 
     async function remote() {
@@ -154,7 +174,7 @@ const TaivalSaves = (() => {
         await unseal(record);
         const latest = await remote();
         if (latest.revision !== revision || latest.record.stamp !== record.stamp) throw Error('conflict');
-        await commit({ current:record, revision, previous:progress.current,
+        await commit({ order:++newest, current:record, revision, previous:progress.current,
           branch:progress.conflict ? progress.current : progress.branch });
       });
     }
