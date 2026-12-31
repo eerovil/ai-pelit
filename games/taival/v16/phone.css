@@ -13,6 +13,11 @@ body {
   --bottom:max(12px,env(safe-area-inset-bottom)); --top:max(8px,env(safe-area-inset-top));
   --card:calc(300px + var(--bottom)); /* the card's height never depends on what it says */
 }
+/* In battle the card grows by up to 90 dots, so the picture stands higher and the buttons stay put.
+   It takes 60 % of what is free between the top corner and the enemy's box: nothing at 360 x 640. */
+body:has(#combat:not([hidden])) {
+  --card:calc(300px + var(--bottom) + clamp(0px,(100dvh - 408px - var(--top) - var(--bottom) - 59vw)*.6,90px));
+}
 main,#world { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated }
 main { overflow:hidden; touch-action:none }
 #names { position:fixed; inset:0; overflow:hidden }

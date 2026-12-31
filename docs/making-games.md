@@ -178,6 +178,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   a question. Watch at 1.5 times its pace what moves without text, and hurry the rest. Let our health number follow its
   bar: its stored number changes only after the bar has stopped. The Huawei draws about 48 steps a second, so measure
   a whole turn there (10-13 s).
+  To raise such a picture, make the card under it taller (Taival v16, Eero's choice): its own creature is cut flat at the
+  bottom edge, and raised alone it floats over an empty strip. Take the height only from what is free on that screen.
 - **A press for a wrapped game counts only once the game has seen the last key come up** (Taival v5, #1103). A game that
   spends a step drawing misses a release, and the next press looks like one long hold. Read the game's own key register
   before the next key; "Peruuta" in one menu took three taps until then.
