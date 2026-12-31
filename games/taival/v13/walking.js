@@ -1,9 +1,10 @@
 'use strict';
 
 function walkingStick(element, wake, release) {
-  let finger = null, aim = null;
+  let finger = null, aim = null, stairs = false;
   function reset() {
     finger = aim = null;
+    stairs = false;
     element.style.removeProperty('--x');
     element.style.removeProperty('--y');
     release();
@@ -41,9 +42,12 @@ function walkingStick(element, wake, release) {
   };
 
   // The direction of the thumb, one long whatever its angle.
-  function direction(free) {
-    if (finger !== null && (!free || element.hidden)) reset();
-    return aim;
+  function direction(free, passing, stairsOut) {
+    if (finger !== null && ((!free && !passing) || element.hidden)) reset();
+    // The sideways stairs put us one step to the right of the return trip.
+    stairs = (stairsOut || stairs) && aim && -aim.x >= Math.abs(aim.y);
+    if (stairs) return null;
+    return free ? aim : null;
   }
   return { direction, reset };
 }

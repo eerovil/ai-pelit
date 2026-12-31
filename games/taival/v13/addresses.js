@@ -67,6 +67,8 @@ const taivalCode = {
   impact: 0x080dcce1,
   ripple: 0x080dcd1d,
   doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
+  stairsIn: 0x080847b1,
+  stairsOut: 0x08084a15,
   // Tasks that wait for a choice or a quick press the phone has no buttons for.
   waits: [0x0809cfdd, 0x0805d305, 0x08106be9, 0x080469fd],
   transitions: [
