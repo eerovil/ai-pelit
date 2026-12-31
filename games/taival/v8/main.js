@@ -101,7 +101,7 @@ async function launch() {
         el('talk').textContent = t('Tutki','Interact');
         el('menu').textContent = t('Valikko','Menu');
         status(saves.status());
-        playOpening(engine,reader,art,checkpoint,townPresence(),t);
+        playOpening(engine,reader,art,checkpoint,townPresence(),t,startSound(engine,taivalAddresses[language].songs));
         window.addEventListener('online',saves.sync);
         saves.sync();
       } catch (e) {

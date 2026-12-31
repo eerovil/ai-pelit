@@ -1,6 +1,6 @@
 'use strict';
 
-function playOpening(engine, reader, art, checkpoint, presence, t) {
+function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const walk = el('walk'), panel = el('panel'), combat = el('combat'), world = el('world');
   const speech = el('speech');
   const buttons = (parent,length) => Array.from({ length },() => el(parent).appendChild(document.createElement('button')));
@@ -358,6 +358,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     engine.tick(key,draw);
     ticks++;
     scene = reader.inspect();
+    sound(before.fast && !backup);
     roam.follow(scene);
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;
     if (stable === 2 && !action && ['yes','gender','rival','actions'].includes(scene.prompt)) save();

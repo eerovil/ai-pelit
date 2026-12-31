@@ -71,6 +71,7 @@ const taivalAddresses = {
     attacks: 0x08247094,
     rivals: 0x08463124,
     letters: 0x083e22d0,
+    songs: 0x084a32cc,
     doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
     // Tasks that wait for a choice or a quick press the phone has no buttons for.
     waits: [0x0809cfdd, 0x0805d305, 0x08106be9, 0x080469fd],
@@ -155,6 +156,7 @@ const taivalAddresses = {
     attacks: 0x0824553c,
     rivals: 0x08461ab4,
     letters: 0x083e024c,
+    songs: 0x084a12a8,
     doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
     // Tasks that wait for a choice or a quick press the phone has no buttons for.
     waits: [0x0809cfed, 0x0805d305, 0x08106bf9, 0x080469fd],

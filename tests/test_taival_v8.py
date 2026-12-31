@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v7"
+GAME = ROOT / "games/taival/v8"
 
 
 def test_local_translation(browser):
@@ -331,7 +331,7 @@ def test_thumb_walks_and_interact_waits_for_the_stop(browser):
           const tick = world.tick, points = [];
           world.tick = key => { if (key==='a') { world.keys.push('a:'+real()); key = null; } tick(key); };
           world.picture = engine.picture;
-          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},()=>[],fi=>fi);
+          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},()=>[],fi=>fi,()=>{});
           const stick = el('stick'), box = stick.getBoundingClientRect();
           stick.setPointerCapture = () => {};
           const touch = (type,x=0,y=0) => stick.dispatchEvent(new PointerEvent(type,{pointerId:1,
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v7/')
+        page.goto('https://localhost/games/taival/v8/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -510,6 +510,7 @@ def setup_phone(page):
       window.step = (n=1) => { while (n--) frame(clock+=17); };
       window.keys = [];
       window.checkpoints = [];
+      window.heard = [];
       window.scene = {field:true,group:3,map:0,actor:0,x:4,y:3,stationary:true,free:true};
       const fighter = i => ({name:i?'Sumu':'Pilvi',hp:12,max:18,level:5,species:i+1,
         moves:[{name:'Loikka',pp:14},{name:'Tuuli',pp:8}]});
@@ -545,7 +546,7 @@ def setup_phone(page):
       window.live = () => [...document.querySelectorAll('#panel button:not(.off)')]
         .filter(b=>getComputedStyle(b).display!=='none' && b.offsetParent).map(b=>b.textContent);
       playOpening(engine, {inspect:()=>({...scene}),fighter}, art,
-        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi);
+        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
       step(3);
     }""")
 
@@ -589,6 +590,22 @@ def test_checkpoint_and_prompt_ownership(browser):
           window.dispatchEvent(new Event('pagehide'));
           return [keys.filter(Boolean),checkpoints];
         }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'action', 'action', 'action']]
+    finally:
+        page.close()
+
+
+def test_sound_hears_every_step_and_whether_it_was_fast(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const calm = heard.every(fast => !fast) && heard.length === keys.length;
+          scene = {field:true,message:'Hei',fast:true,advance:true};
+          heard.length = 0;
+          const from = keys.length;
+          step(3);
+          return [calm, heard.length === keys.length-from, heard.length > 3, heard.every(Boolean)];
+        }""") == [True] * 4
     finally:
         page.close()
 
@@ -1323,7 +1340,8 @@ def test_pick_reopen_and_restore_backup(browser):
             restore(state) { this.first=state[0]; }
           });
           window.gameReader = () => ({inspect() {}});
-          window.phoneArt = window.townPresence = ()=>{};
+          window.phoneArt = window.townPresence = window.startSound = ()=>{};
+          window.taivalAddresses = {fi:{}};
           window.playOpening = (engine,reader,art,checkpoint) => {
             window.played=[engine.lang,engine.first];
             if (!engine.first) checkpoint(engine);
@@ -1439,7 +1457,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v7/'
+    base = 'https://localhost/games/taival/v8/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1464,9 +1482,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v7/') and name in fakes:
+        if path.startswith('/games/taival/v8/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v7/'):
+        elif path.startswith('/games/taival/v8/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
