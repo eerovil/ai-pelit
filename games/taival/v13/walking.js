@@ -46,8 +46,7 @@ function walkingStick(element, wake, release) {
     if (finger !== null && ((!free && !passing) || element.hidden)) reset();
     // The sideways stairs put us one step to the right of the return trip.
     stairs = (stairsOut || stairs) && aim && -aim.x >= Math.abs(aim.y);
-    if (stairs) return null;
-    return free ? aim : null;
+    return free && !stairs ? aim : null;
   }
   return { direction, reset };
 }
