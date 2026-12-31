@@ -507,10 +507,16 @@ def test_private_profile_never_replaced_on_conflict(browser):
           reopened.sync();
           let errors = 0;
           try { await reopened.adopt({revision:2}); } catch { errors++; }
+          const recovery = [];
+          window.fetch = async (_,options) => {
+            const body = JSON.parse(options.body);
+            recovery.push(body.action || (body.stamp ? 'write' : 'read'));
+            return Response.json({});
+          };
           try { await TaivalSaves.open(async()=>undefined, profile, ()=>{}); } catch { errors++; }
           return [results.map(r=>r.status).sort(), calls, reopened.status(),errors,
-                  (await reopened.local()).state.length];
-        }""") == [['fulfilled', 'rejected'], 1, 'conflict', 2, 0x61000]
+                  (await reopened.local()).state.length, recovery];
+        }""") == [['fulfilled', 'rejected'], 1, 'conflict', 2, 0x61000, ['history', 'read']]
     finally:
         page.close()
 
