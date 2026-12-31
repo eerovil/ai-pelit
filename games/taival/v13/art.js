@@ -104,8 +104,8 @@ function phoneArt(engine, table, canvas) {
   }
 
   const effectCodes = new Set([table.grass,table.tracks,table.impact,table.ripple,0x080826a9,0x080841d9,0x0808424d]);
-  // The machine uses screen coordinates. Ground effects move with the map, except our own grass.
-  function effects(scene,player,actors) {
+  // The machine uses screen coordinates. Ground effects move with the map, including grass.
+  function effects(scene,actors) {
     const signed = p => work.getInt16(p,true);
     // The map coordinates already name the next square during a step.
     const remaining = p => {
@@ -121,9 +121,8 @@ function phoneArt(engine, table, canvas) {
         let x = scene.x+(signed(p+32)+signed(p+36)-120)/16;
         let y = scene.y+(signed(p+34)+signed(p+38)-80)/16;
         if (code === table.grass && byte(p+53) === 255) {
-          if (half(p+48) !== scene.x+7 || half(p+50) !== scene.y+7) continue;
-          x = player.x;
-          y = player.y;
+          x = half(p+48)-7;
+          y = half(p+50)-7;
         } else if (flags&2) {
           x += (signed(0x21bc8)+remaining(0x5060))/16;
           y += (signed(0x21bca)+remaining(0x5064))/16;
@@ -273,7 +272,7 @@ function phoneArt(engine, table, canvas) {
       return { ...player,image:player.face ? pose(player.face,player.frame) : image };
     });
     if (hero) for (const peer of peers) actors.push({ ...peer,image:pose(peer.face),peer:true });
-    effects(scene,player,actors);
+    effects(scene,actors);
     for (const {x,y,image,peer} of actors.sort((a,b)=>(a.order ?? a.y)-(b.order ?? b.y))) {
       const left = Math.round(x*16+8-image.width/2), foot = Math.round(y*16+16);
       if (peer) {

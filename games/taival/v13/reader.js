@@ -291,7 +291,7 @@ function gameReader(engine, language) {
 
   function inspect() {
     const cb = iw(0x30f4);
-    if (table.transitions.includes(cb)) return { fast:true };
+    if (table.transitions.includes(cb)) return { fast:true, passing:true };
     let scene;
     try { scene = look(cb); }
     catch { return { strange:true }; }
@@ -308,6 +308,10 @@ function gameReader(engine, language) {
     scene.moves = !!(passing && !typing && ((scene.stage && active) || (scene.field && task(0x08083bd1)))); // an animation to watch
     scene.fast = scene.advance || (passing && !scene.moves &&
       (typing || scene.battle || scene.screen || fading() || !!task(...table.doors)));
+    if (scene.field && passing && !typing && !scene.message) {
+      scene.stairsOut = !!(task(table.stairsOut) || task(table.doors[1]));
+      scene.passing = scene.fast || scene.stairsOut || !!task(table.stairsIn);
+    }
     return scene;
   }
 
