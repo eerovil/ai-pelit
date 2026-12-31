@@ -70,7 +70,19 @@ async function launch() {
   }
 
   async function menu(ready) {
-    const saves = await TaivalSaves.open(store,profile,status);
+    const recovering = !!profile.trade;
+    let saves;
+    try { saves = await TaivalSaves.open(store,profile,status); }
+    catch (error) {
+      if (error.message!=='waiting') throw error;
+      options.replaceChildren();
+      notice.textContent = t('Odotetaan yhteyttä vaihdon tarkistamiseksi. Voit poistua turvallisesti.',
+        'Waiting for connection to check the trade. You can safely leave.');
+      const retry = () => location.reload();
+      option(t('Yritä uudelleen','Retry'),retry);
+      window.addEventListener('online',retry,{once:true});
+      return;
+    }
     let rom;
     try { rom = ready || await Cartridge.open(file,language); }
     catch (error) {
@@ -86,6 +98,7 @@ async function launch() {
       try {
         const engine = await startEngine(rom,snapshot?.battery);
         if (snapshot) engine.restore(snapshot.state);
+        engine.saves = saves;
         const reader = gameReader(engine,language);
         if (remote) await saves.adopt(remote);
         const art = phoneArt(engine,reader.table,el('world'));
@@ -115,6 +128,7 @@ async function launch() {
     el('info').textContent = t('Koko seikkailu ensimmäisestä kumppanista lopputeksteihin.',
       'The whole adventure, from your first partner to the end credits.');
     notice.textContent = '';
+    if (recovering || saves.scene) return start(await saves.local());
     if (saves.status() === 'new') {
       option(t('Aloita','Begin'),() => start(null));
       return;
@@ -129,7 +143,7 @@ async function launch() {
       'Tallennukset eroavat. Jatkat puhelimesta. Verkkokopio säilyy erikseen.',
       'Saves differ. You can play locally. The server copy stays separate.');
   }
-  if (!file) pick();
+  if (!file && !profile && !await store('progress')) pick();
   else if (profile) await menu();
   else throw Error('profile');
 }

@@ -1,3 +1,4 @@
+import { bindTrade } from './trading.js';
 import { Town } from './taival.js';
 import { soloSupport } from './solo.js';
 
@@ -149,7 +150,7 @@ export class Room {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       });
     }
-    if (url.pathname === '/api/taival/town' || url.pathname === '/taival/reserve') {
+    if (url.pathname === '/api/taival/town' || ['/taival/reserve','/taival/budget','/taival/pair'].includes(url.pathname)) {
       // Share the account budget with the world that receives the usage report.
       this.world ??= new WorldSession(this.ctx, cleanName);
       const budget = this.world.budget;
@@ -166,6 +167,15 @@ export class Room {
           return budget.check(Date.now(),units) === 'ok';
         } catch { return false; }
       });
+      if (url.pathname==='/taival/budget') {
+        const {action} = await request.json();
+        const rows = {bind:0,register:44,stage:150,status:2,cancel:6,history:0}[action];
+        const now = Date.now();
+        const ok = Number.isInteger(rows) && budget.reserve(now,20,40,rows) &&
+          (action!=='bind' || budget.reserve(now,400,800,400,true));
+        return new Response(null,{status:ok ? 204 : 503});
+      }
+      if (url.pathname==='/taival/pair') return bindTrade(this[key],await request.json());
       return this[key].accept(cleanName(url.searchParams.get('name')));
     }
     if (url.pathname === '/api/admin/world-chapters') {

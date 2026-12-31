@@ -7,6 +7,8 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
   const warning = t('Pelaa tutun kanssa. Kaveri näkee joukkueesi. Seikkailu ei muutu.',
     'Play with someone you trust. They can see your team. Your adventure stays unchanged.');
   const friend = name => name || t('Kaveri','Friend');
+  presence.trade = !!home.saves?.prepare;
+  const silence = 'ai-pelit:taival:quiet';
   let attempt, saving = false, request = 0, lastFlush, lastFree = false, usable = false;
   function eligible() {
     if (!free() || document.hidden) return lastFree = false;
@@ -20,6 +22,7 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
 
   function show(message,...options) {
     panel.hidden = false;
+    panel.classList.toggle('trade',!!attempt?.trading);
     const card = document.createElement('div'), text = document.createElement('p');
     text.textContent = message;
     card.append(text);
@@ -33,8 +36,8 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
   }
 
   function finish(result=0) {
-    if (!attempt) return;
-    const { side } = attempt;
+    if (!attempt || attempt.locked) return;
+    const { side, trading } = attempt;
     attempt = null;
     tap = null;
     lastFree = false;
@@ -42,13 +45,13 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     switchGame();
     exit.hidden = true;
     el('status').hidden = false;
-    show(!result ? t('Ottelu peruttu','Battle cancelled') : result===3 ? t('Tasapeli','Draw') :
+    show(trading ? t('Vaihto peruttu','Trade cancelled') : !result ? t('Ottelu peruttu','Battle cancelled') : result===3 ? t('Tasapeli','Draw') :
       result===side+1 ? t('Voitit!','You won!') : t('Hävisit','You lost'),
       [t('Jatka','Continue'),() => { saving = false; panel.hidden = true; }]);
   }
 
   function stop() {
-    if (!attempt) return;
+    if (!attempt || attempt.locked) return;
     const { id,number } = attempt;
     finish();
     if (id) presence.send('cancel',id);
@@ -61,13 +64,23 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
     if (!eligible() || !presence.token() || attempt || !panel.hidden) return;
     switchGame();
     attempt = {};
-    show(t('Haasta otteluun','Challenge to battle')+'\n'+warning,
-      ...peers.map(({id,name,ready}) => [friend(name)+(peers.length>1 ? ' · '+id : ''),() => {
-        if (!eligible() || !presence.token()) return stop();
-        attempt.number = ++request;
-        show(friend(name)+' · '+waiting,[cancel,stop]);
-        presence.send('invite',request,'battle',presence.token(),id,ready);
-      }]),[cancel,stop]);
+    const battle = t('Haasta otteluun','Challenge to battle');
+    const trade = t('Vaihda otuksia','Trade creatures');
+    function invite({id,ready,name},mode) {
+      if (!eligible() || !presence.token()) return stop();
+      attempt.number = ++request;
+      attempt.trading = mode==='trade';
+      show(friend(name)+' · '+waiting,[cancel,stop]);
+      presence.send('invite',request,mode,presence.token(),id,ready);
+    }
+    function actions(peer) {
+      if (!peer.trade) return invite(peer,'battle');
+      show(friend(peer.name)+'\n'+t('Pelaa vain tutun kanssa. Ottelussa kaveri näkee joukkueesi.','Play only with someone you trust. Battles show your team.'),[battle,()=>invite(peer,'battle')],
+        [trade,()=>invite(peer,'trade')],[cancel,stop]);
+    }
+    if (peers.length===1 && peers[0].trade) return actions(peers[0]);
+    show(peers.some(p=>p.trade) ? t('Valitse kaveri','Pick a friend') : battle+'\n'+warning,
+      ...peers.map(p=>[friend(p.name)+(peers.length>1 ? ' · '+p.id : ''),()=>actions(p)]),[cancel,stop]);
   }
 
   let tap;
@@ -101,6 +114,10 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
       saving = true;
       if (!await checkpoint(home)) throw Error('save');
       if (attempt!==current) return;
+      if (current.trading) {
+        current.exchange = tradeMenu(home,current,t,show,stop,presence.send,()=>attempt===current);
+        return current.exchange('prepare');
+      }
       const link = await linkBattle(home,current.side,document.documentElement.lang);
       if (attempt!==current) return;
       current.link = link;
@@ -109,8 +126,14 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
   }
 
   presence.event = (event,id,value,detail,blocks) => {
+    if (attempt?.locked) return;
     if (event==='lost') return finish();
     if (event==='invite') {
+      const trading = blocks==='trade';
+      if (presence.trade && Number(localStorage.getItem(silence))>Date.now()) {
+        presence.retire();
+        return presence.send('cancel',id);
+      }
       const crossed = attempt?.number && !attempt.id;
       if ((!crossed && (attempt || !panel.hidden)) || !detail || detail!==presence.token() || !eligible()) {
         if (attempt && !attempt.id) finish();
@@ -118,16 +141,21 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
         return presence.send('cancel',id);
       }
       switchGame();
-      attempt = { id,name:friend(value) };
-      show(attempt.name+' · '+t('Otellaanko?','Battle?')+'\n'+warning,
+      attempt = { id,name:friend(value),trading };
+      show(attempt.name+' · '+(trading ?
+        t('Vaihdetaanko otuksia? Pelaa vain tutun kanssa.','Trade creatures? Play only with someone you trust.') :
+        t('Otellaanko?','Battle?')+'\n'+warning),
         [t('Hyväksy','Accept'),() => {
           if (detail!==presence.token() || !eligible()) return stop();
           show(waiting,[cancel,stop]);
           presence.send('accept',id);
-        }],[t('Kieltäydy','Decline'),stop]);
+        }],[t('Kieltäydy','Decline'),()=>{
+          stop();
+          if (presence.trade) localStorage.setItem(silence,String(Date.now()+60000));
+        }]);
       return;
     }
-    if (!attempt) return;
+    if (!attempt || attempt.locked) return;
     if (event==='busy' && attempt.number===id) return finish();
     if (event==='waiting' && attempt.number===detail) {
       attempt.id = id;
@@ -140,7 +168,11 @@ function friendBattles(home,presence,t,checkpoint,switchGame,free) {
       if (!eligible() || ![0,1].includes(value)) return stop();
       if (attempt.side!==undefined) return stop();
       attempt.side = value;
+      if (attempt.trading) Object.assign(attempt,{trade:detail,ticket:blocks});
       prepare(attempt);
+    } else if (attempt.trading) {
+      if (!attempt.exchange) return stop();
+      attempt.exchange(event,value,detail,blocks);
     } else if (event==='start') {
       if (!attempt.link || attempt.active) return stop();
       attempt.active = true;
