@@ -104,14 +104,20 @@ function gameReader(engine, language) {
     if (table.transitions.has(cb)) return {};
     if (cb === table.intro || cb === table.title) return { advance:true };
     if (cb === table.name) return naming();
-    if (cb === table.bag || cb === table.party) {
-      const scene = { battle:true };
-      if (dialogue()) scene.prompt = 'continue';
-      else if (!(byte(0x37abf)&128)) {
-        if (task(table.partyInput)) scene.prompt = 'party';
-        if (task(table.bagInput)) scene.prompt = 'bag';
+    if (cb === table.bag || cb === table.party || cb === table.itemPc) {
+      const deposit = cb === table.bag && byte(0x3ad00) === 3;
+      const scene = { battle:cb !== table.itemPc && !deposit };
+      const save = iw(0x5008)-0x2000000;
+      if (dialogue() || task(table.withdrawn) || task(table.deposited) || task(table.partyText)) {
+        return { ...scene, prompt:'continue', message };
       }
-      return { ...scene, message };
+      if (byte(0x37abf)&128) return scene;
+      if (task(table.itemList)) return { prompt:'items', potion:half(save+0x298) === 13 };
+      if (task(table.itemChoice)) return { prompt:'withdraw' };
+      if (task(table.partyInput)) return { ...scene, prompt:'party', healing:byte(0x3b0ab) === 3 };
+      if (task(table.bagInput)) return { ...scene, prompt:'bag', potion:half(save+0x310) === 13 };
+      if (task(table.useItem)) return { ...scene, prompt:'use' };
+      return scene;
     }
     if (![table.field,table.story,table.battle].includes(cb)) throw Error('scene');
     const scene = cb === table.field ? field() : {};
@@ -121,6 +127,12 @@ function gameReader(engine, language) {
     }
     if (cb === table.battle) {
       scene.battle = true;
+      const page = byte(0x23fe2);
+      const instruction = word(0x23d74);
+      if ((page === 6 || page === 8) && instruction >>> 24 === 8 && read(instruction) === 0x6c) {
+        const stats = Array.from({length:6},(_,i) => half(0x242dc+2*i));
+        return { battle:true, prompt:'level', page, stats };
+      }
       const controller = iw(0x4fe0);
       if (word(0x23bc8)&1 && [table.action,table.moves].includes(controller)) {
         scene.prompt = controller === table.action ? 'action' : 'moves';
@@ -142,6 +154,8 @@ function gameReader(engine, language) {
       scene.wait = wait;
       return scene;
     }
+    if (task(table.pc)) scene.prompt = 'pc';
+    if (task(table.storage)) scene.prompt = 'storage';
     const yes = task(table.yes);
     if (yes && internal.getUint16(yes+12,true) >= 5 || task(table.confirm)) scene.prompt = 'yes';
     if (task(table.gender)) scene.prompt = 'gender';

@@ -2,12 +2,12 @@
 
 function phoneArt(engine, table, canvas) {
   const { work, rom, video, internal } = engine;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d',{willReadFrequently:true});
   const byte = p => work.getUint8(p);
   const half = p => work.getUint16(p,true);
   const ptr = p => rom.getUint32(p,true)-0x8000000;
   const pictures = new Map(), tiles = new Map(), tracks = new Map();
-  let cells, layers, sample = 0, sprites = [], layout, width, height, sets, border, bw, bh;
+  let cells, layers, background, sample = 0, sprites = [], layout, width, height, sets, border, bw, bh;
 
   function unpack(start, length) {
     const data = new DataView(new ArrayBuffer(length));
@@ -144,20 +144,25 @@ function phoneArt(engine, table, canvas) {
     if (!layers) {
       layers = [0,1].map(() => {
         const surface = document.createElement('canvas');
-        surface.width = (width+64)*16;
-        surface.height = (height+64)*16;
-        return surface.getContext('2d');
+        surface.width = (width+15)*16;
+        surface.height = (height+14)*16;
+        return surface.getContext('2d',{willReadFrequently:true});
       });
-      for (let y=-32; y<height+32; y++) for (let x=-32; x<width+32; x++) {
-        const index = (x%bw+bw)%bw + bw*((y%bh+bh)%bh);
-        paint(x,y,rom.getUint16(border+index*2,true)&1023);
+      const pattern = document.createElement('canvas');
+      pattern.width = bw*16;
+      pattern.height = bh*16;
+      const brush = pattern.getContext('2d');
+      for (let i=0; i<bw*bh; i++) {
+        const id = rom.getUint16(border+i*2,true)&1023;
+        for (const part of tile(id)) brush.drawImage(part,i%bw*16,Math.floor(i/bw)*16);
       }
+      background = ctx.createPattern(pattern,'repeat');
     }
     function paint(x,y,id) {
-      const [ground,cover] = tile(id), left = (x+32)*16, top = (y+32)*16;
+      const [ground,cover] = tile(id), left = (x+7)*16, top = (y+7)*16;
       layers[0].drawImage(ground,left,top);
+      layers[1].clearRect(left,top,16,16);
       if (cover) layers[1].drawImage(cover,left,top);
-      else layers[1].clearRect(left,top,16,16);
     }
     if (now >= sample) {
       sample = now+100;
@@ -179,12 +184,14 @@ function phoneArt(engine, table, canvas) {
         sprites.push({ i, image:actor(byte(p+4)) });
       }
     }
-    ctx.drawImage(layers[0].canvas,-512,-512);
+    ctx.fillStyle = background;
+    ctx.fillRect(-w,-h,width*16+2*w,height*16+2*h);
+    ctx.drawImage(layers[0].canvas,-112,-112);
     const actors = sprites.map(({i,image}) => {
       const p = 0x36e38+i*36;
       return { ...position(i,half(p+16)-7,half(p+18)-7,now),image };
     });
-    const hero = actors.find(a => a.x === player.x && a.y === player.y);
+    const hero = sprites.find(a => a.i === scene.actor);
     if (hero) for (const peer of peers) actors.push({ ...peer,image:hero.image,peer:true });
     for (const {x,y,image,peer} of actors.sort((a,b)=>a.y-b.y)) {
       const left = Math.round(x*16+8-image.width/2), foot = Math.round(y*16+16);
@@ -196,7 +203,7 @@ function phoneArt(engine, table, canvas) {
       ctx.drawImage(image,left,foot-image.height);
       ctx.globalAlpha = 1;
     }
-    ctx.drawImage(layers[1].canvas,-512,-512);
+    ctx.drawImage(layers[1].canvas,-112,-112);
   }
   return { draw, creature };
 }

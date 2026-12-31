@@ -22,23 +22,26 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     if (!error) checkpoint(engine);
   }
 
+  let left = false;
   function leave() {
     cancel();
-    save();
+    if (!left) save();
+    left = true;
   }
+  window.addEventListener('pagehide',leave);
   window.addEventListener('blur',cancel);
   window.addEventListener('resize',cancel);
   document.addEventListener('visibilitychange',() => {
     if (document.hidden) leave();
-    else cancel();
+    else { left = false; cancel(); }
   });
 
   el('save').onclick = save;
   el('talk').onclick = () => {
-    if (scene.free && scene.stationary && !action) {
+    if (!error && !document.hidden && scene.free && scene.stationary && !action) {
       idle = 0;
       stick.reset();
-      action = { prompt:undefined, key:'a' };
+      action = { prompt:undefined, key:'a', attempts:0 };
     }
   };
 
@@ -176,6 +179,15 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
         button(t('Poista','Erase'),{key:'b'});
         button(t('Valmis','Done'),{key:'start'},choices,true);
         break;
+      case 'level': {
+        const names = t(['HP','Hyökkäys','Puolustus','Nopeus','Erik.hyök.','Erik.puol.'],
+          ['HP','Attack','Defense','Speed','Sp. Atk','Sp. Def']);
+        const start = scene.page === 6 ? 0 : 3;
+        speech.textContent = t('Taso nousi!','Level up!')+'\n'+names.slice(start,start+3)
+          .map((label,i) => label+' '+scene.stats[start+i]).join(' · ');
+        button(t('Jatka','Continue'),{key:'a'},choices,true);
+        break;
+      }
       case 'action':
         speech.textContent = t('Mitä teet?','What will you do?');
         labels = [t('Taistele','Fight'),t('Reppu','Bag'),t('Joukkue','Team'),t('Pakene','Run')];
@@ -184,11 +196,26 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
         speech.textContent = t('Valitse liike','Choose a move');
         labels = reader.fighter(0).moves.map(move => move.name+' · '+move.pp);
         break;
-      case 'bag': speech.textContent = t('Reppu','Bag'); break;
-      case 'party': speech.textContent = t('Joukkue','Team'); break;
+      case 'pc':
+        labels = [t('Tavarasäilö','Item storage'),t('Posti','Mail'),t('Sammuta','Turn off')];
+        break;
+      case 'storage':
+        labels = [t('Nosta','Withdraw'),t('Talleta','Deposit'),t('Peruuta','Cancel')];
+        break;
+      case 'items':
+      case 'bag':
+        speech.textContent = prompt === 'items' ? t('Tavarasäilö','Item storage') : t('Reppu','Bag');
+        if (scene.potion) button(t('Lääke','Potion'),{key:'a'});
+        break;
+      case 'withdraw': button(t('Nosta','Withdraw'),{key:'a'}); break;
+      case 'use': button(t('Käytä','Use'),{key:'a'}); break;
+      case 'party':
+        speech.textContent = t('Joukkue','Team')+' · '+reader.fighter(0).name;
+        if (scene.healing) button(t('Hoida','Heal'),{key:'a'});
+        break;
     }
     labels?.forEach((label,index) => button(label,{index},choices,index === scene.cursor));
-    if (['moves','bag','party'].includes(prompt)) button(t('Takaisin','Back'),{key:'b'});
+    if (['moves','bag','party','items','use','withdraw'].includes(prompt)) button(t('Takaisin','Back'),{key:'b'});
   }
 
   function advance() {
@@ -213,7 +240,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     ticks++;
     scene = reader.inspect();
     stable = scene.prompt && scene.prompt === before.prompt && !key ? stable+1 : 0;
-    if (scene.result || (stable === 2 && !action && scene.prompt !== 'name')) save();
+    if (scene.result || (stable === 2 && !action && ['yes','gender','rival','action'].includes(scene.prompt))) save();
     return true;
   }
 
