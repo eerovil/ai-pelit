@@ -99,10 +99,10 @@ function gameReader(engine, language) {
     }
   }
 
-  // Text still arriving. States 1-3 wait for a press, and an old message stays in an inactive printer.
+  // Text still arriving. States 1-3 wait for a press, 6 is a timed pause, and an old message stays in an inactive printer.
   function printing() {
     for (let i = 0x20034; i < 0x204b4; i += 36) {
-      if (byte(i+27) && ![1,2,3].includes(byte(i+28))) {
+      if (byte(i+27) && ![1,2,3,6].includes(byte(i+28))) {
         work.setUint8(i+30,0); // no wait before the next letter, for phones that cannot run much faster
         return true;
       }
@@ -125,7 +125,7 @@ function gameReader(engine, language) {
       const deposit = cb === table.bag && byte(0x3ad00) === 3;
       const scene = { battle:cb !== table.itemPc && !deposit };
       const save = iw(0x5008)-0x2000000;
-      if (dialogue() || task(table.withdrawn) || task(table.deposited) || task(table.partyText)) {
+      if (dialogue() || task(table.withdrawn) || task(table.deposited)) {
         return { ...scene, prompt:'continue', message };
       }
       if (byte(0x37abf)&128 || task(table.pcOn)) return scene;

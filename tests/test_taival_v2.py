@@ -302,7 +302,7 @@ def test_only_arriving_text_is_fast(browser):
         assert page.evaluate("""() => ['fi','en'].map(lang=>{
           const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
           const reader=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
-          const table=reader.table, printer=0x20034+36;
+          const table=reader.table, printer=0x20034+36, partyText=lang==='fi' ? 0x08120339 : 0x08120329;
           const at=(callback,active,state)=>{
             internal.setUint32(0x30f4,callback,true);
             work.setUint8(printer+27,active);
@@ -317,7 +317,12 @@ def test_only_arriving_text_is_fast(browser):
           work.setUint32(printer,0x2030003,true);
           internal.setUint8(0xf9c,1);
           for (const place of ['field','story','battle','bag','party','itemPc']) {
-            for (const state of [0,4,5,6]) if (!at(table[place],1,state)[0]) throw Error('slow '+place);
+            // The team screen's own task lives through the whole message.
+            internal.setUint32(0x5090,place==='party' ? partyText : 0,true);
+            internal.setUint8(0x5094,Number(place==='party'));
+            for (const state of [0,4,5]) if (!at(table[place],1,state)[0]) throw Error('slow '+place);
+            const [paused,early]=at(table[place],1,6);
+            if (paused || early) throw Error('timed pause '+place);
             for (const state of [1,2,3]) {
               const [fast,prompt]=at(table[place],1,state);
               if (fast || prompt!=='continue') throw Error('page '+place);
@@ -327,8 +332,11 @@ def test_only_arriving_text_is_fast(browser):
           if (at(table.battle,0,0)[2]!=='AB') throw Error('message kept');
           internal.setUint8(0xf9c,0);
           if (at(table.field,1,0)[0]) throw Error('walking');
-          const named=lang==='fi' ? 0x080cc155 : 0x080cc145;
-          if (at(named,1,0)[0]) throw Error('transition');
+          // Back from naming the partner, and from the bag or team screen to the battle.
+          for (const back of [0x08030add,0x080777e9,
+              ...lang==='fi' ? [0x080cc155,0x08128195] : [0x080cc145,0x08128185]]) {
+            if (at(back,1,0)[0]) throw Error('transition');
+          }
           try { at(123,1,0); return false; } catch (e) { return e.message==='scene'; }
         })""") == [True, True]
     finally:
