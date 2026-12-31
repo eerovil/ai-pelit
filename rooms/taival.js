@@ -74,7 +74,7 @@ export class Town {
     }
     for (const [socket,p] of this.players) {
       if (!p.pose) continue;
-      const poses = Array.from(this.players.values()).filter(q => q !== p && q.pose && q.map === p.map).map(q => q.pose);
+      const poses = Array.from(this.players.values()).filter(q => q !== p && q.map === p.map).map(q => q.pose);
       const frame = JSON.stringify(p.old ? poses.map(oldPose).filter(Boolean) : [p.map,poses]);
       if (frame === p.last && now-p.sent < 2000) continue;
       try {

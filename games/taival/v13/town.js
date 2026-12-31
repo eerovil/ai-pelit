@@ -82,9 +82,6 @@ function townPresence() {
         }
       }
     } catch { leave(); }
-    return Array.from(tracks.values(),({track,face}) => {
-      const point = track.at();
-      return point && { ...point,face };
-    }).filter(Boolean);
+    return Array.from(tracks.values(),({track,face}) => ({ ...track.at(),face }));
   };
 }
