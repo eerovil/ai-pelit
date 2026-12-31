@@ -1428,8 +1428,9 @@ def setup_town(page):
       window.WebSocket = class {
         static OPEN = 1;
         constructor(url) {
-          if (url.href !== 'wss://localhost/api/taival/town') throw Error('url');
+          if (url.origin+url.pathname !== 'wss://localhost/api/taival/town') throw Error('url');
           window.current = this;
+          this.name = url.searchParams.get('name');
           this.readyState = 1;
           this.sent = [];
         }
@@ -1450,9 +1451,9 @@ def test_town_disconnect_and_rejoin(browser):
         assert page.evaluate("""() => {
           town(pose,{x:5.5,y:8.0625});
           const old=current;
-          old.receive('3,0',[[9,120,128,2]]);
+          old.receive('3,0',[[9,120,128,2,'Äijä']]);
           const first=town(pose)[0];
-          old.receive('3,0',[[9,120,128,4]]);
+          old.receive('3,0',[[9,120,128,4,'Äijä']]);
           const turned=town(pose)[0].face;
           document.dispatchEvent(new Event('visibilitychange')); // still in view: nothing happens
           Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
@@ -1460,14 +1461,14 @@ def test_town_disconnect_and_rejoin(browser):
           Object.defineProperty(navigator,'onLine',{value:true});
           now+=3000;
           town(pose);
-          old.receive('3,0',[[9,128,128,2]]);
+          old.receive('3,0',[[9,128,128,2,'']]);
           const stale=town(pose);
-          current.receive('3,0',[[2,16,32,1]]);
+          current.receive('3,0',[[2,16,32,1,'']]);
           const fresh=town(pose)[0].y;
           now+=8000;
           const expired=town(pose);
           return [old.sent[0],first,turned,offline,old.closed,stale,fresh,expired,current.closed];
-        }""") == [[2, 1, 3, 0, 88, 129, 1], {"x": 7.5, "y": 8, "face": 2}, 4,
+        }""") == [[2, 1, 3, 0, 88, 129, 1], {"x": 7.5, "y": 8, "face": 2, "name": "Äijä"}, 4,
                   [], True, [], 2, [], True]
     finally:
         page.close()
@@ -1491,7 +1492,7 @@ def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
           let place='3,0', friends=[];
           town(pose);
           const alone=walk(10);
-          friends=[[9,80,128,2]];
+          friends=[[9,80,128,2,'']];
           walk(1);
           const together=walk(10);
           // Another map: the friend goes at once, and the first message has the square of the new map.
@@ -1501,7 +1502,7 @@ def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
           now+=20;
           current.receive(place,friends); // sent before the server knew
           const late=town(pose).length, first=current.sent.at(-1).slice(2);
-          current.receive('3,19',[[9,48,600,2]]);
+          current.receive('3,19',[[9,48,600,2,'']]);
           const there=town(pose).length;
           // A battle: still there for the others, and the connection stays.
           const before=current.sent.length;
@@ -1517,8 +1518,10 @@ def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
 
 
 @pytest.mark.parametrize("frame", [
-    [], ["3,0"], ["3,0", None], ["3,0", [[0, 1, 1, 1]]], ["3,0", [[1, 1, 1, 5]]], ["3,0", [[1, 1, 1.5, 1]]],
-    ["3,0", [[1, 1, 1, 1], [1, 2, 2, 1]]], ["3,0", [[1, 99999, 1, 1]]], ["3,0", [[i, 1, 1, 1] for i in range(1, 25)]],
+    [], ["3,0"], ["3,0", None], ["3,0", [[0, 1, 1, 1, ""]]], ["3,0", [[1, 1, 1, 5, ""]]], ["3,0", [[1, 1, 1.5, 1, ""]]],
+    ["3,0", [[1, 1, 1, 1, ""], [1, 2, 2, 1, ""]]], ["3,0", [[1, 99999, 1, 1, ""]]],
+    ["3,0", [[i, 1, 1, 1, ""] for i in range(1, 25)]], ["3,0", [[1, 1, 1, 1]]], ["3,0", [[1, 1, 1, 1, 5]]],
+    ["3,0", [[1, 1, 1, 1, "x" * 33]]],
 ])
 def test_a_broken_message_only_ends_the_connection(browser, frame):
     page = browser.new_page()
@@ -1530,6 +1533,20 @@ def test_a_broken_message_only_ends_the_connection(browser, frame):
           old.receive(...frame);
           return [old.closed,town(pose)];
         }""", frame) == [True, []]
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("name,note,sent", [("Äijä & Co", "", "Äijä & Co"), ("Ruma", "Ei hyväksytty", None), ("", "", None)])
+def test_the_nickname_goes_along_unless_it_is_refused(browser, name, note, sent):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""([name,note]) => {
+          window.AiPelitKaverit = {name:()=>name,nameNote:()=>note};
+          town(pose);
+          return current.name;
+        }""", [name, note]) == sent
     finally:
         page.close()
 
@@ -1668,8 +1685,20 @@ def test_peer_uses_own_direction(browser):
           art.draw({actor:0,x:0,y:0},1000,[]);
           art.draw({actor:0,x:0,y:0},1115,[]);
           art.draw({actor:0,x:0,y:0},1230,[]);
-          return [pixels.slice(0,12),places.map(x=>places[3]-x)];
-        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0]]
+          // Names above the others, as text, gone with their owner and out of a cave's light.
+          const names=document.body.appendChild(document.createElement('div'));
+          names.id='names';
+          const seen=(...peers)=>{
+            art.draw({actor:0,x:0,y:0},2000,peers);
+            return [...names.children].filter(e=>!e.hidden).map(e=>[e.textContent,...e.style.transform.match(/[-\\d.]+(?=px)/g).map(Number)]);
+          };
+          const near={x:2,y:0,face:1,name:'<b>Äijä'}, far={x:6,y:0,face:1,name:'Kaukana'};
+          const labels=[seen(near,{...far,name:''}),seen(near,far)];
+          work.setUint8(0x1030,3);
+          labels.push(seen(near,far),seen());
+          return [pixels.slice(0,12),places.slice(0,4).map(x=>places[3]-x),labels];
+        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0],
+              [[['<b>Äijä', 124, 59]], [['<b>Äijä', 124, 59], ['Kaukana', 188, 59]], [['<b>Äijä', 124, 59]], []]]
     finally:
         page.close()
 

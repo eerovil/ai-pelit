@@ -14,16 +14,16 @@ export class Town {
     this.next = 0;
   }
 
-  accept() {
+  accept(name) {
     if (this.players.size >= 24 || !this.reserve(20)) return new Response('busy',{status:503});
     const [client,socket] = Object.values(new WebSocketPair());
     socket.accept();
-    this.join(socket);
+    this.join(socket,name);
     return new Response(null,{status:101,webSocket:client});
   }
 
-  join(socket) {
-    const player = { id:++this.next, sequence:0, seen:Date.now(), start:0, count:0 };
+  join(socket, name = '') {
+    const player = { id:++this.next, name, sequence:0, seen:Date.now(), start:0, count:0 };
     this.players.set(socket,player);
     socket.addEventListener('message',event => this.receive(socket,event.data));
     socket.addEventListener('close',() => this.drop(socket));
@@ -63,7 +63,7 @@ export class Town {
     player.seen = now;
     player.old = version === 1;
     player.map = group+','+map;
-    player.pose = [player.id,x,y,face];
+    player.pose = [player.id,x,y,face,player.name];
   }
 
   broadcast() {

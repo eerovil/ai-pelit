@@ -1650,7 +1650,7 @@ async function world(request, env, ctx) {
   if (!env.ROOMS) return fail(503,'no world');
   if (url.pathname === '/api/taival/town') {
     const obj = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
-    return obj.fetch(new Request(url.origin+url.pathname,{headers:{Upgrade:'websocket'}}));
+    return obj.fetch(new Request(url.href,{headers:{Upgrade:'websocket'}}));
   }
   // Branch previews share the namespace but must never join the live world.
   const preview = url.hostname.endsWith('.ai-pelit.pages.dev');

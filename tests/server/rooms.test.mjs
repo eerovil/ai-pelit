@@ -989,10 +989,10 @@ test('Taival sends only current town poses and retires old socket identities', a
 test('Taival friends meet on every map, and older versions in the home town', async () => {
   const { Town } = await import('../../rooms/taival.js');
   const town = new Town(() => true);
-  const connect = () => {
+  const connect = name => {
     const socket = new FakeSocket();
     socket.addEventListener = (name,listener) => socket[name+'Handler'] = listener;
-    town.join(socket);
+    town.join(socket,name);
     let seq = 0;
     socket.say = (...args) => socket.messageHandler({data:JSON.stringify(args)});
     socket.at = (...pose) => socket.say(2,++seq,...pose);
@@ -1000,18 +1000,18 @@ test('Taival friends meet on every map, and older versions in the home town', as
   };
   const last = socket => { town.broadcast(); return socket.sent.at(-1); };
   try {
-    const old = connect(), a = connect(), b = connect();
+    const old = connect(), a = connect('Äijä'), b = connect();
     old.say(1,1,0,6,8,2);
     a.at(3,0,100,-9,4);
     b.at(3,19,100,40,4);
     // The home town is one place for both versions, outside the old version's area only for the new one.
-    assert.deepEqual(last(a),['3,0',[[1,96,128,2]]]);
+    assert.deepEqual(last(a),['3,0',[[1,96,128,2,'']]]);
     assert.deepEqual(old.sent.at(-1),[]);
     a.at(3,0,100,129,4);
     assert.deepEqual(last(old),[[2,6,8,4]]);
     assert.deepEqual(b.sent.at(-1),['3,19',[]]);
     a.at(3,19,8,40,1);
-    assert.deepEqual(last(b),['3,19',[[2,8,40,1]]]);
+    assert.deepEqual(last(b),['3,19',[[2,8,40,1,'Äijä']]]);
     assert.deepEqual(old.sent.at(-1),[]);
     a.at(4,19,8,40,1); // the same number in another group is another place
     assert.deepEqual(last(b),['3,19',[]]);
