@@ -78,7 +78,7 @@ function gameReader(engine, language) {
       facing:byte(p+24)&15, stationary:!byte(0x3707a) && !byte(0x3707b), free:free && !result };
   }
 
-  let message = '';
+  let message = '', loaded = false;
   function dialogue(recover = false) {
     for (let i = 0x20034; i < 0x204b4; i += 36) {
       const end = word(i);
@@ -118,6 +118,7 @@ function gameReader(engine, language) {
     let scene;
     try { scene = look(cb); }
     catch { return { strange:true }; }
+    scene.held = !!internal.getUint16(0x311c,true);
     scene.waits = table.waits.some(callback => task(callback)) ||
       (scene.battle && word(0x23bc8)&1 && table.choices.includes(iw(0x4fe0)));
     scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result &&
@@ -147,6 +148,7 @@ function gameReader(engine, language) {
     const scene = cb === table.field ? field() : {};
     if (scene.free || scene.result) {
       message = '';
+      loaded = true;
       return scene;
     }
     if (cb === table.battle) {
@@ -170,7 +172,9 @@ function gameReader(engine, language) {
     const pic = task(table.picture);
     if (pic) scene.picture = internal.getUint16(pic+10,true);
     const wait = dialogue();
-    if (!message && !wait) dialogue(true);
+    // A save made in the middle of a talk: its text is no longer being printed. Later on that text would be an old one.
+    if (!message && !wait && !loaded) dialogue(true);
+    loaded = true;
     scene.message = message;
     if (wait || (scene.field && !internal.getUint8(0xea8) && internal.getUint8(0xeb1) === 2 &&
         iw(0xeb4) === table.wait && internal.getUint8(0xf9c))) {
