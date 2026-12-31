@@ -117,7 +117,7 @@ function gameReader(engine, language) {
     if (table.transitions.has(cb)) return { fast:true };
     const scene = look(cb);
     scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result &&
-      (printing() || !!scene.battle || fading() || !!task(...table.doors)));
+      (printing() || scene.battle || fading() || !!task(...table.doors)));
     return scene;
   }
 
