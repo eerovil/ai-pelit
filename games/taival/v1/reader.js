@@ -111,7 +111,7 @@ function gameReader(engine, language) {
       if (dialogue() || task(table.withdrawn) || task(table.deposited) || task(table.partyText)) {
         return { ...scene, prompt:'continue', message };
       }
-      if (byte(0x37abf)&128) return scene;
+      if (byte(0x37abf)&128 || task(table.pcOn)) return scene;
       if (task(table.itemList)) return { prompt:'items', potion:half(save+0x298) === 13 };
       if (task(table.itemChoice)) return { prompt:'withdraw' };
       if (task(table.partyInput)) return { ...scene, prompt:'party', healing:byte(0x3b0ab) === 3 };

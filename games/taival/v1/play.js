@@ -129,7 +129,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     }
     if (scene.field && !error) art.draw(scene,now,presence(scene));
     else presence(null);
-    const prompt = scene.prompt;
+    const prompt = stable >= 2 ? scene.prompt : null;
     const signature = [prompt,scene.result,scene.field,scene.battle,scene.map,scene.picture,
       scene.message,scene.name,scene.page,scene.cursor,error,!!action].join('|');
     if (signature === shown) return;
@@ -246,7 +246,8 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden || error && shown) return;
+    if (document.hidden) return;
+    if (error) return display(now);
     try {
       budget = Math.min(100,budget+(last ? now-last : 17));
       last = now;

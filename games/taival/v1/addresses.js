@@ -3,6 +3,7 @@
 // Thumb callbacks include the low mode bit. Only the two verified cartridges use these tables.
 const taivalAddresses = {
   en: {
+    pcOn: 0x080a0b0d,
     pc: 0x080eb81d,
     storage: 0x080ebab9,
     itemPc: 0x0810d471,
@@ -49,6 +50,7 @@ const taivalAddresses = {
     ]),
   },
   fi: {
+    pcOn: 0x080a0b1d,
     pc: 0x080eb82d,
     storage: 0x080ebac9,
     itemPc: 0x0810d481,
