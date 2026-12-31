@@ -65,10 +65,9 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   function share(now, finds) {
     if (found && (now > (until ||= now+60000) || finds.some(([,...find]) => String(find) === String(found)))) found = null;
     el('tell').hidden = !found || !presence.online();
-    const newest = finds.findLast(([id]) => !dismissed.has(id));
-    el('news').hidden = !newest;
-    if (!newest) return;
-    news = newest;
+    news = finds.findLast(([id]) => !dismissed.has(id));
+    el('news').hidden = !news;
+    if (!news) return;
     const [id,,,group,map] = news, { picture,words } = known.get(id);
     const head = told.has(String(news.slice(1))) ? t('Kerroit muille','You told others') :
       group === scene.group && map === scene.map ? t('Löytyi täältä','Found here') : t('Kaveri löysi','A friend found');
