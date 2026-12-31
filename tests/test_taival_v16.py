@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v15"
+GAME = ROOT / "games/taival/v16"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v15/')
+        page.goto('https://localhost/games/taival/v16/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -1084,6 +1084,32 @@ def test_every_screen_has_the_same_square_frame(browser):
         page.close()
 
 
+def test_battle_picture_is_raised_where_there_is_room(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        # The card's height in battle and in town. Room to spare lifts the picture, a short or square screen does not.
+        for width, height, low, high in [(360, 640, 0, 0), (360, 740, 55, 65), (412, 915, 90, 90), (673, 841, 0, 20),
+                                         (740, 360, 0, 0)]:
+            page.set_viewport_size({"width": width, "height": height})
+            raised, buttons, top, gap = page.evaluate("""() => {
+              const box = name => document.querySelector(name).getBoundingClientRect();
+              scene = {field:true,message:'Hei!',prompt:'continue'};
+              step(5);
+              const town = [box('#panel'),box('#choices'),box('#next')];
+              scene = {battle:true,stage:true,prompt:'moves',cursor:1};
+              step(5);
+              const sideways = innerWidth > innerHeight;
+              return [town[0].top-box('#panel').top,
+                town[1].top === box('#choices').top && town[2].top === box('#next').top,
+                box('#enemy>div').top,(sideways ? innerHeight : box('#panel').top)-box('#arena').bottom];
+            }""")
+            assert low - .5 <= raised <= high + .5 and buttons and abs(gap) <= 1, (width, height, raised, buttons, gap)
+            assert width > height or top >= 48, (width, height, top)  # below the back chip and the place
+    finally:
+        page.close()
+
+
 def test_places_stay_while_text_arrives(browser):
     page = browser.new_page()
     try:
@@ -1132,13 +1158,14 @@ def test_places_stay_while_text_arrives(browser):
               }
               const places = Object.entries(seen).filter(([,set])=>set.size!==1).map(([name])=>name);
               const count = Object.keys(seen).length;
-              // The same card in the same place in town, and none left behind when the player walks.
-              const card = JSON.stringify(el('panel').getBoundingClientRect());
+              // The same buttons in the same places in town, and no card left behind when the player walks.
+              const buttons = () => JSON.stringify(['choices','back','next'].map(id=>el(id).getBoundingClientRect()));
+              const inBattle = buttons();
               el('combat').hidden = false;
               for (const s of [{...field,message:text},{...field}]) {
                 scene = s;
                 step(2);
-                if (JSON.stringify(el('panel').getBoundingClientRect()) !== card) wrong.push('card in town');
+                if (buttons() !== inBattle) wrong.push('buttons in town');
               }
               scene = {...field,free:true};
               step(2);
@@ -1906,7 +1933,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v15/'
+    base = 'https://localhost/games/taival/v16/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1931,9 +1958,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v15/') and name in fakes:
+        if path.startswith('/games/taival/v16/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v15/'):
+        elif path.startswith('/games/taival/v16/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
