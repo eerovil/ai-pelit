@@ -1456,7 +1456,7 @@ def setup_town(page):
       };
       window.town = townPresence();
       window.pose = {field:true,group:3,map:0,x:5,y:8,facing:1};
-      town(pose); // the map's number comes a step before the square
+      town({...pose}); // the map's number comes a step before the square
     }""")
 
 
@@ -1501,7 +1501,7 @@ def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
               now += 20;
               current.receive(place,friends);
               pose.x += 0.05;
-              town(pose);
+              town({...pose});
             }
             return current.sent.length-before;
           };
@@ -1512,12 +1512,15 @@ def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
           walk(1);
           const together=walk(10);
           // Another map: the friend goes at once, and the first message has the square of the new map.
-          Object.assign(pose,{map:19});
-          const gone=[town(pose).length,current.sent.at(-1)[3]];
-          Object.assign(pose,{x:3,y:39});
+          // A fast screen draws the step with the new number and the old square several times.
+          const edge={...pose,map:19}, sent=current.sent.length;
+          const gone=[town(edge).length,town(edge).length];
+          now+=300;
+          gone.push(town(edge).length,current.sent.slice(sent).filter(m=>m[3]===19).length);
+          Object.assign(pose,{map:19,x:3,y:39});
           now+=20;
           current.receive(place,friends); // sent before the server knew
-          const late=town(pose).length, first=current.sent.at(-1).slice(2);
+          const late=town({...pose}).length, first=current.sent.at(-1).slice(2);
           current.receive('3,19',[[9,48,600,2,'']]);
           const there=town(pose).length;
           // A battle: still there for the others, and the connection stays.
@@ -1528,7 +1531,7 @@ def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
             town({battle:true});
           }
           return [alone,together,gone,late,first,there,current.sent.length-before,current.sent.at(-1).slice(2),!!current.closed];
-        }""") == [5, 50, [0, 0], 0, [3, 19, 48, 624, 1], 1, 2, [3, 19, 48, 624, 1], False]
+        }""") == [5, 50, [0, 0, 0, 0], 0, [3, 19, 48, 624, 1], 1, 2, [3, 19, 48, 624, 1], False]
     finally:
         page.close()
 

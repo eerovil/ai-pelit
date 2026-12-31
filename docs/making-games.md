@@ -159,7 +159,7 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   and a glow can change only the display palette.
 - **Friends on every map of a wrapped game** (Taival v14, #1106). Send the map's group and number with the place, and send
   friends back tagged with the map they are on: at a map edge the number is one step ahead of the square, so skip that
-  step. Free walking changes the place on every frame: send 5 times a second with a friend on the map and once in 2 s
+  step, however many times a fast screen draws it. Free walking changes the place on every frame: send 5 times a second with a friend on the map and once in 2 s
   alone, measured 4.3 and 0.5. A "tell the others" button came from
   an agent's plan and not from Eero, who had it taken out: check who a wish came from before building it.
   Names above them (his choice) are page text over the canvas, as letters on the canvas's 184 dots are unreadable.

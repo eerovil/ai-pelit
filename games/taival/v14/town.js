@@ -3,7 +3,7 @@
 function townPresence() {
   const tracks = new Map();
   const whole = (n,from,end) => Number.isSafeInteger(n) && n >= from && n < end;
-  let socket, retry = 0, delay = 1000, sequence, received, sent, previous, pose, place;
+  let socket, retry = 0, delay = 1000, sequence, received, sent, previous, pose, place, turned;
 
   function leave() {
     tracks.clear();
@@ -52,10 +52,11 @@ function townPresence() {
   function look(scene, point) {
     if (!scene.field) return;
     const map = scene.group+','+scene.map, { x,y } = point || scene, face = point?.face || scene.facing;
-    if (map !== place) { // the game changes the map one step before the square
+    if (map !== place) {
       place = map;
+      turned = scene; // the game changes the map one step before the square, and a step can be drawn many times
       tracks.clear();
-    } else if (x > -16 && x < 1024 && y > -16 && y < 1024 && whole(face,1,5)) {
+    } else if (scene !== turned && x > -16 && x < 1024 && y > -16 && y < 1024 && whole(face,1,5)) {
       pose = [scene.group,scene.map,Math.round(x*16),Math.round(y*16),face];
     }
   }
