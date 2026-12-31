@@ -64,7 +64,7 @@ function phoneArt(engine, table, canvas) {
     return pictures.get(key);
   }
 
-  function actor(id) {
+  function actor(id,face) {
     if (id >= 64) throw Error('sprite');
     const p = 0x2063c+68*id, attr = half(p+4);
     const shape = byte(p+1)>>6, size = byte(p+3)>>6;
@@ -73,11 +73,15 @@ function phoneArt(engine, table, canvas) {
       [[16,8],[32,8],[32,16],[64,32]],
       [[8,16],[8,32],[16,32],[32,64]],
     ][shape][size];
-    const flip = byte(p+63)&3;
+    const flip = face ? Number(face===4) : (byte(p+3)>>4)&3;
+    let offset = 65536+(attr&1023)*32;
+    if (face) {
+      const images = work.getUint32(p+12,true)-0x8000000;
+      offset = ptr(images+8*(Math.min(face,3)-1));
+    }
     return bitmap(w,h,dot => {
-      let offset = 65536+(attr&1023)*32;
       for (let y=0; y<h; y+=8) for (let x=0; x<w; x+=8) {
-        block(dot,video,offset,work,0x373f8+32*(attr>>12),flip&1 ? w-x-8 : x,flip&2 ? h-y-8 : y,flip);
+        block(dot,face ? rom : video,offset,work,0x373f8+32*(attr>>12),flip&1 ? w-x-8 : x,flip&2 ? h-y-8 : y,flip);
         offset += 32;
       }
     });
@@ -192,7 +196,14 @@ function phoneArt(engine, table, canvas) {
       return { ...position(i,half(p+16)-7,half(p+18)-7,now),image };
     });
     const hero = sprites.find(a => a.i === scene.actor);
-    if (hero) for (const peer of peers) actors.push({ ...peer,image:hero.image,peer:true });
+    if (hero && peers.length) {
+      const id = byte(0x36e38+36*hero.i+4);
+      hero.poses ??= [];
+      for (const peer of peers) {
+        const image = hero.poses[peer.face] ??= actor(id,peer.face);
+        actors.push({ ...peer,image,peer:true });
+      }
+    }
     for (const {x,y,image,peer} of actors.sort((a,b)=>a.y-b.y)) {
       const left = Math.round(x*16+8-image.width/2), foot = Math.round(y*16+16);
       if (peer) {

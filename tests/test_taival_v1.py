@@ -315,7 +315,9 @@ def test_town_disconnect_and_rejoin(browser):
           update(pose);
           const old=current;
           old.receive([[9,7,8,2]]);
-          const first=update(pose)[0].x;
+          const first=update(pose)[0];
+          old.receive([[9,7,8,4]]);
+          const turned=update(pose)[0].face;
           update({...pose,group:4});
           now+=3000;
           update(pose);
@@ -325,8 +327,8 @@ def test_town_disconnect_and_rejoin(browser):
           const fresh=update(pose)[0].y;
           now+=8000;
           const expired=update(pose);
-          return [old.last,first,old.closed,stale,fresh,expired,current.closed];
-        }""") == [[1, 1, 0, 5, 8, 1], 7, True, [], 2, [], True]
+          return [old.last,first,turned,old.closed,stale,fresh,expired,current.closed];
+        }""") == [[1, 1, 0, 5, 8, 1], {"x":7,"y":8,"face":2}, 4, True, [], 2, [], True]
     finally:
         page.close()
 
@@ -370,5 +372,138 @@ def test_cartridge_states_in_both_languages(browser):
           cb(123);
           try { reader.inspect(); return false; } catch (e) { return e.message==='scene'; }
         })""") == [True, True]
+    finally:
+        page.close()
+
+
+def test_keyboard_pages_and_punctuation(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page)
+        for script in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (script + '.js'))
+        assert page.evaluate("""() => {
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const rom=new DataView(new ArrayBuffer(0x1000000));
+          const reader=gameReader({work,internal,rom},'fi');
+          internal.setUint32(0x30f4,reader.table.name,true);
+          work.setUint32(0x3998c,0x2000000,true);
+          work.setUint8(0x1e10,2);
+          const keys=new Uint8Array(rom.buffer,reader.table.letters-0x8000000);
+          keys.set([...Array.from({length:16},(_,i)=>0xab+i),44,45,46]);
+          return [1,2,0].map(page=>{
+            work.setUint8(0x1e22,page);
+            scene=reader.inspect();
+            step(5);
+            return [el('choices').firstChild.textContent, scene.letters.join('').trim()];
+          });
+        }""") == [['abc', ''], ['123', "!?.-·…“”‘'♂♀¥,×/ &+"], ['ABC', '']]
+    finally:
+        page.close()
+
+
+def test_peer_uses_own_direction(browser):
+    page = browser.new_page()
+    try:
+        page.add_script_tag(path=GAME / 'art.js')
+        assert page.evaluate("""() => {
+          const memory=n=>new DataView(new ArrayBuffer(n));
+          const work=memory(0x40000), internal=memory(0x8000), video=memory(0x18000), rom=memory(2048);
+          const canvas=document.body.appendChild(document.createElement('canvas'));
+          canvas.width=canvas.height=184;
+          const art=phoneArt({work,internal,video,rom},{},canvas);
+          work.setUint32(0x36dfc,0x8000000,true);
+          internal.setUint32(0x5040,16,true);
+          internal.setUint32(0x5048,0x2000000,true);
+          for (const i of [0,4]) rom.setUint32(i,1,true);
+          for (const i of [8,16,20,76,84]) rom.setUint32(i,0x8000040,true);
+          rom.setUint16(24,257,true);
+          work.setUint8(0x36e38,1);
+          for (const i of [16,18]) work.setUint16(0x36e38+i,7,true);
+          work.setUint32(0x2063c+12,0x8000100,true);
+          for (let i=0;i<3;i++) {
+            rom.setUint32(256+i*8,0x8000200+i*32,true);
+            rom.setUint8(512+i*32,i+1);
+            work.setUint16(0x373fa+i*2,31<<(i*5),true);
+          }
+          video.setUint8(65536,1);
+          const ctx=canvas.getContext('2d'), draw=ctx.drawImage.bind(ctx);
+          const pixels=[];
+          ctx.drawImage=(image,...args)=>{
+            if(image.width===8) {
+              const data=image.getContext('2d').getImageData(0,0,8,1).data;
+              pixels.push(data.indexOf(255));
+            }
+            draw(image,...args);
+          };
+          for(const [i,face] of [1,2,3,4,4].entries()) {
+            work.setUint8(0x2063c+3,i===4?16:0);
+            art.draw({actor:0,x:0,y:0},i*110,[{x:1,y:1,face}]);
+          }
+          return pixels;
+        }""") == [0, 0, 0, 1, 0, 2, 0, 30, 28, 30]
+    finally:
+        page.close()
+
+
+def test_pick_reopen_and_restore_backup(browser):
+    page = browser.new_page(has_touch=True)
+    server = {}
+
+    def backup(route):
+        body = route.request.post_data_json
+        if 'stamp' in body:
+            server.update(body, revision=body['base'] + 1)
+            route.fulfill(json={'revision': server['revision'], 'head': server['revision']})
+        else:
+            route.fulfill(json=server)
+
+    def visit():
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / 'saves.js')
+        page.evaluate("""() => {
+          window.Cartridge = {async open(file, lang) {
+            if (await file.text() !== 'test') throw Error('file');
+            return lang;
+          }};
+          window.startEngine = async lang => ({
+            lang, freeze:()=>new Uint8Array(0x61000).fill(17), battery:()=>new Uint8Array(0x20000),
+            restore(state) { this.first=state[0]; }
+          });
+          window.gameReader = () => ({inspect() {}});
+          window.phoneArt = window.townPresence = ()=>{};
+          window.playOpening = (engine,reader,art,checkpoint) => {
+            window.played=[engine.lang,engine.first];
+            if (!engine.first) checkpoint(engine);
+          };
+        }""")
+        page.add_script_tag(path=GAME / 'main.js')
+
+    try:
+        html = (GAME / 'index.html').read_text().split('<script')[0]
+        page.route('**/*', lambda route: route.fulfill(body=html, content_type='text/html'))
+        page.route('**/api/taival/save', backup)
+        visit()
+        for data in [b'wrong', b'test']:
+            with page.expect_file_chooser() as picker:
+                page.get_by_text('Valitse pelitiedosto').tap()
+            picker.value.set_files({'name': 'test.gba', 'mimeType': 'application/octet-stream', 'buffer': data})
+            if data == b'wrong':
+                page.get_by_text('Väärä tiedosto.', exact=False).wait_for()
+        page.get_by_text('Suomi', exact=True).tap()
+        page.get_by_text('Aloita', exact=True).tap()
+        page.get_by_text('Varmuuskopioitu').wait_for()
+        visit()
+        page.get_by_text('Palauta verkosta').tap()
+        page.wait_for_function('window.played')
+        assert page.evaluate('played') == ['fi', 17]
+        assert page.evaluate("""async () => {
+          const store = await TaivalSaves.database();
+          return (await store('progress')).previous.stamp;
+        }""") == server['stamp']
+        visit()
+        page.get_by_text('Jatka', exact=True).tap()
+        page.wait_for_function('window.played')
+        assert page.evaluate('played') == ['fi', 17]
     finally:
         page.close()

@@ -9,9 +9,9 @@ function gameReader(engine, language) {
   const iw = p => internal.getUint32(p, true);
   const letter = c => {
     if (c >= 187 && c <= 238) return String.fromCharCode(c + (c < 213 ? -122 : -116));
-    if (c >= 161 && c <= 186) return "0123456789!?-.·…“”‘'♂♀$,×/"[c-161];
+    if (c >= 161 && c <= 186) return "0123456789!?.-·…“”‘'♂♀¥,×/"[c-161];
     if (c >= 240 && c <= 246) return ':ÄÖÜäöü'[c-240];
-    return ({ 27:'é', 44:'&', 91:'%', 250:' ', 251:' ', 254:' ' })[c] || ' ';
+    return ({ 27:'é', 45:'&', 46:'+', 91:'%', 250:' ', 251:' ', 254:' ' })[c] || ' ';
   };
   function read(p) {
     if (p >>> 24 === 8) return rom.getUint8(p & 0xffffff);

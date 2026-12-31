@@ -35,8 +35,10 @@ function townPresence() {
           const [id,x,y,face] = pose;
           if (id < 1 || ids.has(id) || x < 0 || x >= 24 || y < 0 || y >= 20 || face < 1 || face > 4) return leave();
           ids.add(id);
-          if (!tracks.has(id)) tracks.set(id,AiPelitSulava.track({keys:['x','y'],jump:1.6}));
-          tracks.get(id).push(null,{x,y});
+          if (!tracks.has(id)) tracks.set(id,{track:AiPelitSulava.track({jump:1.6})});
+          const peer = tracks.get(id);
+          peer.face = face;
+          peer.track.push(null,{x,y});
         }
         for (const id of tracks.keys()) if (!ids.has(id)) tracks.delete(id);
         received = performance.now();
@@ -68,6 +70,9 @@ function townPresence() {
         }
       }
     } catch { leave(); }
-    return Array.from(tracks.values(),track => track.at()).filter(Boolean);
+    return Array.from(tracks.values(),({track,face}) => {
+      const point = track.at();
+      return point && { ...point,face };
+    }).filter(Boolean);
   };
 }
