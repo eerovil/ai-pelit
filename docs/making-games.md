@@ -327,6 +327,13 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
 - **Any picture moving 60 times a second costs a fixed price.** On the test phone Skuutti v5 (#414) cost 30–32 % of the processor at 60 frames a second even with one small canvas and a rectangle, and 19–20 % with nothing changing, whatever the size: drawing less stops helping there, and only fewer frames lower it. Steady 30 cost 28 %.
 - **Per-pixel effects at full sharpness sink a mid-range 3D phone.** `lib/grafiikka-1` (#583) took most 3D games on the Redmi Note 5 to 12–24 frames a second (Kaaosrata v12: 17, 60 without it), while this host's GPU and the headless tests kept 60 (#617). The glow cost most, then noise computed per pixel (sky, ground) and even the tone mapping. Measure a 3D change on the phone with `scripts/phone_perf.py` before calling it cheap; `lib/grafiikka-2` steps itself down.
 - **Far surfaces flicker through each other (z-fighting) on a phone's 24-bit depth.** Eero saw it in many 3D games (#655): roads and tracks a few centimetres above the ground, with the camera's near distance at 0.05–0.1 m. Use `lib/grafiikka-3`'s reversed depth, a near distance of at least 0.3 m where the camera allows, and `gfx.layer` for anything lying on a surface ([3d-games.md](agents/3d-games.md)).
+- **A save started while the page is being left must finish in that one step** (Taival v7, #1111). Compressing,
+  encrypting or any other `await` in `pagehide` never came back: v6 lost everything since its last save each time.
+  `localStorage` is safe. For IndexedDB write the raw bytes at once, in pieces under 64 kB (Chromium puts a bigger value in a
+  file, which a closing page does not finish), all in one transaction, and call `tx.commit()`. Do the slow work after
+  that, and on the next opening if the page died first. Number the saves, so an older raw copy never replaces a newer one.
+- **One tap opens either full screen or a file picker** (Taival v7, #1111): the first uses up the tap, and `back.js` asks
+  for full screen first. While the picker's button shows, set `document.documentElement.requestFullscreen = null`; `delete` it after.
 - **A tap lands where the finger is** (Hiihto v5, see "Controls that feel right"): draw for the
   canvas's own box, not `innerWidth × innerHeight`.
 

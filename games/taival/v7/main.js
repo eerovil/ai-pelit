@@ -23,6 +23,8 @@ async function launch() {
   }
 
   function pick() {
+    // One tap can open either full screen (back.js) or the file picker, so full screen waits.
+    document.documentElement.requestFullscreen = null;
     options.replaceChildren();
     notice.textContent = 'Valitse alkuperäinen englanninkielinen FireRed USA 1.0 (.gba).';
     option('Valitse pelitiedosto',() => el('file').click());
@@ -76,6 +78,7 @@ async function launch() {
       pick();
       return;
     }
+    delete document.documentElement.requestFullscreen;
     let started = false;
     async function start(snapshot, remote) {
       if (started) return;
