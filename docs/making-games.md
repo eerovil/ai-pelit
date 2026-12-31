@@ -198,6 +198,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   with nothing to press. A tap counts only if the button meant the same thing when the finger came down. Test it by
   comparing each part's box from the first letter to the last. Never store your own data in `button.command`: the
   browser owns that name and turns an object into an empty text.
+- **One frame for every button and window** (Taival v11, #1117, Eero's choice). Rounded cards with soft shadows looked
+  "as if an AI made it". One `border-image` with its picture in a CSS variable dresses every screen: a small picture of
+  our own first, the wrapped game's own frame, read from the player's file, once that is open. Set `border` before
+  `border-image` (it resets it), size it to whole phone dots, and scope the rule to the game: `back.js` has buttons too.
 - **Check the small phone too.** Play at 360 × 640 (rule 4's smallest), 360 × 740 and 390 px wide,
   and sideways at 740 × 360, each size and state the request names. Long Finnish words and many
   player names must still fit (Hiihto v6's waiting line). Check full screens, not only empty ones,
