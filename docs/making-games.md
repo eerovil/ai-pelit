@@ -136,6 +136,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 ## Progress and saves
 
 - **Taival v1 has an owner-approved exception to rule 5** (#1096). Its file, encryption key and snapshots stay outside the linked-phone transfer in IndexedDB. Only an encrypted backup goes to the save service. Use invented data for public evidence. Check peer poses independently of the local animation, including the mirrored right-facing pose.
+- **Fast-forward and pressing are two separate flags** (Taival v2, #1098). Speed up only while the wrapped game's own text
+  printer is running, never because a message is on screen, and give no time credit to what follows. Play the optional
+  branches privately too: in v1, naming the partner reached a screen nobody had listed, and the game stopped for good.
 
 - **Save the moment it is earned.** Save the level reached and the best score as soon as they
   happen, not only at the end of a perfect run: Sormiskeitti v3 ("Ei tallennu progress"),
