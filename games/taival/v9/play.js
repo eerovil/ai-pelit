@@ -328,6 +328,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     seen = now;
   }
 
+  let braking = false;
   function phoneKey() {
     const still = roam.still();
     if (scene.free && scene.stationary && still && !action) {
@@ -341,8 +342,10 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       release = false;
       return null;
     }
-    if (action && (!scene.free || (still && scene.stationary))) {
-      if (scene.held) return null; // the game was drawing and has not seen the last key come up
+    braking = !!action && scene.free && (scene.rolling || braking);
+    if (braking && !scene.stationary) return 'b'; // a bicycle on a slope stops only on its brake
+    if (action && (!scene.free || braking || (still && scene.stationary))) {
+      if (scene.held && !braking) return null; // the game was drawing and has not seen the last key come up
       const key = nextKey(scene);
       release = !!key;
       return key;

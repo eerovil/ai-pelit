@@ -210,7 +210,8 @@ function gameReader(engine, language) {
     return { field:true, group, map, x:half(p+16)-7, y:half(p+18)-7, actor, free,
       busy:!free && !!task(table.push), // a boulder on the move: the thumb may stay down
       place:place >= 0 && place < 109 ? text(rom.getUint32(table.places-0x8000000+4*place,true),30) : '',
-      facing:byte(p+24)&15, stationary:!byte(0x3707a) && !byte(0x3707b) };
+      facing:byte(p+24)&15, stationary:!byte(0x3707a) && !byte(0x3707b),
+      rolling:byte(0x37080) === 2 }; // a bicycle on a slope
   }
 
   let message = '', loaded = false;
