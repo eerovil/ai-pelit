@@ -131,8 +131,7 @@ export class Town {
       player.start = now;
       player.count = 0;
     }
-    const paired = player.pair?.read;
-    if (++player.count > 14 || now-player.seen>6500 || typeof data !== 'string' || data.length > (paired ? 1024 : 96) ||
+    if (++player.count > 14 || now-player.seen>6500 || typeof data !== 'string' || data.length > (player.link ? 1024 : 96) ||
         !this.reserve(1)) return this.drop(socket);
     let pose;
     try { pose = JSON.parse(data); } catch { return this.drop(socket); }

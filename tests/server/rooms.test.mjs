@@ -1142,6 +1142,21 @@ for (const end of ['confirm','disconnect','disagree','lag']) {
   });
 }
 
+test('Taival ignores an in-flight team block after the other player leaves', async t => {
+  const {town,players:[a,b],start} = await battleTown(t);
+  const id = start();
+  a.say('data',id,1,[trialTeam(0)[0]]);
+  b.say('data',id,1,[trialTeam(1)[0]]);
+  b.say('cancel',id);
+  a.say('data',id,2,[trialTeam(0)[1]]);
+  assert.ok(town.players.has(a));
+  assert.deepEqual(a.sent.at(-1),['pair','end',id,0]);
+  a.pose(2);
+  assert.equal(town.players.get(a).ready,2);
+  a.messageHandler({data:JSON.stringify([18,3,5,4,0,0,2,3]).padEnd(97)});
+  assert.ok(a.closed);
+});
+
 test('Taival sends anonymous team records and rejects unsafe link fields before delivery', async () => {
   await import('../../rooms/taival.js');
   const {clean,stream,party} = TaivalBlocks;
@@ -1168,6 +1183,15 @@ test('Taival sends anonymous team records and rejects unsafe link fields before 
   message.set([253,2,1,0,255,100],28);
   clean(0,5,message);
   assert.deepEqual([...message.subarray(28,34)],[253,2,1,0,255,0]);
+  for (const text of [[253,0,209,0,0,210,0,255],[69,8,255,255,255,255,255,255]]) {
+    message.set([...text,99],28);
+    const encoded = clean(0,5,message);
+    assert.deepEqual([...message.subarray(28,29+text.length)],[...text,0]);
+    assert.equal(clean(0,5,message),encoded);
+  }
+  message.set([69,9,255,255,255,255,255],28);
+  clean(0,5,message);
+  assert.deepEqual([...message.subarray(28,31)],[255,0,0]);
   const turn = stream(), other = trialTeam(1);
   for (let i=0;i<4;i++) {
     turn(0,i+1,team[i]);

@@ -225,7 +225,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
     const signature = JSON.stringify([prompt,scene.labels,scene.team,scene.count,scene.pocket,scene.money,scene.battler,
-      field,battle,scene.place,scene.picture,message,scene.name,scene.page,error,busy(),card]);
+      field,battle,scene.place,scene.picture,message,scene.name,scene.page,error,busy(),card,link?.ending]);
     if (signature === shown) return;
     shown = signature;
     el('place').textContent = link ? match.name : battle ? t('Ottelu','Battle') :
@@ -234,7 +234,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     panel.classList.toggle('naming',prompt === 'name');
     const { text, ...buttons } = view(prompt);
     if (!card) speech.textContent = '';
-    else if (text || message) speech.textContent = text || message;
+    else if ((text || message) && !link?.ending) speech.textContent = text || message;
     else if (link) speech.textContent = t('Odotetaan…','Waiting…');
     else if (!speech.textContent && !battle) speech.textContent = t('Matka alkaa…','The journey begins…');
     // The screens of the game's own menus and long questions get a taller card.

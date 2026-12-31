@@ -582,6 +582,7 @@ def setup_phone(page, battle=False):
         window.presses = [];
         window.linkBattle = async () => ({
           reader:{...reader,inspect:()=>({...turn})},engine:{picture:engine.picture},
+          get ending() { return window.ending; },
           tick:key=>presses.push(key),flush:send=>{ if(window.result)send('result',result); },
         });
       }
@@ -2777,7 +2778,12 @@ def test_friend_battle_is_disposable_and_only_confirmed_results_count(browser):
         page.wait_for_function("resized", polling=20)
         page.evaluate("step(4)")
         page.get_by_text('Taistele', exact=True).click()
-        page.evaluate("step(4); el('save').click(); window.result=2; step(20)")
+        page.evaluate("step(4); el('save').click(); turn.prompt=null; turn.message='Kesken'; step(3)")
+        assert page.locator('#speech').inner_text() == 'Kesken'
+        page.evaluate("window.ending=true; step(3)")
+        assert page.locator('#speech').inner_text() == 'Odotetaan…'
+        page.evaluate("turn.message='Pakeni'; window.result=2; step(20)")
+        assert page.locator('#speech').inner_text() == 'Odotetaan…'
         assert page.evaluate("[presses.includes('a'),keys.length===before,checkpoints,sent.at(-1)]") == [
             True, True, ['walk'], ['result', 6, 2]]
         assert not page.get_by_text('Voitit!').is_visible()

@@ -60,16 +60,28 @@ globalThis.TaivalBlocks = (() => {
     check(usable);
   }
 
-  // Only structured substitutions cross the link, never a string from the save or screen.
+  // Each phone translates these seven fixed condition codes locally.
+  const conditions = [
+    [69,8,255,255,255,255,255], [24,33,40,255,255,255,255], [31,27,255,255,255,255,255],
+    [36,9,69,255,255,255,255], [10,5,40,255,255,255,255], [10,46,39,46,255,255,255],
+    [114,123,114,123,255,255,255],
+  ];
   function substitution(b) {
-    const [tag,type,x,y] = b;
     let length = 0;
-    if (tag===253) {
-      const n = half(b,2);
-      if (type===0 && n>=12 && n<=385 || type===2 && n<=354 || type===6 && species(n) ||
-          type===10 && n<=374 || [4,7].includes(type) && x<2 && y<6) length = 4;
-      if (type===1 && [1,2,4].includes(x) && y<=10) length = 4+x;
-      if (type===3 && x<18 || type===5 && x<8 || type===8 && x<5 || type===9 && x<=77) length = 3;
+    if (conditions.some(name => name.every((v,i) => b[i]===v))) length = 7;
+    else if (b[0]===253) {
+      length = 1;
+      while (length<12) {
+        const [type,x,y] = b.subarray(length), n = half(b,length+1);
+        let size = 0;
+        if (type===0 && n>=12 && n<=385 || type===2 && n<=354 || type===6 && species(n) ||
+            type===10 && n<=374 || [4,7].includes(type) && x<2 && y<6) size = 3;
+        if (type===1 && [1,2,4].includes(x) && y<=10) size = 3+x;
+        if (type===3 && x<18 || type===5 && x<8 || type===8 && x<5 || type===9 && x<=77) size = 2;
+        if (!size || length+size>15) break;
+        length += size;
+      }
+      if (length===1) length = 0;
     }
     b.fill(0,length);
     b[length] = 255;
