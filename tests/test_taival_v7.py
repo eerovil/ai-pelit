@@ -1330,20 +1330,23 @@ def test_pick_reopen_and_restore_backup(browser):
           };
         }""")
         page.add_script_tag(path=GAME / 'main.js')
+        page.add_script_tag(url='/back.js')
 
     try:
         html = (GAME / 'index.html').read_text().split('<script')[0]
         page.route('**/*', lambda route: route.fulfill(body=html, content_type='text/html'))
         page.route('**/api/taival/save', backup)
+        page.route('**/back.js', lambda route: route.fulfill(path=ROOT / 'public/back.js'))
         visit()
         for data in [b'wrong', b'test']:
-            with page.expect_file_chooser() as picker:
+            with page.expect_file_chooser() as picker:  # one tap, though back.js asks for full screen on it
                 page.get_by_text('Valitse pelitiedosto').tap()
+            assert not page.evaluate('!!document.fullscreenElement')
             picker.value.set_files({'name': 'test.gba', 'mimeType': 'application/octet-stream', 'buffer': data})
-            if data == b'wrong':
-                page.get_by_text('Väärä tiedosto.', exact=False).wait_for()
+            page.get_by_text('Väärä tiedosto.' if data == b'wrong' else 'Kieli valitaan', exact=False).wait_for()
         page.get_by_text('Suomi', exact=True).tap()
         page.get_by_text('Aloita', exact=True).tap()
+        page.wait_for_function('document.fullscreenElement')
         page.get_by_text('Varmuuskopioitu').wait_for()
         visit()
         page.get_by_text('Palauta verkosta').tap()
@@ -1379,8 +1382,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
           const engine = {freeze:()=>new Uint8Array(0x61000).fill(value),
                           battery:()=>new Uint8Array(0x20000).fill(value+1)};
           const open = (use=store) => TaivalSaves.open(use, profile, ()=>{});
-          const values = async saves => [saves.local,saves.previous].map(f=>f()).reduce(
-            async (all,one) => [...await all,(await one)?.state[0]],[]);
+          const values = async saves => (await Promise.all([saves.local(),saves.previous()])).map(one => one?.state[0]);
           // The page dies before a save is finished: only the draft gets written.
           const dying = (key,x) => key==='progress' && x ? new Promise(()=>{}) : store(key,x);
           const seen = {};
@@ -1478,10 +1480,8 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
         context.set_default_timeout(8000)
         page = context.new_page()
         page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / 'saves.js')
         page.evaluate("""async () => {
-          const file = document.head.appendChild(document.createElement('script'));
-          file.src = '/games/taival/v7/saves.js';
-          await new Promise(done => file.onload = done);
           await TaivalSaves.create(await TaivalSaves.database(), new Blob(['test']), 'fi');
         }""")
         for start in ['Aloita', 'Jatka']:  # the second time over an earlier save
@@ -1511,29 +1511,3 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
         assert last > 40 and page.evaluate('restored') == last
     finally:
         context.close()
-
-
-def test_one_tap_opens_the_file_picker(browser):
-    page = browser.new_page(has_touch=True)
-    try:
-        page.set_default_timeout(8000)
-        page.route('**/*', lambda route: route.fulfill(body='<html><body></body></html>', content_type='text/html'))
-        page.route('**/back.js', lambda route: route.fulfill(path=ROOT / 'public/back.js'))
-        page.goto('https://localhost/')
-        page.evaluate("document.body.innerHTML = `%s`" % (GAME / 'index.html').read_text().split('<main>')[1].split('</main>')[0])
-        page.evaluate("window.Cartridge = {async open(file) { if (await file.text() !== 'test') throw Error('file'); }}")
-        page.add_script_tag(path=GAME / 'saves.js')
-        page.add_script_tag(path=GAME / 'main.js')
-        page.add_script_tag(url='/back.js')
-        for data in [b'wrong', b'test']:
-            with page.expect_file_chooser(timeout=5000) as picker:
-                page.get_by_text('Valitse pelitiedosto').tap()
-            assert not page.evaluate('!!document.fullscreenElement')
-            picker.value.set_files({'name': 'test.gba', 'mimeType': 'application/octet-stream', 'buffer': data})
-            page.get_by_text('Väärä tiedosto.' if data == b'wrong' else 'Kieli valitaan', exact=False).wait_for()
-        page.evaluate("() => { window.startEngine = async () => { throw Error('test'); }; }")
-        page.get_by_text('Suomi', exact=True).tap()
-        page.get_by_text('Aloita', exact=True).tap()
-        page.wait_for_function('document.fullscreenElement')
-    finally:
-        page.close()
