@@ -316,6 +316,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       return null;
     }
     if (action) {
+      if (scene.held) return null; // the game was drawing and has not seen the last key come up
       const key = nextKey(scene);
       release = !!key;
       return key;

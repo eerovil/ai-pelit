@@ -547,8 +547,10 @@ def test_every_choice_presses_its_own_line(browser):
               let from = keys.length, taken = false;
               for (let n=0; n<60 && !taken; n++) {
                 step();
+                if (scene.held) scene.held--;
                 for (const key of keys.slice(from).filter(Boolean)) {
-                  if (key==='down') scene.cursor++;
+                  if (scene.held) throw Error('pressed before the last key was seen to come up');
+                  if (key==='down') { scene.cursor++; scene.held = 3; }
                   if (key==='up') scene.cursor--;
                   if (key==='a') taken = true;
                 }
@@ -564,6 +566,23 @@ def test_every_choice_presses_its_own_line(browser):
           return result;
         }""") == {"yes": "Kyllä,Ei", "gender": "Poika,Tyttö", "rival": "Oma nimi,Ilmari,Tuisku,Aarni,Kaisla",
                   "pc": "Tavarasäilö,Posti,Sammuta", "storage": "Nosta,Talleta,Peruuta"}
+    finally:
+        page.close()
+
+
+def test_two_start_buttons_keep_their_order(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        for width, height in [(360, 640), (360, 740), (740, 360)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("""() => {
+              el('launch').hidden = false;
+              el('options').replaceChildren(...['Suomi','English'].map(label =>
+                Object.assign(document.createElement('button'),{textContent:label})));
+              const [a,b] = [...el('options').children].map(node => node.getBoundingClientRect());
+              return a.width > 100 && b.width > 100 && (a.bottom <= b.top || a.right <= b.left);
+            }""")
     finally:
         page.close()
 
