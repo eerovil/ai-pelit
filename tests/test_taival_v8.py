@@ -331,7 +331,7 @@ def test_thumb_walks_and_interact_waits_for_the_stop(browser):
           const tick = world.tick, points = [];
           world.tick = key => { if (key==='a') { world.keys.push('a:'+real()); key = null; } tick(key); };
           world.picture = engine.picture;
-          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},()=>[],fi=>fi);
+          playOpening(world,{inspect:world.scene,fighter:()=>null},{draw:s=>points.push(s.point)},()=>{},()=>[],fi=>fi,()=>{});
           const stick = el('stick'), box = stick.getBoundingClientRect();
           stick.setPointerCapture = () => {};
           const touch = (type,x=0,y=0) => stick.dispatchEvent(new PointerEvent(type,{pointerId:1,
@@ -510,6 +510,7 @@ def setup_phone(page):
       window.step = (n=1) => { while (n--) frame(clock+=17); };
       window.keys = [];
       window.checkpoints = [];
+      window.heard = [];
       window.scene = {field:true,group:3,map:0,actor:0,x:4,y:3,stationary:true,free:true};
       const fighter = i => ({name:i?'Sumu':'Pilvi',hp:12,max:18,level:5,species:i+1,
         moves:[{name:'Loikka',pp:14},{name:'Tuuli',pp:8}]});
@@ -545,7 +546,7 @@ def setup_phone(page):
       window.live = () => [...document.querySelectorAll('#panel button:not(.off)')]
         .filter(b=>getComputedStyle(b).display!=='none' && b.offsetParent).map(b=>b.textContent);
       playOpening(engine, {inspect:()=>({...scene}),fighter}, art,
-        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi);
+        ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
       step(3);
     }""")
 
@@ -589,6 +590,22 @@ def test_checkpoint_and_prompt_ownership(browser):
           window.dispatchEvent(new Event('pagehide'));
           return [keys.filter(Boolean),checkpoints];
         }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'action', 'action', 'action']]
+    finally:
+        page.close()
+
+
+def test_sound_hears_every_step_and_whether_it_was_fast(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const calm = heard.every(fast => !fast) && heard.length === keys.length;
+          scene = {field:true,message:'Hei',fast:true,advance:true};
+          heard.length = 0;
+          const from = keys.length;
+          step(3);
+          return [calm, heard.length === keys.length-from, heard.length > 3, heard.every(Boolean)];
+        }""") == [True] * 4
     finally:
         page.close()
 
@@ -1323,7 +1340,8 @@ def test_pick_reopen_and_restore_backup(browser):
             restore(state) { this.first=state[0]; }
           });
           window.gameReader = () => ({inspect() {}});
-          window.phoneArt = window.townPresence = ()=>{};
+          window.phoneArt = window.townPresence = window.startSound = ()=>{};
+          window.taivalAddresses = {fi:{}};
           window.playOpening = (engine,reader,art,checkpoint) => {
             window.played=[engine.lang,engine.first];
             if (!engine.first) checkpoint(engine);
