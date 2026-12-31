@@ -305,6 +305,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     catch { // the phone cannot draw this place: look again after a second
       switchBackup(true);
       forced = 60;
+      advance(); // draws the picture this shows
       display(now);
     }
   }

@@ -219,7 +219,7 @@ def setup_phone(page):
         draw() { if (window.undrawable) throw Error('map'); },
       };
       window.drawn = [];
-      const engine = {picture:new Uint32Array(240*160), tick(key,draw) {
+      window.engine = {picture:new Uint32Array(240*160), tick(key,draw) {
         keys.push(key);
         drawn.push(draw);
         if (window.broken) throw Error('engine');
@@ -470,8 +470,11 @@ def test_backup_comes_and_goes(browser):
           scene = {...known};
           step(2);
           undrawable = true;
-          step(2);
-          check('undrawable',shows());
+          const screen = el('screen').getContext('2d');
+          screen.clearRect(0,0,240,160);
+          engine.picture.fill(0);
+          step();
+          check('undrawable',shows() && screen.getImageData(0,0,1,1).data[0]===204);
           undrawable = false;
           step(70);
           check('drawable',!shows());
