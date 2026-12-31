@@ -50,3 +50,38 @@ def test_stick_counts_steps_not_frames(browser):
         assert page.evaluate('step(3,1)') is None
     finally:
         page.close()
+
+
+def test_one_frame_and_restore(browser):
+    page = browser.new_page()
+
+    def serve(route):
+        name = route.request.url.split('/')[-1]
+        if name == 'core.mjs' or name == 'core.wasm':
+            route.fulfill(path=ROOT / 'public/lib/mgba-1' / name,
+                          content_type='application/wasm' if name.endswith('wasm') else 'text/javascript')
+        elif name == 'engine.js':
+            route.fulfill(path=GAME / name, content_type='text/javascript')
+        else:
+            route.fulfill(body='<script src="engine.js"></script>', content_type='text/html')
+
+    try:
+        page.route('**/*', serve)
+        page.goto('https://localhost/games/taival/v1/')
+        assert page.evaluate("""async () => {
+          const rom = new Uint8Array(0x1000000);
+          rom.set([254,255,255,234]); // ARM branch to self
+          rom[0xb2] = 0x96;
+          const core = await startEngine(rom);
+          const first = core.tick();
+          const saved = core.freeze();
+          const next = core.tick('right');
+          const third = core.tick();
+          core.restore(saved);
+          for (const bad of [() => core.tick('diagonal'), () => core.restore(saved.slice(1))]) {
+            try { bad(); return false; } catch (e) { if (!['key','size'].includes(e.message)) throw e; }
+          }
+          return [first, next, third, core.tick(), core.battery().length];
+        }""") == [1, 2, 3, 2, 131072]
+    finally:
+        page.close()
