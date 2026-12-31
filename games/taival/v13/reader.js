@@ -309,7 +309,7 @@ function gameReader(engine, language) {
     scene.fast = scene.advance || (passing && !scene.moves &&
       (typing || scene.battle || scene.screen || fading() || !!task(...table.doors)));
     if (scene.field && passing && !typing && !scene.message) {
-      scene.stairsOut = !!task(table.stairsOut);
+      scene.stairsOut = !!(task(table.stairsOut) || task(table.doors[1]));
       scene.passing = scene.fast || scene.stairsOut || !!task(table.stairsIn);
     }
     return scene;

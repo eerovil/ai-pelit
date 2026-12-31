@@ -713,11 +713,11 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
             if (!reader.inspect().passing) throw Error('between maps');
           }
           internal.setUint8(0x5094,1);
-          for (const callback of [0x080847c1,0x08084a25]) {
+          for (const callback of [0x080847c1,0x08084a25,0x0807ec35]) {
             internal.setUint32(0x5090,callback,true);
             at(table.field,0,0);
             const s=reader.inspect();
-            if (!s.passing || s.stairsOut!==(callback===0x08084a25)) throw Error('side stairs');
+            if (!s.passing || s.stairsOut!==(callback!==0x080847c1)) throw Error('side stairs');
           }
           internal.setUint8(0x5094,0);
           // The player's turn in battle waits.
@@ -2171,18 +2171,28 @@ def test_one_touch_through_a_door(browser):
             finger('pointerup');
             step(8);
           }
-          finger('pointerdown',-40,0);
-          step(3);
-          scene = {...walking,free:false,passing:true,stairsOut:true};
-          step(3);
-          keys.length = 0;
-          scene = walking;
-          step(32);
-          if (keys.some(Boolean) || leaning('x')>=0) throw Error('back down the stairs');
-          finger('pointermove',0,40);
-          step(12);
-          if (!keys.includes('down')) throw Error('turn after stairs');
-          finger('pointerup');
+          for (const [x,facing,expected] of [[-40,4,null],[40,3,null],[-40,3,'left'],[40,4,'right']]) {
+            finger('pointerdown',x,0);
+            step(3);
+            scene = {...walking,free:false,passing:true,stairsOut:true,facing:1};
+            step(1); // the exit can start facing down
+            scene.facing = facing;
+            step(3);
+            keys.length = 0;
+            scene = walking;
+            step(32);
+            if (leaning('x')*x<=0) throw Error('lost stair touch');
+            if (expected) {
+              if (keys.find(Boolean)!==expected) throw Error('walk on '+expected);
+            } else {
+              if (keys.some(Boolean)) throw Error('back down the stairs '+x);
+              finger('pointermove',0,40);
+              step(12);
+              if (!keys.includes('down')) throw Error('turn after stairs');
+            }
+            finger('pointerup');
+            step(8);
+          }
         }""")
     finally:
         page.close()

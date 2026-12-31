@@ -163,8 +163,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   number may change one step before the coordinates: take the shift from the coordinates, never from the number. The
   Huawei runs about 53 of its steps a second, so a way of walking that needs more steps is slower there.
   In v13 (#1123) the thumb stays down through a change of map but sends no direction until walking is allowed.
-  Try holding straight through both ends of a crossing. Sideways stairs put the player facing away from the return
-  trip, so a held left would take them straight back. Grass belongs to its map square even between steps.
+  Try holding straight through both ends of a crossing. Sideways stairs turn the player away from the return trip.
+  Check both directions and use the final facing, as the first frame can still face down. Grass belongs to its map square even between steps.
 - **A wrapped game's own picture can sit inside our screen** (Taival v9, #1115, Eero's choice: its real animations, none of
   its menus). Cut its text box off the bottom of the picture. Hide its other boxes in the drawing list it makes anew
   on every step, never in its own records, and draw ours only while its own are up. Stop copying the picture while it draws a list or

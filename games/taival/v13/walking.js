@@ -1,10 +1,10 @@
 'use strict';
 
 function walkingStick(element, wake, release) {
-  let finger = null, aim = null, stairs = false;
+  let finger = null, aim = null, backX = 0;
   function reset() {
     finger = aim = null;
-    stairs = false;
+    backX = 0;
     element.style.removeProperty('--x');
     element.style.removeProperty('--y');
     release();
@@ -42,11 +42,13 @@ function walkingStick(element, wake, release) {
   };
 
   // The direction of the thumb, one long whatever its angle.
-  function direction(free, passing, stairsOut) {
+  function direction(free, passing, exitFacing) {
     if (finger !== null && ((!free && !passing) || element.hidden)) reset();
-    // The sideways stairs put us one step to the right of the return trip.
-    stairs = (stairsOut || stairs) && aim && -aim.x >= Math.abs(aim.y);
-    return free && !stairs ? aim : null;
+    // Sideways stairs turn us away from the return trip, sometimes only after the fade.
+    if (exitFacing === 3) backX = 1;
+    if (exitFacing === 4) backX = -1;
+    if (!aim || backX*aim.x < Math.abs(aim.y)) backX = 0;
+    return free && !backX ? aim : null;
   }
   return { direction, reset };
 }
