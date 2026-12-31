@@ -260,12 +260,13 @@ function gameReader(engine, language) {
     scene.waits = table.waits.some(callback => task(callback)) ||
       (scene.battle && chooser(table.target) !== undefined);
     scene.fast = scene.advance || (!scene.free && !scene.prompt &&
-      (printing() || scene.battle || !scene.field || fading() || !!task(...table.doors)));
+      (printing() || scene.battle || scene.screen || fading() || !!task(...table.doors)));
     return scene;
   }
 
   function look(cb) {
     if (cb === table.intro || cb === table.title) return { advance:true };
+    if (byte(0x3adfa) > 1) throw Error('scene'); // the game replays the last events after its own menu's "continue"
     if (cb === table.name) return naming();
     if (cb === table.moveScreen) {
       if (!task(table.forget)) throw Error('scene');

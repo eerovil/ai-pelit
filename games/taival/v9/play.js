@@ -268,7 +268,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       }
       case 'actions': return {
         text:t('Mitä teet?','What will you do?'), back:scene.battler ? back : [],
-        options:list([t('Taistele','Fight'),t('Reppu','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
+        options:list([t('Taistele','Fight'),t('Laukku','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
       };
       case 'safari': return {
         text:t('Safaripalloja: ','Safari Balls: ')+scene.balls,
