@@ -9,7 +9,7 @@ import pytest
 from conftest import QuietHandler
 
 ROOT = Path(__file__).resolve().parent.parent
-GAME = ROOT / "games/taival/v10"
+GAME = ROOT / "games/taival/v11"
 pytestmark = pytest.mark.games("taival")
 
 # A file with one looping 440 Hz instrument, and the six players of the game's memory.
