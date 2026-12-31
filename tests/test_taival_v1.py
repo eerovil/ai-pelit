@@ -24,3 +24,29 @@ def test_local_translation(browser):
         }""") == [[10, 20, 30, 40], [10, 30, 40, 20]]
     finally:
         page.close()
+
+
+def test_stick_counts_steps_not_frames(browser):
+    page = browser.new_page(has_touch=True)
+    try:
+        page.set_content('<button style="position:fixed;inset:0;width:100px;height:100px"></button>')
+        page.add_script_tag(path=GAME / "walking.js")
+        page.evaluate("""() => {
+          const button = document.querySelector('button');
+          window.stick = walkingStick(button, () => true, () => {});
+          window.step = (x,y,free=true) => stick.direction({x,y,free});
+        }""")
+        page.mouse.move(75, 25)
+        page.mouse.down()
+        assert page.evaluate('[step(1,2),step(1,2),step(2,2),step(2,1)]') == [
+            "right", "right", "up", "right"]
+        assert page.evaluate('step(3,1,false)') is None
+        assert page.evaluate('step(3,1)') is None
+        page.mouse.up()
+        page.mouse.move(20, 50)
+        page.mouse.down()
+        assert page.evaluate('step(3,1)') == "left"
+        page.mouse.up()
+        assert page.evaluate('step(3,1)') is None
+    finally:
+        page.close()
