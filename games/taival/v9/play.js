@@ -152,7 +152,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       node.replaceChildren();
       return;
     }
-    const signature = [mon.species,mon.level,mon.hp,mon.max,mon.name].join('/');
+    const signature = [mon.level,mon.hp,mon.max,mon.name].join('/');
     if (node.dataset.signature === signature && node.childElementCount) return;
     node.dataset.signature = signature;
     const stats = document.createElement('div'), health = document.createElement('meter');
