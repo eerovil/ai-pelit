@@ -64,6 +64,45 @@ function gameReader(engine, language) {
     return { species, name:text(0x2000030+p,11), hp:half(p+40), max:half(p+44), level:byte(p+42), moves };
   }
 
+  // The original's health box is three sprites that know each other. Leftovers of an earlier battle do not match.
+  function healthbox(i) {
+    const id = internal.getUint8(0x4ff0+i), at = sprite => 0x2063c+68*sprite;
+    if (id >= 64) return null;
+    const ids = [id,half(at(id)+6),half(at(id)+56)];
+    const match = new Set(ids).size === 3 &&
+      ids.every((s,part) => s < 64 && byte(at(s)+62)&1 && (!part || half(at(s)+56) === id));
+    return match ? ids.map(at) : null;
+  }
+
+  // Leaves the original's health boxes out of the next picture. The game makes this drawing list anew on every step.
+  function hideBoxes() {
+    const tiles = [0,1].flatMap(i => healthbox(i) || []).map(p => half(p+4)&1023);
+    for (let p = 0x3128; p < 0x3528; p += 8) {
+      const tile = internal.getUint16(p+4,true)&1023;
+      if (tiles.some(first => tile >= first && tile <= first+8)) internal.setUint16(p,0x2a0,true);
+    }
+  }
+
+  // What our own health box shows: the health follows the original's moving bar and stays at its end.
+  const drained = [];
+  function box(i) {
+    const mon = fighter(i), parts = healthbox(i);
+    if (!mon || !parts || byte(parts[0]+62)&4) {
+      drained[i] = null;
+      return null;
+    }
+    const p = word(word(0x24018)-0x2000000+12)-0x2000000+20*i;
+    const max = word(p+4), old = word(p+8), now = work.getInt32(p+16,true);
+    if (now > 0 && max === mon.max && old === mon.hp) {
+      const end = Math.max(0,Math.min(max,old-work.getInt32(p+12,true)));
+      drained[i] = { old, end };
+      const hp = Math.round(max < 48 ? now/256 : now); // short bars count in parts of a point
+      return { ...mon, hp:Math.max(Math.min(old,end),Math.min(Math.max(old,end),hp)) };
+    }
+    if (drained[i]?.old !== mon.hp) drained[i] = null;
+    return drained[i] ? { ...mon, hp:drained[i].end } : mon;
+  }
+
   function field() {
     const save = iw(0x5008)-0x2000000;
     const group = byte(save+4), map = byte(save+5);
@@ -121,8 +160,14 @@ function gameReader(engine, language) {
     scene.held = !!internal.getUint16(0x311c,true);
     scene.waits = table.waits.some(callback => task(callback)) ||
       (scene.battle && word(0x23bc8)&1 && table.choices.includes(iw(0x4fe0)));
-    scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result &&
-      (printing() || scene.battle || fading() || !!task(...table.doors)));
+    const active = word(0x23bc8)&15, instruction = word(0x23d74);
+    // The battle's own picture, without a question or a list the original draws on it, or the fade to the bag and team.
+    scene.stage = cb === table.battle && !(fading() && active && !byte(0x37ee1)) &&
+      !(instruction>>>24 === 8 && [0x5a,0x5b,0x67,0x6c,0xf3].includes(read(instruction)));
+    const passing = !scene.free && !scene.prompt && !scene.result, typing = passing && printing();
+    scene.moves = !!(passing && !typing && scene.stage && active); // an animation to watch
+    scene.fast = scene.advance || (passing && !scene.moves &&
+      (typing || scene.battle || fading() || !!task(...table.doors)));
     return scene;
   }
 
@@ -197,5 +242,5 @@ function gameReader(engine, language) {
     }
     return scene;
   }
-  return { inspect, fighter, table };
+  return { inspect, fighter, box, hideBoxes, table };
 }
