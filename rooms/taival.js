@@ -1,7 +1,7 @@
 // Both languages use the same maps. Each connection owns just one temporary pose.
 const whole = (n,from,end) => Number.isSafeInteger(n) && n >= from && n < end;
 
-// Versions up to 12 know only the home town, in whole squares of 24 x 20.
+// Versions up to 13 know only the home town, in whole squares of 24 x 20.
 function oldPose([id,x,y,face]) {
   const square = [Math.round(x/16),Math.round(y/16)];
   return whole(square[0],0,24) && whole(square[1],0,20) ? [id,...square,face] : null;

@@ -9,7 +9,7 @@ class FakeSocket {
   send(text) { if (this.closed) throw new Error('closed'); this.sent.push(JSON.parse(text)); }
   close(code, reason) { this.closed = { code, reason }; if (this.peer && !this.peer.closed) this.peer.close(code, reason); }
   accept() {}
-  addEventListener() {}
+  addEventListener(name, listener) { this[name+'Handler'] = listener; }
   serializeAttachment(a) { this.att = a; }
   deserializeAttachment() { return this.att; }
   last(t) { return this.sent.filter((m) => m.t === t).at(-1); }
@@ -944,7 +944,6 @@ test('Taival sends only current town poses and retires old socket identities', a
   const town = new Town(() => open);
   const connect = () => {
     const socket = new FakeSocket();
-    socket.addEventListener = (name,listener) => socket[name+'Handler'] = listener;
     town.join(socket);
     socket.pose = (...args) => socket.messageHandler({data:JSON.stringify(args)});
     return socket;
@@ -992,7 +991,6 @@ test('Taival friends meet on every map, and older versions in the home town', as
   const town = new Town(() => true);
   const connect = name => {
     const socket = new FakeSocket();
-    socket.addEventListener = (name,listener) => socket[name+'Handler'] = listener;
     town.join(socket,name);
     let seq = 0;
     socket.say = (...args) => socket.messageHandler({data:JSON.stringify(args)});
@@ -1026,9 +1024,8 @@ test('A Taival nickname comes through the site to the shared world, cleaned', as
   room.world = { budget:{ reserve:() => true, check:() => 'ok' } };
   const env = { ROOMS:{ idFromName:name => name, get:() => room } };
   for (const query of ['?name=%C3%84ij%C3%A4%20%26%0A%20Co','?name='+'x'.repeat(17),'']) {
-    const headers = { upgrade:'websocket', origin:'https://pelit.test' };
-    const response = await handle(new Request('https://pelit.test/api/taival/town'+query,{headers}),env);
-    assert.equal(response.status,101);
+    const request = new Request('https://pelit.test/api/taival/town'+query,{headers:{upgrade:'websocket',origin:'https://pelit.test'}});
+    assert.equal((await handle(request,env)).status,101);
   }
   const { players } = room.liveTown;
   assert.deepEqual(Array.from(players.values(),player => player.name),['Äijä & Co','','']);

@@ -37,11 +37,9 @@ function townPresence() {
           if (!whole(id,1,Infinity) || ids.has(id) || !whole(x,-256,16384) || !whole(y,-256,16384) || !whole(face,1,5) ||
               typeof name !== 'string' || name.length > 32) return leave();
           ids.add(id);
-          if (!tracks.has(id)) tracks.set(id,{track:AiPelitSulava.track({jump:4})});
-          const peer = tracks.get(id);
-          peer.face = face;
-          peer.name = name;
-          peer.track.push(null,{x:x/16,y:y/16});
+          const track = tracks.get(id)?.track ?? AiPelitSulava.track({jump:4});
+          track.push(null,{x:x/16,y:y/16});
+          tracks.set(id,{track,face,name});
         }
         for (const id of tracks.keys()) if (!ids.has(id)) tracks.delete(id);
         received = performance.now();
@@ -73,10 +71,10 @@ function townPresence() {
       if (!socket && now >= retry) connect(now);
       if (socket && now-received > 7500) leave();
       if (socket?.readyState === WebSocket.OPEN) {
-        const moved = previous && pose.some((v,i) => v !== previous[i]);
-        const travelled = previous && (pose[0] !== previous[0] || pose[1] !== previous[1]);
+        const moved = pose.some((v,i) => v !== previous?.[i]);
+        const travelled = pose[0] !== previous?.[0] || pose[1] !== previous?.[1];
         // Nobody sees the steps of a player alone on a map.
-        if (!previous || travelled || now-sent >= 2000 || (moved && tracks.size && now-sent >= 200)) {
+        if (travelled || now-sent >= 2000 || (moved && tracks.size && now-sent >= 200)) {
           if (socket.bufferedAmount > 1024) leave();
           else {
             socket.send(JSON.stringify([2,++sequence,...pose]));
