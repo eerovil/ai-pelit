@@ -2,7 +2,7 @@
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v4"
+GAME = ROOT / "games/taival/v5"
 
 
 def test_local_translation(browser):
@@ -67,7 +67,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v4/')
+        page.goto('https://localhost/games/taival/v5/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
