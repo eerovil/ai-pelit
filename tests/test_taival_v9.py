@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v8"
+GAME = ROOT / "games/taival/v9"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v8/')
+        page.goto('https://localhost/games/taival/v9/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -545,7 +545,10 @@ def setup_phone(page):
       // The buttons of the card that can be pressed now, by their words.
       window.live = () => [...document.querySelectorAll('#panel button:not(.off)')]
         .filter(b=>getComputedStyle(b).display!=='none' && b.offsetParent).map(b=>b.textContent);
-      playOpening(engine, {inspect:()=>({...scene}),fighter}, art,
+      window.hidden = [];
+      window.box = fighter;
+      window.reader = {inspect:()=>({...scene}),fighter,box:i=>box(i),hideBoxes:()=>hidden.push(keys.length)};
+      playOpening(engine, reader, art,
         ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi, fast=>heard.push(fast));
       step(3);
     }""")
@@ -726,11 +729,17 @@ def test_phone_layout(browser):
         for width, height in [(360, 640), (740, 360), (360, 740)]:
             page.set_viewport_size({"width": width, "height": height})
             assert page.evaluate("""() => {
-              scene = {battle:true,prompt:'moves',cursor:1};
+              scene = {battle:true,stage:true,prompt:'moves',cursor:1};
               step(5);
-              const nodes = [...document.querySelectorAll('.fighter canvas, .fighter meter, #panel button:not(.off)')]
+              const nodes = [...document.querySelectorAll('.fighter meter, #panel button:not(.off)')]
                 .filter(node=>node.offsetParent);
-              return nodes.length === 7 && nodes.every(node=>{
+              // The battle picture has square dots, ends at the card and fills the width of its place.
+              const place = el('arena').getBoundingClientRect(), card = el('panel').getBoundingClientRect();
+              const sideways = innerWidth > innerHeight;
+              if (Math.abs(place.width/place.height-240/112) > .01 || place.left > 0 || place.top < 0 ||
+                  place.right < (sideways ? card.left : innerWidth) ||
+                  Math.abs(place.bottom-(sideways ? innerHeight : card.top)) > 1) throw Error('picture');
+              return nodes.length === 5 && nodes.every(node=>{
                 const r = node.getBoundingClientRect();
                 return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
                   r.height>0 && node===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
@@ -748,6 +757,171 @@ def test_phone_layout(browser):
         page.close()
 
 
+def test_battle_picture_is_the_originals_own_without_its_boxes(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const dots = (id,x,y) => [...el(id).getContext('2d').getImageData(x,y,1,1).data];
+          const paint = color => { engine.tick = (key,draw) => { keys.push(key); drawn.push(draw); if (draw) engine.picture.fill(color); }; };
+          const run = n => { const from = keys.length; step(n); return keys.length-from; };
+          const seen = {};
+          paint(0x0000ff);
+          scene = {battle:true,stage:true,message:'Osuma'};
+          step(2);
+          seen.red = [dots('arena',0,0),dots('arena',239,111),el('combat').style.backgroundColor];
+          // An animation is one and a half times the original's pace, drawn and without the original's boxes on every step.
+          scene = {battle:true,stage:true,moves:true,message:'Osuma'};
+          step(3);
+          hidden.length = drawn.length = 0;
+          seen.pace = run(200);
+          seen.watched = drawn.length === seen.pace && drawn.every(Boolean) && hidden.length === seen.pace;
+          scene = {battle:true,stage:true,message:'Osuma'};
+          step(3);
+          seen.normal = run(200);
+          // Our box is there exactly when the original's is.
+          const fighter = box;
+          box = i => i ? null : fighter(i);
+          step();
+          seen.one = document.querySelectorAll('.fighter meter').length;
+          box = fighter;
+          step();
+          // The bag, a list or a question: the last picture and boxes stay, and the original's own drawing is not seen.
+          paint(0x00ff00);
+          scene = {battle:true,prompt:'yes',cursor:0,message:'Vaihdetaanko?'};
+          hidden.length = 0;
+          step(20);
+          seen.still = [dots('arena',0,0),document.querySelectorAll('.fighter meter').length,hidden.length];
+          // The original view shows all of the original picture, its boxes too, at its own pace.
+          scene = {battle:true,stage:true,moves:true,waits:true};
+          step(10);
+          hidden.length = 0;
+          seen.backup = [el('backup').hidden,run(200),hidden.length,dots('screen',239,159)];
+          // Once it closes at a prompt, one step without a key draws the picture without the original's boxes.
+          let bare = false;
+          reader.hideBoxes = () => { bare = true; };
+          engine.tick = (key,draw) => { keys.push(key); if (draw) engine.picture.fill(bare ? 0x0000ff : 0x00ff00); bare = false; };
+          seen.closed = ['continue','action'].map(prompt => {
+            scene = {battle:true,stage:true,waits:true};
+            step(10);
+            const open = !el('backup').hidden;
+            scene = {battle:true,stage:true,prompt,cursor:0};
+            step(10);
+            const from = keys.length;
+            step(300);
+            return [open,el('backup').hidden,dots('arena',0,0)[0],keys.length-from,keys.at(-1)];
+          });
+          const near = (n,want) => Math.abs(n-want) < 4;
+          return {...seen,pace:near(seen.pace,304.6),normal:near(seen.normal,203.1),
+            backup:seen.backup.map((x,i) => i === 1 ? near(x,203.1) : x)};
+        }""") == {'red': [[255, 0, 0, 255], [255, 0, 0, 255], 'rgb(255, 0, 0)'], 'pace': True, 'watched': True,
+                  'normal': True, 'one': 1, 'still': [[255, 0, 0, 255], 2, 0],
+                  'backup': [False, True, 0, [0, 255, 0, 255]], 'closed': [[True, True, 255, 0, None]] * 2}
+    finally:
+        page.close()
+
+
+def test_reader_tells_what_to_watch_and_follows_the_original_boxes(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const rom=new DataView(new ArrayBuffer(32)), reader=gameReader({work,internal,rom},lang), table=reader.table;
+          const check=(name,want)=>{
+            const {stage,moves,fast}=reader.inspect(), got=[stage,moves,fast].map(x=>x?1:0).join('');
+            if (got!==want) throw Error(name+' '+got);
+          };
+          internal.setUint32(0x5008,0x2000100,true);
+          internal.setUint32(0x30f4,table.battle,true);
+          const busy=on=>work.setUint32(0x23bc8,on,true), fade=on=>work.setUint8(0x37abf,on?128:0);
+          const printer=(active,state)=>{ work.setUint8(0x20034+27,active); work.setUint8(0x20034+28,state); };
+          check('wait','101');
+          busy(2);
+          check('animation','110');
+          printer(1,0);
+          check('text','101');
+          printer(0,0);
+          fade(true);
+          check('to the bag','001');
+          work.setUint8(0x37ee1,1);
+          check('a move that fades','110');
+          work.setUint8(0x37ee1,0);
+          fade(false);
+          work.setUint32(0x23d74,0x8000004,true);
+          for (const [code,want] of [[0x5a,'001'],[0x5b,'001'],[0x67,'001'],[0x6c,'001'],[0xf3,'001'],[0x5c,'110']]) {
+            rom.setUint8(4,code);
+            check('instruction '+code,want);
+          }
+          internal.setUint32(0x4fe0,table.action,true);
+          busy(1);
+          check('a turn','100');
+          internal.setUint32(0x30f4,table.bag,true);
+          check('bag','001');
+
+          // Two fighters of 40 and 100 points, their boxes and the original's bars.
+          const at=s=>0x2063c+68*s;
+          const mon=(i,hp,max)=>{ const p=0x23be4+88*i; work.setUint16(p,i+1,true); work.setUint16(p+40,hp,true); work.setUint16(p+44,max,true); };
+          const boxes=()=>[0,1].forEach(i=>{
+            const ids=[3*i+1,3*i+2,3*i+3];
+            internal.setUint8(0x4ff0+i,ids[0]);
+            ids.forEach((s,part)=>{
+              work.setUint8(at(s)+62,1);
+              work.setUint16(at(s)+4,64*s,true);
+              work.setUint16(at(s)+56,part ? ids[0] : ids[2],true);
+            });
+            work.setUint16(at(ids[0])+6,ids[1],true);
+          });
+          work.setUint32(0x24018,0x2030000,true);
+          work.setUint32(0x3000c,0x2030100,true);
+          const bar=(i,max,old,received,now)=>[max,old,received,now].forEach((v,n)=>work.setInt32(0x30104+20*i+4*n,v,true));
+          const hp=i=>reader.box(i)?.hp;
+          mon(0,20,40);
+          mon(1,90,100);
+          bar(0,0,0,0,0);
+          bar(1,0,0,0,0);
+          if (reader.box(0) || reader.box(1)) throw Error('no boxes yet');
+          boxes();
+          const seen=[hp(0),hp(1)];
+          bar(0,40,20,15,-32768);
+          seen.push(hp(0));
+          for (const now of [20*256,12*256,5*256,0]) { bar(0,40,20,15,now); seen.push(hp(0)); }
+          mon(0,5,40);
+          seen.push(hp(0));
+          bar(0,40,5,-20,15*256); // healing
+          seen.push(hp(0));
+          bar(1,100,90,200,40); // more than there is left
+          seen.push(hp(1));
+          bar(1,100,90,200,0);
+          seen.push(hp(1));
+
+          // Hiding: every part of both boxes leaves the drawing list, nothing else does, and the game's own record stays.
+          const list=[64,72,128,192,256,320,384,392,63,73,448,0];
+          const fill=()=>list.forEach((tile,n)=>{ internal.setUint16(0x3128+8*n,50,true); internal.setUint16(0x312c+8*n,tile|0x3000,true); });
+          const gone=()=>list.map((_,n)=>+(internal.getUint16(0x3128+8*n,true)===0x2a0)).join('');
+          fill();
+          const before=new Uint8Array(work.buffer).join();
+          reader.hideBoxes();
+          seen.push(gone(), new Uint8Array(work.buffer).join()===before);
+          work.setUint8(at(1)+62,5); // not visible
+          seen.push(reader.box(0));
+          // Leftovers that do not fit together: nothing is hidden and there is no box of ours.
+          for (const spoil of [()=>work.setUint8(at(2)+62,0), ()=>work.setUint16(at(3)+56,9,true),
+              ()=>work.setUint16(at(1)+6,900,true), ()=>internal.setUint8(0x4ff0,64), ()=>work.setUint16(at(1)+56,1,true)]) {
+            boxes();
+            internal.setUint8(0x4ff1,64);
+            spoil();
+            fill();
+            reader.hideBoxes();
+            seen.push(gone().includes('1') || reader.box(0));
+          }
+          return seen;
+        })""") == [[20, 90, 20, 20, 12, 5, 5, 5, 15, 40, 0, '111111110000', True, None] + [None] * 5] * 2
+    finally:
+        page.close()
+
+
 def test_places_stay_while_text_arrives(browser):
     page = browser.new_page()
     try:
@@ -759,7 +933,7 @@ def test_places_stay_while_text_arrives(browser):
               const text = 'Tervetuloa maailmaan, jossa ihmiset ja olennot elävät rinnakkain. Epäjärjestelmällisyys kuuluu asiaan.';
               const seen = {}, wrong = [];
               const look = () => {
-                for (const node of document.querySelectorAll('#panel, #speech, #choices button, #back, #next, #combat, .fighter canvas, .fighter>div')) {
+                for (const node of document.querySelectorAll('#panel, #speech, #choices button, #back, #next, #combat, #arena, .fighter>div')) {
                   if (!node.offsetParent) { wrong.push('gone '+node.id); continue; }
                   const r = node.getBoundingClientRect();
                   const name = node.id || node.parentNode.id+[...node.parentNode.children].indexOf(node);
@@ -785,7 +959,7 @@ def test_places_stay_while_text_arrives(browser):
                   }
                 }
               };
-              const fight = {battle:true};
+              const fight = {battle:true,stage:true};
               scene = {...fight,message:'Alkaa'};
               step(3);
               talk(fight);
@@ -817,7 +991,7 @@ def test_places_stay_while_text_arrives(browser):
               step(2);
               if (el('talk').classList.contains('off')) wrong.push('after a door');
               return [count,places,[...new Set(wrong)]];
-            }""") == [13, [], []]
+            }""") == [12, [], []]
     finally:
         page.close()
 
@@ -1457,7 +1631,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v8/'
+    base = 'https://localhost/games/taival/v9/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1482,9 +1656,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v8/') and name in fakes:
+        if path.startswith('/games/taival/v9/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v8/'):
+        elif path.startswith('/games/taival/v9/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))

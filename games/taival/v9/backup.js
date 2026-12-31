@@ -1,9 +1,17 @@
 'use strict';
 
+// Copies the original picture to a canvas, from the top down to the canvas's own height.
+function originalPicture(engine, canvas) {
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(240,canvas.height), dots = new Uint32Array(image.data.buffer);
+  return () => {
+    for (let i=0; i<dots.length; i++) dots[i] = engine.picture[i] | 0xff000000;
+    context.putImageData(image,0,0);
+  };
+}
+
 // The original picture and its buttons, for screens that have no phone version.
 function backupControls(engine) {
-  const context = el('screen').getContext('2d');
-  const image = context.createImageData(240,160), dots = new Uint32Array(image.data.buffer);
   let taps = [], held, steps = 0, gap = 0;
 
   for (const button of el('backup').querySelectorAll('button')) {
@@ -38,9 +46,6 @@ function backupControls(engine) {
       taps = [];
       steps = gap = 0;
     },
-    draw() {
-      engine.picture.forEach((dot,i) => { dots[i] = dot | 0xff000000; });
-      context.putImageData(image,0,0);
-    },
+    draw:originalPicture(engine,el('screen')),
   };
 }

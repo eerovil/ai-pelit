@@ -6,7 +6,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const cells = Array.from({ length:32 },() => el('letters').appendChild(document.createElement('button')));
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
   const controls = backupControls(engine), roam = freeWalk(engine);
-  let backup = false, quiet = 0, forced = 0, seen;
+  let backup = false, redraw = false, quiet = 0, forced = 0, seen;
   let idle = 0, release = false, stable = 0;
   let queue = [], viewed = false, card = false;
   const stick = walkingStick(el('stick'), () => {
@@ -137,13 +137,22 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     return key === 'start' ? 'a' : key || 'a';
   }
 
+  const drawBattle = originalPicture(engine,el('arena'));
+  function battlefield() {
+    drawBattle();
+    const sky = engine.picture[0];
+    combat.style.backgroundColor = `rgb(${sky&255} ${sky>>8&255} ${sky>>16&255})`; // the picture's sky goes on above it
+    fighter('hero',0);
+    fighter('enemy',1);
+  }
+
   function fighter(id, i) {
-    const node = el(id), mon = reader.fighter(i);
+    const node = el(id), mon = reader.box(i);
     if (!mon) {
       node.replaceChildren();
       return;
     }
-    const signature = [mon.species,mon.level,mon.hp,mon.max,mon.name].join('/');
+    const signature = [mon.level,mon.hp,mon.max,mon.name].join('/');
     if (node.dataset.signature === signature && node.childElementCount) return;
     node.dataset.signature = signature;
     const stats = document.createElement('div'), health = document.createElement('meter');
@@ -153,9 +162,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     health.max = mon.max;
     health.value = mon.hp;
     stats.append(name,level,health,mon.hp+' / '+mon.max);
-    if (Number(node.dataset.hp)>mon.hp) node.animate([{transform:'translateX(7px)',filter:'brightness(2)'},{}],260);
-    node.dataset.hp = mon.hp;
-    node.replaceChildren(stats,art.creature(mon.species,!i));
+    node.replaceChildren(stats);
   }
 
   function display(now) {
@@ -183,10 +190,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       return;
     }
     walkable(!!scene.free);
-    if (battle && !error) {
-      fighter('hero',0);
-      fighter('enemy',1);
-    }
+    if (scene.stage && !error) battlefield(); // the bag and the team leave the last picture
     if (field && !error) art.draw({ ...scene, point:roam.view() },now,presence(scene));
     else presence(null);
     const typing = asked === 'name' && panel.classList.contains('naming');
@@ -285,6 +289,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   function switchBackup(on) {
     backup = on;
+    redraw = !on;
     quiet = 0;
     cancel();
   }
@@ -309,7 +314,11 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       if (++idle >= 299) return false;
     } else idle = 0;
     if (scene.prompt && stable >= 2 && !action && !release) {
-      if (!queue.length) return false;
+      if (!queue.length) {
+        if (!redraw) return false;
+        redraw = false; // one step more, as the original view's last picture has the original's boxes in it
+        return null;
+      }
       action = queue.shift();
     }
     if (release) {
@@ -329,7 +338,8 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     scene = reader.inspect();
     const key = backup ? controls.key() : phoneKey();
     if (key === false) return false;
-    const before = scene, draw = backup || quiet >= patience();
+    const before = scene, draw = backup || quiet >= patience() || scene.stage;
+    if (scene.stage && !backup) reader.hideBoxes();
     engine.tick(key,draw);
     ticks++;
     scene = reader.inspect();
@@ -349,8 +359,10 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       budget = Math.min(100,budget+(last ? now-last : 17));
       last = now;
       const start = performance.now();
-      while (budget >= 16.742 || (scene.fast && !backup)) {
-        budget = scene.fast && !backup ? 0 : budget-16.742;
+      // Battle animations play at one and a half times the original's speed: the owner's choice.
+      const length = () => scene.moves && !backup ? 16.742/1.5 : 16.742;
+      while (budget >= length() || (scene.fast && !backup)) {
+        budget = scene.fast && !backup ? 0 : budget-length();
         roam.move(backup ? null : stick.direction(scene.free));
         if (!advance()) {
           budget = 0;
