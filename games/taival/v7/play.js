@@ -193,7 +193,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       controls.draw();
       return;
     }
-    walkable(!!scene.free);
+    walkable(!!(scene.free || scene.busy));
     if (battle && !error) {
       fighter('hero',scene.battler || 0);
       fighter('enemy',1);
@@ -378,7 +378,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
       const start = performance.now();
       while (budget >= 16.742 || hurry()) {
         budget = hurry() ? 0 : budget-16.742;
-        roam.move(backup ? null : stick.direction(scene.free));
+        roam.move(backup ? null : stick.direction(scene.free || scene.busy));
         if (!advance()) {
           budget = 0;
           break;
