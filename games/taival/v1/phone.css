@@ -68,5 +68,7 @@ meter { display:block; width:100%; height:18px }
   #speech { font-size:15px; margin-bottom:6px }
   #portrait { float:left }
   #letters button { min-height:35px }
+  #letters:not(:empty)+#choices { grid-template-columns:repeat(3,1fr) }
+  #letters:not(:empty)+#choices button:last-child { grid-column:auto }
   button { min-height:44px }
 }

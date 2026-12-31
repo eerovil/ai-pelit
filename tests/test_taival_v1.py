@@ -377,7 +377,7 @@ def test_cartridge_states_in_both_languages(browser):
 
 
 def test_keyboard_pages_and_punctuation(browser):
-    page = browser.new_page(viewport={"width": 360, "height": 740})
+    page = browser.new_page(viewport={"width": 740, "height": 360})
     try:
         setup_phone(page)
         for script in ['addresses', 'reader']:
@@ -395,6 +395,7 @@ def test_keyboard_pages_and_punctuation(browser):
             work.setUint8(0x1e22,page);
             scene=reader.inspect();
             step(5);
+            if (el('panel').scrollHeight > el('panel').clientHeight) throw Error('keyboard clipped');
             return [el('choices').firstChild.textContent, scene.letters.join('').trim()];
           });
         }""") == [['abc', ''], ['123', "!?.-·…“”‘'♂♀¥,×/ &+"], ['ABC', '']]
