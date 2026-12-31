@@ -157,6 +157,12 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   about 0.65 s, the squares in view and three around them about 0.26 s.
   Taival v12: compare the dots of each distinct visible tile once per sample. Water changes without a new tile number,
   and a glow can change only the display palette.
+- **Friends on every map of a wrapped game** (Taival v14, #1106). Send the map's group and number with the place, and send
+  friends back tagged with the map they are on: at a map edge the number is one step ahead of the square, so skip that
+  step, however many times a fast screen draws it. Free walking changes the place on every frame: send 5 times a second with a friend on the map and once in 2 s
+  alone, measured 4.3 and 0.5. A "tell the others" button came from
+  an agent's plan and not from Eero, who had it taken out: check who a wish came from before building it.
+  Names above them (his choice) are page text over the canvas, as letters on the canvas's 184 dots are unreadable.
 - **A character drawn ahead of a wrapped game walks a list of squares** (Taival v6, #1108). The phone moves the drawn
   character and notes each square it enters; the wrapped game walks the same list by key presses and alone decides
   events. Anything that does not match the list sends the character back to the real square. At a map edge the map's

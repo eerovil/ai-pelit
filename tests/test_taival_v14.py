@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v13"
+GAME = ROOT / "games/taival/v14"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v13/')
+        page.goto('https://localhost/games/taival/v14/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -1433,45 +1433,139 @@ def test_backup_buttons(browser):
         page.close()
 
 
+def setup_town(page):
+    page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+    page.goto('https://localhost/')
+    page.add_script_tag(path=ROOT / 'public/lib/sulava-1/sulava.js')
+    page.add_script_tag(path=GAME / 'town.js')
+    page.evaluate("""() => {
+      window.now = 0;
+      performance.now = () => now;
+      window.WebSocket = class {
+        static OPEN = 1;
+        constructor(url) {
+          if (url.origin+url.pathname !== 'wss://localhost/api/taival/town') throw Error('url');
+          window.current = this;
+          this.name = url.searchParams.get('name');
+          this.readyState = 1;
+          this.sent = [];
+        }
+        send(data) { this.sent.push(JSON.parse(data)); }
+        close() { this.closed = true; }
+        receive(...data) { this.onmessage({data:JSON.stringify(data)}); }
+      };
+      window.town = townPresence();
+      window.pose = {field:true,group:3,map:0,x:5,y:8,facing:1};
+      town({...pose}); // the map's number comes a step before the square
+    }""")
+
+
 def test_town_disconnect_and_rejoin(browser):
     page = browser.new_page()
     try:
-        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
-        page.goto('https://localhost/')
-        page.add_script_tag(path=ROOT / 'public/lib/sulava-1/sulava.js')
-        page.add_script_tag(path=GAME / 'town.js')
+        setup_town(page)
         assert page.evaluate("""() => {
-          let now = 0, current;
-          performance.now = () => now;
-          window.WebSocket = class {
-            static OPEN = 1;
-            constructor(url) {
-              if (url.href !== 'wss://localhost/api/taival/town') throw Error('url');
-              current=this;
-              this.readyState=1;
-            }
-            send(data) { this.last=JSON.parse(data); }
-            close() { this.closed=true; }
-            receive(data) { this.onmessage({data:JSON.stringify(data)}); }
-          };
-          const update = townPresence(), pose={group:3,map:0,x:5,y:8,facing:1};
-          update(pose);
+          town(pose,{x:5.5,y:8.0625});
           const old=current;
-          old.receive([[9,7,8,2]]);
-          const first=update(pose)[0];
-          old.receive([[9,7,8,4]]);
-          const turned=update(pose)[0].face;
-          update({...pose,group:4});
+          old.receive('3,0',[[9,120,128,2,'Äijä']]);
+          const first=town(pose)[0];
+          old.receive('3,0',[[9,120,128,4,'Äijä']]);
+          const turned=town(pose)[0].face;
+          document.dispatchEvent(new Event('visibilitychange')); // still in view: nothing happens
+          Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+          const offline=town(pose);
+          Object.defineProperty(navigator,'onLine',{value:true});
           now+=3000;
-          update(pose);
-          old.receive([[9,8,8,2]]);
-          const stale=update(pose);
-          current.receive([[2,1,2,1]]);
-          const fresh=update(pose)[0].y;
+          town(pose);
+          old.receive('3,0',[[9,128,128,2,'']]);
+          const stale=town(pose);
+          current.receive('3,0',[[2,16,32,1,'']]);
+          const fresh=town(pose)[0].y;
           now+=8000;
-          const expired=update(pose);
-          return [old.last,first,turned,old.closed,stale,fresh,expired,current.closed];
-        }""") == [[1, 1, 0, 5, 8, 1], {"x":7,"y":8,"face":2}, 4, True, [], 2, [], True]
+          const expired=town(pose);
+          return [old.sent[0],first,turned,offline,old.closed,stale,fresh,expired,current.closed];
+        }""") == [[2, 1, 3, 0, 88, 129, 1], {"x": 7.5, "y": 8, "face": 2, "name": "Äijä"}, 4,
+                  [], True, [], 2, [], True]
+    finally:
+        page.close()
+
+
+def test_friends_belong_to_the_map_and_steps_alone_cost_little(browser):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""() => {
+          const walk = seconds => {
+            const before = current.sent.length;
+            for (let i=0; i<seconds*50; i++) {
+              now += 20;
+              current.receive(place,friends);
+              pose.x += 0.05;
+              town({...pose});
+            }
+            return current.sent.length-before;
+          };
+          let place='3,0', friends=[];
+          town(pose);
+          const alone=walk(10);
+          friends=[[9,80,128,2,'']];
+          walk(1);
+          const together=walk(10);
+          // Another map: the friend goes at once, and the first message has the square of the new map.
+          // A fast screen draws the step with the new number and the old square several times.
+          const edge={...pose,map:19}, sent=current.sent.length;
+          const gone=[town(edge).length,town(edge).length];
+          now+=300;
+          gone.push(town(edge).length,current.sent.slice(sent).filter(m=>m[3]===19).length);
+          Object.assign(pose,{map:19,x:3,y:39});
+          now+=20;
+          current.receive(place,friends); // sent before the server knew
+          const late=town({...pose}).length, first=current.sent.at(-1).slice(2);
+          current.receive('3,19',[[9,48,600,2,'']]);
+          const there=town(pose).length;
+          // A battle: still there for the others, and the connection stays.
+          const before=current.sent.length;
+          for (let i=0; i<200; i++) {
+            now+=20;
+            current.receive('3,19',[]);
+            town({battle:true});
+          }
+          return [alone,together,gone,late,first,there,current.sent.length-before,current.sent.at(-1).slice(2),!!current.closed];
+        }""") == [5, 50, [0, 0, 0, 0], 0, [3, 19, 48, 624, 1], 1, 2, [3, 19, 48, 624, 1], False]
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("frame", [
+    [], ["3,0"], ["3,0", None], ["3,0", [[0, 1, 1, 1, ""]]], ["3,0", [[1, 1, 1, 5, ""]]], ["3,0", [[1, 1, 1.5, 1, ""]]],
+    ["3,0", [[1, 1, 1, 1, ""], [1, 2, 2, 1, ""]]], ["3,0", [[1, 99999, 1, 1, ""]]],
+    ["3,0", [[i, 1, 1, 1, ""] for i in range(1, 25)]], ["3,0", [[1, 1, 1, 1]]], ["3,0", [[1, 1, 1, 1, 5]]],
+    ["3,0", [[1, 1, 1, 1, "x" * 33]]],
+])
+def test_a_broken_message_only_ends_the_connection(browser, frame):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""frame => {
+          town(pose);
+          const old=current;
+          old.receive(...frame);
+          return [old.closed,town(pose)];
+        }""", frame) == [True, []]
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("name,note,sent", [("Äijä & Co", "", "Äijä & Co"), ("Ruma", "Ei hyväksytty", None), ("", "", None)])
+def test_the_nickname_goes_along_unless_it_is_refused(browser, name, note, sent):
+    page = browser.new_page()
+    try:
+        setup_town(page)
+        assert page.evaluate("""([name,note]) => {
+          window.AiPelitKaverit = {name:()=>name,nameNote:()=>note};
+          town(pose);
+          return current.name;
+        }""", [name, note]) == sent
     finally:
         page.close()
 
@@ -1610,8 +1704,20 @@ def test_peer_uses_own_direction(browser):
           art.draw({actor:0,x:0,y:0},1000,[]);
           art.draw({actor:0,x:0,y:0},1115,[]);
           art.draw({actor:0,x:0,y:0},1230,[]);
-          return [pixels.slice(0,12),places.map(x=>places[3]-x)];
-        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0]]
+          // Names above the others, as text, gone with their owner and out of a cave's light.
+          const names=document.body.appendChild(document.createElement('div'));
+          names.id='names';
+          const seen=(...peers)=>{
+            art.draw({actor:0,x:0,y:0},2000,peers);
+            return [...names.children].filter(e=>!e.hidden).map(e=>[e.textContent,...e.style.transform.match(/[-\\d.]+(?=px)/g).map(Number)]);
+          };
+          const near={x:2,y:0,face:1,name:'<b>Äijä'}, far={x:6,y:0,face:1,name:'Kaukana'};
+          const labels=[seen(near,{...far,name:''}),seen(near,far)];
+          work.setUint8(0x1030,3);
+          labels.push(seen(near,far),seen());
+          return [pixels.slice(0,12),places.slice(0,4).map(x=>places[3]-x),labels];
+        }""") == [[0, 0, 0, 1, 0, 2, 0, 30, 28, 30, 'walk', 29], [16, 16, 8, 0],
+              [[['<b>Äijä', 124, 59]], [['<b>Äijä', 124, 59], ['Kaukana', 188, 59]], [['<b>Äijä', 124, 59]], []]]
     finally:
         page.close()
 
@@ -1759,7 +1865,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v13/'
+    base = 'https://localhost/games/taival/v14/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1784,9 +1890,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v13/') and name in fakes:
+        if path.startswith('/games/taival/v14/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v13/'):
+        elif path.startswith('/games/taival/v14/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))

@@ -166,7 +166,7 @@ export class Room {
           return budget.check(Date.now(),units) === 'ok';
         } catch { return false; }
       });
-      return this[key].accept();
+      return this[key].accept(cleanName(url.searchParams.get('name')));
     }
     if (url.pathname === '/api/admin/world-chapters') {
       if(request.method!=='POST') return new Response(null,{status:405});

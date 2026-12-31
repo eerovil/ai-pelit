@@ -8,6 +8,7 @@ function phoneArt(engine, table, canvas) {
   const ptr = p => rom.getUint32(p,true)-0x8000000;
   const beside = matchMedia('(orientation:landscape) and (max-height:520px)'); // the card is beside the player, not below
   const pictures = new Map(), tiles = new Map(), tracks = new Map();
+  const labels = [];
   let cells, layers, background, sample = 0, sprites = [], layout, width, height, sets, border, bw, bh;
 
   function unpack(start, length) {
@@ -285,12 +286,23 @@ function phoneArt(engine, table, canvas) {
     ctx.drawImage(layers[1].canvas,-112,-112);
     // A dark cave shows only this many dots around the player until a move lights it.
     const dark = byte(internal.getUint32(0x5008,true)-0x2000000+0x30);
+    const light = dark ? [72,56,40][dark-1] ?? 24 : Infinity;
     if (dark) {
       ctx.fillStyle = '#000';
       ctx.beginPath();
       ctx.rect(-w,-h,width*16+2*w,height*16+2*h);
-      ctx.arc(player.x*16+8,player.y*16+8,[72,56,40][dark-1] ?? 24,0,2*Math.PI);
+      ctx.arc(player.x*16+8,player.y*16+8,light,0,2*Math.PI);
       ctx.fill('evenodd');
+    }
+    const named = actors.filter(a => a.name && Math.hypot(a.x-player.x,a.y-player.y)*16 < light);
+    while (labels.length < named.length) labels.push(document.getElementById('names').appendChild(document.createElement('span')));
+    const { e, f } = ctx.getTransform(), size = canvas.clientWidth/w;
+    for (const [i,label] of labels.entries()) {
+      label.hidden = i >= named.length;
+      if (label.hidden) continue;
+      const { x, y, image, name } = named[i];
+      if (label.textContent !== name) label.textContent = name;
+      label.style.transform = `translate(${(e+(x*16+8)*scale)*size}px,${(f+(y*16+9-image.height)*scale)*size}px) translate(-50%,-100%)`;
     }
   }
   return { draw, creature, dress };

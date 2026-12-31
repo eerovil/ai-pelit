@@ -9,6 +9,7 @@ class FakeSocket {
   send(text) { if (this.closed) throw new Error('closed'); this.sent.push(JSON.parse(text)); }
   close(code, reason) { this.closed = { code, reason }; if (this.peer && !this.peer.closed) this.peer.close(code, reason); }
   accept() {}
+  addEventListener(name, listener) { this[name+'Handler'] = listener; }
   serializeAttachment(a) { this.att = a; }
   deserializeAttachment() { return this.att; }
   last(t) { return this.sent.filter((m) => m.t === t).at(-1); }
@@ -943,7 +944,6 @@ test('Taival sends only current town poses and retires old socket identities', a
   const town = new Town(() => open);
   const connect = () => {
     const socket = new FakeSocket();
-    socket.addEventListener = (name,listener) => socket[name+'Handler'] = listener;
     town.join(socket);
     socket.pose = (...args) => socket.messageHandler({data:JSON.stringify(args)});
     return socket;
@@ -960,7 +960,9 @@ test('Taival sends only current town poses and retires old socket identities', a
     b.pose(1,2,0,9,9,1);
     town.broadcast();
     assert.deepEqual(a.sent.at(-1),[]);
-    for (const data of ['bad','x'.repeat(97),'[1,2,0,5,5,1,123]','[2,1,0,1,0,1]',
+    for (const data of ['bad','x'.repeat(97),'[1,2,0,5,5,1,123]','[2,1,0,1,0,1]','null','[]','[4,1,3,0,1,1,1]',
+                        '[2,1,43,0,1,1,1]','[2,1,3,256,1,1,1]','[2,1,3,0,-257,1,1]','[2,1,3,0,1,16384,1]','[2,1,3,0,1,1,0]',
+                        '[2,1,3,0,1,1.5,1]','[2,1,3,0,1,1,1,1]','[3,1,3,0,1,1,1]',
                         '[1,1,1,1,1,1]','[1,1,0,24,1,1]','[1,1,0,1,-1,1]','[1,1,0,1,1,5]']) {
       const bad = connect();
       bad.messageHandler({data});
@@ -982,4 +984,50 @@ test('Taival sends only current town poses and retires old socket identities', a
   } finally {
     for (const socket of town.players.keys()) town.drop(socket);
   }
+});
+
+test('Taival friends meet on every map, and older versions in the home town', async () => {
+  const { Town } = await import('../../rooms/taival.js');
+  const town = new Town(() => true);
+  const connect = name => {
+    const socket = new FakeSocket();
+    town.join(socket,name);
+    let seq = 0;
+    socket.say = (...args) => socket.messageHandler({data:JSON.stringify(args)});
+    socket.at = (...pose) => socket.say(2,++seq,...pose);
+    return socket;
+  };
+  const last = socket => { town.broadcast(); return socket.sent.at(-1); };
+  try {
+    const old = connect(), a = connect('Äijä'), b = connect();
+    old.say(1,1,0,6,8,2);
+    a.at(3,0,100,-9,4);
+    b.at(3,19,100,40,4);
+    // The home town is one place for both versions, outside the old version's area only for the new one.
+    assert.deepEqual(last(a),['3,0',[[1,96,128,2,'']]]);
+    assert.deepEqual(old.sent.at(-1),[]);
+    a.at(3,0,100,129,4);
+    assert.deepEqual(last(old),[[2,6,8,4]]);
+    assert.deepEqual(b.sent.at(-1),['3,19',[]]);
+    a.at(3,19,8,40,1);
+    assert.deepEqual(last(b),['3,19',[[2,8,40,1,'Äijä']]]);
+    assert.deepEqual(old.sent.at(-1),[]);
+    a.at(4,19,8,40,1); // the same number in another group is another place
+    assert.deepEqual(last(b),['3,19',[]]);
+  } finally {
+    for (const socket of town.players.keys()) town.drop(socket);
+  }
+});
+
+test('A Taival nickname comes through the site to the shared world, cleaned', async () => {
+  const { room } = setup();
+  room.world = { budget:{ reserve:() => true, check:() => 'ok' } };
+  const env = { ROOMS:{ idFromName:name => name, get:() => room } };
+  for (const query of ['?name=%C3%84ij%C3%A4%20%26%0A%20Co','?name='+'x'.repeat(17),'']) {
+    const request = new Request('https://pelit.test/api/taival/town'+query,{headers:{upgrade:'websocket',origin:'https://pelit.test'}});
+    assert.equal((await handle(request,env)).status,101);
+  }
+  const { players } = room.liveTown;
+  assert.deepEqual(Array.from(players.values(),player => player.name),['Äijä & Co','','']);
+  for (const socket of players.keys()) room.liveTown.drop(socket);
 });

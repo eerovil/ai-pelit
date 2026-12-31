@@ -179,6 +179,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
 
   function display(now) {
     const { field, battle, prompt:asked, message } = scene;
+    const point = roam.view(), friends = presence(scene,point);
     // Between two screens the last view stays, with nothing to press.
     if (viewed && !backup && !error && !(field || battle || asked || message || scene.picture || scene.advance)) {
       walkable(false);
@@ -197,14 +198,12 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     el('portrait').hidden = backup;
     if (backup) {
       el('place').textContent = t('Alkuperäinen näkymä','Original screen');
-      presence(null);
       controls.draw();
       return;
     }
     walkable(!!(scene.free || scene.busy));
     if (scene.stage && !error) battlefield(); // the bag and the team leave the last picture
-    if (field && !error) art.draw({ ...scene, point:roam.view() },now,presence(scene));
-    else presence(null);
+    if (field && !error) art.draw({ ...scene, point },now,friends);
     const typing = asked === 'name' && panel.classList.contains('naming');
     const prompt = stable >= 2 || typing ? asked : null;
     const signature = JSON.stringify([prompt,scene.labels,scene.team,scene.count,scene.pocket,scene.money,scene.battler,
