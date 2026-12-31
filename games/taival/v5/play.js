@@ -2,11 +2,13 @@
 
 function playOpening(engine, reader, art, checkpoint, presence, t) {
   const walk = el('walk'), panel = el('panel'), combat = el('combat'), world = el('world');
-  const speech = el('speech'), choices = el('choices'), letters = el('letters');
+  const speech = el('speech'), slots = [...el('choices').children];
+  const cells = Array.from({ length:32 },() => el('letters').appendChild(document.createElement('button')));
   let scene = reader.inspect(), shown, action, error, last = 0, budget = 0, ticks = 0;
   const controls = backupControls(engine);
   let backup = false, quiet = 0, forced = 0, seen;
-  let idle = 0, release = false, stable = 0, version = 0;
+  let idle = 0, release = false, stable = 0;
+  let queue = [], viewed = false, card = false;
   const stick = walkingStick(el('stick'), () => {
     idle = 0;
     return scene.free && !error;
@@ -17,7 +19,8 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     stick.reset();
     controls.reset();
     last = budget = 0;
-    version++;
+    queue = [];
+    offer();
     shown = null;
   }
 
@@ -48,20 +51,49 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     }
   };
 
-  function button(label, command, target = choices, primary = false) {
-    const id = version;
-    const element = document.createElement('button');
-    element.textContent = label;
-    if (primary) element.className = 'primary';
-    element.onclick = () => {
-      if (id !== version || action || document.hidden) return;
-      if (typeof command === 'function') return command();
-      action = { prompt:scene.prompt, ...command, attempts:0 };
-      version++;
-      shown = null;
-    };
-    target.appendChild(element);
+  // The card's buttons are always the same ones in the same places. One without a command is an empty place.
+  function set(button, [label, command, icon = ''] = []) {
+    const meaning = command ? label+JSON.stringify(command) : '';
+    if (button.meaning === meaning) return;
+    button.meaning = meaning;
+    button.order = command;
+    button.turn = (button.turn || 0)+1;
+    if (command) {
+      button.textContent = label;
+      button.dataset.icon = icon;
+    }
+    button.classList.toggle('off',!command);
+    button.setAttribute('aria-disabled',!command);
   }
+
+  function offer({ options = [], back, next, page, keys = [] } = {}) {
+    slots.forEach((button,i) => set(button,options[i]));
+    cells.forEach((button,i) => set(button,keys[i]));
+    set(el('back'),back);
+    set(el('next'),next);
+    set(el('page'),page);
+  }
+
+  for (const button of [...slots,...cells,el('back'),el('next'),el('page')]) {
+    let began;
+    button.onpointerdown = () => { began = button.turn; };
+    // A tap counts only if the button has meant the same thing since the finger came down.
+    button.onclick = () => {
+      const same = began === undefined || began === button.turn;
+      began = undefined;
+      if (same && button.order && !document.hidden) press(button.order);
+    };
+  }
+
+  function press(command) {
+    if (typeof command === 'function') return command();
+    queue.push({ prompt:scene.prompt, ...command, attempts:0 });
+    if (busy()) offer();
+    shown = null;
+  }
+
+  // Letters can be typed ahead. Any other press closes the buttons until the game has taken it.
+  const busy = () => [action,...queue].some(a => a && (a.prompt !== 'name' || ['select','start'].includes(a.key)));
 
   function nextKey(s) {
     if (!action) return null;
@@ -114,119 +146,140 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     if (node.dataset.signature === signature && node.childElementCount) return;
     node.dataset.signature = signature;
     const stats = document.createElement('div'), health = document.createElement('meter');
+    const name = document.createElement('b'), level = document.createElement('span');
+    name.textContent = mon.name;
+    level.textContent = t('T. ','Lv. ')+mon.level;
     health.max = mon.max;
     health.value = mon.hp;
-    stats.append(mon.name+' · '+mon.level,health,mon.hp+' / '+mon.max);
+    stats.append(name,level,health,mon.hp+' / '+mon.max);
     if (Number(node.dataset.hp)>mon.hp) node.animate([{transform:'translateX(7px)',filter:'brightness(2)'},{}],260);
     node.dataset.hp = mon.hp;
     node.replaceChildren(stats,art.creature(mon.species,!i));
   }
 
   function display(now) {
-    if (scene.strange && !backup && !error) return;
+    const { field, battle, prompt:asked, message, result } = scene;
+    // Between two screens the last view stays, with nothing to press.
+    if (viewed && !backup && !error && !(field || battle || asked || message || result || scene.picture || scene.advance)) {
+      walkable(false);
+      offer();
+      shown = null;
+      return;
+    }
+    viewed = true;
+    if (error || result || asked || message || battle || !field) card = true;
+    else if (scene.free) card = false;
     el('backup').hidden = !backup;
-    world.hidden = backup || !scene.field;
-    combat.hidden = backup || !scene.battle;
-    walk.hidden = backup || !scene.free || !!error;
+    world.hidden = backup || !field;
+    combat.hidden = backup || !battle;
+    walk.hidden = backup || card;
+    panel.hidden = backup || !card;
+    el('portrait').hidden = backup;
     if (backup) {
-      panel.hidden = true;
       el('place').textContent = t('Alkuperäinen näkymä','Original screen');
       presence(null);
       controls.draw();
       return;
     }
-    if (scene.battle && !error) {
+    walkable(!!scene.free);
+    if (battle && !error) {
       fighter('hero',0);
       fighter('enemy',1);
     }
-    if (scene.field && !error) art.draw(scene,now,presence(scene));
+    if (field && !error) art.draw(scene,now,presence(scene));
     else presence(null);
-    const prompt = stable >= 2 ? scene.prompt : null;
-    const signature = [prompt,scene.result,scene.field,scene.battle,scene.map,scene.picture,
-      scene.message,scene.name,scene.page,scene.cursor,error,!!action].join('|');
+    const typing = asked === 'name' && panel.classList.contains('naming');
+    const prompt = stable >= 2 || typing ? asked : null;
+    const signature = [prompt,result,field,battle,scene.map,scene.picture,
+      message,scene.name,scene.page,error,busy(),card].join('|');
     if (signature === shown) return;
     shown = signature;
-    version++;
-    el('place').textContent = scene.battle ? t('Ottelu','Battle') :
-      scene.field ? (scene.group === 3 ? t('Kotikylä','Home town') :
+    el('place').textContent = battle ? t('Ottelu','Battle') :
+      field ? (scene.group === 3 ? t('Kotikylä','Home town') :
         scene.map === 3 ? t('Laboratorio','Lab') : t('Kylässä','Indoors')) : 'Taival';
-    panel.hidden = !error && !prompt && !scene.result && !scene.message && !!(scene.field || scene.battle);
-    letters.replaceChildren();
-    choices.replaceChildren();
-    el('portrait').replaceChildren();
-    speech.textContent = scene.message || '';
-    if (error) {
-      speech.textContent = t('Peli pysähtyi tuntemattomaan kohtaan. Tallennus on turvassa.',
-        'Game paused at an unfamiliar screen. Your save is safe.');
-      button(t('Tarkista uudelleen','Check again'),() => {
+    el('portrait').replaceChildren(...scene.picture && !error ? [art.creature(scene.picture)] : []);
+    panel.classList.toggle('naming',prompt === 'name');
+    const { text, ...buttons } = view(prompt);
+    if (!card) speech.textContent = '';
+    else if (text || message) speech.textContent = text || message;
+    else if (!speech.textContent && !battle) speech.textContent = t('Matka alkaa…','The journey begins…');
+    offer(busy() ? {} : buttons);
+  }
+
+  function walkable(on) {
+    el('stick').classList.toggle('off',!on);
+    el('talk').classList.toggle('off',!on);
+  }
+
+  // What the card says and offers. Each action keeps its own place on every screen.
+  function view(prompt) {
+    if (error) return {
+      text:t('Peli pysähtyi tuntemattomaan kohtaan. Tallennus on turvassa.',
+        'Game paused at an unfamiliar screen. Your save is safe.'),
+      next:[t('Tarkista uudelleen','Check again'),() => {
         error = null;
         cancel();
-      });
-      return;
-    }
-    if (scene.result) {
-      speech.textContent = (scene.result === 1 ? t('Voitit!','You won!') : t('Hävisit ottelun.','You lost the battle.'))+
-        t(' Kokeilu päättyy tähän.',' This is the end of the trial.');
-      button(t('Tallenna','Save'),save);
-      return;
-    }
-    if (scene.picture) el('portrait').append(art.creature(scene.picture));
-    if (!prompt) {
-      if (!speech.textContent) speech.textContent = t('Matka alkaa…','The journey begins…');
-      return;
-    }
-    if (action) return;
-    let labels;
+      }],
+    };
+    if (scene.result) return {
+      text:(scene.result === 1 ? t('Voitit!','You won!') : t('Hävisit ottelun.','You lost the battle.'))+
+        t(' Kokeilu päättyy tähän.',' This is the end of the trial.'),
+      next:[t('Tallenna','Save'),save],
+    };
+    const list = labels => labels.map((label,index) => [label,{index}]);
+    const next = [t('Jatka','Continue'),{key:'a'}], back = [t('Takaisin','Back'),{key:'b'},'back'];
+    const only = (label, there = true) => ({ options:there ? [[label,{key:'a'}]] : [], back });
     switch (prompt) {
-      case 'continue': button(t('Jatka','Continue'),{key:'a'},choices,true); break;
-      case 'yes': labels = [t('Kyllä','Yes'),t('Ei','No')]; break;
-      case 'gender': labels = [t('Poika','Boy'),t('Tyttö','Girl')]; break;
-      case 'rival': labels = [t('Oma nimi','Custom name'),...scene.names]; break;
-      case 'name':
-        speech.textContent = t('Nimi','Name')+' · '+(scene.name || '＿');
-        letters.style.gridTemplateColumns = 'repeat('+scene.cols+',1fr)';
-        scene.letters.forEach((c,index) => button(c.trim() || '␣',{index},letters));
-        button(['ABC','abc','123'][scene.page],{key:'select'});
-        button(t('Poista','Erase'),{key:'b'});
-        button(t('Valmis','Done'),{key:'start'},choices,true);
-        break;
+      case 'continue': return { next };
+      case 'yes': return { options:list([t('Kyllä','Yes'),t('Ei','No')]) };
+      case 'gender': return { options:list([t('Poika','Boy'),t('Tyttö','Girl')]) };
+      case 'rival': {
+        const [own,...names] = list([t('Oma nimi','Custom name'),...scene.names]);
+        return { options:names, back:own };
+      }
+      case 'name': {
+        const { cols, letters, page } = scene;
+        const keys = [];
+        letters.forEach((c,index) => { keys[Math.floor(index/cols)*8+index%cols] = [c.trim() || '␣',{index}]; });
+        return {
+          text:t('Nimi','Name')+' · '+(scene.name || '＿'), keys,
+          page:[['ABC','abc','123'][page],{key:'select'}],
+          back:[t('Poista','Erase'),{key:'b'},'erase'],
+          next:[t('Valmis','Done'),{key:'start'}],
+        };
+      }
       case 'level': {
         const names = t(['HP','Hyökkäys','Puolustus','Nopeus','Erik.hyök.','Erik.puol.'],
           ['HP','Attack','Defense','Speed','Sp. Atk','Sp. Def']);
         const start = scene.page === 6 ? 0 : 3;
-        speech.textContent = t('Taso nousi!','Level up!')+'\n'+names.slice(start,start+3)
-          .map((label,i) => label+' '+scene.stats[start+i]).join(' · ');
-        button(t('Jatka','Continue'),{key:'a'},choices,true);
-        break;
+        return { next, text:t('Taso nousi!','Level up!')+'\n'+names.slice(start,start+3)
+          .map((label,i) => label+' '+scene.stats[start+i]).join(' · ') };
       }
-      case 'action':
-        speech.textContent = t('Mitä teet?','What will you do?');
-        labels = [t('Taistele','Fight'),t('Reppu','Bag'),t('Joukkue','Team'),t('Pakene','Run')];
-        break;
-      case 'moves':
-        speech.textContent = t('Valitse liike','Choose a move');
-        labels = reader.fighter(0).moves.map(move => move.name+' · '+move.pp);
-        break;
-      case 'pc':
-        labels = [t('Tavarasäilö','Item storage'),t('Posti','Mail'),t('Sammuta','Turn off')];
-        break;
-      case 'storage':
-        labels = [t('Nosta','Withdraw'),t('Talleta','Deposit'),t('Peruuta','Cancel')];
-        break;
-      case 'items':
-      case 'bag':
-        speech.textContent = prompt === 'items' ? t('Tavarasäilö','Item storage') : t('Reppu','Bag');
-        if (scene.potion) button(t('Lääke','Potion'),{key:'a'});
-        break;
-      case 'withdraw': button(t('Nosta','Withdraw'),{key:'a'}); break;
-      case 'use': button(t('Käytä','Use'),{key:'a'}); break;
-      case 'party':
-        speech.textContent = t('Joukkue','Team')+' · '+reader.fighter(0).name;
-        if (scene.healing) button(t('Hoida','Heal'),{key:'a'});
-        break;
+      case 'action': return {
+        text:t('Mitä teet?','What will you do?'),
+        options:list([t('Taistele','Fight'),t('Reppu','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
+      };
+      case 'moves': return {
+        text:t('Valitse liike','Choose a move'), back,
+        options:list(reader.fighter(0).moves.map(move => move.name+' · '+move.pp)),
+      };
+      case 'pc': {
+        const [items,mail,off] = list([t('Tavarasäilö','Item storage'),t('Posti','Mail'),t('Sammuta','Turn off')]);
+        return { options:[items,mail], back:off };
+      }
+      case 'storage': {
+        const [take,put,cancel] = list([t('Nosta','Withdraw'),t('Talleta','Deposit'),t('Peruuta','Cancel')]);
+        return { options:[take,put], back:[...cancel,'back'] };
+      }
+      case 'items': return { text:t('Tavarasäilö','Item storage'), ...only(t('Lääke','Potion'),scene.potion) };
+      case 'bag': return { text:t('Reppu','Bag'), ...only(t('Lääke','Potion'),scene.potion) };
+      case 'withdraw': return only(t('Nosta','Withdraw'));
+      case 'use': return only(t('Käytä','Use'));
+      case 'party': return {
+        text:t('Joukkue','Team')+' · '+reader.fighter(0).name, ...only(t('Hoida','Heal'),scene.healing),
+      };
     }
-    labels?.forEach((label,index) => button(label,{index},choices,index === scene.cursor));
-    if (['moves','bag','party','items','use','withdraw'].includes(prompt)) button(t('Takaisin','Back'),{key:'b'});
+    return {};
   }
 
   function switchBackup(on) {
@@ -254,7 +307,10 @@ function playOpening(engine, reader, art, checkpoint, presence, t) {
     if (scene.free && scene.stationary && !direction && !action) {
       if (++idle >= 299) return false;
     } else idle = 0;
-    if (scene.prompt && stable >= 2 && !action && !release) return false;
+    if (scene.prompt && stable >= 2 && !action && !release) {
+      if (!queue.length) return false;
+      action = queue.shift();
+    }
     if (release) {
       release = false;
       return null;

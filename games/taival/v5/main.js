@@ -59,6 +59,7 @@ async function launch() {
   }
 
   function status(state) {
+    el('status').dataset.icon = { pending:'waiting', saving:'waiting', synced:'saved' }[state] || '';
     el('status').textContent = ({
       new:t('Uusi peli','New game'), pending:t('Puhelimessa · odottaa','Local · pending'),
       synced:t('Varmuuskopioitu','Backed up'), conflict:t('Eri tallennukset','Saves differ'),

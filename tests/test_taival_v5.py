@@ -225,6 +225,9 @@ def setup_phone(page):
         if (window.broken) throw Error('engine');
         if (draw) this.picture.fill(0x3366cc);
       }};
+      // The buttons of the card that can be pressed now, by their words.
+      window.live = () => [...document.querySelectorAll('#panel button:not(.off)')]
+        .filter(b=>getComputedStyle(b).display!=='none' && b.offsetParent).map(b=>b.textContent);
       playOpening(engine, {inspect:()=>({...scene}),fighter}, art,
         ()=>checkpoints.push(scene.prompt || scene.result || 'walk'),()=>[], fi=>fi);
       step(3);
@@ -245,15 +248,16 @@ def test_checkpoint_and_prompt_ownership(browser):
           step(2);
           scene = {prompt:'yes',cursor:0,message:'Jatketaanko?'};
           step(4);
-          const stale = el('choices').lastChild;
+          const stale = el('choices').children[1];
           stale.click();
           step();
+          stale.onpointerdown();
           window.dispatchEvent(new Event('resize'));
           scene = {prompt:'action',cursor:1,battle:true};
           step(5);
           stale.click();
           step(2);
-          const move = el('choices').firstChild;
+          const move = el('choices').children[0];
           move.click();
           move.click();
           step();
@@ -261,7 +265,7 @@ def test_checkpoint_and_prompt_ownership(browser):
           step(2);
           scene = {prompt:'moves',cursor:0,battle:true};
           step(4);
-          el('choices').lastChild.click();
+          el('back').click();
           step(2);
           scene = {prompt:'action',cursor:0,battle:true};
           step(4);
@@ -288,7 +292,7 @@ def test_dialogue_runs_fast_without_pressing(browser):
             scene = Object.defineProperties({...place},Object.getOwnPropertyDescriptors(text(300,'continue')));
             const printed = run(3), waited = run(200);
             return [printed.length>=300, printed.concat(waited).some(Boolean), waited.length,
-                    el('choices').textContent];
+                    live().join()];
           });
           // What is not fast keeps its own pace, also right after a fast part ends.
           scene = Object.defineProperties({field:true},Object.getOwnPropertyDescriptors(text(300)));
@@ -365,7 +369,9 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
             if (fast || prompt!==turn) throw Error('turn');
           }
           work.setUint32(0x23bc8,0,true);
-          if (at(table.battle,0,0)[2]!=='AB') throw Error('message kept');
+          if (at(table.battle,0,0)[2]!=='') throw Error('old message is back');
+          const again=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
+          if (again.inspect().message!=='AB') throw Error('message of an opened save');
           internal.setUint8(0xf9c,0);
           if (at(table.field,1,0)[0]) throw Error('walking');
           // Back from naming the partner, and from the bag or team screen to the battle.
@@ -389,7 +395,8 @@ def test_phone_layout(browser):
             assert page.evaluate("""() => {
               scene = {battle:true,prompt:'moves',cursor:1};
               step(5);
-              const nodes = [...document.querySelectorAll('.fighter canvas, .fighter meter, #choices button')];
+              const nodes = [...document.querySelectorAll('.fighter canvas, .fighter meter, #panel button:not(.off)')]
+                .filter(node=>node.offsetParent);
               return nodes.length === 7 && nodes.every(node=>{
                 const r = node.getBoundingClientRect();
                 return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
@@ -404,6 +411,209 @@ def test_phone_layout(browser):
               step(4);
               return el('speech').textContent;
             }""", result).startswith("Voitit" if result == 1 else "Hävisit")
+    finally:
+        page.close()
+
+
+def test_places_stay_while_text_arrives(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        for width, height in [(360, 640), (360, 740), (740, 360)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert page.evaluate("""() => {
+              const field = {field:true,group:3,map:0,x:4,y:3,stationary:true};
+              const text = 'Tervetuloa maailmaan, jossa ihmiset ja olennot elävät rinnakkain. Epäjärjestelmällisyys kuuluu asiaan.';
+              const seen = {}, wrong = [];
+              const look = () => {
+                for (const node of document.querySelectorAll('#panel, #speech, #choices button, #back, #next, #combat, .fighter canvas, .fighter>div')) {
+                  if (!node.offsetParent) { wrong.push('gone '+node.id); continue; }
+                  const r = node.getBoundingClientRect();
+                  const name = node.id || node.parentNode.id+[...node.parentNode.children].indexOf(node);
+                  (seen[name] ??= new Set()).add([r.x,r.y,r.width,r.height].join());
+                }
+                if (el('speech').scrollHeight > el('speech').clientHeight) wrong.push('text does not fit');
+                if (document.elementFromPoint(innerWidth-30,innerHeight-30) !== el('next')) wrong.push('covered');
+              };
+              const talk = place => {
+                for (const page of [text,'Hei!',text.slice(20)]) {
+                  for (let n=1; n<page.length; n+=9) { scene = {...place,message:page.slice(0,n)}; step(); look(); }
+                  if (live().length) wrong.push('early');
+                  scene = {...place,message:page,prompt:'continue'};
+                  step(4);
+                  look();
+                  if (live().join() !== 'Jatka') wrong.push('Jatka '+live());
+                  // Taken by the game, a screen change, and a wait before the next message.
+                  for (const between of [{...scene,prompt:undefined},{},{strange:true},{...place}]) {
+                    scene = between;
+                    step();
+                    look();
+                    if (live().length) wrong.push('live in between');
+                  }
+                }
+              };
+              const fight = {battle:true};
+              scene = {...fight,message:'Alkaa'};
+              step(3);
+              talk(fight);
+              for (const prompt of ['action','moves','bag','party','use','level']) {
+                scene = {...fight,prompt,cursor:0,potion:true,healing:true,page:6,stats:[1,2,3,4,5,6]};
+                step(4);
+                look();
+              }
+              const places = Object.entries(seen).filter(([,set])=>set.size!==1).map(([name])=>name);
+              const count = Object.keys(seen).length;
+              // The same card in the same place in town, and none left behind when the player walks.
+              const card = JSON.stringify(el('panel').getBoundingClientRect());
+              el('combat').hidden = false;
+              for (const s of [{...field,message:text},{...field}]) {
+                scene = s;
+                step(2);
+                if (JSON.stringify(el('panel').getBoundingClientRect()) !== card) wrong.push('card in town');
+              }
+              scene = {...field,free:true};
+              step(2);
+              if (!el('panel').hidden || el('walk').hidden) wrong.push('walking');
+              // A door: the controls stay and only stop working, and no card with old words comes up.
+              for (const s of [{...field},{},{...field}]) {
+                scene = s;
+                step(2);
+                if (!el('panel').hidden || el('walk').hidden || !el('talk').classList.contains('off')) wrong.push('door');
+              }
+              scene = {...field,free:true};
+              step(2);
+              if (el('talk').classList.contains('off')) wrong.push('after a door');
+              return [count,places,[...new Set(wrong)]];
+            }""") == [13, [], []]
+    finally:
+        page.close()
+
+
+def test_a_tap_counts_only_on_what_it_began_on(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const down = b => b.onpointerdown(), next = el('next'), [first] = el('choices').children;
+          const pressed = () => { const from=keys.length; step(30); return keys.slice(from).filter(Boolean).join(); };
+          const result = [];
+          // Down on an empty place, up on Jatka: nothing.
+          scene = {field:true,message:'He'};
+          step(3);
+          down(next);
+          scene = {field:true,message:'Hei',prompt:'continue'};
+          step(4);
+          next.click();
+          result.push(pressed());
+          // A whole tap works once, however many times it is repeated before the game takes it.
+          for (let i=0; i<3; i++) { down(next); next.click(); }
+          result.push(pressed());
+          // Down on one choice, up on another in the same place: nothing.
+          scene = {battle:true,prompt:'action',cursor:0};
+          step(4);
+          down(first);
+          scene = {battle:true,prompt:'moves',cursor:0};
+          step(4);
+          first.click();
+          result.push(pressed());
+          // Away from the page and back in the middle of a tap: nothing.
+          down(first);
+          window.dispatchEvent(new Event('blur'));
+          step(4);
+          first.click();
+          result.push(pressed(),live().join());
+          return result;
+        }""") == ["", "a", "", "", "Loikka · 14,Tuuli · 8,Takaisin"]
+    finally:
+        page.close()
+
+
+def test_every_choice_presses_its_own_line(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const names = ['Ilmari','Tuisku','Aarni','Kaisla'], result = {};
+          for (const [prompt,last] of [['yes',1],['gender',1],['rival',4],['pc',2],['storage',2]]) {
+            const words = [];
+            for (let i=0; ; i++) {
+              // A made-up game: the cursor follows the presses, and A takes its line.
+              scene = {field:true,message:'?',prompt,cursor:0,names};
+              step(4);
+              const button = [...document.querySelectorAll('#panel button:not(.off)')].filter(b=>b.offsetParent)[i];
+              if (!button) break;
+              const label = button.textContent;
+              button.click();
+              let from = keys.length, taken = false;
+              for (let n=0; n<60 && !taken; n++) {
+                step();
+                for (const key of keys.slice(from).filter(Boolean)) {
+                  if (key==='down') scene.cursor++;
+                  if (key==='up') scene.cursor--;
+                  if (key==='a') taken = true;
+                }
+                from = keys.length;
+              }
+              words[scene.cursor] = label;
+              scene = {field:true,group:3,map:0,x:4,y:3,stationary:true,free:true};
+              step(5);
+            }
+            if (words.length !== last+1) throw Error(prompt+' '+words);
+            result[prompt] = words.join();
+          }
+          return result;
+        }""") == {"yes": "Kyllä,Ei", "gender": "Poika,Tyttö", "rival": "Oma nimi,Ilmari,Tuisku,Aarni,Kaisla",
+                  "pc": "Tavarasäilö,Posti,Sammuta", "storage": "Nosta,Talleta,Peruuta"}
+    finally:
+        page.close()
+
+
+def test_typing_ahead_keeps_the_keyboard_still(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const pages = [['ABCDEF  GHIJKL  MNOPQRS TUVWXYZ '],['abcdefghijklmnopqrstuvwxyz      '],['0123456789!?....          ......']];
+          const small = page => ({prompt:'name',page,cols:page ? 8 : 6,letters:[...pages[page][0]].filter((_,i)=>page || i%8<6)});
+          scene = {...small(1),name:'',x:0,y:0};
+          const game = () => {
+            const key = keys.at(-1);
+            if (key==='right') scene.x++;
+            if (key==='left') scene.x--;
+            if (key==='down') scene.y++;
+            if (key==='up') scene.y--;
+            if (key==='start') { scene.x = scene.cols; scene.y = 2; }
+            if (key==='b') scene.name = scene.name.slice(0,-1);
+            if (key==='a' && scene.x===scene.cols) scene = {field:true,message:'Hei '+scene.name};
+            else if (key==='a') scene.name += scene.letters[scene.y*scene.cols+scene.x];
+            if (key==='select') scene = {...scene,...small((scene.page+1)%3),x:0,y:0};
+          };
+          const run = n => { while (n--) { const from=keys.length; step(); if (keys.length>from) game(); } };
+          run(5);
+          const cells = [...el('letters').children], press = c => cells.find(b=>b.textContent===c && !b.classList.contains('off')).click();
+          const still = live().length;
+          for (const c of 'taimi') { press(c); run(1); if (live().length !== still) throw Error('flicker '+live()); }
+          run(200);
+          const typed = [scene.name, el('speech').textContent];
+          el('back').click();
+          el('back').click();
+          run(40);
+          const erased = scene.name;
+          // Changing the letters closes the keys until the new ones are there; the places stay.
+          const spot = JSON.stringify(cells[0].getBoundingClientRect());
+          press('a');
+          el('page').click();
+          run(1);
+          const closed = live().length;
+          run(80);
+          const other = [scene.name,el('page').textContent,JSON.stringify(cells[0].getBoundingClientRect())===spot];
+          press('7');
+          el('next').click();
+          run(1);
+          const sent = live().length;
+          run(120);
+          return [typed,erased,closed,other,sent,el('speech').textContent,getComputedStyle(cells[0]).display!=='none' && !!cells[0].offsetParent];
+        }""") == [["taimi", "Nimi · taimi"], "tai", 0, ["taia", "123", True], 0, "Hei taia7", False]
     finally:
         page.close()
 
@@ -457,7 +667,7 @@ def test_backup_comes_and_goes(browser):
           check('quick '+quick,quick<=6);
           scene = {prompt:'yes',cursor:0,message:'Hei'};
           step(5);
-          check('choice',!shows() && el('choices').children.length===2);
+          check('choice',!shows() && live().join()==='Kyllä,Ei');
           scene = {field:true,message:'Yksi'};
           step(500);
           scene.message = 'Kaksi';
@@ -694,7 +904,7 @@ def test_keyboard_pages_and_punctuation(browser):
             scene=reader.inspect();
             step(5);
             if (el('panel').scrollHeight > el('panel').clientHeight) throw Error('keyboard clipped');
-            return [el('choices').firstChild.textContent, scene.letters.join('').trim()];
+            return [el('page').textContent, scene.letters.join('').trim()];
           });
         }""") == [['abc', ''], ['123', "!?.-·…“”‘'♂♀¥,×/ &+"], ['ABC', '']]
     finally:
