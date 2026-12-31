@@ -301,6 +301,7 @@ function gameReader(engine, language) {
     scene.held ||= !!internal.getUint16(0x311c,true);
     scene.waits = table.waits.some(callback => task(callback)) ||
       (scene.battle && chooser(table.target) !== undefined);
+    scene.pairs = pairs();
     const active = word(0x23bc8)&15, instruction = word(0x23d74);
     // The battle's own picture, without a question or a list the original draws on it, or the fade to the bag and team.
     scene.stage = cb === table.battle && !(fading() && active && !byte(0x37ee1)) &&
@@ -342,7 +343,6 @@ function gameReader(engine, language) {
         if (battler === undefined) continue;
         scene.prompt = prompt;
         scene.battler = battler;
-        scene.pairs = pairs();
         if (prompt === 'safari') scene.balls = byte(0x39994);
         scene.cursor = byte((prompt === 'moves' ? 0x23ffc : 0x23ff8)+battler);
         if (scene.cursor > 3) throw Error('cursor');
