@@ -1110,7 +1110,7 @@ def test_battle_picture_is_raised_where_there_is_room(browser):
         page.close()
 
 
-def test_inBattlestay_while_text_arrives(browser):
+def test_places_stay_while_text_arrives(browser):
     page = browser.new_page()
     try:
         setup_phone(page)
