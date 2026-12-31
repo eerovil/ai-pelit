@@ -129,7 +129,8 @@ function phoneArt(engine, table, canvas) {
     }
     const grid = internal.getUint32(0x5048,true)-0x2000000;
     if (internal.getUint32(0x5040,true) !== width+15 || !bw || !bh) throw Error('map');
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const ratio = Math.max(1,Math.min(canvas.clientWidth,canvas.clientHeight)/184);
+    const w = Math.ceil(canvas.clientWidth/ratio), h = Math.ceil(canvas.clientHeight/ratio);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;

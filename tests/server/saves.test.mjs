@@ -133,6 +133,21 @@ test('Taival keeps private revisions separate and retries a lost reply once', as
     return [response.status, await response.json()];
   }
   const read = { profile:A, build:'fi-1' };
+  assert.equal((await send(read))[0], 503);
+  let quota = false;
+  env.ROOMS = {
+    idFromName: name => name,
+    get(name) {
+      assert.equal(name,'unohdetut-v2');
+      return {fetch(request) {
+        assert.match(request.url,/^https:\/\/pelit\.test\/taival\/reserve\?rows=\d+$/);
+        assert.equal(request.headers.get('authorization'),null);
+        return new Response(null,{status:quota ? 204 : 503});
+      }};
+    },
+  };
+  assert.equal((await send(read))[0], 503);
+  quota = true;
   const first = { ...read, base:0, stamp:B, ciphertext:'a'.repeat(64) };
   const next = { ...first, base:1, stamp:C, ciphertext:'b'.repeat(64) };
   assert.equal((await send(read))[0], 404);

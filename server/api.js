@@ -1308,7 +1308,14 @@ async function taivalSave(request, env, url) {
   }
   const verifier = await digest(auth[1]);
   const db = env.DB;
+  async function allowed(rows) {
+    if (!env.ROOMS) return false;
+    const obj = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
+    const res = await obj.fetch(new Request(url.origin+'/taival/reserve?rows='+rows,{method:'POST'}));
+    return res.status === 204;
+  }
   if (Object.keys(body).length === 2) {
+    if (!await allowed(0)) return fail(503,'busy');
     const row = await db.prepare(
       'SELECT revision, stamp, ciphertext FROM taival WHERE profile=? AND verifier=? AND build=?'
     ).bind(profile, verifier, build).first();
@@ -1319,6 +1326,7 @@ async function taivalSave(request, env, url) {
       ciphertext.length < 40 || ciphertext.length % 4 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(ciphertext)) {
     return fail(400, 'snapshot');
   }
+  if (!await allowed(2+Math.ceil(ciphertext.length/16384))) return fail(503,'busy');
   const hash = await digest(JSON.stringify([build, base, ciphertext]));
   const write = base === 0
     ? db.prepare('INSERT INTO taival VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT(profile) DO NOTHING')
@@ -1640,6 +1648,10 @@ async function world(request, env, ctx) {
     if (request.headers.get('origin') !== url.origin) return fail(403,'same origin only');
   }
   if (!env.ROOMS) return fail(503,'no world');
+  if (url.pathname === '/api/taival/town') {
+    const obj = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
+    return obj.fetch(new Request(url.origin+url.pathname,{headers:{Upgrade:'websocket'}}));
+  }
   // Branch previews share the namespace but must never join the live world.
   const preview = url.hostname.endsWith('.ai-pelit.pages.dev');
   const obj = env.ROOMS.get(env.ROOMS.idFromName(preview ? 'unohdetut-preview' : 'unohdetut-v2'));
@@ -1690,7 +1702,7 @@ async function paper(request, env, admin) {
 export async function handle(request, env, ctx) {
   const sheet = new URL(request.url).pathname.match(/^\/api\/(admin\/)?paperi$/);
   if (sheet) return paper(request, env, !!sheet[1]);
-  if (['/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
+  if (['/api/taival/town','/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);
   if (/^\/api\/voice\/ice\/?$/.test(new URL(request.url).pathname)) return iceServers(request, env);
   if (/^\/api\/rooms\/?$/.test(new URL(request.url).pathname)) return publicRooms(request, env);
   const rooms = new URL(request.url).pathname.match(/^\/api\/rooms\/([^/]*)$/);

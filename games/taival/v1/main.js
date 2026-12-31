@@ -89,7 +89,7 @@ async function launch() {
         el('save').textContent = t('Tallenna','Save');
         el('talk').textContent = t('Tutki','Interact');
         status(saves.status());
-        playOpening(engine,reader,art,checkpoint,() => [],t);
+        playOpening(engine,reader,art,checkpoint,townPresence(),t);
         window.addEventListener('online',saves.sync);
         saves.sync();
       } catch (e) {

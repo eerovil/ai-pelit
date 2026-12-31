@@ -1,3 +1,4 @@
+import { Town } from './taival.js';
 import { soloSupport } from './solo.js';
 
 const savedWorld = room => ['palikkamaa/5','last-signal/21'].includes(room.game+'/'+room.v);
@@ -147,6 +148,25 @@ export class Room {
         status: found ? 200 : 404,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       });
+    }
+    if (url.pathname === '/api/taival/town' || url.pathname === '/taival/reserve') {
+      // Share the account budget with the world that receives the usage report.
+      this.world ??= new WorldSession(this.ctx, cleanName);
+      const budget = this.world.budget;
+      if (url.pathname === '/taival/reserve') {
+        const rows = Number(url.searchParams.get('rows'));
+        const ok = request.method === 'POST' && Number.isInteger(rows) && rows >= 0 && rows <= 46 &&
+          budget.reserve(Date.now(),20,6,rows);
+        return new Response(null,{status:ok ? 204 : 503});
+      }
+      const key = url.hostname.endsWith('.ai-pelit.pages.dev') ? 'previewTown' : 'liveTown';
+      this[key] ??= new Town(units => {
+        try {
+          if (units === 20) return budget.reserve(Date.now(),20,0,0);
+          return budget.check(Date.now(),units) === 'ok';
+        } catch { return false; }
+      });
+      return this[key].accept();
     }
     if (url.pathname === '/api/admin/world-chapters') {
       if(request.method!=='POST') return new Response(null,{status:405});
