@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v11"
+GAME = ROOT / "games/taival/v12"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v11/')
+        page.goto('https://localhost/games/taival/v12/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -1736,7 +1736,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v11/'
+    base = 'https://localhost/games/taival/v12/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1761,9 +1761,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v11/') and name in fakes:
+        if path.startswith('/games/taival/v12/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v11/'):
+        elif path.startswith('/games/taival/v12/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
