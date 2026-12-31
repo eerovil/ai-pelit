@@ -155,6 +155,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   bicycle on a slope never stands still, so no button worked; "continue" replays old events that look like walking).
 - **Draw only what is in view of a large map** (Taival v10, #1105). Drawing a whole map at its edge stopped the Huawei for
   about 0.65 s, the squares in view and three around them about 0.26 s.
+  Taival v12: compare the dots of each distinct visible tile once per sample. Water changes without a new tile number,
+  and a glow can change only the display palette.
 - **A character drawn ahead of a wrapped game walks a list of squares** (Taival v6, #1108). The phone moves the drawn
   character and notes each square it enters; the wrapped game walks the same list by key presses and alone decides
   events. Anything that does not match the list sends the character back to the real square. At a map edge the map's

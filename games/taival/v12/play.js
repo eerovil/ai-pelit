@@ -391,7 +391,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       budget = Math.min(100,budget+(last ? now-last : 17));
       last = now;
       const start = performance.now();
-      // Battle animations play at one and a half times the original's speed: the owner's choice.
+      // Watch battles and healing at one and a half times the original speed.
       const length = () => scene.moves && !backup ? 16.742/1.5 : 16.742;
       while (budget >= length() || hurry()) {
         budget = hurry() ? 0 : budget-length();
