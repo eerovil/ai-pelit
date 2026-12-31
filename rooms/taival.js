@@ -93,14 +93,11 @@ export class Town {
     if (action==='accept' && side===1 && !pair.ready) {
       pair.ready = [false,false];
       pair.deadline = now+60000;
-      if (pair.trade) {
-        pair.members.forEach((p,i)=>{
-          if (p.pair===pair) this.send(p,'prepare',id,i,pair.trade,pair.seats[i].ticket);
-        });
-        return;
-      }
-      this.send(pair.members[0],'prepare',id,0);
-      if (player.pair===pair) this.send(player,'prepare',id,1);
+      pair.members.forEach((member,side)=>{
+        if (member.pair!==pair) return;
+        const details = pair.trade ? [pair.trade,pair.seats[side].ticket] : [];
+        this.send(member,'prepare',id,side,...details);
+      });
       return;
     }
     if (pair.trade) return pair.ready ? exchange(this,pair,side,message) : this.finish(pair);

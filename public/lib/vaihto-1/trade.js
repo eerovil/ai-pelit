@@ -39,7 +39,7 @@ globalThis.TaivalTrade = (() => {
     const key = word(0)^word(4), index = word(0)%24;
     for (let p=32;p<80;p+=4) view.setUint32(p,word(p)^key,true);
     const growth = 32+12*(index<6 ? 0 : [1,1,2,3,2,3][index%6]);
-    const misc = 32+12*([3,2,3,2,1,1,3,2,3,2,1,1,3,2,3,2,1,1,0,0,0,0,0,0][index]);
+    const misc = 32+12*(index<18 ? [3,2,3,2,1,1][index%6] : 0);
     check(!(bytes[misc+7]&64) && !(word(misc+8)&0xf8000000));
     check(half(growth)===kind && word(growth+4)<=1640000);
     const values = [kind,half(growth+2),bytes[84],half(86),half(88),word(80)];
