@@ -3,6 +3,10 @@
 // Thumb callbacks include the low mode bit. Only the two verified cartridges use these tables.
 const taivalAddresses = {
   en: {
+    bag: 0x08107ee1,
+    bagInput: 0x08108f0d,
+    party: 0x0811eba1,
+    partyInput: 0x0811fb29,
     intro: 0x080ec9d5,
     title: 0x08078b9d,
     field: 0x080565b5,
@@ -27,6 +31,7 @@ const taivalAddresses = {
     rivals: 0x08463124,
     letters: 0x083e22d0,
     transitions: new Set([0,
+      0x08030aed, 0x08077765, 0x08107f11, 0x0811ebd1,
       0x080ec821, 0x080ec5b9, 0x080ec871, 0x08078915, 0x0800c301,
       0x0800c2d5, 0x0809d9e1, 0x08130c65, 0x08056645, 0x080565a9,
       0x0805671d, 0x0805674d, 0x080c9bd1, 0x080c9bfd, 0x0800fd9d,
@@ -35,6 +40,10 @@ const taivalAddresses = {
     ]),
   },
   fi: {
+    bag: 0x08107ef1,
+    bagInput: 0x08108f1d,
+    party: 0x0811ebb1,
+    partyInput: 0x0811fb39,
     intro: 0x080ec9e5,
     title: 0x08078b9d,
     field: 0x080565b5,
@@ -59,6 +68,7 @@ const taivalAddresses = {
     rivals: 0x08461ab4,
     letters: 0x083e024c,
     transitions: new Set([0,
+      0x08030aed, 0x08077765, 0x08107f21, 0x0811ebe1,
       0x080ec831, 0x080ec5c9, 0x080ec881, 0x08078915, 0x0800c301,
       0x0800c2d5, 0x0809d9f1, 0x08130c75, 0x08056645, 0x080565a9,
       0x0805671d, 0x0805674d, 0x080c9be1, 0x080c9c0d, 0x0800fd9d,

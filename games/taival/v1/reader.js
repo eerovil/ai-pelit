@@ -77,20 +77,24 @@ function gameReader(engine, language) {
   }
 
   let message = '';
-  function dialogue() {
+  function dialogue(recover = false) {
     for (let i = 0x20034; i < 0x204b4; i += 36) {
       const end = word(i);
-      if (!byte(i+27) || !end || (end >>> 24) < 2) continue;
+      if ((!recover && !byte(i+27)) || !end || (end >>> 24) < 2) continue;
       const state = byte(i+28);
       if (![2,3,8].includes(end >>> 24)) continue;
       let start = end;
+      if (recover && read(start-1) === 255) start--;
       while (start > end-320 && (start & 0xffffff)) {
         const c = read(start-1);
         if (c === 255 || (start < end && (c === 250 || c === 251))) break;
         start--;
       }
       const line = text(start,end-start);
-      if (line) message = line;
+      if (line) {
+        message = line;
+        if (recover) return;
+      }
       if ([1,2,3].includes(state)) return end;
     }
   }
@@ -100,6 +104,15 @@ function gameReader(engine, language) {
     if (table.transitions.has(cb)) return {};
     if (cb === table.intro || cb === table.title) return { advance:true };
     if (cb === table.name) return naming();
+    if (cb === table.bag || cb === table.party) {
+      const scene = { battle:true };
+      if (dialogue()) scene.prompt = 'continue';
+      else if (!(byte(0x37abf)&128)) {
+        if (task(table.partyInput)) scene.prompt = 'party';
+        if (task(table.bagInput)) scene.prompt = 'bag';
+      }
+      return { ...scene, message };
+    }
     if (![table.field,table.story,table.battle].includes(cb)) throw Error('scene');
     const scene = cb === table.field ? field() : {};
     if (scene.free || scene.result) {
@@ -121,6 +134,7 @@ function gameReader(engine, language) {
     const pic = task(table.picture);
     if (pic) scene.picture = internal.getUint16(pic+10,true);
     const wait = dialogue();
+    if (!message && !wait) dialogue(true);
     scene.message = message;
     if (wait || (scene.field && !internal.getUint8(0xea8) && internal.getUint8(0xeb1) === 2 &&
         iw(0xeb4) === table.wait && internal.getUint8(0xf9c))) {
