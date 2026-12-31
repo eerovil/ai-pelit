@@ -53,7 +53,7 @@ function phoneArt(engine, table, canvas) {
   }
 
   function creature(id, back = false) {
-    if (!id || id > 411) throw Error('species');
+    if (!id || id > 412) throw Error('species');
     const key = id + (back ? 512 : 0);
     if (!pictures.has(key)) {
       const sheet = unpack(ptr((back ? table.back : table.front)-0x8000000+8*id),2048);

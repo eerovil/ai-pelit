@@ -50,7 +50,8 @@ header span:not(:empty) { border-radius:20px; background:#0d3a35e6; padding:6px 
   transform:translate(var(--x,0),var(--y,0));
 }
 #save,#talk { position:absolute; right:var(--right); width:118px; height:62px; bottom:var(--bottom) }
-#save { height:48px; bottom:calc(var(--bottom) + 70px) }
+#save,#menu { position:absolute; right:var(--right); width:55px; height:48px; bottom:calc(var(--bottom) + 70px) }
+#save { right:calc(var(--right) + 63px) }
 /* Doors and other short stops are over before the controls would dim. */
 #walk .off { opacity:.4; transition-delay:.3s }
 
@@ -67,7 +68,20 @@ header span:not(:empty) { border-radius:20px; background:#0d3a35e6; padding:6px 
 #back { grid-area:3/1/4/3 }
 #next { grid-area:3/3/4/-1; font-size:18px }
 #panel .off { background:var(--empty); color:transparent; box-shadow:none }
+#choices .off:nth-child(n+5) { display:none }
 #page,#letters { display:none }
+/* The bag, the team, the shop and long questions. The rows roll when they do not fit. */
+#panel.tall { height:auto; top:max(54px,100% - 600px); grid-template-rows:auto minmax(0,1fr) 58px }
+#panel.tall.fit { top:auto; max-height:calc(100% - 54px) }
+.tall #choices { align-self:end; max-height:100%; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; grid-template-rows:none; grid-auto-rows:minmax(56px,auto) }
+.tall #choices .off { display:none }
+.tall #speech { max-height:150px }
+.tall #page { display:block; grid-area:3/3/4/5; font-size:14px }
+.tall #next { grid-area:3/5/4/-1; font-size:14px }
+.tall:has(#page.off) #next { grid-column-start:3; font-size:18px }
+.tall #page.off { display:none }
+#choices .mon { min-height:78px; padding:6px 6px 12px 62px; text-align:left; font-size:14px; white-space:pre-line;
+  background:linear-gradient(90deg,#8fe08a calc(var(--hp)*100%),#0004 0) 0 100%/100% 6px no-repeat,var(--picture) 0 45%/62px no-repeat,var(--green) }
 .naming #choices { display:none }
 .naming #page { display:block; grid-area:1/5/2/-1 }
 .naming #speech { grid-area:1/1/2/5; padding-top:10px }
@@ -114,6 +128,7 @@ header [data-icon]:before { width:17px!important; height:17px!important }
 [data-icon=back] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2'/%3E%3C/svg%3E") }
 [data-icon=erase] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5'/%3E%3C/svg%3E") }
 [data-icon=save] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6'/%3E%3C/svg%3E") }
+[data-icon=menu] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E") }
 [data-icon=look] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21'/%3E%3C/svg%3E") }
 [data-icon=waiting] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 19h10.5a4.5 4.5 0 0 0 .6-9A6.5 6.5 0 0 0 5.6 11.2A4 4 0 0 0 7 19zM12 16.5v-4.5M10 14l2-2 2 2'/%3E%3C/svg%3E") }
 [data-icon=saved] { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 19h10.5a4.5 4.5 0 0 0 .6-9A6.5 6.5 0 0 0 5.6 11.2A4 4 0 0 0 7 19zM9.5 14l2 2 3.5-3.5'/%3E%3C/svg%3E") }
@@ -128,6 +143,8 @@ header [data-icon]:before { width:17px!important; height:17px!important }
   #panel,#backup:before { inset:0 0 0 auto; width:var(--side); height:auto; border-radius:24px 0 0 24px; box-shadow:-4px 0 #d9c88f,-8px 0 24px #0004 }
   #panel { padding:44px var(--right) var(--bottom) 12px; grid-template-rows:minmax(0,1fr) 96px 50px }
   #choices { grid-template-rows:repeat(2,44px) }
+  #panel.tall:nth-child(n) { top:0; max-height:none; grid-template-rows:auto minmax(0,1fr) 50px }
+  .tall #speech { max-height:86px }
   #panel.naming { grid-template-rows:44px minmax(0,1fr) 50px }
   #portrait { left:27%; top:50% }
   #combat { inset:0 calc(var(--side) - 24px) 0 0 }
