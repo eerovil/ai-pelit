@@ -89,6 +89,7 @@ async function launch() {
         const reader = gameReader(engine,language);
         if (remote) await saves.adopt(remote);
         const art = phoneArt(engine,reader.table,el('world'));
+        art.dress();
         const checkpoint = current => {
           status('saving');
           saves.save(current).catch(() => status('failed'));

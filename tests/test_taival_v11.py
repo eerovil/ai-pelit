@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v10"
+GAME = ROOT / "games/taival/v11"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v10/')
+        page.goto('https://localhost/games/taival/v11/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -922,6 +922,105 @@ def test_reader_tells_what_to_watch_and_follows_the_original_boxes(browser):
           }
           return seen;
         })""") == [[20, 90, 20, 20, 12, 5, 5, 5, 15, 40, 0, '111111110000', True, None] + [None] * 5] * 2
+    finally:
+        page.close()
+
+
+def test_window_frame_comes_from_the_players_own_file(browser):
+    page = browser.new_page()
+    try:
+        page.set_content("<body></body>")
+        page.add_script_tag(path=GAME / "addresses.js")
+        page.add_script_tag(path=GAME / "art.js")
+        assert page.evaluate("""async () => {
+          const seen = [];
+          for (const language of ['fi','en']) {
+            const { frame, frameColors } = taivalAddresses[language], rom = new DataView(new ArrayBuffer(0x480000));
+            const at = frame-0x8000000, colors = frameColors-0x8000000;
+            // An invented frame: a clear corner dot, a red edge, a blue dot in the last square and a white middle.
+            for (let i=0; i<288; i++) rom.setUint8(at+i,i>>5 === 4 ? 0x22 : 0x11);
+            rom.setUint8(at,0x10);
+            rom.setUint8(at+287,0x31);
+            [0,31,0x7fff,31<<10].forEach((color,i) => rom.setUint16(colors+2*i,color,true));
+            const memory = new DataView(new ArrayBuffer(64));
+            phoneArt({work:memory,rom,video:memory,internal:memory},taivalAddresses[language],document.createElement('canvas')).dress();
+            for (const name of ['--frame','--held']) {
+              const image = new Image();
+              image.src = document.body.style.getPropertyValue(name).slice(4,-1);
+              await image.decode();
+              const ctx = document.createElement('canvas').getContext('2d');
+              ctx.drawImage(image,0,0);
+              seen.push([[0,0],[1,0],[23,23],[12,12]].map(([x,y]) => [...ctx.getImageData(x,y,1,1).data].join()).join(' ')+' '+image.width);
+            }
+          }
+          return seen;
+        }""") == ["0,0,0,0 255,0,0,255 0,0,255,255 255,255,255,255 24", "0,0,0,0 255,0,0,255 0,0,255,255 255,214,107,255 24"] * 2
+    finally:
+        page.close()
+
+
+def test_every_screen_has_the_same_square_frame(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        page.evaluate("""() => {
+          const field = {field:true,group:3,map:0,x:4,y:3,stationary:true};
+          const team = Array.from({length:6},(_,i)=>({species:i+1,name:'Pilvinen'+i,level:5,hp:9,max:18,sick:1}));
+          const letters = [...'ABCDEF .GHIJKL ,MNOPQRS TUVWXYZÄ'], labels = ['Satama','Vuori','Metsä','Kylä','Järvi','Tie'];
+          window.screens = {
+            walk:{...field,free:true}, talk:{...field,message:'Hei!',prompt:'continue'},
+            yes:{...field,message:'Lähdetkö?',prompt:'yes',cursor:0}, picture:{prompt:'gender',cursor:0,picture:1},
+            name:{prompt:'name',name:'Äijä',page:0,cols:8,x:0,y:0,letters},
+            battle:{battle:true,stage:true,prompt:'actions',cursor:0}, moves:{battle:true,stage:true,prompt:'moves',cursor:0},
+            menu:{...field,screen:true,prompt:'menu',cursor:0,labels},
+            question:{...field,message:'Minne?',prompt:'menu',cursor:0,labels},
+            bag:{screen:true,prompt:'list',labels,cursor:0,pocket:1,money:null},
+            shop:{screen:true,prompt:'list',labels:['Marja · 100 ¥'],cursor:0,pocket:null,money:3000},
+            amount:{screen:true,prompt:'amount',message:'Marja\\nMakea ja mehukas. Antaa vähän voimia takaisin väsyneelle.',count:1,most:12},
+            team:{screen:true,prompt:'party',team,cursor:0}, order:{screen:true,prompt:'party',team,cursor:0,moving:true},
+            forget:{screen:true,prompt:'forget',message:'Tuuli',labels:labels.slice(0,4),cursor:0},
+            backup:{strange:true,fast:true},
+          };
+          window.framed = '#speech,#portrait:not(:empty),#screen,.fighter>div,header span:not(:empty),main button:not(.off)';
+          window.faults = name => {
+            scene = screens[name];
+            step(name === 'backup' ? 60 : 6);
+            const wrong = [], shown = [...document.querySelectorAll(framed)].filter(node => node.offsetParent);
+            for (const node of document.querySelectorAll('main, main *')) for (const part of [undefined,'::before']) {
+              const look = getComputedStyle(node,part);
+              if (look.borderRadius !== '0px') wrong.push('round '+(node.id || node.tagName));
+              if (!/^none$|0px 0px 0px 3px$/.test(look.boxShadow)) wrong.push('shadow '+node.id);
+            }
+            for (const node of shown) {
+              const r = node.getBoundingClientRect(), id = node.id || node.textContent;
+              if (!/^url/.test(getComputedStyle(node).borderImageSource)) wrong.push('no frame '+id);
+              if (r.left < 0 || r.right > innerWidth || r.top < 0) wrong.push('outside '+id);
+              if (node.scrollWidth > node.clientWidth) wrong.push('too wide '+id);
+            }
+            for (const node of document.querySelectorAll('#panel button.off')) if (node.offsetParent) {
+              const look = getComputedStyle(node);
+              if (look.borderImageSource !== 'none' || look.color !== 'rgba(0, 0, 0, 0)') wrong.push('an empty place shows');
+            }
+            const speech = el('speech');
+            if (speech.offsetParent && speech.scrollHeight > speech.clientHeight) wrong.push('text does not fit');
+            return [shown.length > 2, ...wrong];
+          };
+        }""")
+        for width, height in [(360, 640), (360, 740), (740, 360)]:
+            page.set_viewport_size({"width": width, "height": height})
+            for name in page.evaluate("Object.keys(screens)"):
+                assert page.evaluate("faults", name) == [True], (name, width)
+
+        # A held button turns yellow and stays where it is. An empty place does nothing.
+        page.evaluate("faults('talk')")
+        look = """() => { const r = el('next').getBoundingClientRect(), s = getComputedStyle(el('next'));
+          return [s.borderImageSource.includes('ffd66b'), r.x, r.y, r.height]; }"""
+        rest = page.evaluate(look)
+        page.locator("#next").hover()
+        page.mouse.down()
+        held = page.evaluate(look)
+        page.mouse.up()
+        assert not rest[0] and held == [True, *rest[1:]]
     finally:
         page.close()
 
@@ -1519,7 +1618,8 @@ def test_pick_reopen_and_restore_backup(browser):
             restore(state) { this.first=state[0]; }
           });
           window.gameReader = () => ({inspect() {}});
-          window.phoneArt = window.townPresence = window.startSound = ()=>{};
+          window.townPresence = window.startSound = ()=>{};
+          window.phoneArt = () => ({dress() {}});
           window.taivalAddresses = {fi:{}};
           window.playOpening = (engine,reader,art,checkpoint) => {
             window.played=[engine.lang,engine.first];
@@ -1636,7 +1736,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v10/'
+    base = 'https://localhost/games/taival/v11/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1654,16 +1754,16 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
           };""",
         'reader.js': """window.gameReader = () => ({inspect:()=>({field:true,group:3,map:0,actor:0,x:4,y:3,facing:1,%s}),
             fighter:()=>({name:'Sumu',hp:12,max:18,level:5,species:1,moves:[]})});""" % scene,
-        'art.js': "window.phoneArt = () => ({creature:()=>document.createElement('canvas'),draw() {}});",
+        'art.js': "window.phoneArt = () => ({creature:()=>document.createElement('canvas'),draw() {},dress() {}});",
         'town.js': "window.townPresence = () => () => [];",
     }
 
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v10/') and name in fakes:
+        if path.startswith('/games/taival/v11/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v10/'):
+        elif path.startswith('/games/taival/v11/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))

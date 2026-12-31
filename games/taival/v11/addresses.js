@@ -96,6 +96,8 @@ const taivalAddresses = {
     attacks: 0x08247094,
     rivals: 0x08463124,
     letters: 0x083e22d0,
+    frame: 0x08470d6c,
+    frameColors: 0x0847190c,
     songs: 0x084a32cc,
   },
   fi: {
@@ -108,6 +110,8 @@ const taivalAddresses = {
     attacks: 0x0824553c,
     rivals: 0x08461ab4,
     letters: 0x083e024c,
+    frame: 0x0846f6fc,
+    frameColors: 0x0847029c,
     songs: 0x084a12a8,
   },
 };
