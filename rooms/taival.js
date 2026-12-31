@@ -63,9 +63,11 @@ export class Town {
     return now>=pair.deadline || pair.members.some(p => now-p.seen>6500 || p.socket.bufferedAmount>8192);
   }
 
-  pair(player, [action,id,value,blocks,target,token,...extra],now) {
+  pair(player,message,now) {
+    const [action,id,value,blocks,target,token] = message;
+    const length = action==='invite' ? 6 : action==='data' ? 4 : action==='result' ? 3 : 2;
     const pair = player.pair;
-    if (!player.link || !whole(id,1,Infinity) || extra.length) return this.drop(player.socket);
+    if (!player.link || !whole(id,1,Infinity) || message.length!==length) return this.drop(player.socket);
     if (action === 'invite') {
       const other = Array.from(this.players.values()).find(p => p.id===target);
       if (pair || value!=='battle' || !player.ready || player.ready!==blocks ||

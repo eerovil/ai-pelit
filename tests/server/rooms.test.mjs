@@ -1190,3 +1190,13 @@ for (const fault of ['gap','payload','role','overflow','budget']) {
     assert.equal(town.players.get(b).pair,null);
   });
 }
+
+test('Taival refuses an acceptance with extra fields before starting preparation', async t => {
+  const {players:[a,b]} = await battleTown(t);
+  a.invite();
+  const id = a.sent.at(-1)[2];
+  b.say('accept',id,0);
+  assert.ok(b.closed);
+  assert.deepEqual(a.sent.at(-1),['pair','end',id,0]);
+  assert.ok(!a.sent.some(m => m[1]==='prepare'));
+});

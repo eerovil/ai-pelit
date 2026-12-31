@@ -149,9 +149,7 @@ function gameReader(engine, language, side) {
   function party() {
     if (byte(0x3b0a8)>>4&3) throw Error('team');
     const cursor = byte([8,10].includes(byte(0x3b0ab)) ? 0x3b0aa : 0x3b0a9);
-    const team = Array.from({ length:byte(0x24029) },(_,i) => {
-      return partyMember(0x24284+100*i);
-    });
+    const team = Array.from({ length:byte(0x24029) },(_,i) => partyMember(0x24284+100*i));
     return { prompt:'party', team, cursor:Math.min(cursor,team.length), moving:byte(0x3b0ab) === 8 };
   }
 

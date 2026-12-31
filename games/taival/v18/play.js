@@ -289,7 +289,8 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       }
       case 'actions': return {
         text:(scene.pairs ? reader.fighter(scene.battler).name+' · ' : '')+t('Mitä teet?','What will you do?'), back:!link && scene.battler ? back : [],
-        options:link ? [[t('Taistele','Fight'),{index:0}],[t('Joukkue','Team'),{index:2}]] : list([t('Taistele','Fight'),t('Laukku','Bag'),t('Joukkue','Team'),t('Pakene','Run')]),
+        options:list([t('Taistele','Fight'),t('Laukku','Bag'),t('Joukkue','Team'),t('Pakene','Run')])
+          .filter((_,index) => !link || index===0 || index===2),
       };
       case 'safari': return {
         text:t('Safaripalloja: ','Safari Balls: ')+scene.balls,
@@ -387,8 +388,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
     if (key === false) return false;
     const before = scene, draw = backup || quiet >= patience() || scene.stage;
     if (scene.stage && !backup) reader.hideBoxes();
-    if (link) link.tick(key,draw);
-    else engine.tick(key,draw);
+    (link || engine).tick(key,draw);
     ticks++;
     scene = reader.inspect();
     sound(before.fast && !backup,engine);
