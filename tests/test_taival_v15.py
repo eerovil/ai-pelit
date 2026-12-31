@@ -825,7 +825,7 @@ def test_battle_picture_is_the_originals_own_without_its_boxes(browser):
           hidden.length = drawn.length = 0;
           seen.pace = run(200);
           seen.watched = drawn.length === seen.pace && drawn.every(Boolean) && hidden.length === seen.pace;
-          scene = {battle:true,stage:true,message:'Osuma'};
+          scene = {battle:true,stage:true,message:'Vuoro'};
           step(3);
           seen.normal = run(200);
           // Our box is there exactly when the original's is.
