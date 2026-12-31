@@ -305,8 +305,10 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
           t('T. ','Lv. ')+mon.level+' · '+mon.hp+'/'+mon.max+ailment(mon.sick)),{index},'',mon]),
       };
       case 'forget': return {
-        text:t('Uusi liike: ','New move: ')+scene.message+'\n'+t('Minkä vanhan liikkeen tilalle?','Which old move does it replace?'),
-        options:list(scene.labels), back:[t('Älä opettele','Do not learn'),{key:'b'}],
+        text:scene.message ? t('Uusi liike: ','New move: ')+scene.message+'\n'+
+          t('Minkä vanhan liikkeen tilalle?','Which old move does it replace?') :
+          t('Mikä liike unohdetaan?','Which move should be forgotten?'),
+        options:list(scene.labels), back:!scene.message ? back : [t('Älä opettele','Do not learn'),{key:'b'}],
       };
     }
     return {};

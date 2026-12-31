@@ -1829,6 +1829,25 @@ def test_bag_shop_and_team_are_read(browser):
           task(table.amounts[0],[[16,3],[4,9]]);
           const amount = reader.inspect();
           found.amount = [amount.prompt,amount.count,amount.most];
+          // The bag's last thing is still remembered: the shop and the computer ask about their own.
+          work.setUint16(0x3ad30,1,true);
+          rom.setUint32(table.things-0x8000000+44+20,0x8700100,true);
+          rom.setUint32(table.things-0x8000000+88+20,0x8700200,true);
+          write(0x8700100,'vanha');
+          write(0x8700200,'kova');
+          names.forEach((name,i) => write(table.things+44*(i+1),name));
+          const about = screen => { cb(screen); return reader.inspect().message; };
+          task(table.buyAmount,[[10,2],[2,1],[4,9]]);
+          found.buying = about(table.buy);
+          work.setUint16(0x10298+4*3,2,true); // the computer's fourth line
+          task(table.amounts[0],[[10,0],[2,3],[16,1],[4,9]]);
+          found.stored = about(table.itemPc);
+          found.bag = about(table.bag);
+          found.storedMenu = table.menus.map(callback => {
+            task(callback,[[2,3]]);
+            showMenu(['OTA','POIS'],0);
+            return about(table.itemPc);
+          }).every(words => words === 'Kivi\\nkova');
 
           work.setUint8(0x24029,6);
           for (let i = 0; i < 6; i++) {
@@ -1850,8 +1869,40 @@ def test_bag_shop_and_team_are_read(browser):
         }""") == {
             "pocket0": ["list", 0, "Marja × 7,Kivi", 1], "pocket1": ["list", 1, "Marja × 7,Kivi", 1],
             "pocket2": ["list", 2, "Marja × 7,Kivi", 1], "shop": [3000, "Marja · 100 ¥,Kivi · 200 ¥"],
-            "amount": ["amount", 3, 9], "team": ["party", ",".join(f"Pilvi{i}" for i in range(6)), 4, 1, 15],
+            "amount": ["amount", 3, 9], "buying": "Kivi\nkova", "stored": "Kivi\nkova", "bag": "Marja\nvanha",
+            "storedMenu": True, "team": ["party", ",".join(f"Pilvi{i}" for i in range(6)), 4, 1, 15],
             "unknown": {"strange": True}}
+    finally:
+        page.close()
+
+
+def test_field_moves_are_forgotten_only_at_the_move_deleter(browser):
+    page = browser.new_page()
+    try:
+        setup_invented(page)
+        read = page.evaluate("() => {" + INVENTED + """
+          const p = 0x20000, moves = [15,33,57,0];
+          work.setUint32(0x3b140,0x2000000+p,true);
+          work.setUint8(p+0x3288,2);
+          cb(table.moveScreen);
+          task(table.forget);
+          [[15,'Raivaus'],[33,'Loikka'],[57,'Aalto'],[40,'Tuuli']].forEach(([id,name]) => write(table.attacks+13*id,name));
+          moves.forEach((id,i) => work.setUint16(p+0x3258+2*i,id,true));
+          return [40,0].map(added => {
+            work.setUint16(p+0x3260,added,true);
+            const s = reader.inspect();
+            return [s.prompt,s.message,s.labels];
+          });
+        }""")
+        assert read == [["forget", "Tuuli", ["", "Loikka", "", ""]], ["forget", "", ["Raivaus", "Loikka", "Aalto", ""]]]
+        setup_phone(page)
+        assert page.evaluate("""read => read.map(([prompt,message,labels]) => {
+          scene = {screen:true,prompt,message,labels,cursor:0};
+          step(5);
+          return [el('speech').textContent,live()];
+        })""", read) == [
+            ["Uusi liike: Tuuli\nMinkä vanhan liikkeen tilalle?", ["Loikka", "Älä opettele"]],
+            ["Mikä liike unohdetaan?", ["Raivaus", "Loikka", "Aalto", "Takaisin"]]]
     finally:
         page.close()
 

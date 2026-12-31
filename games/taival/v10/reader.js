@@ -154,16 +154,18 @@ function gameReader(engine, language) {
   // The teller of a creature's state: 0 fine, then asleep, poisoned, burned, frozen, paralysed.
   const ailment = value => value&7 ? 1 : value&0x88 ? 2 : value&16 ? 3 : value&32 ? 4 : value&64 ? 5 : 0;
 
-  // A fifth move: four old ones, and Back keeps them.
+  // A fifth move: four old ones, and Back keeps them. The Move Deleter asks the same with no new move, and only it
+  // can take a field move away.
   function forget() {
     const p = word(0x3b140)-0x2000000, state = byte(p+0x3288);
     if (![2,3,4].includes(state)) return {};
+    const added = half(p+0x3260);
     const labels = Array.from({ length:4 },(_,i) => {
       const id = half(p+0x3258+2*i);
-      return [15,19,57,70,127,148,249,291].includes(id) ? '' : text(table.attacks+13*id,13);
+      return !id || added && [15,19,57,70,127,148,249,291].includes(id) ? '' : text(table.attacks+13*id,13);
     });
     return { prompt:'forget', labels, cursor:byte(0x3b16d), held:state !== 2,
-      message:text(table.attacks+13*half(p+0x3260),13) };
+      message:added ? text(table.attacks+13*added,13) : '' };
   }
 
   const fading = () => !!(byte(0x37abf)&128);
@@ -384,7 +386,7 @@ function gameReader(engine, language) {
     }
     const saving = table.saving.includes(iw(0xfa4)), start = task(table.startTask);
     const amounts = [...table.amounts,table.buyAmount].map(callback => task(callback)).find(Boolean);
-    if (amounts) return { ...scene, ...amount(amounts), ...item(cb) };
+    if (amounts) return { ...scene, ...amount(amounts), ...item(cb,amounts) };
     if (table.lists.some(callback => task(callback))) {
       message = '';
       return { ...scene, message, ...list(cb) };
@@ -393,11 +395,12 @@ function gameReader(engine, language) {
       message = '';
       return { ...scene, message, ...party() };
     }
-    if (table.menus.some(callback => task(callback)) || (start && word(0x370f0) === table.startMenu) ||
+    const asking = table.menus.map(callback => task(callback)).find(Boolean);
+    if (asking || (start && word(0x370f0) === table.startMenu) ||
         ((start || task(table.saveTask)) && saving)) {
       const multi = task(table.multi);
       Object.assign(scene,menu(),{ stuck:!!multi && !!internal.getUint16(multi+16,true) });
-      if (!message) Object.assign(scene,cb === table.party ? { message:party().team[party().cursor]?.name } : item(cb));
+      if (!message) Object.assign(scene,cb === table.party ? { message:party().team[party().cursor]?.name } : item(cb,asking));
     }
     return scene;
   }
@@ -405,10 +408,14 @@ function gameReader(engine, language) {
   // Which of the player's fighters the game is asking, if it waits in one of these.
   const chooser = (...callbacks) => [0,2].find(b => word(0x23bc8)>>b&1 && callbacks.includes(iw(0x4fe0+4*b)));
 
-  function item(cb) {
-    const id = half(0x3ad30);
-    if (![table.bag,table.itemPc,table.tmCase,table.berries,table.buy].includes(cb) || !id) return {};
-    return { message:text(table.things+44*id,14)+'\n'+text(rom.getUint32(thing(id)+20,true),200), price:price(id) };
+  // The thing a menu or an amount is about. The shop and the computer keep it in the waiting task (p), the bag and its
+  // cases in one place, which still holds the bag's last thing in the other two.
+  function item(cb, p) {
+    const id = cb === table.buy ? p && internal.getUint16(p+18,true) :
+      cb === table.itemPc ? p && half(save()+0x298+4*internal.getUint16(p+10,true)) :
+      [table.bag,table.tmCase,table.berries].includes(cb) && half(0x3ad30);
+    if (!id) return {};
+    return { message:text(table.things+44*id,14)+'\n'+text(rom.getUint32(thing(id)+20,true),200) };
   }
   return { inspect, fighter, box, hideBoxes, table };
 }
