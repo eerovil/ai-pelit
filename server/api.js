@@ -1,3 +1,4 @@
+import { tradeSave } from './trade.js';
 import { soloSupport } from '../rooms/solo.js';
 // The online parts of AI-pelit: high-score lists and the nicknames on them (#25).
 //
@@ -1314,6 +1315,15 @@ async function taivalSave(request, env, url) {
     const res = await obj.fetch(new Request(url.origin+'/taival/reserve?rows='+rows,{method:'POST'}));
     return res.status === 204;
   }
+  function validSnapshot() {
+    return !(!id(stamp) || !Number.isSafeInteger(base) ||
+      base < 0 || base >= Number.MAX_SAFE_INTEGER || typeof ciphertext !== 'string' ||
+      ciphertext.length < 40 || ciphertext.length % 4 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(ciphertext));
+  }
+  if (body.action && env.ROOMS) {
+    const town = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));
+    return tradeSave(body,verifier,db,town,url.origin,digest,validSnapshot,json,fail);
+  }
   if (Object.keys(body).length === 2) {
     if (!await allowed(0)) return fail(503,'busy');
     const row = await db.prepare(
@@ -1321,9 +1331,7 @@ async function taivalSave(request, env, url) {
     ).bind(profile, verifier, build).first();
     return row ? json(row) : fail(404, 'unavailable');
   }
-  if (Object.keys(body).length !== 5 || !id(stamp) || !Number.isSafeInteger(base) ||
-      base < 0 || base >= Number.MAX_SAFE_INTEGER || typeof ciphertext !== 'string' ||
-      ciphertext.length < 40 || ciphertext.length % 4 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(ciphertext)) {
+  if (Object.keys(body).length !== 5 || !validSnapshot()) {
     return fail(400, 'snapshot');
   }
   if (!await allowed(2+Math.ceil(ciphertext.length/16384))) return fail(503,'busy');

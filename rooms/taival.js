@@ -1,3 +1,4 @@
+import { beginTrade, exchange } from './trading.js';
 import '../public/lib/taival-1/blocks.js';
 
 // Both languages use the same maps. Each connection owns just one temporary pose.
@@ -65,18 +66,19 @@ export class Town {
 
   pair(player,message,now) {
     const [action,id,value,blocks,target,token] = message;
-    const length = action==='invite' ? 6 : action==='data' ? 4 : action==='result' ? 3 : 2;
+    const length = action==='invite' ? 6 : ['data','offer','record'].includes(action) ? 4 : ['result','prepared','confirm'].includes(action) ? 3 : 2;
     const pair = player.pair;
     if (!player.link || !whole(id,1,Infinity) || message.length!==length) return this.drop(player.socket);
     if (action === 'invite') {
       const other = Array.from(this.players.values()).find(p => p.id===target);
-      if (pair || value!=='battle' || !player.ready || player.ready!==blocks ||
+      if (pair || (value!=='battle' && !(value==='trade' && player.trade && other?.trade)) || !player.ready || player.ready!==blocks ||
           !other?.ready || other.ready!==token || other===player || other.pair ||
           now-other.seen>6500 || other.map!==player.map) return this.send(player,'busy',id);
       const offer = { id:++this.next, request:id, members:[player,other], deadline:now+30000 };
+      if (value==='trade') beginTrade(offer);
       player.pair = other.pair = offer;
       this.send(player,'waiting',offer.id,other.name,id);
-      if (other.pair===offer) this.send(other,'invite',offer.id,player.name,token);
+      if (other.pair===offer) this.send(other,'invite',offer.id,player.name,token,...(offer.trade ? ['trade'] : []));
       return;
     }
     if (!pair) return;
@@ -91,10 +93,17 @@ export class Town {
     if (action==='accept' && side===1 && !pair.ready) {
       pair.ready = [false,false];
       pair.deadline = now+60000;
+      if (pair.trade) {
+        pair.members.forEach((p,i)=>{
+          if (p.pair===pair) this.send(p,'prepare',id,i,pair.trade,pair.seats[i].ticket);
+        });
+        return;
+      }
       this.send(pair.members[0],'prepare',id,0);
       if (player.pair===pair) this.send(player,'prepare',id,1);
       return;
     }
+    if (pair.trade) return pair.ready ? exchange(this,pair,side,message) : this.finish(pair);
     if (action==='ready' && pair.ready && !pair.ready[side]) {
       pair.ready[side] = true;
       if (pair.ready.every(Boolean)) {
@@ -139,8 +148,9 @@ export class Town {
     if (data.length>96 || !Array.isArray(pose) || !pose.every(Number.isSafeInteger)) return this.drop(socket);
     if (!player.link && pose[0] === 1 && pose.length === 6 && pose[2] === 0 && whole(pose[3],0,24) && whole(pose[4],0,20)) {
       pose = [1,pose[1],3,0,pose[3]*16,pose[4]*16,pose[5]];
-    } else if (pose[0] === 18 && pose.length === 8 && whole(pose[7],0,Infinity)) {
+    } else if ([18,19].includes(pose[0]) && pose.length === 8 && whole(pose[7],0,Infinity)) {
       player.link = true;
+      player.trade = pose[0]===19;
       const token = pose.pop();
       if (token && token<=(player.latest||0) && token!==player.ready) return;
       if (token) player.latest = token;
@@ -168,7 +178,7 @@ export class Town {
     for (const [socket,p] of this.players) {
       if (!p.pose) continue;
       const poses = Array.from(this.players.values()).filter(q => q !== p && q.map === p.map).map(q =>
-        p.link && q.ready && !q.pair ? [...q.pose,q.ready] : q.pose);
+        p.link && q.ready && !q.pair ? [...q.pose,q.ready,...(p.trade && q.trade ? [1] : [])] : q.pose);
       const frame = JSON.stringify(p.old ? poses.map(oldPose).filter(Boolean) : [p.map,poses]);
       if (frame === p.last && now-p.sent < 2000) continue;
       try {
