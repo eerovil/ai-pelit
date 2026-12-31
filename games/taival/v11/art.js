@@ -57,14 +57,10 @@ function phoneArt(engine, table, canvas) {
     const start = table.frame-0x8000000, colors = table.frameColors-0x8000000;
     const middle = rom.getUint16(colors+2*(rom.getUint8(start+4*32)&15),true), sun = 31|26<<5|13<<10;
     for (const [name,fill] of [['--frame',middle],['--held',sun]]) {
-      const image = document.createElement('canvas'), ctx = image.getContext('2d');
-      image.width = image.height = 24;
-      const dot = (x,y,color) => {
-        const [r,g,b] = [0,5,10].map(s => ((color === middle ? fill : color)>>s&31)*255/31);
-        ctx.fillStyle = `rgb(${r} ${g} ${b})`;
-        ctx.fillRect(x,y,1,1);
-      };
-      for (let i=0; i<9; i++) block(dot,rom,start+32*i,rom,colors,i%3*8,Math.floor(i/3)*8,0);
+      const image = bitmap(24,24,dot => {
+        const paint = (x,y,color) => dot(x,y,color === middle ? fill : color);
+        for (let i=0; i<9; i++) block(paint,rom,start+32*i,rom,colors,i%3*8,Math.floor(i/3)*8,0);
+      });
       document.body.style.setProperty(name,`url(${image.toDataURL()})`);
     }
     // Every dot of the frame covers a whole number of the phone's own.
