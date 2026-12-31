@@ -262,6 +262,77 @@ def test_checkpoint_and_prompt_ownership(browser):
         page.close()
 
 
+def test_dialogue_runs_fast_without_pressing(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const text = (length, after) => {
+            const end = keys.length+length, done = () => keys.length>=end;
+            return {message:'Hei', get fast() { return !done(); },
+              get prompt() { return done() ? after : undefined; }};
+          };
+          const run = n => { const from=keys.length; step(n); return keys.slice(from); };
+          const pages = [{field:true},{battle:true}].map(place => {
+            scene = Object.defineProperties({...place},Object.getOwnPropertyDescriptors(text(300,'continue')));
+            const printed = run(3), waited = run(200);
+            return [printed.length>=300, printed.concat(waited).some(Boolean), waited.length,
+                    el('choices').textContent];
+          });
+          // The rest of the scene keeps its own pace, also right after the text ends.
+          scene = Object.defineProperties({battle:true},Object.getOwnPropertyDescriptors(text(300)));
+          clock += 100;
+          step();
+          const animation = run(20).length;
+          // A slow phone still gets its frame back.
+          let now = 0;
+          performance.now = () => now += 5;
+          scene = {field:true,message:'Hei',fast:true};
+          return [pages, animation, run(1).length];
+        }""") == [[[True, False, 0, 'Jatka']] * 2, 20, 3]
+    finally:
+        page.close()
+
+
+def test_only_arriving_text_is_fast(browser):
+    page = browser.new_page()
+    try:
+        for name in ['addresses', 'reader']:
+            page.add_script_tag(path=GAME / (name + '.js'))
+        assert page.evaluate("""() => ['fi','en'].map(lang=>{
+          const work=new DataView(new ArrayBuffer(0x40000)), internal=new DataView(new ArrayBuffer(0x8000));
+          const reader=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
+          const table=reader.table, printer=0x20034+36;
+          const at=(callback,active,state)=>{
+            internal.setUint32(0x30f4,callback,true);
+            work.setUint8(printer+27,active);
+            work.setUint8(printer+28,state);
+            const {fast,prompt,message}=reader.inspect();
+            return [!!fast,prompt,message];
+          };
+          internal.setUint32(0x5008,0x2000100,true);
+          [0xbb,0xbc,0xff].forEach((c,i)=>work.setUint8(0x30001+i,c));
+          work.setUint32(printer,0x2030003,true);
+          internal.setUint8(0xf9c,1);
+          for (const place of ['field','story','battle','bag','party','itemPc']) {
+            for (const state of [0,4,5,6]) if (!at(table[place],1,state)[0]) throw Error('slow '+place);
+            for (const state of [1,2,3]) {
+              const [fast,prompt]=at(table[place],1,state);
+              if (fast || prompt!=='continue') throw Error('page '+place);
+            }
+            if (at(table[place],0,0)[0]) throw Error('old message '+place);
+          }
+          if (at(table.battle,0,0)[2]!=='AB') throw Error('message kept');
+          internal.setUint8(0xf9c,0);
+          if (at(table.field,1,0)[0]) throw Error('walking');
+          const named=lang==='fi' ? 0x080cc155 : 0x080cc145;
+          if (at(named,1,0)[0]) throw Error('transition');
+          try { at(123,1,0); return false; } catch (e) { return e.message==='scene'; }
+        })""") == [True, True]
+    finally:
+        page.close()
+
+
 def test_phone_layout(browser):
     page = browser.new_page()
     try:

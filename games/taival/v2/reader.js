@@ -99,9 +99,23 @@ function gameReader(engine, language) {
     }
   }
 
+  // Text still arriving. States 1-3 wait for a press, and an old message stays in an inactive printer.
+  function printing() {
+    for (let i = 0x20034; i < 0x204b4; i += 36) {
+      if (byte(i+27) && ![1,2,3].includes(byte(i+28))) return true;
+    }
+    return false;
+  }
+
   function inspect() {
     const cb = iw(0x30f4);
     if (table.transitions.has(cb)) return {};
+    const scene = look(cb);
+    scene.fast = scene.advance || (!scene.free && !scene.prompt && !scene.result && printing());
+    return scene;
+  }
+
+  function look(cb) {
     if (cb === table.intro || cb === table.title) return { advance:true };
     if (cb === table.name) return naming();
     if (cb === table.bag || cb === table.party || cb === table.itemPc) {
