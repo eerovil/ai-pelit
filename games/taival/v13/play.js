@@ -395,7 +395,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
       const length = () => scene.moves && !backup ? 16.742/1.5 : 16.742;
       while (budget >= length() || hurry()) {
         budget = hurry() ? 0 : budget-length();
-        roam.move(backup ? null : stick.direction(scene.free || scene.busy));
+        roam.move(backup ? null : stick.direction(scene.free || scene.busy, scene.passing, scene.stairsOut && scene.facing));
         if (!advance()) {
           budget = 0;
           break;

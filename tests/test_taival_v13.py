@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v12"
+GAME = ROOT / "games/taival/v13"
 
 
 def test_local_translation(browser):
@@ -378,7 +378,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v12/')
+        page.goto('https://localhost/games/taival/v13/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -696,14 +696,30 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
           at(table.field,0,0);
           if (reader.inspect().moves) throw Error('healing over');
           internal.setUint8(0x5094,1);
+          internal.setUint8(0xf9c,0);
+          at(table.field,0,0); // walking clears the previous conversation
+          internal.setUint8(0xf9c,1);
           // Just outside, first, inside, last and just outside of the door and stair tasks.
           for (const [callback,door] of [[0x0807dd05,false],[0x0807dfbd,true],[0x0807e80d,true],
               [0x0807ec35,true],[0x0807f205,false]]) {
             internal.setUint32(0x5090,callback,true);
             if (at(table.field,0,0)[0]!==door) throw Error('door');
+            if (!!reader.inspect().passing!==door) throw Error('door hold');
           }
           internal.setUint8(0x5094,0);
           if (at(table.field,0,0)[0]) throw Error('finished door');
+          for (const callback of table.transitions) {
+            internal.setUint32(0x30f4,callback,true);
+            if (!reader.inspect().passing) throw Error('between maps');
+          }
+          internal.setUint8(0x5094,1);
+          for (const callback of [0x080847c1,0x08084a25,0x0807ec35]) {
+            internal.setUint32(0x5090,callback,true);
+            at(table.field,0,0);
+            const s=reader.inspect();
+            if (!s.passing || s.stairsOut!==(callback!==0x080847c1)) throw Error('side stairs');
+          }
+          internal.setUint8(0x5094,0);
           // The player's turn in battle waits.
           work.setUint32(0x23bc8,1,true);
           for (const turn of ['actions','moves']) {
@@ -1743,7 +1759,7 @@ def test_draft_is_used_only_when_it_is_the_newest(browser):
 @pytest.mark.parametrize("way", ["chip", "back", "close", "switch"])
 def test_leaving_keeps_the_last_step(browser, way, scene):
     context = browser.new_context(has_touch=True, viewport={"width": 360, "height": 740})
-    base = 'https://localhost/games/taival/v12/'
+    base = 'https://localhost/games/taival/v13/'
     fakes = {
         'cartridge.js': "window.Cartridge = {open:async()=>'rom'};",
         # Bytes that do not compress, so the save is slow. The first ones count the steps.
@@ -1768,9 +1784,9 @@ def test_leaving_keeps_the_last_step(browser, way, scene):
     def serve(route):
         path = urlsplit(route.request.url).path
         name = path.split('/')[-1]
-        if path.startswith('/games/taival/v12/') and name in fakes:
+        if path.startswith('/games/taival/v13/') and name in fakes:
             route.fulfill(body=fakes[name], content_type='text/javascript')
-        elif path.startswith('/games/taival/v12/'):
+        elif path.startswith('/games/taival/v13/'):
             route.fulfill(path=GAME / (name or 'index.html'))
         elif name in ('back.js', 'sulava.js'):
             route.fulfill(path=ROOT / 'public' / path.lstrip('/'))
@@ -2115,6 +2131,73 @@ def test_first_tap_after_a_slow_screen_and_the_brake_on_a_slope(browser):
         page.close()
 
 
+def test_one_touch_through_a_door(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 740})
+    try:
+        setup_phone(page)
+        page.evaluate("""() => {
+          const stick = el('stick'), box = stick.getBoundingClientRect(), walking = scene;
+          stick.setPointerCapture = () => {};
+          const finger = (type,x=0,y=-40) => stick.dispatchEvent(new PointerEvent(type,{pointerId:1,
+            clientX:box.x+box.width/2+x,clientY:box.y+box.height/2+y}));
+          const leaning = axis => parseFloat(stick.style.getPropertyValue('--'+axis)) || 0;
+          for (const end of ['hold','move','pointerup','pointercancel','lostpointercapture','resize','pagehide',
+                             'talk','choice','battle','menu','backup']) {
+            finger('pointerdown');
+            step(2);
+            scene = {...walking,free:false,passing:true};
+            step(2);
+            keys.length = 0;
+            scene = {passing:true};
+            step(3);
+            if (leaning('y')>=0 || el('walk').hidden) throw Error('lost touch');
+            if (end==='move') {
+              finger('pointermove',40,0);
+              if (leaning('x')<=0) throw Error('knob');
+            } else if (['resize','pagehide'].includes(end)) dispatchEvent(new Event(end));
+            else if (['talk','choice','battle','menu','backup'].includes(end)) {
+              scene = {talk:{field:true,message:'Hei!'},choice:{field:true,prompt:'yes'},
+                battle:{battle:true},menu:{screen:true,prompt:'list',labels:['A']},backup:{strange:true}}[end];
+              step(36);
+              if (end==='backup' && el('backup').hidden) throw Error(end);
+            } else if (end!=='hold') finger(end);
+            scene = {...walking,free:false,passing:true};
+            step(2);
+            if (keys.some(Boolean)) throw Error('press during '+end);
+            scene = walking;
+            step(18);
+            const expected = {hold:'up',move:'right'}[end];
+            if (keys.find(Boolean)!==expected || (!expected && (leaning('x') || leaning('y')))) throw Error(end);
+            finger('pointerup');
+            step(8);
+          }
+          for (const [x,facing,expected] of [[-40,4,null],[40,3,null],[-40,3,'left'],[40,4,'right']]) {
+            finger('pointerdown',x,0);
+            step(3);
+            scene = {...walking,free:false,passing:true,stairsOut:true,facing:1};
+            step(1); // the exit can start facing down
+            scene.facing = facing;
+            step(3);
+            keys.length = 0;
+            scene = walking;
+            step(32);
+            if (leaning('x')*x<=0) throw Error('lost stair touch');
+            if (expected) {
+              if (keys.find(Boolean)!==expected) throw Error('walk on '+expected);
+            } else {
+              if (keys.some(Boolean)) throw Error('back down the stairs '+x);
+              finger('pointermove',0,40);
+              step(12);
+              if (!keys.includes('down')) throw Error('turn after stairs');
+            }
+            finger('pointerup');
+            step(8);
+          }
+        }""")
+    finally:
+        page.close()
+
+
 def test_thumb_stays_down_while_a_boulder_moves(browser):
     page = browser.new_page(viewport={"width": 360, "height": 640})
     try:
@@ -2183,7 +2266,7 @@ def test_only_what_is_in_view_is_drawn_and_a_dark_cave_is_dark(browser):
         page.close()
 
 
-def test_map_effects_follow_feet_and_healing_machine(browser):
+def test_grass_stays_on_its_square_and_healing_machine_animates(browser):
     page = browser.new_page()
     try:
         for name in ['addresses', 'art']:
@@ -2205,10 +2288,10 @@ def test_map_effects_follow_feet_and_healing_machine(browser):
           ctx.drawImage=(image,x,y)=>{
             if (image.width===8) draws.push([x,y,...image.getContext('2d').getImageData(0,0,1,1).data.slice(0,2)]);
           };
-          const show=now=>{
+          const show=(now,x=0.75,y=0)=>{
             draws.length=0;
-            art.draw({...world.scene(),point:{x:0.75,y:0}},now,[]);
-            return draws.filter(([x,y])=>x!==16 || y!==8);
+            art.draw({...world.scene(),point:{x,y}},now,[]);
+            return draws.filter(([left,top])=>left!==4+16*x || top!==8+16*y);
           };
           const sprite=(i,code,x,y)=>{
             const p=0x2063c+i*68;
@@ -2227,9 +2310,10 @@ def test_map_effects_follow_feet_and_healing_machine(browser):
           const seen=[show(0)];
           video.setUint8(65568,2);
           work.setUint16(0x377fc,992,true);
-          seen.push(show(20));
+          seen.push(show(20,1,0.5)); // the old patch still moves behind a diagonal step
           work.setUint16(grass+48,8,true);
-          seen.push(show(30)); // grass still active on the previous square
+          seen.push(show(30,1.5));
+          seen.push(show(35,2)); // already on bare ground
           work.setUint8(grass+62,0);
           seen.push(show(40));
           const ball=sprite(2,0x080841d9,93,36);
@@ -2243,7 +2327,7 @@ def test_map_effects_follow_feet_and_healing_machine(browser):
           seen.push(show(100));
           work.setUint8(0x2063c+4*68+62,0);
           return seen;
-        })""") == [[[[16, 4, 255, 0]], [[16, 4, 0, 255]], [], [], [[-23, -40, 0, 255]],
+        })""") == [[[[4, 4, 255, 0]], [[4, 4, 0, 255]], [[20, 4, 0, 255]], [[20, 4, 0, 255]], [], [[-23, -40, 0, 255]],
                     [[12, -52, 255, 255], [-23, -40, 255, 255]], []]] * 2
     finally:
         page.close()
