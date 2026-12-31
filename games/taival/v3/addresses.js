@@ -38,6 +38,7 @@ const taivalAddresses = {
     attacks: 0x08247094,
     rivals: 0x08463124,
     letters: 0x083e22d0,
+    doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
     transitions: new Set([0,
       0x0810d4a1, 0x08107ecd, 0x081279e1,
       0x08030aed, 0x08077765, 0x08030add, 0x080777e9, 0x08107f11, 0x0811ebd1, 0x080cc145, 0x08128185,
@@ -84,6 +85,7 @@ const taivalAddresses = {
     attacks: 0x0824553c,
     rivals: 0x08461ab4,
     letters: 0x083e024c,
+    doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
     transitions: new Set([0,
       0x0810d4b1, 0x08107edd, 0x081279f1,
       0x08030aed, 0x08077765, 0x08030add, 0x080777e9, 0x08107f21, 0x0811ebe1, 0x080cc155, 0x08128195,

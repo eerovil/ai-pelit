@@ -139,7 +139,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Fast-forward and pressing are two separate flags** (Taival v2, #1098). Speed up only while the wrapped game's own text
   printer is running, never because a message is on screen, and give no time credit to what follows. Play the optional
   branches privately too: in v1, naming the partner and leaving the bag or team in battle reached screens nobody had
-  listed, and the game stopped for good. A timed pause inside a text is not printing: leave it alone.
+  listed, and the game stopped for good. A timed pause inside a text is not printing: leave it alone, except in battle.
+  v3 (#1100) also hurries battle waits, fades, doors and the listed screen changes, never a scene where the player
+  walks or characters walk by themselves. Measure real play first: count steps by screen and running task, so the slow
+  parts are named and not guessed. Keep the flash of a hit in real time, or nobody sees it.
 
 - **Save the moment it is earned.** Save the level reached and the best score as soon as they
   happen, not only at the end of a perfect run: Sormiskeitti v3 ("Ei tallennu progress"),

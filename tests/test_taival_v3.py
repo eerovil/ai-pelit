@@ -2,7 +2,7 @@
 
 from conftest import ROOT
 
-GAME = ROOT / "games/taival/v2"
+GAME = ROOT / "games/taival/v3"
 
 
 def test_local_translation(browser):
@@ -67,7 +67,7 @@ def test_one_frame_and_restore(browser):
 
     try:
         page.route('**/*', serve)
-        page.goto('https://localhost/games/taival/v2/')
+        page.goto('https://localhost/games/taival/v3/')
         assert page.evaluate("""async () => {
           const rom = new Uint8Array(0x1000000);
           rom.set([254,255,255,234]); // ARM branch to self
@@ -279,22 +279,22 @@ def test_dialogue_runs_fast_without_pressing(browser):
             return [printed.length>=300, printed.concat(waited).some(Boolean), waited.length,
                     el('choices').textContent];
           });
-          // The rest of the scene keeps its own pace, also right after the text ends.
-          scene = Object.defineProperties({battle:true},Object.getOwnPropertyDescriptors(text(300)));
+          // What is not fast keeps its own pace, also right after a fast part ends.
+          scene = Object.defineProperties({field:true},Object.getOwnPropertyDescriptors(text(300)));
           clock += 100;
           step();
-          const animation = run(20).length;
+          const walking = run(20).length;
           // A slow phone still gets its frame back.
           let now = 0;
           performance.now = () => now += 5;
           scene = {field:true,message:'Hei',fast:true};
-          return [pages, animation, run(1).length];
+          return [pages, walking, run(1).length];
         }""") == [[[True, False, 0, 'Jatka']] * 2, 20, 3]
     finally:
         page.close()
 
 
-def test_only_arriving_text_is_fast(browser):
+def test_text_battle_waits_and_screen_changes_are_fast(browser):
     page = browser.new_page()
     try:
         for name in ['addresses', 'reader']:
@@ -309,7 +309,8 @@ def test_only_arriving_text_is_fast(browser):
             work.setUint8(printer+28,state);
             work.setUint8(printer+30,4);
             const {fast,prompt,message}=reader.inspect();
-            if (work.getUint8(printer+30)!==(fast ? 0 : 4)) throw Error('letter wait');
+            const printing=fast && active && [0,4,5].includes(state);
+            if (work.getUint8(printer+30)!==(printing ? 0 : 4)) throw Error('letter wait');
             return [!!fast,prompt,message];
           };
           internal.setUint32(0x5008,0x2000100,true);
@@ -321,21 +322,45 @@ def test_only_arriving_text_is_fast(browser):
             internal.setUint32(0x5090,place==='party' ? partyText : 0,true);
             internal.setUint8(0x5094,Number(place==='party'));
             for (const state of [0,4,5]) if (!at(table[place],1,state)[0]) throw Error('slow '+place);
-            const [paused,early]=at(table[place],1,6);
-            if (paused || early) throw Error('timed pause '+place);
+            // Pauses and silent waits belong to the battle, its bag and its team screen; elsewhere they keep their length.
+            const battle=['battle','bag','party'].includes(place);
+            for (const [active,state] of [[1,6],[0,0]]) {
+              const [fast,prompt]=at(table[place],active,state);
+              if (fast!==battle || prompt) throw Error('wait '+place);
+            }
+            work.setUint8(0x37abf,128);
+            const [fade,early]=at(table[place],0,0);
+            work.setUint8(0x37abf,0);
+            if (!fade || early) throw Error('fade '+place);
             for (const state of [1,2,3]) {
               const [fast,prompt]=at(table[place],1,state);
               if (fast || prompt!=='continue') throw Error('page '+place);
             }
-            if (at(table[place],0,0)[0]) throw Error('old message '+place);
           }
+          internal.setUint8(0x5094,1);
+          // Just outside, first, inside, last and just outside of the door and stair tasks.
+          for (const [callback,door] of [[0x0807dd05,false],[0x0807dfbd,true],[0x0807e80d,true],
+              [0x0807ec35,true],[0x0807f205,false]]) {
+            internal.setUint32(0x5090,callback,true);
+            if (at(table.field,0,0)[0]!==door) throw Error('door');
+          }
+          internal.setUint8(0x5094,0);
+          if (at(table.field,0,0)[0]) throw Error('finished door');
+          // The player's turn in battle waits.
+          work.setUint32(0x23bc8,1,true);
+          for (const turn of ['action','moves']) {
+            internal.setUint32(0x4fe0,table[turn],true);
+            const [fast,prompt]=at(table.battle,0,0);
+            if (fast || prompt!==turn) throw Error('turn');
+          }
+          work.setUint32(0x23bc8,0,true);
           if (at(table.battle,0,0)[2]!=='AB') throw Error('message kept');
           internal.setUint8(0xf9c,0);
           if (at(table.field,1,0)[0]) throw Error('walking');
           // Back from naming the partner, and from the bag or team screen to the battle.
           for (const back of [0x08030add,0x080777e9,
               ...lang==='fi' ? [0x080cc155,0x08128195] : [0x080cc145,0x08128185]]) {
-            if (at(back,1,0)[0]) throw Error('transition');
+            if (!at(back,0,0)[0]) throw Error('transition');
           }
           try { at(123,1,0); return false; } catch (e) { return e.message==='scene'; }
         })""") == [True, True]
