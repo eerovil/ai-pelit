@@ -1316,9 +1316,9 @@ async function taivalSave(request, env, url) {
     return res.status === 204;
   }
   function validSnapshot() {
-    return !(!id(stamp) || !Number.isSafeInteger(base) ||
-      base < 0 || base >= Number.MAX_SAFE_INTEGER || typeof ciphertext !== 'string' ||
-      ciphertext.length < 40 || ciphertext.length % 4 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(ciphertext));
+    return id(stamp) && Number.isSafeInteger(base) && base>=0 && base<Number.MAX_SAFE_INTEGER &&
+      typeof ciphertext==='string' && ciphertext.length>=40 && ciphertext.length%4===0 &&
+      /^[a-zA-Z0-9+/]+={0,2}$/.test(ciphertext);
   }
   if (body.action && env.ROOMS) {
     const town = env.ROOMS.get(env.ROOMS.idFromName('unohdetut-v2'));

@@ -143,7 +143,7 @@ async function launch() {
       'Tallennukset eroavat. Jatkat puhelimesta. Verkkokopio säilyy erikseen.',
       'Saves differ. You can play locally. The server copy stays separate.');
   }
-  if (!file && !profile) pick();
+  if (!file && !profile && !await store('progress')) pick();
   else if (profile) await menu();
   else throw Error('profile');
 }

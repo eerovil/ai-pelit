@@ -97,8 +97,8 @@ function tradeMenu(home,attempt,t,show,stop,send,alive) {
       hashes = keys;
       previews = data;
       const message = t('Sinä','You')+' · '+describe(data[side])+'\n'+attempt.name+' · '+describe(data[1-side]);
-      const warning = t('Vahvistus jakaa alkuperäisen kouluttajan nimen ja tunnuksen sekä lempinimen, vaikka tallennus epäonnistuisi. Vaihtoa edeltäviä tallennuksia ei voi palauttaa. Yhteyskatko voi keskeyttää pelin.',
-        'Confirmation shares the original trainer name, ID and nickname even if saving fails. Earlier saves cannot be restored after trading. Connection loss may pause play.');
+      const warning = t('Kun molemmat vahvistavat, kaveri saa alkuperäisen kouluttajan nimen ja tunnuksen sekä lempinimen, vaikka tallennus epäonnistuisi. Vaihtoa edeltäviä tallennuksia ei voi palauttaa. Yhteyskatko voi keskeyttää pelin.',
+        'Once both confirm, your partner gets the original trainer name, ID and nickname even if saving fails. Earlier saves cannot be restored after trading. Connection loss may pause play.');
       const buttons = data.every(Boolean) ? [[t('Vahvista vaihto','Confirm trade'),()=>{
         approved = value;
         show(waiting,change,cancel);

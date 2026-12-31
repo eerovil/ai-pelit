@@ -136,6 +136,7 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 ## Progress and saves
 
 - **Taival v1 has an owner-approved exception to rule 5** (#1096). Its file, encryption key and snapshots stay outside the linked-phone transfer in IndexedDB. Only an encrypted backup goes to the save service. Use invented data for public evidence. Check peer poses independently of the local animation, including the mirrored right-facing pose.
+- **Taival v19 trades** (#1130) share the offered record only after both confirm. Resolve an interrupted trade before loading any save. Replay the committed scene from its start or a later checkpoint. Keep the trade boundary on drafts and backups too, and retire both old in-game save slots before sealing the scene.
 - **Fast-forward and pressing are two separate flags** (Taival v2, #1098). Speed up only while the wrapped game's own text
   printer is running, never because a message is on screen, and give no time credit to what follows. Play the optional
   branches privately too: in v1, naming the partner and leaving the bag or team in battle reached screens nobody had

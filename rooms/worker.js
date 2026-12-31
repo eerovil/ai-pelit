@@ -170,7 +170,9 @@ export class Room {
       if (url.pathname==='/taival/budget') {
         const {action} = await request.json();
         const rows = {bind:0,register:44,stage:150,status:2,cancel:6,history:0}[action];
-        const ok = Number.isInteger(rows) && budget.reserve(Date.now(),20,40,rows);
+        const now = Date.now();
+        const ok = Number.isInteger(rows) && budget.reserve(now,20,40,rows) &&
+          (action!=='bind' || budget.reserve(now,400,800,400,true));
         return new Response(null,{status:ok ? 204 : 503});
       }
       if (url.pathname==='/taival/pair') return bindTrade(this[key],await request.json());

@@ -2874,3 +2874,156 @@ def test_link_leave_while_waiting_does_not_count_as_a_win(browser):
         assert page.evaluate('checkpoints') == ['walk']
     finally:
         page.close()
+
+
+@pytest.mark.parametrize('outcome', ['committed', 'cancelled'])
+def test_trade_recovery_before_drafts_and_previous(browser, outcome):
+    page = browser.new_page()
+    try:
+        page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+        page.goto('https://localhost/')
+        page.add_script_tag(path=GAME / 'saves.js')
+        assert page.evaluate("""async outcome => {
+          const store = await TaivalSaves.database();
+          const profile = await TaivalSaves.create(store,new Blob(['mine']),'fi');
+          const open = async (use=store)=>TaivalSaves.open(use,await store('profile'),()=>{});
+          const engine = n=>({freeze:()=>new Uint8Array(0x61000).fill(n),battery:()=>new Uint8Array(0x20000).fill(n+1)});
+          let server, receipt, offline, uploads=0;
+          const trade = 'd'.repeat(32);
+          window.fetch = async (_,options)=>{
+            if (offline) throw Error('offline');
+            const body = JSON.parse(options.body);
+            if (body.action==='bind') return Response.json({bound:true});
+            if (body.action==='register') return Response.json({outcome:'open',base:body.base});
+            if (body.action==='history') return Response.json({latest:outcome==='committed'?receipt:null});
+            if (body.action==='cancel') return Response.json(receipt);
+            if (body.action==='stage') {
+              uploads++;
+              const progress = await store('progress');
+              if ((await store('profile')).trade!==trade || progress.upload.stamp!==body.stamp ||
+                  progress.current.stamp!==server.stamp) throw Error('missing marker');
+              if (outcome==='committed') server = {...body,revision:body.base+1};
+              receipt = {outcome,base:body.base,stamp:body.stamp};
+              offline = true;
+              throw Error('lost');
+            }
+            if (!body.stamp) return Response.json(server);
+            server = {...body,revision:body.base+1};
+            return Response.json({revision:server.revision,head:server.revision});
+          };
+          const saves = await open();
+          await saves.save(engine(1));
+          const prepared = await saves.prepare(trade,'ticket');
+          const old = await store('progress'), draft = await store('draft');
+          const submit = await prepared.register(engine(2));
+          const version = async ()=>(await indexedDB.databases()).find(d=>d.name==='taival').version;
+          if (await version()!==1 || prepared.frozen.state[0]!==1) return false;
+          try { await submit(); } catch(e) { if(e.message!=='lost') throw e; }
+          if (uploads!==1 || await version()!==2) return false;
+          const legacy = indexedDB.open('taival',1);
+          if (!await new Promise(r=>{legacy.onerror=()=>r(true); legacy.onsuccess=()=>r(false);})) return false;
+          try { await open(); return false; } catch(e) { if(e.message!=='waiting') throw e; }
+          offline = false;
+          const fail = Object.assign((k,v)=>k==='boundary'?Promise.reject(Error('full')):store(k,v),{upgrade:store.upgrade});
+          try { await open(fail); return false; } catch(e) { if(e.message!=='waiting') throw e; }
+          if (!(await store('profile')).trade) return false;
+          let recovered = await open();
+          const expected = outcome==='committed'?2:1;
+          if ((await recovered.local()).state[0]!==expected || recovered.hasPrevious) return false;
+          if (expected===2) {
+            await store('draft',[999,...draft.slice(1)]);
+            await store('progress',{...await store('progress'),previous:old.current});
+            recovered = await open();
+            if ((await recovered.local()).state[0]!==2 || await recovered.previous() || recovered.hasPrevious) return false;
+            await store('progress',old);
+            recovered = await open();
+            if ((await recovered.local()).state[0]!==2) return false;
+          }
+          offline = true;
+          await recovered.save(engine(3));
+          recovered = await open();
+          return (await recovered.local()).state[0]===3 && (await recovered.previous()).battery[0]===expected+1;
+        }""", outcome)
+    finally:
+        page.close()
+
+
+def trade_phone(page, count=6):
+    page.route("**/*", lambda route: route.fulfill(body='<body></body>', content_type="text/html"))
+    page.goto('https://localhost/')
+    setup_phone(page, battle=True)
+    for path in [ROOT / 'public/lib/taival-1/blocks.js', ROOT / 'public/lib/vaihto-1/trade.js', GAME / 'trade.js']:
+        page.add_script_tag(path=path)
+    page.evaluate("""count=>{
+      engine.internal.setUint32(0x5008,0x2000000,true);
+      engine.internal.setUint32(0x500c,0x2000000,true);
+      engine.work.setUint8(0x24029,count);
+      for (let i=0;i<count;i++) {
+        const bytes=new Uint8Array(engine.work.buffer,0x24284+i*100,100);
+        bytes.fill(187,8,18);
+        bytes[18]=bytes[19]=2;
+        bytes.fill(188,20,27);
+        bytes[32]=i?i:64;
+        bytes[44]=bytes[52]=1;
+        bytes[28]=bytes[32]+2;
+        bytes[84]=12;
+        bytes[85]=255;
+        for (let p=86;p<100;p+=2) bytes[p]=32;
+      }
+      window.fetch=async()=>Response.json({games:[{slug:'taival',versions:[{n:19}]}]});
+      window.gameReader=()=>({ailment:()=>0,text:p=>({64:'Sumu',65:'Usva',1:'Pilvi',2:'Pyry',
+        3:'Sade',4:'Kuura',5:'Tuuli'})[(p-0x8244388)/11]});
+      engine.saves={prepare:async()=>({})};
+      presence.trade=true;
+      presence.event('invite',5,'Kajo',7,'trade');
+    }""", count)
+
+
+def test_trade_choices_and_warning(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        trade_phone(page)
+        page.get_by_text("Hyväksy").click()
+        page.evaluate("presence.event('prepare',5,0,'pair','ticket')")
+        page.wait_for_function("sent.at(-1)[0]==='prepared'", polling=20)
+        page.evaluate("presence.event('select',5,false)")
+        assert page.locator('#match button').count() == 7
+        page.locator('#match button').first.click()
+        page.wait_for_function("sent.at(-1)[0]==='offer'", polling=20)
+        page.evaluate("""()=>{
+          const [,id,hash,preview]=sent.at(-1);
+          presence.event('offers',id,3,[preview,[1,0,9,23,26,0]],[hash,'other']);
+        }""")
+        text = page.locator('#match').inner_text()
+        for word in ['Kajo', 'Sumu', 'Usva', 'Pilvi', 'lempinimen', 'tunnuksen', 'palauttaa']:
+            assert word in text
+        for width, height in [(360,640),(740,360),(360,740)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            assert page.evaluate("Array.from(document.querySelectorAll('#match div,#match button')).every(b=>b.scrollHeight<=b.clientHeight)")
+        page.get_by_text("Vahvista vaihto").click()
+        assert page.evaluate("sent.at(-1)") == ['confirm',5,3]
+        page.get_by_text("Vaihda valintaa").click()
+        assert page.evaluate("sent.at(-1)") == ['change',5]
+        page.evaluate("presence.event('reveal',5,3)")
+        assert page.evaluate("sent.every(m=>m[0]!=='record')")
+    finally:
+        page.close()
+
+
+def test_trade_keeps_last_fighter_and_mutes_declined_invites(browser):
+    page = browser.new_page(viewport={"width": 360, "height": 640})
+    try:
+        trade_phone(page, 1)
+        page.get_by_text("Kieltäydy").click()
+        page.get_by_text("Jatka", exact=True).click()
+        page.evaluate("presence.event('invite',6,'Kajo',7)")
+        assert page.evaluate("sent.at(-1)") == ['cancel',6]
+        page.evaluate("localStorage.clear(); presence.event('invite',7,'Kajo',7,'trade')")
+        page.get_by_text("Hyväksy").click()
+        page.evaluate("presence.event('prepare',7,1,'pair','ticket')")
+        page.wait_for_function("sent.at(-1)[0]==='prepared'", polling=20)
+        page.evaluate("presence.event('select',7,false)")
+        assert page.locator('#match button').all_text_contents() == ['Peruuta']
+        assert 'Ei sopivaa' in page.locator('#match').inner_text()
+    finally:
+        page.close()

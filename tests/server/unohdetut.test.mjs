@@ -193,6 +193,10 @@ test('A4 A8 each resource closes the world and stale or missing counters fail cl
   const meter=new Budget(storage);
   assert.equal(meter.update({...sample,bytes:null},now),false);
   assert.ok(meter.update(sample,now));
+  const before=structuredClone(meter.day);
+  assert.ok(meter.reserve(now,400,800,400,true));
+  assert.equal(meter.reserve(now,400,800,400000,true),false);
+  assert.deepEqual(meter.day,before);
   assert.equal(meter.update({...sample,at:now-1},now),false);
   assert.equal(meter.check(now+3600001,1),'unknown');
   data.delete('day');
