@@ -137,19 +137,17 @@ function phoneArt(engine, table, canvas) {
     }
   }
 
-  function area(layout, joins) {
-    const [width,height,border,squares,main,second] = Array.from({ length:6 },(_,i) => i < 2 ? rom.getUint32(layout+4*i,true) : ptr(layout+4*i));
-    return { layout, joins, width, height, border, squares, main, second, x:0, y:0,
-      bw:rom.getUint8(layout+24), bh:rom.getUint8(layout+25) };
-  }
+  const area = (layout, joins) => ({ layout, joins, x:0, y:0,
+    width:rom.getUint32(layout,true), height:rom.getUint32(layout+4,true),
+    border:ptr(layout+8), squares:ptr(layout+12), main:ptr(layout+16), second:ptr(layout+20),
+    bw:rom.getUint8(layout+24), bh:rom.getUint8(layout+25) });
 
   // The areas a screen can reach from the present one. One that cannot be read is left out.
   function surround() {
     areas = [here];
     for (const from of areas) {
-      let count = 0;
-      try { count = Math.min(16,rom.getUint32(from.joins,true)); } catch { /* no neighbours */ }
-      for (let i=0; i<count; i++) try {
+      for (let i=0; i<16; i++) try {
+        if (i >= rom.getUint32(from.joins,true)) break;
         const p = ptr(from.joins+4)+12*i, way = rom.getUint8(p), aside = rom.getInt32(p+4,true);
         const header = ptr(ptr(table.maps-0x8000000+4*rom.getUint8(p+8))+4*rom.getUint8(p+9));
         const next = area(ptr(header),rom.getUint32(header+12,true)-0x8000000), { width, height, second } = next;
@@ -281,13 +279,13 @@ function phoneArt(engine, table, canvas) {
       });
     }
     const spot = { x:player.x+origin.x, y:player.y+origin.y };
-    const left = Math.floor(spot.x-across*w/scale/16), top = Math.floor(spot.y-down*h/scale/16);
+    const left = Math.floor(spot.x-across*w/scale/16)-3, top = Math.floor(spot.y-down*h/scale/16)-3;
     const refresh = now >= sample || !sampled || Math.max(Math.abs(spot.x-sampled.x),Math.abs(spot.y-sampled.y)) > 2;
     if (refresh) {
       sample = now+100;
       sampled = spot;
       // Only what is in view and three squares around it. The ground wraps around: a square keeps its place while in view.
-      for (let y=top-3; y<top-3+rows; y++) for (let x=left-3; x<left-3+cols; x++) {
+      for (let y=top; y<top+rows; y++) for (let x=left; x<left+cols; x++) {
         const entry = square(x-origin.x,y-origin.y), column = wrap(x,cols), row = wrap(y,rows);
         if (cells[row*cols+column] === entry) continue;
         cells[row*cols+column] = entry;
