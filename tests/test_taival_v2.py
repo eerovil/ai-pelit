@@ -307,7 +307,9 @@ def test_only_arriving_text_is_fast(browser):
             internal.setUint32(0x30f4,callback,true);
             work.setUint8(printer+27,active);
             work.setUint8(printer+28,state);
+            work.setUint8(printer+30,4);
             const {fast,prompt,message}=reader.inspect();
+            if (work.getUint8(printer+30)!==(fast ? 0 : 4)) throw Error('letter wait');
             return [!!fast,prompt,message];
           };
           internal.setUint32(0x5008,0x2000100,true);

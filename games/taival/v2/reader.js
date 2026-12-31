@@ -102,7 +102,10 @@ function gameReader(engine, language) {
   // Text still arriving. States 1-3 wait for a press, and an old message stays in an inactive printer.
   function printing() {
     for (let i = 0x20034; i < 0x204b4; i += 36) {
-      if (byte(i+27) && ![1,2,3].includes(byte(i+28))) return true;
+      if (byte(i+27) && ![1,2,3].includes(byte(i+28))) {
+        work.setUint8(i+30,0); // no wait before the next letter, for phones that cannot run much faster
+        return true;
+      }
     }
     return false;
   }
