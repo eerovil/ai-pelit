@@ -507,7 +507,7 @@ def setup_phone(page):
       document.querySelector('header').hidden = false;
       window.clock = 0;
       window.requestAnimationFrame = fn => window.frame = fn;
-      window.step = (n=1) => { while (n--) frame(clock+=17); };
+      window.step = (n=1, ms=17/1.5) => { while (n--) frame(clock+=ms); };
       window.keys = [];
       window.checkpoints = [];
       window.heard = [];
@@ -528,7 +528,7 @@ def setup_phone(page):
           ctx.fillRect(38,25,4,8);
           return image;
         },
-        draw() { if (window.undrawable) throw Error('map'); },
+        draw(scene,now) { window.mapTime = now; if (window.undrawable) throw Error('map'); },
       };
       window.drawn = [];
       const memory = n => new DataView(new ArrayBuffer(n));
@@ -593,6 +593,34 @@ def test_checkpoint_and_prompt_ownership(browser):
           window.dispatchEvent(new Event('pagehide'));
           return [keys.filter(Boolean),checkpoints];
         }""") == [['a', 'down', 'left', 'a', 'b'], ['walk', 'yes', 'yes', 'actions', 'actions', 'actions']]
+    finally:
+        page.close()
+
+
+def test_ordinary_pace_and_no_catch_up_after_a_stall(browser):
+    page = browser.new_page()
+    try:
+        setup_phone(page)
+        assert page.evaluate("""() => {
+          const run = (frames,ms) => {
+            const from = keys.length;
+            step(frames,ms);
+            return keys.length-from;
+          };
+          const start = mapTime;
+          const rates = [scene,{field:true,moves:true},{message:'Matka'}].map(view => {
+            scene = view;
+            const n = run(100,17);
+            if (view.free && Math.abs(mapTime-start-2550)>0.01) throw Error('map clock');
+            return n;
+          });
+          let now = 0;
+          performance.now = () => now += 20;
+          const stalled = run(10,100);
+          performance.now = () => now;
+          return [rates.every(n => n===152 || n===153),heard.every(fast => !fast),
+                  stalled,run(1,12),run(1,5000),run(1,12)];
+        }""") == [True, True, 10, 1, 3, 1]
     finally:
         page.close()
 
@@ -785,7 +813,7 @@ def test_battle_picture_is_the_originals_own_without_its_boxes(browser):
         assert page.evaluate("""() => {
           const dots = (id,x,y) => [...el(id).getContext('2d').getImageData(x,y,1,1).data];
           const paint = color => { engine.tick = (key,draw) => { keys.push(key); drawn.push(draw); if (draw) engine.picture.fill(color); }; };
-          const run = n => { const from = keys.length; step(n); return keys.length-from; };
+          const run = n => { const from = keys.length; step(n,17); return keys.length-from; };
           const seen = {};
           paint(0x0000ff);
           scene = {battle:true,stage:true,message:'Osuma'};
@@ -813,7 +841,7 @@ def test_battle_picture_is_the_originals_own_without_its_boxes(browser):
           hidden.length = 0;
           step(20);
           seen.still = [dots('arena',0,0),document.querySelectorAll('.fighter meter').length,hidden.length];
-          // The original view shows all of the original picture, its boxes too, at its own pace.
+          // The original view shows all of the original picture, its boxes too, at the same accelerated pace.
           scene = {battle:true,stage:true,moves:true,waits:true};
           step(10);
           hidden.length = 0;
@@ -833,8 +861,8 @@ def test_battle_picture_is_the_originals_own_without_its_boxes(browser):
             return [open,el('backup').hidden,dots('arena',0,0)[0],keys.length-from,keys.at(-1)];
           });
           const near = (n,want) => Math.abs(n-want) < 4;
-          return {...seen,pace:near(seen.pace,304.6),normal:near(seen.normal,203.1),
-            backup:seen.backup.map((x,i) => i === 1 ? near(x,203.1) : x)};
+          return {...seen,pace:near(seen.pace,304.6),normal:near(seen.normal,304.6),
+            backup:seen.backup.map((x,i) => i === 1 ? near(x,304.6) : x)};
         }""") == {'red': [[255, 0, 0, 255], [255, 0, 0, 255], 'rgb(255, 0, 0)'], 'pace': True, 'watched': True,
                   'normal': True, 'one': 1, 'still': [[255, 0, 0, 255], 2, 0],
                   'backup': [False, True, 0, [0, 255, 0, 255]], 'closed': [[True, True, 255, 0, None]] * 2}
@@ -1291,14 +1319,14 @@ def test_backup_comes_and_goes(browser):
           step(3);
           check('nothing drawn yet',!drawn.some(Boolean) && !shows());
 
-          // An unlisted screen that stays: the original picture, at normal speed, with nothing pressed.
+          // An unlisted screen that stays: the original picture, without extra hurry, with nothing pressed.
           scene = {strange:true,fast:true};
           keys.length = 0;
           step(60);
           check('strange',shows() && el('world').hidden && el('walk').hidden && el('panel').hidden);
           let from = keys.length;
           step(50);
-          check('normal speed',keys.length-from<=51);
+          check('ordinary steps',keys.length-from>=50 && keys.length-from<=51);
           check('no presses',!keys.some(Boolean));
           const dot = [...el('screen').getContext('2d').getImageData(239,159,1,1).data];
           check('picture '+dot,dot.join()==='204,102,51,255');
