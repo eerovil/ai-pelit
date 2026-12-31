@@ -67,8 +67,8 @@ const taivalCode = {
   impact: 0x080dcce1,
   ripple: 0x080dcd1d,
   doors: [0x0807dfbd, 0x0807ec35], // first and last of the door and stair tasks
-  stairsIn: 0x080847b1,
-  stairsOut: 0x08084a15,
+  stairsIn: 0x080847c1,
+  stairsOut: 0x08084a25,
   // Tasks that wait for a choice or a quick press the phone has no buttons for.
   waits: [0x0809cfdd, 0x0805d305, 0x08106be9, 0x080469fd],
   transitions: [
@@ -87,8 +87,8 @@ const taivalCode = {
 
 // The Finnish cartridge has the same code, but every address in it past this one is 16 bytes further on.
 // Smaller numbers in the table, such as the steps of a task, stay as they are.
-// The shift is known up to 0x080804ad and from 0x0808c39d on: check an address between them in both games.
-const taivalFinnish = value => Array.isArray(value) ? value.map(taivalFinnish) : value > 0x080804ad ? value+16 : value;
+// The shift is known up to 0x08084a25 and from 0x0808c39d on: check an address between them in both games.
+const taivalFinnish = value => Array.isArray(value) ? value.map(taivalFinnish) : value > 0x08084a25 ? value+16 : value;
 
 // Texts, pictures and sounds have places of their own in each.
 const taivalAddresses = {

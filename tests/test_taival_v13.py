@@ -713,11 +713,11 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
             if (!reader.inspect().passing) throw Error('between maps');
           }
           internal.setUint8(0x5094,1);
-          for (const callback of [table.stairsIn,table.stairsOut]) {
+          for (const callback of [0x080847c1,0x08084a25]) {
             internal.setUint32(0x5090,callback,true);
             at(table.field,0,0);
             const s=reader.inspect();
-            if (!s.passing || s.stairsOut!==(callback===table.stairsOut)) throw Error('side stairs');
+            if (!s.passing || s.stairsOut!==(callback===0x08084a25)) throw Error('side stairs');
           }
           internal.setUint8(0x5094,0);
           // The player's turn in battle waits.
