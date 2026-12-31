@@ -16,7 +16,7 @@ class SongEngine {
     // The game's own six: music, three for effects, two for cries.
     this.players = Array.from({ length:6 }, (_, order) => ({ order, tracks:[], paused:false, gain:1, target:1, level:order ? .35 : .2 }));
     this.pcm = Array.from({ length:5 }, () => ({ on:false }));
-    this.cgb = Array.from({ length:4 }, (_, i) => ({ on:false, cgb:i+1, phase:0, lfsr:0x7fff }));
+    this.cgb = Array.from({ length:4 }, (_, i) => ({ on:false, cgb:i+1, phase:0 }));
     this.left = rate/SongEngine.FRAME;
     this.untilFrame = 0;
     this.c15 = 0;
@@ -37,7 +37,6 @@ class SongEngine {
   // --- songs ---
   play(order, header, gain = 1) {
     const player = this.players[order];
-    this.stop(order);
     const tones = this.word(header+4), echo = this.byte(header+3);
     if (echo & 128) this.reverb = echo & 127;
     const parts = Array.from({ length:this.byte(header) }, (_, i) => this.word(header+8+4*i));
@@ -59,7 +58,7 @@ class SongEngine {
   cry(order, { tone, tunes, vol, pan, release, key, length }) {
     this.start(this.players[order], 255, tunes, 0);
     this.players[order].tracks.forEach((track, i) => {
-      Object.assign(track, { tone:{ ...this.tone(tone), release }, vol, pan, tune:tunes[i], cry:{ key, length } });
+      Object.assign(track, { tone:{ ...this.tone(tone), release }, vol, pan, key, tune:tunes[i], cry:{ length } });
     });
   }
 
@@ -71,15 +70,13 @@ class SongEngine {
 
   pause(order, paused) {
     const player = this.players[order];
-    if (paused && !player.paused) for (const track of player.tracks) this.silence(track);
+    if (paused) for (const track of player.tracks) this.silence(track);
     player.paused = paused;
   }
 
   voices(track) { return [...this.pcm, ...this.cgb].filter(v => v.track === track); }
   sounding(track) { return this.voices(track).some(v => v.on); }
-  silence(track) {
-    for (const v of this.voices(track)) { v.on = false; v.track = null; }
-  }
+  silence(track) { for (const v of this.voices(track)) v.on = false; }
 
   // --- the player's step, once a screen frame as in the original ---
   frame() {
@@ -112,7 +109,7 @@ class SongEngine {
       if (!track.on) continue;
       const { cry } = track;
       if (cry) {
-        if (!cry.began) this.note(track, cry.key, 127, 0);
+        if (!cry.began) this.note(track, 0);
         else if (cry.length-- <= 0) this.end(track);
         cry.began = true;
         continue;
@@ -146,13 +143,14 @@ class SongEngine {
     const jump = () => { track.at = this.word(track.at); };
     if (code >= 0xcf) {
       let gate = SongEngine.CLOCKS[code-0xcf];
-      if (this.byte(track.at) < 0x80) track.key = next();
-      else return this.note(track, track.key, track.velocity, gate);
       if (this.byte(track.at) < 0x80) {
-        track.velocity = next();
-        if (this.byte(track.at) < 0x80) gate += next();
+        track.key = next();
+        if (this.byte(track.at) < 0x80) {
+          track.velocity = next();
+          if (this.byte(track.at) < 0x80) gate += next();
+        }
       }
-      return this.note(track, track.key, track.velocity, gate);
+      return this.note(track, gate);
     }
     if (code <= 0xb0) { track.wait = SongEngine.CLOCKS[code-0x80] ?? 0; return; }
     track.changed = true;
@@ -221,7 +219,8 @@ class SongEngine {
   }
 
   // --- notes ---
-  note(track, midi, velocity, gate) {
+  note(track, gate) {
+    const { key:midi, velocity } = track;
     let { tone } = track, key = midi, rhythmPan = 0;
     if (!tone) return;
     if (tone.type & 0xc0) {
@@ -259,7 +258,7 @@ class SongEngine {
     // Notes already dying go first, then the least important, then the latest track.
     let best = null, limit = { priority, order:track.order };
     for (const voice of this.pcm) {
-      const mine = { priority:voice.priority, order:voice.track?.order ?? 99 };
+      const mine = { priority:voice.priority, order:voice.track.order };
       if (voice.stopping && !best?.stopping) { best = voice; limit = mine; continue; }
       if (!voice.stopping && best?.stopping) continue;
       if (mine.priority < limit.priority || (mine.priority === limit.priority && mine.order >= limit.order)) {
@@ -274,13 +273,12 @@ class SongEngine {
     let loud = track.vol*Math.floor(64*track.player.gain) >> 5;
     if (track.modT === 1) loud = loud*(track.modM+128) >> 7;
     const pan = Math.max(-128, Math.min(127, 2*track.pan+(track.modT === 2 ? track.modM : 0)));
-    track.right = (pan+128)*loud >> 8;
-    track.leftLoud = (127-pan)*loud >> 8;
+    const right = (pan+128)*loud >> 8, left = (127-pan)*loud >> 8;
     const pitch = (track.tune+track.bend*track.range)*4+track.shift*256+(track.modT ? 0 : 16*track.modM);
     track.changed = false;
     for (const voice of this.voices(track)) {
-      voice.right = Math.min(255, (128+voice.rhythmPan)*voice.velocity*track.right >> 14);
-      voice.leftLoud = Math.min(255, (127-voice.rhythmPan)*voice.velocity*track.leftLoud >> 14);
+      voice.right = Math.min(255, (128+voice.rhythmPan)*voice.velocity*right >> 14);
+      voice.leftLoud = Math.min(255, (127-voice.rhythmPan)*voice.velocity*left >> 14);
       this.tuneVoice(voice, Math.max(0, voice.key+(pitch >> 8)), pitch & 255);
       if (voice.cgb) this.loudness(voice);
     }
@@ -380,7 +378,7 @@ class SongEngine {
       v.env += v.attack;
       if (v.env >= 255) { v.env = 255; v.stage = 'decay'; }
     }
-    const env = v.env*13 >> 4, level = (v.level = v.track?.player.level ?? v.level)/256/128;
+    const env = v.env*13 >> 4, level = v.level/256/128;
     v.targetRight = (env*v.right >> 8)*level;
     v.targetLeft = (env*v.leftLoud >> 8)*level;
   }
@@ -391,7 +389,6 @@ class SongEngine {
   }
 
   envelopeCgb(v) {
-    const once = this.c15 ? 1 : 2; // the console's own envelope runs a little faster than the screen
     const hold = () => {
       if (!v.sustain) return echo();
       v.stage = 'sustain'; v.env = v.hold; v.count = 7;
@@ -406,10 +403,8 @@ class SongEngine {
     };
     if (v.fresh) {
       if (v.stopping) { v.on = false; return; }
-      Object.assign(v, { fresh:false, env:0, count:v.attack, releasing:false, age:0, sweepAge:0 });
+      Object.assign(v, { fresh:false, env:0, count:v.attack, releasing:false, age:0, sweepAge:0, lfsr:0x7fff });
       if (v.cgb !== 3) v.phase = 0;
-      v.lfsr = 0x7fff;
-      this.loudness(v);
       if (!v.attack) decay();
     } else if (v.echoing) {
       if (--v.echoLength <= 0) v.on = false;
@@ -421,7 +416,8 @@ class SongEngine {
     } else if (!v.count) step();
     if (!v.on || v.echoing) return;
     v.count--;
-    if (once === 2) { if (!v.count) step(); v.count--; }
+    // The console's own envelope runs a little faster than the screen.
+    if (!this.c15) { if (!v.count) step(); v.count--; }
     function step() {
       if (v.releasing) { if (--v.env <= 0) echo(); else v.count = v.release; }
       else if (v.stage === 'sustain') { v.env = v.hold; v.count = 7; }
@@ -481,8 +477,7 @@ class SongEngine {
   }
 
   addCgb(v, left, right, from, to) {
-    const level = v.level = v.track?.player.level ?? v.level;
-    const loud = level*(v.cgb === 3 ? SongEngine.VOLUME_REGISTER[Math.min(15, v.env)]/128 : v.env/32);
+    const loud = v.level*(v.cgb === 3 ? SongEngine.VOLUME_REGISTER[Math.min(15, v.env)]/128 : v.env/32);
     const onLeft = v.sides[0]*loud, onRight = v.sides[1]*loud;
     if (loud) (v.cgb === 4 ? this.noise : v.cgb === 3 ? this.wave : this.square).call(this, v, left, right, from, to, onLeft, onRight);
     const seconds = (to-from)/this.rate;
@@ -578,13 +573,12 @@ class SoundDesk {
     try {
       if (cry) engine.cry(order, cry);
       else engine.play(order, song);
+      if (tune) {
+        this.tune = order;
+        engine.pause(0, true);
+      }
     } catch {
       engine.stop(order);
-      return;
-    }
-    if (tune) {
-      this.tune = order;
-      engine.pause(0, true);
     }
   }
 
