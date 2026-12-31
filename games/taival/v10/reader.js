@@ -302,6 +302,7 @@ function gameReader(engine, language) {
     scene.waits = table.waits.some(callback => task(callback)) ||
       (scene.battle && chooser(table.target) !== undefined);
     scene.pairs = pairs();
+    scene.whole = scene.pairs || !!(word(0x22b4c)&128); // the original's own boxes stay: two against two, and the safari
     const active = word(0x23bc8)&15, instruction = word(0x23d74);
     // The battle's own picture, without a question or a list the original draws on it, or the fade to the bag and team.
     scene.stage = cb === table.battle && !(fading() && active && !byte(0x37ee1)) &&

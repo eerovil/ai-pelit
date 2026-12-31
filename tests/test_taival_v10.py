@@ -710,7 +710,7 @@ def test_text_battle_waits_and_screen_changes_are_fast(browser):
           if (again.inspect().message!=='AB') throw Error('message of an opened save');
           // What stood in memory before the battle's own text is no part of it, in an opened save either.
           [0xc3,0xc4,0xbb,0xbc,0xff].forEach((c,i)=>work.setUint8(0x2298a+i,c));
-          work.setUint32(printer,0x2022990,true);
+          work.setUint32(printer,0x202298f,true);
           const opened=gameReader({work,internal,rom:new DataView(new ArrayBuffer(32))},lang);
           if (opened.inspect().message!=='AB') throw Error('stray letters');
           work.setUint32(printer,0x2030003,true);

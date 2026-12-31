@@ -96,7 +96,7 @@ header span:not(:empty) { border-radius:20px; background:#0d3a35e6; padding:6px 
   position:absolute; inset:0 0 calc(var(--card) - 24px); overflow:hidden; color:var(--ink);
   background:#e7ffe7; --wide:min(126vw,(100dvh - var(--card))*2); /* the picture's empty sides go over the edges */
 }
-#combat.pairs { --wide:min(100vw,(100dvh - var(--card))*2) } /* the original's own boxes reach the edges */
+#combat.whole { --wide:min(100vw,(100dvh - var(--card))*2) } /* the original's own boxes reach the edges */
 #arena { position:absolute; left:50%; bottom:24px; width:var(--wide); aspect-ratio:15/7; transform:translateX(-50%) }
 .fighter>div { position:absolute; width:46%; max-width:230px; height:62px; padding:6px 11px; background:var(--paper); border-radius:12px; box-shadow:0 2px #d9c88f,0 4px 10px #0003; font-size:14px; line-height:1.25 }
 .fighter b { display:inline-block; max-width:70%; overflow:hidden; white-space:nowrap; vertical-align:bottom }
@@ -147,8 +147,8 @@ header [data-icon]:before { width:17px!important; height:17px!important }
   #panel.naming { grid-template-rows:44px minmax(0,1fr) 50px }
   #portrait { left:27%; top:50% }
   #combat { inset:0 calc(var(--side) - 24px) 0 0; --wide:min(72vw,150dvh) }
-  #combat.pairs { --wide:calc(100% - 24px) }
-  #combat.pairs #arena { left:calc(50% - 12px) }
+  #combat.whole { --wide:calc(100% - 24px) }
+  #combat.whole #arena { left:calc(50% - 12px) }
   #arena { bottom:0 }
   #enemy>div { bottom:calc(var(--wide)*7/15 - 64px) }
   #hero>div { right:32px; bottom:10px }

@@ -151,7 +151,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   const drawBattle = originalPicture(engine,el('arena'));
   function battlefield() {
     drawBattle();
-    combat.classList.toggle('pairs',scene.pairs);
+    combat.classList.toggle('whole',!!scene.whole);
     const sky = engine.picture[0];
     combat.style.backgroundColor = `rgb(${sky&255} ${sky>>8&255} ${sky>>16&255})`; // the picture's sky goes on above it
     fighter('hero',0);
