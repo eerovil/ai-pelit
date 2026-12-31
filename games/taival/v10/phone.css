@@ -49,8 +49,8 @@ header span:not(:empty) { border-radius:20px; background:#0d3a35e6; padding:6px 
   content:""; width:40%; aspect-ratio:1; background:var(--paper); border-radius:50%; box-shadow:0 4px #0004;
   transform:translate(var(--x,0),var(--y,0));
 }
-#save,#talk { position:absolute; right:var(--right); width:118px; height:62px; bottom:var(--bottom) }
-#save,#menu { position:absolute; right:var(--right); width:55px; height:48px; bottom:calc(var(--bottom) + 70px) }
+#save,#menu,#talk { position:absolute; right:var(--right); width:118px; height:62px; bottom:var(--bottom) }
+#save,#menu { width:55px; height:48px; bottom:calc(var(--bottom) + 70px) }
 #save { right:calc(var(--right) + 63px) }
 /* Doors and other short stops are over before the controls would dim. */
 #walk .off { opacity:.4; transition-delay:.3s }
@@ -68,18 +68,16 @@ header span:not(:empty) { border-radius:20px; background:#0d3a35e6; padding:6px 
 #back { grid-area:3/1/4/3 }
 #next { grid-area:3/3/4/-1; font-size:18px }
 #panel .off { background:var(--empty); color:transparent; box-shadow:none }
-#choices .off:nth-child(n+5) { display:none }
+#choices .off:nth-child(n+5),.tall #choices .off,.tall #page.off { display:none }
 #page,#letters { display:none }
 /* The bag, the team, the shop and long questions. The rows roll when they do not fit. */
 #panel.tall { height:auto; top:max(54px,100% - 600px); grid-template-rows:auto minmax(0,1fr) 58px }
 #panel.tall.fit { top:auto; max-height:calc(100% - 54px) }
 .tall #choices { align-self:end; max-height:100%; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; grid-template-rows:none; grid-auto-rows:minmax(56px,auto) }
-.tall #choices .off { display:none }
 .tall #speech { max-height:150px }
 .tall #page { display:block; grid-area:3/3/4/5; font-size:14px }
 .tall #next { grid-area:3/5/4/-1; font-size:14px }
 .tall:has(#page.off) #next { grid-column-start:3; font-size:18px }
-.tall #page.off { display:none }
 #choices .mon { min-height:78px; padding:6px 6px 12px 62px; text-align:left; font-size:14px; white-space:pre-line;
   background:linear-gradient(90deg,#8fe08a calc(var(--hp)*100%),#0004 0) 0 100%/100% 6px no-repeat,var(--picture) 0 45%/62px no-repeat,var(--green) }
 .naming #choices { display:none }

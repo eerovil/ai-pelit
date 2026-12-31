@@ -228,9 +228,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   }
 
   function walkable(on) {
-    el('stick').classList.toggle('off',!on);
-    el('talk').classList.toggle('off',!on);
-    el('menu').classList.toggle('off',!on);
+    for (const id of ['stick','talk','menu']) el(id).classList.toggle('off',!on);
   }
 
   // What the card says and offers. Each action keeps its own place on every screen.
@@ -381,7 +379,7 @@ function playOpening(engine, reader, art, checkpoint, presence, t, sound) {
   }
 
   // Moving the game's own cursor to what was tapped takes no time either.
-  const hurry = () => !backup && (scene.fast || (action && action.index !== undefined));
+  const hurry = () => !backup && (scene.fast || action?.index !== undefined);
 
   function frame(now) {
     requestAnimationFrame(frame);

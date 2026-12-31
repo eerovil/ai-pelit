@@ -223,7 +223,7 @@ function phoneArt(engine, table, canvas) {
       ctx.fillStyle = '#000';
       ctx.beginPath();
       ctx.rect(-w,-h,width*16+2*w,height*16+2*h);
-      ctx.arc(player.x*16+8,player.y*16+8,[72,56,40,24][dark-1] ?? 24,0,2*Math.PI);
+      ctx.arc(player.x*16+8,player.y*16+8,[72,56,40][dark-1] ?? 24,0,2*Math.PI);
       ctx.fill('evenodd');
     }
   }

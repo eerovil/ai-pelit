@@ -11,7 +11,7 @@ function gameReader(engine, language) {
     if (c >= 187 && c <= 238) return String.fromCharCode(c + (c < 213 ? -122 : -116));
     if (c >= 161 && c <= 186) return "0123456789!?.-·…“”‘'♂♀¥,×/"[c-161];
     if (c >= 240 && c <= 246) return ':ÄÖÜäöü'[c-240];
-    return ({ 27:'é', 45:'&', 46:'+', 91:'%', 250:' ', 251:' ', 254:' ' })[c] || ' ';
+    return ({ 27:'é', 45:'&', 46:'+', 91:'%' })[c] || ' ';
   };
   function read(p) {
     if (p >>> 24 === 8) return rom.getUint8(p & 0xffffff);
@@ -109,11 +109,8 @@ function gameReader(engine, language) {
     return table.things-0x8000000+44*id;
   };
   const price = id => rom.getUint16(thing(id)+16,true);
-  const about = id => text(rom.getUint32(thing(id)+20,true),200);
   const save = () => iw(0x5008)-0x2000000;
   const secret = () => word(iw(0x500c)-0x2000000+0xf20);
-
-  const money = () => (word(save()+0x290)^secret())>>>0;
 
   // Every list of the game keeps its rows and its cursor in the same kind of record.
   function list(cb) {
@@ -131,7 +128,7 @@ function gameReader(engine, language) {
       return label+(count > 1 ? ' × '+count : '');
     });
     return { prompt:'list', labels:names, cursor, pocket:cb === table.bag ? pocket : null,
-      money:cb === table.buy ? money() : null };
+      money:cb === table.buy ? (word(save()+0x290)^secret())>>>0 : null };
   }
 
   function amount(p) {
@@ -262,9 +259,7 @@ function gameReader(engine, language) {
     const starts = [0x2021d18,0x202298c,word(0x3b098)+0xbc];
     for (let i = 0x20034; i < 0x204b4; i += 36) {
       const end = word(i);
-      if ((!recover && !byte(i+27)) || !end || (end >>> 24) < 2) continue;
-      const state = byte(i+28);
-      if (![2,3,8].includes(end >>> 24)) continue;
+      if ((!recover && !byte(i+27)) || ![2,3,8].includes(end >>> 24)) continue;
       let start = end;
       if (recover && read(start-1) === 255) start--;
       while (start > end-320 && !starts.includes(start) && (start & 0xffffff)) {
@@ -277,7 +272,7 @@ function gameReader(engine, language) {
         message = line;
         if (recover) return;
       }
-      if ([1,2,3].includes(state)) return end;
+      if ([1,2,3].includes(byte(i+28))) return end;
     }
   }
 
@@ -294,7 +289,7 @@ function gameReader(engine, language) {
 
   function inspect() {
     const cb = iw(0x30f4);
-    if (table.transitions.has(cb)) return { fast:true };
+    if (table.transitions.includes(cb)) return { fast:true };
     let scene;
     try { scene = look(cb); }
     catch { return { strange:true }; }
@@ -413,7 +408,7 @@ function gameReader(engine, language) {
   function item(cb) {
     const id = half(0x3ad30);
     if (![table.bag,table.itemPc,table.tmCase,table.berries,table.buy].includes(cb) || !id) return {};
-    return { message:text(table.things+44*id,14)+'\n'+about(id), price:price(id) };
+    return { message:text(table.things+44*id,14)+'\n'+text(rom.getUint32(thing(id)+20,true),200), price:price(id) };
   }
   return { inspect, fighter, box, hideBoxes, table };
 }
