@@ -132,7 +132,7 @@ def test_a1_every_starting_scene_opens_and_runs(page):
     assert page.evaluate("world.bodies.length") == 0 and page.locator("#lisays").is_visible()
     merged = rules(page, "const w = startScene('galaksit'), n = w.dust.n; go(w, 60); return [n, w.bodies.length, w.dust.n];")
     assert merged[0] > 2000 and merged[1] == 1 and merged[2] > merged[0] * 0.5   # the two galaxies end as one
-    born = rules(page, "const w = startScene('synty'); go(w, 6 * YEAR); return [w.bodies.length, w.fx.filter(f => f.what === 'hit').length];")
+    born = rules(page, "Math.random = rng(7); const w = startScene('synty'); go(w, 6 * YEAR); return [w.bodies.length, w.fx.filter(f => f.what === 'hit').length];")
     assert born[0] < 40 and born[1] > 8
 
 
@@ -1190,3 +1190,14 @@ def test_d6_the_earth_turns_once_a_day_at_1x_and_never_flickers(page):
     assert page.evaluate(turns, 1)[0] == pytest.approx(3 * 365.25 / 320, rel=.03)
     assert page.evaluate(turns, 1 / 64)[0] == pytest.approx(3 * 365.25 / 320 / 64, rel=.03)
     assert page.evaluate(turns, 64)[1] < .5
+
+
+def test_d6_a_path_past_twin_stars_has_no_kink(page):
+    """Seen in the owner's picture at Capella: a path jumped where its middle changed from one star to both."""
+    hold(page)
+    page.evaluate("""() => THREE_LIB.then(T => { const add = T.Object3D.prototype.add; T.Object3D.prototype.add = function (...o) { if (this.isScene) window.scene72 = this; return add.apply(this, o); };
+      begin(startStar(SKY.findIndex(s => s[0] === 'Capella') + 1)); const a = world.bodies[0]; window.K = (0, eval)("add")(world, 'kivi', 1, a.x - 20, 0, a.z, { x: -60, z: 40 }); })""")
+    top = page.evaluate("""() => { let top = 0, seen = new Set(); for (let i = 0; i < 240; i++) { tickFrame(1 / 30); const p = byId(world, K.parent); if (!p) break; seen.add(centre(world, K, p).all.length);
+      scene72.traverse(o => { const q = o.isLine && o.visible && o.geometry.attributes.position; if (!q || q.count !== 111 || Math.hypot(o.position.x + q.getX(110) - K.x, o.position.z + q.getZ(110) - K.z) > .01) return;
+        for (let j = 1; j < 111; j++) top = Math.max(top, Math.hypot(q.getX(j) - q.getX(j - 1), q.getZ(j) - q.getZ(j - 1)) / Math.hypot(q.getX(j), q.getZ(j))); }); } return [top, seen.size]; }""")
+    assert top[1] == 2 and top[0] < .16, top

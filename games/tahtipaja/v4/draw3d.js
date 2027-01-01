@@ -197,6 +197,9 @@ window.THREE_LIB.then(T => {
   function trail(w, b, L) {
     const p = b.parent && byId(w, b.parent); L.line.visible = !!p; if (!p) { L.home = -1; return; }
     const c = centre(w, b, p), x = b.x - c.x, y = b.y - c.y, z = b.z - c.z, P = L.path, e = TRAIL * 3;
+    // what one goes round has changed (a twin counts from far off, not from near): the path so far moves along, or it would have a kink
+    const all = c.all.length; if (L.home === p.id && L.all !== all ) { for (let i = 0; i < P.length; i++) P[i] += L.mid[i % 3] - [c.x, c.y, c.z][i % 3]; }
+    L.all = all; L.mid = [c.x, c.y, c.z];
     if (L.home !== p.id) { L.home = p.id; for (let i = 0; i <= TRAIL; i++) P.set([x, y, z], i * 3); }
     const far = Math.hypot(x - P[e - 3], y - P[e - 2], z - P[e - 1]) / Math.hypot(x, y, z); L.fast = far > 0.15;
     if (!L.fast || !roundTrip(P, [x, y, z], [b.vx - c.vx, b.vy - c.vy, b.vz - c.vz], G * (c.m + weight(w, b)))) { if (far > 0.05) P.copyWithin(0, 3); P.set([x, y, z], e); } L.line.position.set(c.x, c.y, c.z); L.line.geometry.attributes.position.needsUpdate = true;
