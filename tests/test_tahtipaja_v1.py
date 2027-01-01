@@ -67,6 +67,26 @@ def tap(page, x, y):
     touch(page, ("pointerdown", 1, x, y), ("pointerup", 1, x, y))
 
 
+# ---- Undo ----
+DRAG = """() => { pick(4); look.turn = null; frames72(1); const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z), f = (t, x) => document.getElementById('c').dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: x, clientY: p[1], bubbles: true }));
+  f('pointerdown', p[0]); f('pointermove', p[0] + 20); f('pointermove', p[0] + 50); return [!!held, undo.length]; }"""
+
+
+@pytest.mark.parametrize("button,left,earth", [("kumoa", 0, True), ("poista", 2, False)])
+def test_undo_and_delete_tapped_during_a_drag_end_the_drag_first(page, button, left, earth):
+    hold(page)
+    assert page.evaluate(DRAG) == [True, 1]
+    got = page.evaluate("""n => { const e = document.getElementById(n); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 })); e.click();
+      const c = document.getElementById('c'); for (const t of ['pointermove', 'pointerup', 'pointercancel']) c.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: 200, clientY: 300, bubbles: true }));
+      frames72(0.2); return [undo.length, !!byId(world, 4), held]; }""", button)
+    assert got == [left, earth, None]
+
+
+def test_touching_the_size_slider_without_moving_it_is_not_an_undo_step(page):
+    page.evaluate("pick(4); const e = document.getElementById('kokoa'); e.dispatchEvent(new PointerEvent('pointerdown')); e.dispatchEvent(new PointerEvent('pointerup'))")
+    assert page.evaluate("undo.length") == 0
+
+
 # ---- A1 ----
 def test_a1_the_solar_system_moves_at_once(page):
     assert page.locator("#lehti").is_hidden()
@@ -174,7 +194,7 @@ def test_a3_fingers_add_by_a_tap_and_throw_by_a_drag(page):
 # ---- A4 ----
 def test_a4_size_delete_and_undo(page):
     hold(page)
-    page.evaluate("pick(named72('Maa').id); frames72(.1)".replace("named72('Maa')", "world.bodies.find(b => b.name === 'Maa')"))
+    page.evaluate("pick(world.bodies.find(b => b.name === 'Maa').id); frames72(.1)")
     r, v = page.evaluate("[byId(world, picked).r, +document.getElementById('kokoa').value]")
     page.evaluate("v => { const e = document.getElementById('kokoa'); e.dispatchEvent(new PointerEvent('pointerdown')); e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }", v + 150)
     assert page.evaluate("byId(world, picked).r") > r * 1.3
@@ -418,7 +438,7 @@ def test_a13_a_phone_without_3d_gets_a_note(site, context):
 
 
 def test_a13_a_lost_picture_stops_the_world_and_comes_back(page):
-    page.evaluate("window.ext72 = G3D.context72 = document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context'); ext72.loseContext()")
+    page.evaluate("window.ext72 = document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context'); ext72.loseContext()")
     page.wait_for_function("G3D.lost()")
     t = page.evaluate("world.t")
     page.wait_for_timeout(200)

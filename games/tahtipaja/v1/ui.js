@@ -12,17 +12,18 @@ function localStorageText() { try { return localStorage.getItem(KEY + 'maailma')
 let W = 0, H = 0, DPR = 1, tool = null, toolM = 1, picked = 0, aim = null, held = null, awake = 2, clock = 0;
 const undo = [];
 const remember = () => { world.fx = []; undo.push(structuredClone(world)); if (undo.length > 12) undo.shift(); $('kumoa').disabled = false; };
+const takeBack = () => { world = undo.pop(); $('kumoa').disabled = !undo.length; };
 const save = () => { if (!aim && !held) store('maailma', pack(world)); };
 
 // ---- Sound ----
-const S = window.AiPelitAanet; S?.load(['tomahdys', 'rajahdys', 'suhahdus', 'valinta', 'naksu', 'onnistui', 'nousu', 'syvyys', 'jaa']);
+const S = window.AiPelitAanet; S?.load(['tomahdys', 'rajahdys', 'suhahdus', 'valinta', 'naksu', 'onnistui', 'nousu']);
 const last = {}; const sfx = (n, vol, rate = 1) => { if (clock - (last[n] ?? -9) < 0.12) return; last[n] = clock; S?.play(n, { vol, rate }); };
 
 // ---- One message at a time; a finished task waits for its turn and is never written over ----
 const news = []; let newsT = 0;
 function tell(text, task) { if (task) news.push(text); else if (newsT <= 0 || !$('viesti').classList.contains('tehty')) show(text); }
 function show(text, task) { $('viesti').textContent = text; $('viesti').className = 'nakyy' + (task ? ' tehty' : ''); newsT = task ? 3.5 : 2.6; }
-function tickNews(dt) { newsT -= dt; if (newsT <= 0) { if (news.length) show(news.shift(), true); else if ($('viesti').className) $('viesti').className = $('viesti').className.replace('nakyy', '').trim(); } }
+function tickNews(dt) { newsT -= dt; if (newsT <= 0) { if (news.length) show(news.shift(), true); else $('viesti').classList.remove('nakyy'); } }
 // The first minute teaches one thing at a time.
 const LESSONS = ['Vedä: käännä · Nipistä: lähennä', 'Napauta planeettaa', 'Lisää oma planeetta ＋ Lisää ‑napista'];
 function learn(n) { if (learned === n) { learned++; store('opittu', learned); } }
@@ -42,7 +43,7 @@ function moveCamera(dt) {
 }
 // Close to a body, on the side the light falls on.
 function closeUp(b) {
-  look.to = b.r * (b.kind === 'hole' ? 11 : b.ring ? 7 : 5); look.turn = null; const s = world.bodies.reduce((a, o) => light(o) > light(a) ? o : a, b);
+  look.to = b.r * (b.kind === 'hole' ? 11 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
 function zoom(f) { look.to = clamp(look.to * f, nearest(), 900); }
@@ -68,11 +69,12 @@ function card(fresh) {
 }
 
 // ---- Adding ----
-function openTool() { picked = 0; card(); $('lisays').hidden = false; chooser(!tool); }
+function openTool() { picked = 0; card(); $('lisays').hidden = false; chooser(true); }
 function closeTool() { tool = null; aim = null; G3D.ahead?.(world, null); $('lisays').hidden = true; }
 function chooser(open) { $('lajit').hidden = !open; $('koko').hidden = open; $('lisays').querySelector('p').hidden = open; }
 function choose(type) { tool = type; const k = TYPES[type]; toolM = k.m; $('laji').textContent = k.icon + ' ' + k.name; $('uusikoko').value = toSlide(toolM, [k.min, k.max]); chooser(false); sfx('valinta', 0.25); }
-$('lajit').replaceChildren(...Object.entries(TYPES).map(([id, k]) => { const b = document.createElement('button'), i = document.createElement('i'); i.textContent = k.icon; b.append(i, k.name); b.onclick = () => choose(id); return b; }));
+const iconButton = (k, onclick) => { const b = document.createElement('button'), i = document.createElement('i'); i.textContent = k.icon; b.append(i, k.name); b.onclick = onclick; return b; };
+$('lajit').replaceChildren(...Object.entries(TYPES).map(([id, k]) => iconButton(k, () => choose(id))));
 $('uusikoko').oninput = () => { const k = TYPES[tool]; toolM = fromSlide(+$('uusikoko').value, [k.min, k.max]); };
 $('laji').onclick = () => chooser(true); $('sulje').onclick = closeTool;
 $('lisaa').onclick = () => { if ($('lisays').hidden) openTool(); else closeTool(); };
@@ -109,7 +111,7 @@ function moveTo(x, y) {
 }
 function endMove(cancel) {
   const h = held; held = null; if (!h) return;
-  if (cancel || !h.moved) { world = undo.pop(); $('kumoa').disabled = !undo.length; followed = world.bodies.length ? followed : -1; return; }
+  if (cancel || !h.moved) { takeBack(); followed = world.bodies.length ? followed : -1; return; }
   const b = byId(world, h.id); settle(world, b, h.moons.map(id => byId(world, id))); for (const k of ['x', 'y', 'z']) off[k] = look[k] - b[k]; sfx('suhahdus', 0.2);
 }
 
@@ -147,24 +149,25 @@ function lift(e) {
   if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
 }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
+// A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world.
+document.addEventListener('pointerdown', e => { if (held && e.target !== c) { endMove(); gesture = null; } }, true);
 c.addEventListener('wheel', e => { zoom(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
 
 // ---- Buttons ----
 let sizing = false;
-$('kokoa').onpointerdown = () => { sizing = true; remember(); };
 $('kokoa').oninput = () => { const b = byId(world, picked); if (!b) return; if (!sizing) { sizing = true; remember(); } const k = b.kind; resize(world, b, fromSlide(+$('kokoa').value, range(b))); if (b.kind !== k) card(true); events(); awake = 2; };
 for (const e of ['change', 'pointerup', 'pointercancel']) $('kokoa').addEventListener(e, () => { sizing = false; });
 $('poista').onclick = () => { remember(); world.bodies = world.bodies.filter(b => b.id !== picked); world.touched = true; sfx('naksu', 0.3); pick(0); };
 $('kiinni').onclick = () => pick(0);
 $('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = SCENES[world.scene].view; else closeUp(b); awake = 2; } };
-$('kumoa').onclick = () => { if (!undo.length) return; world = undo.pop(); $('kumoa').disabled = !undo.length; sfx('naksu', 0.3); card(true); awake = 2; };
+$('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 0.3); card(true); awake = 2; };
 $('kumoa').disabled = true;
 function setSpeed(s) { speed = s; for (const b of $('aika').children) { const on = +b.dataset.nopeus === s; b.className = on ? 'valittu' : ''; b.setAttribute('aria-pressed', on); } awake = 2; }
 for (const b of $('aika').children) b.onclick = () => setSpeed(+b.dataset.nopeus);
 function begin(scene) { remember(); world = startScene(scene); closeTool(); pick(0); look.to = SCENES[scene].view; if (scene === 'tyhja') openTool(); if (!speed) setSpeed(1); save(); }
 function sheet(title, items) { $('otsikko').textContent = title; $('lista').replaceChildren(...items); $('lehti').hidden = false; }
 $('tehtavat').onclick = () => sheet('Tehtävät', TASKS.map(t => { const p = document.createElement('p'); p.textContent = t.text; if (done.includes(t.id)) p.className = 'tehty'; return p; }));
-$('maailmat').onclick = () => sheet('Aloita uusi maailma', Object.entries(SCENES).map(([id, s]) => { const b = document.createElement('button'), i = document.createElement('i'); i.textContent = s.icon; b.append(i, s.name); b.onclick = () => { $('lehti').hidden = true; begin(id); }; return b; }));
+$('maailmat').onclick = () => sheet('Aloita uusi maailma', Object.entries(SCENES).map(([id, s]) => iconButton(s, () => { $('lehti').hidden = true; begin(id); })));
 $('lehtikiinni').onclick = () => { $('lehti').hidden = true; awake = 2; };
 const stars = () => { $('tehtavat').textContent = '⭐ ' + done.length + '/' + TASKS.length; };
 
@@ -187,7 +190,7 @@ function events() {
 }
 
 // ---- Over the picture: names, the ring round the picked one, the throw ----
-const text = (s, x, y, size, col, a = 'center') => { cx.font = '600 ' + size + 'px system-ui,sans-serif'; cx.textAlign = a; cx.fillStyle = col; cx.fillText(s, x, y); };
+const text = (s, x, y, size, col) => { cx.font = '600 ' + size + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.fillStyle = col; cx.fillText(s, x, y); };
 function pill(s, x, y) { cx.font = '700 14px system-ui,sans-serif'; const w = cx.measureText(s).width / 2 + 10; x = clamp(x, w + 6, W - w - 6); y = Math.max(y, 120); cx.fillStyle = 'rgba(16,24,43,.9)'; cx.fillRect(x - w, y - 18, w * 2, 26); text(s, x, y, 14, '#fff'); }
 function overlay() {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
