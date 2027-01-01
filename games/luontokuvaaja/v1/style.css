@@ -28,7 +28,8 @@ button:disabled{opacity:.4}
 #paikat button:disabled{opacity:1;background:rgba(24,48,36,.6);color:#b9c6bc}
 #paikat .kiinni img{filter:brightness(0);opacity:.55}
 #paikat small{font-weight:600;color:#ffd977;font-size:13px}
-#kuvat,#saalis{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:min(350px,calc(100vh - 250px))}
+#kuvat,#saalis{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:min(350px,calc(100vh - 345px))}
+#saalis{max-width:min(350px,calc(100vh - 380px))}
 .kortti{background:#fff;padding:7px 7px 6px;box-shadow:0 2px 7px rgba(60,40,10,.3);color:#33291d;text-align:center;font:700 14px system-ui,sans-serif;border-radius:3px;min-width:0}
 .kortti:nth-child(odd){transform:rotate(-1.2deg)}.kortti:nth-child(even){transform:rotate(1deg)}
 .kortti img{display:block;width:100%;aspect-ratio:1;object-fit:cover;margin-bottom:4px}

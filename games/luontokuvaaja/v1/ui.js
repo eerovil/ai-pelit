@@ -180,7 +180,7 @@ function hud(dt) {
   // The first trip teaches one thing at a time.
   const near = g.beasts.some(q => q.far < q.A.r * 26 && onScreen(q, v));
   if (!hint && !taught) hint = up ? (near ? 'Zoomaa, odota hetkeä ja paina punaista' : 'Etsi eläin kuvaan') : near ? 'Nosta kamera 📷' : 'Hiivi: työnnä vain vähän';
-  if (hint) text(hint, mid, up ? (H + s) / 2 - 20 : H * 0.63, 16, '#ffe14a');
+  if (hint) text(hint, mid, !up ? H * 0.63 : land ? (H - s) / 2 + 18 : (H + s) / 2 - 20, 16, '#ffe14a');
   if (!taught && !up) { if (!stick) text('Kävele: vedä', W * 0.22, H * 0.82, 15); if (!eye) text('Katso: vedä', W * 0.72, H * 0.72, 15); }
   if (flash > 0) { cx.fillStyle = 'rgba(255,255,255,' + flash * 0.85 + ')'; cx.fillRect(0, 0, W, H); flash -= dt * 5; }
 }
