@@ -21,7 +21,7 @@ function openMap() {
 function closeMap() { map = null; gesture = null; document.body.className = ''; $('tahtikortti').hidden = $('kuviot').hidden = true; awake = 2; }
 function choosestar(n) {
   const s = CHART[n]; map.picked = n; $('tahti').textContent = n ? s.name + ' · ' + s.away : 'Tähtitaivas';
-  $('tahdesta').textContent = n ? (n === place ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.own ? ' Planeetat on keksitty.' : '') : 'Oikeat tähdet ja tähtikuviot. Napauta tähteä ja lennä sen luo.';
+  $('tahdesta').textContent = n ? (n === place ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.worlds ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.') : 'Oikeat tähdet ja tähtikuviot. Napauta tähteä ja lennä sen luo. Renkaalla merkityillä on planeettoja.';
   $('lenna').hidden = n === place || !n; $('kotiin').hidden = !place;
 }
 function mapTurn(dx, dy) {   // the sky follows the finger
@@ -66,6 +66,8 @@ function mapOverlay(dt) {
     cx.strokeStyle = s === now ? 'rgba(150,185,255,.6)' : 'rgba(130,160,225,.28)'; cx.lineWidth = s === now ? 1.6 : 1; cx.beginPath();
     for (const line of s.lines) line.forEach((n, i) => { const a = i && at[line[i - 1]], b = at[n]; if (a && b) { cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); } }); cx.stroke();
   }
+  cx.strokeStyle = 'rgba(255,212,94,.85)'; cx.lineWidth = 1.5;   // a ring round the stars that have planets
+  if (!map.fly) for (const s of CHART) { const p = s.worlds && at[s.n]; if (p) { cx.beginPath(); cx.ellipse(p[0], p[1], 10, 3.5, -0.4, 0, TAU); cx.stroke(); } }
   const label = (name, p, size, ink, down) => { const w = name.length * size * 0.29 + 4, x = clamp(p[0], w, W - w), y = p[1] + down; if (p[0] < 0 || p[0] > W || y < 62 || y > low || used.some(u => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < 16)) return; used.push([x, y, w]); text(name, x, y, size, ink); };
   const rank = s => s.n === map.picked ? -9 : s.n === place ? -8 : kept.includes(s.n) ? -7 : s.known ? s.mag / 9 - 4 : s.mag, most = clamp(5.2 - l.fov / 22, 1, 5);
   for (const s of CHART.filter(s => at[s.n] && rank(s) < most).sort((a, b) => rank(a) - rank(b))) {

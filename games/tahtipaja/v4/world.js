@@ -304,7 +304,7 @@ function unpack(text) {
 
 // ---- The starting scenes: view is how far the camera stands ----
 const at = (w, type, a, turn, o) => { const b = makeBody(w, type, { x: Math.cos(turn) * a, z: Math.sin(turn) * a, ...o }); orbit(w, b); w.bodies.push(b); return b; };
-const moon = (w, p, a, turn, o) => { const b = makeBody(w, 'kuu', { x: p.x + Math.cos(turn) * a, y: p.y, z: p.z + Math.sin(turn) * a, ...o }), v = Math.sqrt(G * (p.m + b.m) / a); launch(w, b, Math.sin(turn) * v, -Math.cos(turn) * v, { c: { ...p, all: [p] } }); w.bodies.push(b); };
+const moon = (w, p, a, turn, o, type = 'kuu') => { const b = makeBody(w, type, { x: p.x + Math.cos(turn) * a, y: p.y, z: p.z + Math.sin(turn) * a, ...o }), v = Math.sqrt(G * (p.m + b.m) / a); launch(w, b, Math.sin(turn) * v, -Math.cos(turn) * v, { c: { ...p, all: [p] } }); w.bodies.push(b); };
 const SCENES = {
   aurinko: { name: 'Aurinkokunta', icon: '☀️', view: 190, make(w) {
     w.bodies.push(makeBody(w, 'tahti', { m: 2000, name: 'Aurinko' }));

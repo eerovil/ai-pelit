@@ -594,27 +594,49 @@ def test_b1_splinters_grown_to_planets_shatter_again(page):
 
 @pytest.mark.parametrize("part", range(4))
 def test_b3_every_star_has_a_system_that_holds(page, part):
-    bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || was < 2) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
+    bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || (was > (i.kind && i.kind !== 'synty' ? 2 : 1)) !== i.worlds) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
                 " while (w.t < 50 * YEAR) step(w, 0.08, 0.04); if (w.bodies.length !== was || w.bodies.some((b, k) => k && !b.parent)) bad.push([n, i.name, was, w.bodies.length]); } return bad;")
     assert bad == []
 
 
 def test_b3_real_systems_have_their_planets_and_warmth(page):
     got = rules(page, "const out = {}; for (let n = 1; n <= REAL.length; n++) { const w = startStar(n), s = w.bodies.filter(b => b.kind === 'star').length; out[starInfo(n).name.replace('‑', '-')] = [s, w.bodies.slice(s).map(b => b.T)]; } return out;")
-    assert {k: (v[0], len(v[1])) for k, v in got.items()} == {"Proxima Centauri": (1, 1), "TRAPPIST-1": (1, 7), "51 Pegasi": (1, 1), "HR 8799": (1, 4), "Kepler-16": (2, 1), "Kepler-186": (1, 5), "Kepler-90": (1, 8)}
+    assert {k: (v[0], len(v[1])) for k, v in got.items()} == {"Proxima Centauri": (1, 2), "TRAPPIST-1": (1, 7), "51 Pegasi": (1, 1), "HR 8799": (1, 4), "Kepler-16": (2, 1), "Kepler-186": (1, 5), "Kepler-90": (1, 8)}
     assert got["51 Pegasi"][1][0] > 700 and min(got["HR 8799"][1]) > 500 and got["Kepler-16"][1][0] < -50
     for name in ["TRAPPIST-1", "Kepler-90"]:
         assert got[name][1] == sorted(got[name][1], reverse=True)
     assert 0 < got["Kepler-186"][1][4] < 40
 
 
+def test_d4_no_planet_is_invented(page):
+    """The owner: take the invented planets away, unless they are realistic guesses. The list is NASA's of 2027-01-01,
+    and the two suspected ones (Alfa Centauri, Vega) are told to be uncertain."""
+    got = page.evaluate("""() => Object.fromEntries(Array.from({ length: STARS - 1 }, (_, i) => i + 1).filter(n => starInfo(n).kind !== 'synty')
+      .map(n => [starInfo(n).name, startStar(n).bodies.filter(b => b.kind === 'rock' || b.kind === 'gas').length]).filter(([, many]) => many))""")
+    assert got == {"Proxima Centauri": 2, "TRAPPIST‑1": 7, "51 Pegasi": 1, "HR 8799": 4, "Kepler‑16": 1, "Kepler‑186": 5, "Kepler‑90": 8,
+                   "Ypsilon Andromedae": 3, "Edasich": 2, **{n: 1 for n in ["Alfa Centauri", "Vega", "Aldebaran", "Pollux", "Errai", "Hamal", "Ain",
+                   "Muscida", "Kochab", "Mirach", "κ Andromedae", "τ Geminorum", "Algieba", "Rasalas", "τ Bootis", "Minelauva"]}}
+    about = page.evaluate("Object.fromEntries(Array.from({ length: STARS }, (_, n) => starInfo(n)).map(s => [s.name, s.about]))")
+    assert all("ei ole varmaa" in about[n] for n in ["Alfa Centauri", "Vega", "Aldebaran"])
+    heat = page.evaluate("['Pollux', 'Errai', 'Alfa Centauri'].map(a => startStar(SKY.findIndex(s => s[0] === a) + 1).bodies.at(-1).T)")
+    assert heat == pytest.approx([280, 80, -48], abs=1)
+
+
+def test_d4_the_map_tells_which_stars_have_planets(page):
+    hold(page)
+    page.click("#kartta")
+    assert "Renkaalla" in page.locator("#tahdesta").inner_text()
+    told = page.evaluate("['Pollux', 'Betelgeuse'].map(a => { choosestar(CHART.find(s => s.name === a).n); return $('tahdesta').textContent.includes('Planeettoja ei ole löydetty'); })")
+    assert told == [False, True]
+
+
 def test_b5_the_stars_are_the_real_ones_at_their_places_in_the_sky(page):
     stars = {s["name"]: s for s in page.evaluate("Array.from({ length: STARS }, (_, n) => starInfo(n))")}
     assert len(stars) == page.evaluate("STARS") == 296
-    # every star but home comes from the catalogue, and says so when its planets are made up
+    # every star but home comes from the catalogue
     assert page.evaluate("[...Array(STARS).keys()].slice(1).every(n => SKY[n - 1][0] === starInfo(n).name)")
-    for name, own in [("Betelgeuse", True), ("Pollux", False), ("TRAPPIST‑1", False), ("Vega", True), ("Cygnus X‑1", True)]:
-        assert stars[name]["own"] is own, name
+    for name, own in [("Betelgeuse", False), ("Pollux", True), ("TRAPPIST‑1", True), ("Vega", True), ("Cygnus X‑1", False), ("HL Tauri", True)]:
+        assert stars[name]["worlds"] is own, name
 
     def apart(p, q):
         u, v = [[stars[n][k] / math.hypot(*(stars[n][j] for j in "xyz")) for k in "xyz"] for n in (p, q)]
@@ -672,7 +694,7 @@ def test_b5_a_drag_during_the_glide_to_the_next_constellation_does_not_jump(page
 
 
 def test_b5_the_flash_of_a_planet_falling_into_a_giant_star_is_on_its_surface(page):
-    far, r = rules(page, "const w = startStar(SKY.findIndex(s => s[0] === 'Rigel') + 1), s = w.bodies[0], p = w.bodies[1]; p.x = s.x + s.r; p.y = s.y; p.z = s.z; p.vx = -5; p.vy = p.vz = 0; w.fx.length = 0; step(w, .05);"
+    far, r = rules(page, "const w = startStar(SKY.findIndex(s => s[0] === 'Rigel') + 1), s = w.bodies[0], p = at(w, 'kaasu', 90, 0); p.x = s.x + s.r; p.y = s.y; p.z = s.z; p.vx = -5; p.vy = p.vz = 0; w.fx.length = 0; step(w, .05);"
                    " const f = w.fx.find(f => f.what === 'swallow'); return [Math.hypot(f.x - s.x, f.y - s.y, f.z - s.z), s.r];")
     assert r > 15 and abs(far - r) < 1
 
