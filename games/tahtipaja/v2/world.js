@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v1: the world and its rules, without any drawing. Distances and masses are shrunken so
+// Tähtipaja v2: the world and its rules, without any drawing. Distances and masses are shrunken so
 // that a moon, its planet and the star fit one view: 40 units is the Earth's distance, mass 2 the Earth.
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 1400;
 const YEAR = TAU * Math.sqrt(AU ** 3 / (G * 2000));
@@ -23,13 +23,13 @@ const NAMES = ['Tuike', 'Usva', 'Halla', 'Roihu', 'Kaiku', 'Sumu', 'Pouta', 'Rou
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 function newWorld(scene = 'tyhja') {
-  return { scene, t: 0, next: 1, touched: false, bodies: [], fx: [], beat: 0,
+  return { scene, view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], fx: [], beat: 0,
     dust: { n: 0, at: new Float32Array(DUST * 3), v: new Float32Array(DUST * 3), age: new Float32Array(DUST), life: new Float32Array(DUST), heat: new Float32Array(DUST) } };
 }
 function makeBody(w, type, o = {}) {
   const k = TYPES[type], id = w.next++, m = o.m || k.m;
   return { id, name: k.kind === 'rock' && m < PLANET ? 'Kuu ' + id : NAMES[id % NAMES.length] + (id < NAMES.length ? '' : ' ' + (Math.floor(id / NAMES.length) + 1)), kind: k.kind, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, water: k.water || 0, warm: k.warm || 0, T: 0,
-    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, ...o, m, r: radius(k.kind, m) };
+    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, ...o, m, r: radius(k.kind, o.like || m) };
 }
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const byId = (w, id) => w.bodies.find(b => b.id === id);
@@ -71,10 +71,12 @@ function orbit(w, b) { const o = round(w, b); if (o) launch(w, b, o.x * o.v, o.z
 const moonsOf = (w, b) => b.kind === 'star' || b.kind === 'hole' ? [] : w.bodies.filter(o => o.parent === b.id && o.m < b.m * 0.5 && gap(o, b) < b.r * 12);
 
 // ---- Heat ----
-const light = b => b.kind === 'star' ? (b.m / 2000) ** 1.5 : 0;
+// like: the mass a star looks and shines as, when its system's distances are stretched so that the planets hold; lum: how
+// much brighter it then has to be to keep them as warm as they are.
+const seems = b => b.like || b.m, light = b => b.kind === 'star' ? (seems(b) / 2000) ** 1.5 * (b.lum || 1) : 0;
 const brightest = (w, b) => w.bodies.reduce((a, o) => light(o) > light(a) ? o : a, b);   // b itself when no star shines
 function sunshine(w, b) { let f = 0; for (const s of w.bodies) if (s !== b && s.kind === 'star') f += light(s) * AU * AU / Math.max((s.x - b.x) ** 2 + (s.y - b.y) ** 2 + (s.z - b.z) ** 2, 1); return f; }
-const warmth = (w, b) => b.kind === 'star' ? 5500 * Math.sqrt(b.m / 2000) : Math.max(-270, 279 * sunshine(w, b) ** 0.25 - 273 + b.warm);
+const warmth = (w, b) => b.kind === 'star' ? 5500 * Math.sqrt(seems(b) / 2000) : Math.max(-270, 279 * sunshine(w, b) ** 0.25 - 273 + b.warm);
 function climate(w, b, h) {
   for (const p of b.pits) p.h *= Math.exp(-h * 0.22);
   if (b.kind === 'star' || b.kind === 'hole') { b.T = b.kind === 'star' ? warmth(w, b) : -270; return; }
@@ -125,12 +127,12 @@ function crash(w, { a, b, back }) {
   for (const [k, v] of [['x', 'vx'], ['y', 'vy'], ['z', 'vz']]) { at[k] = (b[k] - b[v] * back) - (a[k] - a[v] * back); mix[k] = (a[k] * a.m + b[k] * b.m) / M; mix[v] = (a[v] * a.m + b[v] * b.m) / M; }
   const len = Math.hypot(at.x, at.y, at.z) || 1, speed = Math.hypot(a.vx - b.vx, a.vy - b.vy, a.vz - b.vz), flee = Math.sqrt(2 * G * M / (a.r + b.r));
   const drop = o => w.bodies.splice(w.bodies.indexOf(o), 1), solid = a.kind === 'rock' && b.kind === 'rock';
-  if (solid && b.m > a.m * 0.2 && speed > flee * 2 && w.bodies.length + 5 <= MAX) {   // both go to pieces
+  if (solid && !(a.shard && b.shard) && b.m > a.m * 0.2 && speed > flee * 2 && w.bodies.length + 5 <= MAX) {   // both go to pieces, but two splinters only stick: else debris would grind itself for ever
     const share = [0.26, 0.2, 0.16, 0.13, 0.11, 0.08, 0.06], far = (a.r + b.r) * 1.5, mean = { x: 0, y: 0, z: 0 };
     const dirs = share.map((s, i) => { const y = 1 - (i + 0.5) * 2 / 7, t = i * 2.4 + a.seed * 6, q = Math.sqrt(1 - y * y), d = { x: Math.cos(t) * q, y: y * 0.5, z: Math.sin(t) * q }; for (const k in mean) mean[k] += d[k] * s; return d; });
     drop(a); drop(b); burst(w, { ...mix, r: a.r }, 150, speed * 0.45, 3);
     share.forEach((s, i) => {
-      const o = makeBody(w, 'kivi', { m: M * s, T: 1500, water: (a.water * a.m + b.water * b.m) / M * 0.5, touched: a.touched || b.touched, fresh: true });
+      const o = makeBody(w, 'kivi', { m: M * s, T: 1500, water: (a.water * a.m + b.water * b.m) / M * 0.5, touched: a.touched || b.touched, fresh: true, shard: M * s < PLANET });
       for (const k of ['x', 'y', 'z']) { o[k] = mix[k] + (dirs[i][k] - mean[k]) * far; o['v' + k] = mix['v' + k] + (dirs[i][k] - mean[k]) * (speed * 0.3 + flee * 0.5); }
       if (o.m < PLANET) o.name = 'Sirpale ' + o.id;
       w.bodies.push(o);
@@ -140,7 +142,7 @@ function crash(w, { a, b, back }) {
   drop(b); Object.assign(a, mix); a.fresh = true;
   const small = a.kind === 'rock' || a.kind === 'comet';
   const wet = b.kind === 'comet' && a.kind === 'rock' ? a.water + 0.25 : (a.water * a.m + b.water * b.m) / M;
-  a.m = M; if (small && b.kind === 'gas') a.kind = 'gas'; else if (a.kind === 'comet' && b.kind === 'rock') a.kind = 'rock';
+  if (a.like) a.like *= M / a.m; a.m = M; if (small && b.kind === 'gas') a.kind = 'gas'; else if (a.kind === 'comet' && b.kind === 'rock') a.kind = 'rock';
   a.water = a.kind === 'rock' || a.kind === 'comet' ? clamp(wet, 0, 1) : 0; a.touched = a.touched || b.touched;
   a.r = radius(a.kind, M);
   const out = { x: a.x + at.x / len * a.r, y: a.y + at.y / len * a.r, z: a.z + at.z / len * a.r };
@@ -156,9 +158,9 @@ function crash(w, { a, b, back }) {
 function change(w, b) {
   if (b.kind === 'gas' && b.m >= IGNITE) { b.kind = 'star'; b.ring = 0; b.pits = []; w.fx.push({ what: 'ignite', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
   if (b.kind === 'star' && b.m >= COLLAPSE) { b.kind = 'hole'; burst(w, b, 200, 55, 3); w.fx.push({ what: 'collapse', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
-  b.r = radius(b.kind, b.m);
+  b.r = radius(b.kind, b.kind === 'star' ? seems(b) : b.m);
 }
-function resize(w, b, m) { b.m = m; b.touched = w.touched = true; change(w, b); }
+function resize(w, b, m) { if (b.like) b.like *= m / b.m; b.m = m; b.touched = w.touched = true; change(w, b); }
 
 // ---- How a body is turned: a tilted axis and a day. Draw and craters must agree. ----
 const turned = (b, t) => b.seed * TAU + t * b.spin;
@@ -168,29 +170,35 @@ function toLocal(w, b, x, y, z) {   // world direction to the surface's own; und
 }
 
 // ---- Time ----
-// Sets every body's acceleration; returns how tight the closest pair is, for the length of the step.
-function pull(w) {
-  const B = w.bodies; let tight = Infinity;
-  for (const b of B) b.ax = b.ay = b.az = 0;
-  for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
-    const a = B[i], b = B[j], x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, q = Math.max(x * x + y * y + z * z, 1e-4), c = q * Math.sqrt(q), f = G / c;
-    a.ax += x * f * b.m; a.ay += y * f * b.m; a.az += z * f * b.m; b.ax -= x * f * a.m; b.ay -= y * f * a.m; b.az -= z * f * a.m;
-    tight = Math.min(tight, c / (a.m + b.m));
+const X = new Float64Array(MAX + 1), Y = X.slice(), Z = X.slice(), M = X.slice(), AX = X.slice(), AY = X.slice(), AZ = X.slice(), SIZES = X.slice();
+// Sets every body's acceleration. Returns how tight the closest pair is, for the length of the step, and whether
+// any pair is within `reach` of touching. Plain number arrays: on a phone this is most of the work.
+function pull(w, reach = 0) {
+  const B = w.bodies, n = B.length; let tight = Infinity, near = false;
+  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = b.m; SIZES[i] = b.r + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
+  for (let i = 0; i < n; i++) {
+    const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
+    for (let j = i + 1; j < n; j++) {
+      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], q = Math.max(x * x + y * y + z * z, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j], t = c / (mi + mj);
+      ax += x * fj; ay += y * fj; az += z * fj; AX[j] -= x * fi; AY[j] -= y * fi; AZ[j] -= z * fi;
+      if (t < tight) tight = t; if (q < R * R) near = true;
+    }
+    const b = B[i]; b.ax = ax; b.ay = ay; b.az = az;
   }
-  return tight;
+  return { tight, near };
 }
 function kick(w, h) { for (const b of w.bodies) { b.vx += b.ax * h; b.vy += b.ay * h; b.vz += b.az * h; } }
 // Moves the world on by dt. Close meetings are taken in shorter steps (about 100 a round), but never endlessly short.
 function step(w, dt, longest = STEP) {
-  let left = dt, spent = 0;
+  let left = dt, spent = 0, { tight } = pull(w);
   for (; left > 1e-9; spent++) {
-    const tight = pull(w), h = Math.min(left, longest, Math.max(0.06 * Math.sqrt(tight / G), STEP / 12)); left -= h;
-    kick(w, h / 2); for (const b of w.bodies) { b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h; b.fresh = false; }
-    pull(w); kick(w, h / 2); w.t += h;
-    for (let hit, i = 0; i < MAX && (hit = firstHit(w, h)); i++) crash(w, hit);
+    const h = Math.min(left, longest, Math.max(0.06 * Math.sqrt(tight / G), STEP / 12)); left -= h; let top = 0;
+    kick(w, h / 2); for (const b of w.bodies) { b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h; b.fresh = false; top = Math.max(top, b.vx * b.vx + b.vy * b.vy + b.vz * b.vz); }
+    const now = pull(w, Math.sqrt(top) * 2.2 * h); tight = now.tight; kick(w, h / 2); w.t += h; let hit;
+    if (now.near) { let n = 0; for (; n < MAX && (hit = firstHit(w, h)); n++) crash(w, hit); if (n) ({ tight } = pull(w)); }
   }
   if (w.scene === 'galaksit') drag(w, dt);
-  if (!w.ghost) { moveDust(w, dt); const count = (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
+  if (!w.ghost) { moveDust(w, dt); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
   return spent;
 }
 // Two galaxies brake in each other's stars, which weigh nothing here, and so end as one.
@@ -241,13 +249,13 @@ function moonSpot(w, b) {
 // ---- Saving: everything but the passing dust ----
 function pack(w) {
   const d = w.dust, stars = []; for (let i = 0; i < d.n; i++) if (d.life[i] === Infinity) stars.push(...d.at.subarray(i * 3, i * 3 + 3), ...d.v.subarray(i * 3, i * 3 + 3));
-  return JSON.stringify({ scene: w.scene, t: w.t, next: w.next, touched: w.touched, bodies: w.bodies, stars: stars.map(v => Math.round(v * 10) / 10) }, (k, v) => typeof v === 'number' ? +v.toPrecision(8) : v);
+  return JSON.stringify({ scene: w.scene, view: w.view, t: w.t, next: w.next, touched: w.touched, bodies: w.bodies, stars: stars.map(v => Math.round(v * 10) / 10) }, (k, v) => typeof v === 'number' ? +v.toPrecision(8) : v);
 }
 function unpack(text) {
   try {
     const s = JSON.parse(text), w = newWorld(s.scene), num = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'm', 'r', 'T', 'water', 'warm', 'seed', 'hue', 'spin', 'tilt', 'id'];
     if (!SCENES[s.scene] || !isFinite(s.t) || !(s.next > 0) || s.bodies.length > MAX || s.bodies.some(b => !(b.kind in SIZE) || !(b.m > 0) || !Array.isArray(b.pits) || num.some(k => !Number.isFinite(b[k])))) return null;
-    Object.assign(w, { t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies });
+    Object.assign(w, { view: s.view > 0 ? +s.view : w.view, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies });
     for (let i = 0; i + 5 < s.stars.length; i += 6) puff(w, ...s.stars.slice(i, i + 6), Infinity, 0);
     return w;
   } catch (e) { return null; }
@@ -272,8 +280,8 @@ const SCENES = {
     for (const b of w.bodies) rounds(w, b);
     at(w, 'vesi', 42, 1); at(w, 'kivi', 62, 3.5); moon(w, at(w, 'kaasu', 95, 5, { m: 5, ring: 1 }), 3, 0);
   } },
-  synty: { name: 'Planeettojen synty', icon: '🌪️', view: 170, make(w) {
-    w.bodies.push(makeBody(w, 'tahti', { m: 2000 })); const R = rng(Math.random() * 1e9);
+  synty: { name: 'Planeettojen synty', icon: '🌪️', view: 170, make(w, R = rng(Math.random() * 1e9), o) {
+    w.bodies.push(makeBody(w, 'tahti', { m: 2000, ...o }));
     for (let i = 0; i < 48; i++) { const b = at(w, 'kivi', 18 + 62 * Math.sqrt((i + R()) / 48), R() * TAU, { m: 0.25 + R() * 0.9, water: R() < 0.5 ? 0.5 : 0, T: 700 }), k = 0.9 + R() * 0.2; b.vx *= k; b.vz *= k; b.vx += (R() - 0.5) * 3; b.vz += (R() - 0.5) * 3; }
   } },
   galaksit: { name: 'Galaksien törmäys', icon: '🌌', view: 260, make(w) {
@@ -283,10 +291,14 @@ const SCENES = {
     }
   } },
   tyhja: { name: 'Tyhjä avaruus', icon: '✨', view: 120, make() {} },
+  tahti: { view: 190, make() {} },   // a system of the star map (stars.js); not in the menu
 };
 function startScene(name) {
-  const w = newWorld(name); SCENES[name].make(w); let m = 0; const v = { x: 0, z: 0 };
+  const w = newWorld(name); SCENES[name].make(w); return start(w);
+}
+function start(w) {
+  let m = 0; const v = { x: 0, z: 0 };
   for (const b of w.bodies) { m += b.m; v.x += b.vx * b.m; v.z += b.vz * b.m; }
-  for (const b of w.bodies) { b.vx -= v.x / m; b.vz -= v.z / m; if (name !== 'synty') b.T = warmth(w, b); rounds(w, b); }
+  for (const b of w.bodies) { b.vx -= v.x / m; b.vz -= v.z / m; if (w.scene !== 'synty') b.T = warmth(w, b); rounds(w, b); }
   return w;
 }
