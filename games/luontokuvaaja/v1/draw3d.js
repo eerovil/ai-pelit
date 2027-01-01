@@ -155,5 +155,6 @@ window.THREE_LIB.then(T => {
     rd.setRenderTarget(null); rd.setClearAlpha(old); rt.dispose();
     return out;
   };
+  G3D.lost = () => rd.getContext().isContextLost();   // three.js itself brings the picture back
   G3D.resize(); G3D.cam = cam; G3D.ready = true;
 }).catch(e => { console.error(e); G3D.failed = true; });

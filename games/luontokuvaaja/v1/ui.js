@@ -78,11 +78,11 @@ function setZoom(k) { zoom = lerp(ZOOM[0], ZOOM[1], k); $('zoomi').value = k * 1
 let flash = 0, shotT = 0, taken = {};   // taken: this trip's best picture of each animal
 function press() {
   if (mode !== 'play' || trip.over || !up || shotT > 0) return;
-  shotT = 0.45; flash = 1;
   // The animals may have moved since the last frame: draw, judge and keep the very same moment.
-  const v = view(), shot = shoot(trip, v);
+  const v = view(); G3D.draw(trip, v, frameSide(), clock, false); const canvas = G3D.photo(Math.round(frameSide()), 200);
+  if (G3D.lost()) return;   // a black picture: it uses no shot and never reaches the album
+  shotT = 0.45; flash = 1; const shot = shoot(trip, v);
   if (!shot) return;
-  G3D.draw(trip, v, frameSide(), clock, false); const canvas = G3D.photo(Math.round(frameSide()), 200);
   sfx('kamera', 0.5); if (shot.stars > 1) setTimeout(() => sfx('onnistui', 0.2 + shot.stars * 0.04, 0.9 + shot.stars * 0.1), 350);
   const url = small(canvas);
   if (shot.stars) {
@@ -205,10 +205,15 @@ function frame(now) {
   const dt = clamp(now / 1000 - prevT, 0, 0.1); prevT = now / 1000;
   if (G3D.failed) { $('vika').hidden = false; $('menu').hidden = true; return; }
   if (!G3D.ready || window.HOLD) return;
-  if (!faces.hirvi) { faces = G3D.portraits(Object.keys(ANIMALS), 256); for (const id in faces) { iconImg[id] = new Image(); iconImg[id].src = faces[id]; } if (mode === 'menu') menu(); }
+  if (!faces.hirvi && !G3D.lost()) { faces = G3D.portraits(Object.keys(ANIMALS), 256); for (const id in faces) { iconImg[id] = new Image(); iconImg[id].src = faces[id]; } if (mode === 'menu') menu(); }
   tickFrame(dt);
 }
 function tickFrame(dt) {
+  if (G3D.lost() && (mode === 'play' || mode === 'menu')) {   // the phone took the graphics away for a while: the trip waits
+    cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
+    if (mode === 'play') { text('Kuva katosi hetkeksi. Retki odottaa.', W / 2, H * 0.45, 16); text('Jos se ei palaa, avaa peli uudelleen.', W / 2, H * 0.45 + 26, 14); }
+    return;
+  }
   clock += dt; shotT = Math.max(0, shotT - dt);
   if (mode === 'play') {
     if (!trip.over) advance(dt); else if ((endT += dt) > 2.2) finish();

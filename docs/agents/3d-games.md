@@ -67,6 +67,9 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   own low branches hid the sawing.
 - Where the player walks with the eye, a spruce is solid out to its branches, not only its trunk: in Luontokuvaaja v1 (#1138)
   walking into one filled the picture with green for seconds.
+- A phone or a busy card can take the WebGL picture away mid-game; three.js brings it back by itself. Until then
+  `renderer.getContext().isContextLost()` is true: stop the clock and keep no picture drawn meanwhile, as it is black
+  (Luontokuvaaja v1, #1138). `WEBGL_lose_context` tries it in a test.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 - Thin flat blades (grass, feathers) go grey when seen from behind: give every blade both faces and normals that point

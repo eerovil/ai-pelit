@@ -259,6 +259,26 @@ def test_a9_leaving_the_page_pauses_and_the_trip_goes_on_from_there(page):
     assert page.evaluate("trip.time") < left
 
 
+def test_a10_losing_the_3d_picture_pauses_the_trip_and_keeps_the_album(page):
+    """A phone may take the graphics away mid-trip: time stops, no black photo is taken, and the land comes back."""
+    start(page)
+    page.evaluate("""() => { tickFrame(0.05); setCamera(true); window.was = [trip.time, trip.film];
+        window.ext = document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context'); ext.loseContext(); }""")
+    page.wait_for_function("G3D.lost()")
+    kept = page.evaluate("""() => { for (let i = 0; i < 40; i++) tickFrame(0.05); press(); tickFrame(0.05);
+        return [trip.time === was[0], trip.film === was[1], Object.keys(album).length, mode]; }""")
+    assert kept == [True, True, 0, "play"]
+    page.wait_for_timeout(100)
+    page.evaluate("ext.restoreContext()")
+    page.wait_for_function("!G3D.lost()")
+    page.wait_for_timeout(200)
+    lit, film, time = page.evaluate("""() => { for (let i = 0; i < 4; i++) tickFrame(0.05); G3D.draw(trip, view(), frameSide(), clock, false);
+        const c = G3D.photo(200, 50), d = c.getContext('2d').getImageData(0, 0, 50, 50).data, seen = new Set(); let sum = 0;
+        for (let i = 0; i < d.length; i += 4) { sum += d[i] + d[i + 1] + d[i + 2]; seen.add(d[i] >> 3); }
+        press(); return [sum / 2500 > 60 && seen.size > 4, trip.film - was[1], trip.time < was[0]]; }""")
+    assert (lit, film, time) == (True, -1, True)
+
+
 def test_a10_a_phone_without_3d_is_told_so(site, context):
     if not (site.games / "luontokuvaaja").exists():
         shutil.copytree(ROOT / "games" / "luontokuvaaja", site.games / "luontokuvaaja")
