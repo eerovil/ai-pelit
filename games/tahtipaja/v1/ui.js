@@ -65,7 +65,7 @@ function card(fresh) {
   const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
-  if (fresh || card.kind !== b.kind || !sizing) $('kokoa').value = toSlide(b.m, range(b)); card.kind = b.kind;
+  if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
 }
 
 // ---- Adding ----
@@ -154,9 +154,9 @@ document.addEventListener('pointerdown', e => { if (held && e.target !== c) { en
 c.addEventListener('wheel', e => { zoom(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
 
 // ---- Buttons ----
-let sizing = false;
-$('kokoa').oninput = () => { const b = byId(world, picked); if (!b) return; if (!sizing) { sizing = true; remember(); } const k = b.kind; resize(world, b, fromSlide(+$('kokoa').value, range(b))); if (b.kind !== k) card(true); events(); awake = 2; };
-for (const e of ['change', 'pointerup', 'pointercancel']) $('kokoa').addEventListener(e, () => { sizing = false; });
+let sizing = null;   // the range the drag began with: a gas giant that lights up under the finger must not jump to a star's range
+$('kokoa').oninput = () => { const b = byId(world, picked); if (!b) return; if (!sizing) { sizing = range(b); remember(); } resize(world, b, Math.max(fromSlide(+$('kokoa').value, sizing), range(b)[0])); events(); awake = 2; };
+for (const e of ['change', 'pointerup', 'pointercancel']) $('kokoa').addEventListener(e, () => { sizing = null; });
 $('poista').onclick = () => { remember(); world.bodies = world.bodies.filter(b => b.id !== picked); world.touched = true; sfx('naksu', 0.3); pick(0); };
 $('kiinni').onclick = () => pick(0);
 $('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = SCENES[world.scene].view; else closeUp(b); awake = 2; } };

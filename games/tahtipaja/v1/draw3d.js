@@ -122,7 +122,7 @@ window.THREE_LIB.then(T => {
   const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BLACK = new T.MeshBasicMaterial({ color: 0 });
   const glowPic = document.createElement('canvas'); glowPic.width = glowPic.height = 128; { const x = glowPic.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [0.16, 0.62], [0.3, 0.25], [0.55, 0.07], [1, 0]].forEach(([o, a]) => g.addColorStop(o, 'rgba(255,255,255,' + a + ')')); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
   const glowTex = new T.CanvasTexture(glowPic), uLp = { value: [0, 1, 2].map(() => new T.Vector3()) }, uLc = { value: [0, 1, 2].map(() => new T.Vector3()) }, uN = { value: cube.texture }, uDark = { value: 0 };
-  const vec = c => new T.Vector3(...c), TRAIL = 110, looks = new Map();
+  const vec = c => new T.Vector3(...c), TRAIL = 110, looks = new Map(); let shown = null;
   const shader = (fragmentShader, uniforms, more = {}, vertexShader = BALL_V) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...more });
   const sprite = () => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, ...add2 })); scene.add(s); return s; };
   function dress(b) {
@@ -200,6 +200,7 @@ window.THREE_LIB.then(T => {
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(s.m), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
     uDark.value = suns.length ? 0 : 0.35;
+    if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
     for (const b of w.bodies) {

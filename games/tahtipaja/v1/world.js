@@ -130,7 +130,7 @@ function crash(w, { a, b, back }) {
     const dirs = share.map((s, i) => { const y = 1 - (i + 0.5) * 2 / 7, t = i * 2.4 + a.seed * 6, q = Math.sqrt(1 - y * y), d = { x: Math.cos(t) * q, y: y * 0.5, z: Math.sin(t) * q }; for (const k in mean) mean[k] += d[k] * s; return d; });
     drop(a); drop(b); burst(w, { ...mix, r: a.r }, 150, speed * 0.45, 3);
     share.forEach((s, i) => {
-      const o = makeBody(w, 'kivi', { m: M * s, T: 1500, water: (a.water * a.m + b.water * b.m) / M * 0.5, touched: true, fresh: true });
+      const o = makeBody(w, 'kivi', { m: M * s, T: 1500, water: (a.water * a.m + b.water * b.m) / M * 0.5, touched: a.touched || b.touched, fresh: true });
       for (const k of ['x', 'y', 'z']) { o[k] = mix[k] + (dirs[i][k] - mean[k]) * far; o['v' + k] = mix['v' + k] + (dirs[i][k] - mean[k]) * (speed * 0.3 + flee * 0.5); }
       if (o.m < PLANET) o.name = 'Sirpale ' + o.id;
       w.bodies.push(o);
@@ -141,7 +141,7 @@ function crash(w, { a, b, back }) {
   const small = a.kind === 'rock' || a.kind === 'comet';
   const wet = b.kind === 'comet' && a.kind === 'rock' ? a.water + 0.25 : (a.water * a.m + b.water * b.m) / M;
   a.m = M; if (small && b.kind === 'gas') a.kind = 'gas'; else if (a.kind === 'comet' && b.kind === 'rock') a.kind = 'rock';
-  a.water = a.kind === 'rock' || a.kind === 'comet' ? clamp(wet, 0, 1) : 0; a.touched = a.touched || b.touched; a.made = a.made || b.made;
+  a.water = a.kind === 'rock' || a.kind === 'comet' ? clamp(wet, 0, 1) : 0; a.touched = a.touched || b.touched;
   a.r = radius(a.kind, M);
   const out = { x: a.x + at.x / len * a.r, y: a.y + at.y / len * a.r, z: a.z + at.z / len * a.r };
   if (a.kind === 'rock' || a.kind === 'gas') {

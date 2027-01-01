@@ -68,6 +68,21 @@ def tap(page, x, y):
 
 
 # ---- Undo ----
+def test_undo_and_a_new_world_start_the_trails_afresh(page):
+    hold(page)
+    page.evaluate("""() => THREE_LIB.then(T => { const add = T.Object3D.prototype.add; T.Object3D.prototype.add = function (...o) { if (this.isScene) window.scene72 = this; return add.apply(this, o); }; begin('aurinko'); frames72(1); })""")
+    # the longest piece of any trail, against its distance from the middle
+    jump = """() => { let top = 0, n = 0; scene72.traverse(o => { const p = o.isLine && o.visible && o.geometry.attributes.position; if (!p || p.count !== 111) return; n++; for (let i = 1; i < p.count; i++) top = Math.max(top, Math.hypot(p.getX(i) - p.getX(i - 1), p.getY(i) - p.getY(i - 1), p.getZ(i) - p.getZ(i - 1)) / Math.hypot(p.getX(i), p.getY(i), p.getZ(i))); }); return [n > 8, top]; }"""
+    page.evaluate("remember(); frames72(5)")
+    ok, top = page.evaluate(jump)
+    assert ok and 0.02 < top < 0.2
+    for deed in ["document.getElementById('kumoa').click()", "begin('synty')"]:
+        page.evaluate(f"{deed}; frames72(0.1)")
+        ok, top = page.evaluate(jump)
+        assert ok and top < 0.2, deed
+        page.evaluate("frames72(3)")
+
+
 DRAG = """() => { pick(4); look.turn = null; frames72(1); const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z), f = (t, x) => document.getElementById('c').dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: x, clientY: p[1], bubbles: true }));
   f('pointerdown', p[0]); f('pointermove', p[0] + 20); f('pointermove', p[0] + 50); return [!!held, undo.length]; }"""
 
@@ -301,6 +316,24 @@ def test_a8_too_heavy_bodies_become_the_next_kind(page):
     assert got[1] == ["ignite", "collapse"] and "sytytys" in got[2]
 
 
+def test_a8_the_slider_lights_a_gas_giant_without_a_jump(page):
+    page.evaluate("setSpeed(0); pick(world.bodies.find(b => b.name === 'Jupiter').id); window.seen72 = []; document.getElementById('kokoa').addEventListener('input', () => { const b = byId(world, picked); seen72.push([b.m, b.kind]); })")
+    r = page.locator("#kokoa").bounding_box()
+    y, x = r["y"] + r["height"] / 2, r["x"] + r["width"] * 0.7
+    page.mouse.move(x, y)
+    page.mouse.down()
+    while x < r["x"] + r["width"]:
+        x += 1
+        page.mouse.move(x, y)
+    page.mouse.up()
+    seen = page.evaluate("seen72")
+    assert {k for _, k in seen} == {"gas", "star"} and seen[-1][0] <= 401
+    assert all(b[0] < a[0] * 1.2 for a, b in zip(seen, seen[1:]))
+    # the next drag has the star's own range, and the thumb shows it
+    assert page.evaluate("card(), +document.getElementById('kokoa').value === toSlide(byId(world, picked).m, [160, 12000])")
+    assert page.evaluate("undo.length") == 1
+
+
 # ---- A9 ----
 def test_a9_time_stops_slows_and_speeds_up(page):
     hold(page)
@@ -361,6 +394,23 @@ def test_a10_an_untouched_world_does_no_task(page):
 def test_a10_building_something_else_in_a_growing_world_is_no_crash_of_ones_own(page):
     got = rules(page, "const w = startScene('synty'); add(w, 'kuu', 0.01, 300, 0, 0, null); go(w, 2 * YEAR); return [w.fx.some(f => f.what === 'hit'), doneNow(w, []).map(t => t.id)];")
     assert got[0] and "kolari" not in got[1]
+
+
+def test_a10_a_growing_world_dries_and_breaks_unaided_without_doing_a_task(page):
+    for seed in range(4):
+        got = rules(page, f"let s = {seed} + 5; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; const w = startScene('synty'), out = new Set(); let dry = 0; add(w, 'kuu', 0.01, 300, 0, 0, null);"
+                    " for (let i = 0; i < 150; i++) { go(w, 0.2); dry += w.fx.filter(f => f.what === 'dry').length; doneNow(w, []).forEach(t => out.add(t.id)); w.fx = []; } return [dry, [...out]];")
+        assert got[0] > 0 and not {"kuiva", "kolari"} & set(got[1]), got
+
+
+@pytest.mark.parametrize("world,never", [
+    ("const w = startScene('aurinko'), m = named(w, 'Maa'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: -12, z: 0 }); go(w, 3 * YEAR);", {"kierto", "elo"}),
+    ("const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: -12, z: 0 }); go(w, 3 * YEAR);", {"kierto", "elo"}),
+    ("const w = startScene('kaksoset'), s = w.bodies[0]; add(w, 'kuu', 0.01, s.x + 9, s.y, s.z, { x: -40, z: 0 }); go(w, 2 * YEAR);", {"kaksoset"}),
+])
+def test_a10_what_is_hit_does_not_become_the_players_own(page, world, never):
+    got = rules(page, world + "return [w.fx.some(f => (f.what === 'hit' || f.what === 'swallow') && f.b.made), doneNow(w, []).map(t => t.id)];")
+    assert got[0] and not never & set(got[1]), got
 
 
 def test_a10_a_done_task_is_told_and_saved(page):
