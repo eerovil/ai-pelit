@@ -274,8 +274,9 @@ function frame(now) {
   if (!sized) { sized = true; onResize(); }
   tickFrame(dt);
 }
+let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner's wish), still when it stands
 function tickFrame(dt) {
-  clock += dt; tickNews(dt); if (G3D.lost()) { overlay(); return; }
+  clock += dt; drift += dt * (speed === REALTIME ? 0.1 : Math.min(1, speed * 4)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
   if (map) { mapFrame(dt); return; }
   const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 4 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again

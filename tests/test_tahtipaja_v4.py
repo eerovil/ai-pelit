@@ -944,6 +944,13 @@ def test_d2_in_real_time_a_year_takes_a_year(page):
     assert page.evaluate("() => { resize(world, byId(world, 1), 8000); advance(1 / 60); return document.getElementById('viesti').textContent; }") == "Aurinko räjähti supernovana!"
 
 
+def test_d2_the_clouds_follow_the_speed(page):
+    """The owner: in real time they moved too fast."""
+    hold(page)
+    got = page.evaluate("() => [0, ...SPEEDS].map(s => { setSpeed(s); const was = drift; frames72(1); return drift - was; })")
+    assert got == pytest.approx([0, 0.1, 0.25, 1, 1, 1, 1, 1])
+
+
 def test_d2_real_time_stays_on_the_ground_and_back(page):
     hold(page)
     page.evaluate("setSpeed(SPEEDS[0]); pick(4)")

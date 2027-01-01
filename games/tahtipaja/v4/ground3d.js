@@ -28,11 +28,11 @@ const THING_F = LIGHT + `uniform vec3 uA, uB, uSky, uHaze; uniform float uKind, 
   if (uKind > 1.5 && n.y < 0.5) { vec2 c = vec2((vL.x + vL.z + 1.0) * 4.0, (vL.y + 0.5) * vS.y / 5.0), i = floor(c), f = fract(c); glow = vec3(1.5, 1.0, 0.45) * step(0.42, fract(sin(dot(i + vS.x, vec2(12.9, 78.2))) * 437.5)) * step(0.2, f.x) * step(f.x, 0.8) * step(0.25, f.y) * step(f.y, 0.75) * (1.0 - uDay); }
   gl_FragColor = vec4(mix(lit(n, uSky) * col + glow, uHaze, (1.0 - exp(-length(vP) / 1500.0)) * uAir * 0.9), 1.0);` + END;
 const DOME_V = 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
-const DOME_F = `uniform samplerCube uN; uniform vec3 uSd[3], uLc[3], uTint; uniform float uAir, uWet, uTime, uT; varying vec3 vL; void main() {
+const DOME_F = `uniform samplerCube uN; uniform vec3 uSd[3], uLc[3], uTint; uniform float uAir, uWet, uDrift, uT; varying vec3 vL; void main() {
   vec3 d = normalize(vL), col = vec3(0.0); float up = max(d.y, 0.0), day = 0.0;
   for (int i = 0; i < 3; i++) { float h = uSd[i].y, l = smoothstep(-0.16, 0.25, h), a = max(dot(d, uSd[i]), 0.0); day += l * uLc[i].g;
     col += uLc[i] * (mix(vec3(0.42, 0.6, 0.85), vec3(0.05, 0.16, 0.5), sqrt(up)) * l * uTint + vec3(1.1, 0.36, 0.08) * exp(-abs(h) * 7.0) * exp(-up * 5.0) * (0.12 + pow(a, 5.0)) + vec3(1.0, 0.85, 0.6) * pow(a, 60.0) * 0.35 * smoothstep(-0.1, 0.05, h)); }
-  float c = smoothstep(0.5, 0.95, textureCube(uN, normalize(vec3(d.x + uTime * 0.01, d.y * 2.0 + 0.25, d.z))).b) * uWet * smoothstep(0.02, 0.2, d.y);
+  float c = smoothstep(0.5, 0.95, textureCube(uN, normalize(vec3(d.x + uDrift * 0.01, d.y * 2.0 + 0.25, d.z))).b) * uWet * smoothstep(0.02, 0.2, d.y);
   gl_FragColor = vec4((mix(col, vec3(0.75, 0.78, 0.82) * day + col * 0.3, c * 0.75) + vec3(0.5, 0.1, 0.02) * smoothstep(500.0, 1200.0, uT) * exp(-up * 4.0)) * uAir, 1.0);` + END;
 
 // Made once, by draw3d.js: T three.js, S what its shaders share. Returns draw(rd, w, b, land, body's turn), which also sets
@@ -44,7 +44,7 @@ function makeGround(T, S) {
   for (let i = 0; i < P * P; i++) { const x = i % P / P, y = Math.floor(i / P) / P; px[i * 4 + 1] = 255 * [0.5, 0.3, 0.2].reduce((s, a, k) => s + a * soft(grid[k], 8 << k, x * (8 << k), y * (8 << k)), 0); px[i * 4 + 2] = 255 * R0(); px[i * 4 + 3] = 255; }
   const grain = new T.DataTexture(px, P, P); grain.wrapS = grain.wrapT = T.RepeatWrapping; grain.magFilter = T.LinearFilter; grain.minFilter = T.LinearMipmapLinearFilter; grain.generateMipmaps = true; grain.anisotropy = 4; grain.needsUpdate = true;
   const num = v => ({ value: v }), col = () => ({ value: new T.Vector3() });
-  const U = { uN: S.uN, uLc: S.uLc, uDark: S.uDark, uSd: { value: [0, 1, 2].map(() => new T.Vector3()) }, uG: { value: grain }, uA: col(), uB: col(), uSky: col(), uHaze: col(), uTint: col(), uSea: num(0), uT: num(0), uWet: num(0), uGreen: num(0), uAir: num(0), uTime: num(0), uDay: num(0) };
+  const U = { uN: S.uN, uLc: S.uLc, uDark: S.uDark, uSd: { value: [0, 1, 2].map(() => new T.Vector3()) }, uG: { value: grain }, uA: col(), uB: col(), uSky: col(), uHaze: col(), uTint: col(), uSea: num(0), uT: num(0), uWet: num(0), uGreen: num(0), uAir: num(0), uTime: num(0), uDrift: num(0), uDay: num(0) };
   const paint = (vertexShader, fragmentShader, more) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: U, ...more });
   const dome = new T.Mesh(new T.SphereGeometry(7500, 32, 24), paint(DOME_V, DOME_F, { side: T.BackSide, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); scene.add(dome);
   // The soil: rings that widen with the distance. Things stand on it; each kind is one mesh.
@@ -91,7 +91,7 @@ function makeGround(T, S) {
       const air = b.air || clamp(b.water * 3, 0, 1) * clamp((b.T + 120) / 80, 0.3, 1), [a, c] = shades(b); q.copy(Q).invert(); let day = 0, red = 0;
       S.uLp.value.forEach((p, i) => { const d = U.uSd.value[i].copy(p).sub(S.cam.position).normalize().applyQuaternion(q), k = clamp((d.y + 0.16) / 0.41, 0, 1), g = S.uLc.value[i].y; day += k * g; red += Math.exp(-Math.abs(d.y) * 7) * g; });
       U.uA.value.set(...a); U.uB.value.set(...c); U.uTint.value.set(...(b.air ? [1.5, 0.9, 0.3] : [1, 1, 1])); U.uSky.value.set(0.32, 0.5, 0.8).multiply(U.uTint.value).multiplyScalar(day * air); U.uHaze.value.set(0.42 * day + 0.16 * red, 0.58 * day + 0.06 * red, 0.8 * day).multiply(U.uTint.value).multiplyScalar(air);
-      U.uWet.value = clamp(b.water * 5, 0, 1); U.uSea.value = b.water > 0.015 ? SHORE - 13 * (1 - clamp(b.water / 0.4, 0, 1)) : -99; U.uT.value = b.T; U.uAir.value = air; U.uTime.value = clock; U.uDay.value = clamp(day * 3, 0, 1);
+      U.uWet.value = clamp(b.water * 5, 0, 1); U.uSea.value = b.water > 0.015 ? SHORE - 13 * (1 - clamp(b.water / 0.4, 0, 1)) : -99; U.uT.value = b.T; U.uAir.value = air; U.uTime.value = clock; U.uDrift.value = drift; U.uDay.value = clamp(day * 3, 0, 1);
       U.uGreen.value = clamp((b.life - GREEN) / 8, 0, 1); trees.visible = b.life >= GREEN; trees.count = Math.ceil(260 * U.uGreen.value); houses.visible = b.life >= CITY - 2; U.uDay.value = b.life >= CITY ? U.uDay.value : 1;
       return 1 - clamp(day * air * 1.6, 0, 1);
     },
