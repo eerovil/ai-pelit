@@ -277,6 +277,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - Use the shared three.js and [agents/3d-games.md](agents/3d-games.md). Keep the game's rules in plain
   numbers and draw them with three.js, so tests can drive the game without WebGL.
 - A slow phone runs short of pixels, not shapes: step down the pixel ratio, then the shadows.
+- **Planets that pull on each other need a check run, not real figures** (Tähtipaja v1, #1143). Shrunken
+  distances bring bodies too close: run a start scene for 200 years in Node before drawing it. A moon stayed
+  within about 0.4 of its planet's Hill radius, and a second one only when both were light.
+- Noise worked out for each pixel is dear on a phone: bake it once into a cube texture and bake it
+  again on `webglcontextrestored`, which empties it (Tähtipaja v1).
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
 ## Build it so it can be tested

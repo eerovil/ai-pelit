@@ -154,7 +154,8 @@ Headless tests and this host's GPU keep 60 frames a second where a mid-range pho
 
 `adb devices` lists what is plugged in. The figures in these docs marked Redmi Note 5 (`49c5e473`)
 come from the earlier test phone, which was not connected on 2026-12-24: do not compare a Huawei
-figure with them. On the same phone, run the same scene in both versions. Pass the URLs in
+figure with them. Measure from a plain `python3 -m http.server`: the prototype server's own
+screen recorder took Tähtipaja v1 from 59 to 16 frames a second on this phone. On the same phone, run the same scene in both versions. Pass the URLs in
 one command in old, new, new, old order to try both orders without queuing twice.
 The exit code is 0 only when every URL was measured.
 
