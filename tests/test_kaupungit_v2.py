@@ -253,7 +253,8 @@ def test_every_country_can_be_hit_and_every_name_fits(site, context, size):
         assert page.evaluate("""() => { const k = $('kartta').getBoundingClientRect(), box = e => e.getBoundingClientRect();
           const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
           const laput = [...document.querySelectorAll('.lappu rect')].map(box), pisteet = [...document.querySelectorAll('#merkit circle')].map(box);
-          return [laput.length, laput.filter((a, i) => a.left < k.left || a.top < k.top || a.right > k.right || a.bottom > k.bottom
+          const chip = { left: 0, top: 0, right: 70, bottom: 34 };
+          return [laput.length, laput.filter((a, i) => hit(a, chip) || a.left < k.left || a.top < k.top || a.right > k.right || a.bottom > k.bottom
             || laput.some((b, j) => j > i && hit(a, b)) || pisteet.some(b => hit(a, b))).length]; }""") == [page.evaluate("pisteet().length"), 0], where
     assert not page.errors
 
@@ -303,6 +304,14 @@ def test_the_map_glides_also_when_the_tray_changes_its_height(site, context):
       while (liike) { nahty.add(mitat.s); await new Promise(requestAnimationFrame); }
       return [korkeus() !== ennen, nahty.size, Math.abs(mitat.s - sovitus().s) < 1e-9]; }""")
     assert steps[0] and steps[1] > 3 and steps[2], steps
+
+
+def test_a_tap_on_a_name_never_places_it_while_the_map_glides(site, context):
+    page = open_game(site, context)
+    page.evaluate("harjoittele('suomi', 0)")
+    assert page.evaluate("""() => { koe('suomi'); const r = $('kartta').getBoundingClientRect();
+      mitat = { ...mitat, oy: mitat.oy + 60 };   // as in the middle of a glide: Helsinki is under the names
+      const [x, y] = ruudulla('Helsinki'); return [r.top + y > r.bottom, lahin(r.left + x, r.top + y)]; }""") == [True, None]
 
 
 def test_the_test_of_a_continent_goes_area_by_area(site, context):

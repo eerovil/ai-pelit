@@ -199,8 +199,9 @@ function riveina(teksti) {
 }
 // Each country's name and flag as near to its place as they fit without covering another name or a dot.
 function maidenMerkit(maat) {
-  const { width, height } = $('kartta').getBoundingClientRect();
+  const { width, height, left, top } = $('kartta').getBoundingClientRect();
   const varatut = maat.filter(m => onPiste(m.c)).map(m => { const [x, y] = ruudulla(m.c); return [x - 8, y - 8, x + 8, y + 8]; });
+  varatut.push([-left, -top, 76 - left, 38 - top]);   // the ‹ Pelit chip
   const osuu = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   kyna.font = '700 13px system-ui, sans-serif';
   let viivat = '', laput = '';
@@ -327,6 +328,7 @@ function kartanValikko() {
 // The place meant by a finger: a dot near it, the country under it, or one just beside it.
 function lahin(x, y) {
   const r = $('kartta').getBoundingClientRect(), mukana = pisteet();
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;   // over the names: a dot may glide under them
   let paras = null, matka = suomi() ? 48 : 28;
   for (const c of mukana.filter(onPiste)) {
     const [px, py] = ruudulla(c), d = Math.hypot(r.left + px - x, r.top + py - y);
