@@ -243,6 +243,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Names on a small map need sides of their own.** Kaupungit kartalle v1 (#1137): each city says which side its name
   stands on, so none covers another city's dot sideways on a phone; test every pair of names and dots at every size.
   Its `kartta.js` is a ready map of Finland with lakes, rivers and neighbours (Natural Earth, public domain), 1 unit = 1 km.
+  v2 has every country by continent, with Finnish names and flags, drawn by `scripts/make_maat.py`. A third of the
+  countries are smaller than a fingertip on a continent's map, so it shows one area at a time. Take Natural Earth's
+  `_swe` file: the plain one draws Crimea in Russia. A wide continent in an equal-area projection leans at its edges
+  (Turkey by 35 degrees): use Mercator there. Place the big countries' names first, and let the small ones make way.
 - **Tell players apart.** The player's own character must stand out from the computer's
   (Kaahari: the yellow driver was too like the player's own kart).
 - **One message at a time.** Before adding an on-screen message, check which others fire at the same
