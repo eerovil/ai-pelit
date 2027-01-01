@@ -76,7 +76,7 @@ function makeGround(T, S) {
     dive(cam, b, land, turn, look, t) {
       spotOf(land, turn); const e = t * t * (2 - t), high = Math.max(look.dist - b.r, b.r * 0.2), d = b.r + high * (b.r * 0.12 / high) ** e;
       cam.quaternion.slerp(q.setFromEuler(E.set(-Math.PI / 2, land.yaw, 0, 'YXZ')).premultiply(Q), e); cam.position.set(look.x, look.y, look.z).addScaledVector(v.set(0, 0, 1).applyQuaternion(cam.quaternion), d);
-      cam.fov += (land.fov - cam.fov) * e; cam.near = clamp((d - b.r) * 0.3, 0.001, 6); cam.setViewOffset(W, H, (look.side || 0) * (1 - e), (look.up || 0) * (1 - e), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      cam.fov += (land.fov - cam.fov) * e; cam.near = clamp((d - b.r) * 0.3, 1e-5, 6); cam.setViewOffset(W, H, (look.side || 0) * (1 - e), (look.up || 0) * (1 - e), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     },
     // Where the eye stands and looks, for the camera of the sky.
     stand(cam, b, land, turn, aspect) {

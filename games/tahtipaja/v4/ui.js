@@ -88,7 +88,7 @@ function card(fresh) {
 // ---- Adding ----
 function openTool() {
   const b = byId(world, picked); anchor = b && !massive(b) ? b.id : 0; pick(0); card(); $('lisays').hidden = false; chooser(true);
-  const p = anchor && ruler(world, b); if (p) { const room = Math.min(gap(b, p) * Math.cbrt(b.m / (3 * p.m)) * 0.5, b.r * 10); look.to = Math.max(look.to, room / (W > H ? 0.3 : 0.25)); }   // a moon's farthest orbit fits in
+  const p = anchor && ruler(world, b); if (p) { const room = Math.min(gap(b, p) * Math.cbrt(b.m / (3 * p.m)) * 0.5, plump(b) * 10); look.to = Math.max(look.to, room / (W > H ? 0.3 : 0.25)); }   // a moon's farthest orbit fits in
 }
 function closeTool() { if (byId(world, anchor)) pick(anchor); else shutTool(); }
 function shutTool() { anchor = 0; tool = null; aim = null; G3D.ahead?.(world, null); $('lisays').hidden = true; }
@@ -215,10 +215,10 @@ const LIVES = { life: 'maa alkoi vihertää', city: 'kaupunkien valot syttyivät
 function events() {
   for (const t of doneNow(world, done)) { done.push(t.id); store('tehtavat', JSON.stringify(done)); stars(); tell('⭐ ' + t.text, true); sfx('onnistui', 0.3); }
   for (const f of world.fx) {
-    const s = f.size || 1, loud = clamp(0.12 + s * 0.12, 0.1, 0.4);
-    if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - s * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); }
+    const s = f.size || SMALL, heavy = s / SMALL, loud = clamp(0.12 + heavy * 0.12, 0.1, 0.4);
+    if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - heavy * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); }
     if (f.what === 'shatter') { G3D.flash(f.x, f.y, f.z, s * 2.6, [1, 0.75, 0.45], 1.3); sfx('rajahdys', 0.3, 0.8); tell(f.a.name + ' ja ' + f.b.name + ' hajosivat'); }
-    if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3 + 0.5, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
+    if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
     if (f.what === 'ignite') { G3D.flash(f.x, f.y, f.z, s * 3, [1, 0.5, 0.2], 1.6); sfx('nousu', 0.25, 0.7); tell(f.a.name + ' syttyi tähdeksi!'); }
     if (f.what === 'nova') { G3D.flash(f.x, f.y, f.z, 60, [0.9, 0.95, 1], 4); sfx('rajahdys', 0.4, 0.45); tell(f.a.name + ' räjähti supernovana!'); if (followee() === f.a) look.to = Math.max(look.to, world.view); }
     if (f.what === 'gone' && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ' tuhoutui');

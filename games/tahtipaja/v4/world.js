@@ -10,7 +10,10 @@ const SIZE = { rock: 0.3, comet: 0.45, gas: 0.72, star: 0.317, neutron: 0.06, ho
 const massive = b => b.kind === 'star' || b.kind === 'neutron' || b.kind === 'hole';
 // Years of life: when the land starts to turn green, when the cities light up, and the most that is counted.
 const GREEN = 2, CITY = 12, OLD = 30;
-const radius = (kind, m) => SIZE[kind] * (kind === 'rock' ? m ** 0.28 : Math.cbrt(m));   // a small moon is drawn a little large, to be seen
+// The bodies are this much smaller than SIZE tells (the owner: they looked too large): at a tenth Jupiter's four great moons
+// fit round it at their true distances, counted in Jupiters. plump: the size without it, for how far things reach.
+let SMALL = 0.1; const plump = b => b.r / SMALL;
+const radius = (kind, m) => SMALL * SIZE[kind] * (kind === 'rock' ? m ** 0.28 : Math.cbrt(m));   // a small moon is drawn a little large, to be seen
 // What the player can add: mass from min to max, m to start with. warm: degrees the air adds.
 const TYPES = {
   kuu: { name: 'Kuu', icon: '🌑', kind: 'rock', min: 0.002, max: 0.24, m: 0.006, warm: -20 },
@@ -72,7 +75,7 @@ function launch(w, b, vx, vz, o = round(w, b)) {
   for (const q of o.c.all) { q.vx -= vx * theirs; q.vz -= vz * theirs; }
 }
 function orbit(w, b) { const o = round(w, b); if (o) launch(w, b, o.x * o.v, o.z * o.v, o); else launch(w, b, 0, 0, null); }
-const moonsOf = (w, b) => massive(b) ? [] : w.bodies.filter(o => o.parent === b.id && o.m < b.m * 0.5 && gap(o, b) < b.r * 12);
+const moonsOf = (w, b) => massive(b) ? [] : w.bodies.filter(o => o.parent === b.id && o.m < b.m * 0.5 && gap(o, b) < plump(b) * 12);
 
 // ---- Heat ----
 // like: the mass a star looks and shines as, when its system's distances are stretched so that the planets hold; lum: how
@@ -115,11 +118,13 @@ function burst(w, b, n, speed, life, size = b.r) {
 }
 
 // ---- Crashes ----
+// Young planets are wide clouds still: where planets are born they meet from as far as when bodies were drawn large.
+const reachOf = w => w.scene === 'synty' ? 1 / SMALL : 1;
 // Which pair met first during the last h. A body just made by a crash has no past to look back on.
 function firstHit(w, h) {
-  let best = null, B = w.bodies;
+  let best = null; const B = w.bodies, wide = 0.92 * reachOf(w);
   for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
-    const a = B[i], b = B[j], R = (a.r + b.r) * 0.92, x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, u = b.vx - a.vx, v = b.vy - a.vy, s = b.vz - a.vz, q = u * u + v * v + s * s;
+    const a = B[i], b = B[j], R = (a.r + b.r) * wide, x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, u = b.vx - a.vx, v = b.vy - a.vy, s = b.vz - a.vz, q = u * u + v * v + s * s;
     const far = R + Math.sqrt(q) * h; if (x * x + y * y + z * z > far * far) continue;
     const back = a.fresh || b.fresh || !q ? 0 : clamp((x * u + y * v + z * s) / q, 0, h);   // how long ago they were nearest
     if (Math.hypot(x - u * back, y - v * back, z - s * back) < R && (!best || back > best.back)) best = { a, b, back };
@@ -130,7 +135,7 @@ function crash(w, { a, b, back }) {
   if (b.m > a.m || b.m === a.m && b.id < a.id) [a, b] = [b, a];
   const M = a.m + b.m, was = { a: { ...a }, b: { ...b } }, at = {}, mix = {};
   for (const [k, v] of [['x', 'vx'], ['y', 'vy'], ['z', 'vz']]) { at[k] = (b[k] - b[v] * back) - (a[k] - a[v] * back); mix[k] = (a[k] * a.m + b[k] * b.m) / M; mix[v] = (a[v] * a.m + b[v] * b.m) / M; }
-  const len = Math.hypot(at.x, at.y, at.z) || 1, speed = Math.hypot(a.vx - b.vx, a.vy - b.vy, a.vz - b.vz), flee = Math.sqrt(2 * G * M / (a.r + b.r));
+  const len = Math.hypot(at.x, at.y, at.z) || 1, speed = Math.hypot(a.vx - b.vx, a.vy - b.vy, a.vz - b.vz), flee = Math.sqrt(2 * G * M / (plump(a) + plump(b)));
   const drop = o => w.bodies.splice(w.bodies.indexOf(o), 1), solid = a.kind === 'rock' && b.kind === 'rock';
   if (solid && !(a.shard && b.shard && a.m < PLANET) && b.m > a.m * 0.2 && speed > flee * 2 && w.bodies.length + 5 <= MAX) {   // both go to pieces, but two splinters only stick: else debris would grind itself for ever
     const share = [0.26, 0.2, 0.16, 0.13, 0.11, 0.08, 0.06], far = (a.r + b.r) * 1.5, mean = { x: 0, y: 0, z: 0 };
@@ -155,7 +160,7 @@ function crash(w, { a, b, back }) {
     a.T = Math.min(2200, a.T + 45 * b.m * speed * speed / M);
     a.pits.unshift({ ...toLocal(w, a, at.x / len, at.y / len, at.z / len), s: clamp(1.05 * was.b.r / a.r, 0.08, 0.7), h: 1 }); a.pits.length = Math.min(6, a.pits.length);
     burst(w, { ...a, ...out }, Math.round(clamp(260 * was.b.r / a.r, 14, 150)), flee * 0.8, 2.4, was.b.r);
-  } else if (b.kind === 'star' || a.kind !== 'star' && was.b.r > 0.2) burst(w, { ...a, ...out }, 130, Math.min(flee * 0.5, 60), 2.5, was.b.r);
+  } else if (b.kind === 'star' || a.kind !== 'star' && plump(was.b) > 0.2) burst(w, { ...a, ...out }, 130, Math.min(flee * 0.5, 60), 2.5, was.b.r);
   w.fx.push({ what: massive(a) ? 'swallow' : 'hit', ...was, ...out, size: was.b.r, now: a });
   change(w, a);
 }
@@ -211,8 +216,8 @@ function scorch(w, b, q, d) {
 // Sets every body's acceleration. Returns how tight the closest pair is, for the length of the step, and whether
 // any pair is within `reach` of touching. Plain number arrays: on a phone this is most of the work.
 function pull(w, reach = 0) {
-  const B = w.bodies, n = B.length; let tight = Infinity, near = false;
-  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = b.m; SIZES[i] = b.r + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
+  const B = w.bodies, n = B.length, wide = reachOf(w); let tight = Infinity, near = false;
+  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = b.m; SIZES[i] = b.r * wide + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
   for (let i = 0; i < n; i++) {
     const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
     for (let j = i + 1; j < n; j++) {
@@ -281,7 +286,7 @@ function settle(w, b, moons) { const v = [b.vx, b.vy, b.vz]; w.bodies = w.bodies
 // The first two places last when both are taken (tried for 8 years round the Earth, Jupiter and Saturn); the third is for a crowd.
 // A tap on a body means "a moon for this one": a free spot near it, well inside its own pull.
 function moonSpot(w, b) {
-  const p = ruler(w, b), hill = p ? gap(b, p) * Math.cbrt(b.m / (3 * p.m)) : b.r * 12, R = [0.34, 0.2, 0.43].map(k => clamp(hill * k, b.r * 1.4, b.r * 9));
+  const p = ruler(w, b), hill = p ? gap(b, p) * Math.cbrt(b.m / (3 * p.m)) : plump(b) * 12, R = [0.34, 0.2, 0.43].map(k => clamp(hill * k, b.r * 1.4, plump(b) * 9));
   const free = d => Math.min(9, ...w.bodies.filter(o => o !== b && gap(o, b) < hill).map(o => Math.abs(gap(o, b) - d) / d)), d = R.reduce((a, c) => free(c) > free(a) ? c : a), a = w.t * 7 + b.seed * 9;
   return { x: b.x + Math.cos(a) * d, y: b.y, z: b.z + Math.sin(a) * d };
 }
@@ -296,6 +301,7 @@ function unpack(text) {
     const s = JSON.parse(text), w = newWorld(s.scene), num = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'm', 'r', 'T', 'water', 'warm', 'seed', 'hue', 'spin', 'tilt', 'id'];
     if (!SCENES[s.scene] || !isFinite(s.t) || !(s.next > 0) || s.bodies.length > MAX || s.bodies.some(b => !(b.kind in SIZE) || !(b.m > 0) || !Array.isArray(b.pits) || num.some(k => !Number.isFinite(b[k])))) return null;
     Object.assign(w, { view: s.view > 0 ? +s.view : w.view, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies, blasts: (Array.isArray(s.blasts) ? s.blasts : []).filter(q => q && ['x', 'y', 'z', 't', 'm'].every(k => Number.isFinite(q[k]))) });
+    for (const b of w.bodies) b.r = girth(b);   // saved when bodies were larger
     for (const b of w.bodies) if (!Number.isFinite(b.life)) b.life = b.home && b.water > 0.1 && b.T > 0 && b.T < 60 ? OLD : 0;   // saved before there was life
     for (let i = 0; i + 5 < s.stars.length; i += 6) puff(w, ...s.stars.slice(i, i + 6), Infinity, 0);
     return w;
@@ -314,7 +320,7 @@ const SCENES = {
     at(w, 'kivi', 56, 5.6, { m: 0.5, name: 'Mars', warm: -26, hue: 0.03, tilt: 0.44, seed: 0.62 });
     const jup = at(w, 'kaasu', 92, 1.2, { m: 4, name: 'Jupiter', hue: 0.05, tilt: 0.05 }), sat = at(w, 'kaasu', 145, 3.3, { m: 2.5, name: 'Saturnus', hue: 0.2, ring: 1, tilt: 0.46 });
     at(w, 'kaasu', 200, 5.1, { m: 1.3, name: 'Uranus', hue: 0.55, tilt: 1.6 }); at(w, 'kaasu', 258, 0.1, { m: 1.4, name: 'Neptunus', hue: 0.7, tilt: 0.49 });
-    moon(w, maa, 0.95, 1, { name: 'Kuu' }); moon(w, jup, 2.8, 5, { name: 'Ganymedes', m: 0.01 }); moon(w, sat, 3.7, 0, { name: 'Titan', m: 0.01, hue: 0.1 });
+    moon(w, maa, 0.95, 1, { name: 'Kuu' }); for (const [name, a, turn, m, hue] of [['Io', 0.56, 1, 0.003, 0.15], ['Europa', 0.89, 3, 0.002, 0.6], ['Ganymedes', 1.43, 5, 0.005, 0.1], ['Kallisto', 2.5, 0, 0.004, 0.05]]) moon(w, jup, a, turn, { name, m, hue }); moon(w, sat, 3.7, 0, { name: 'Titan', m: 0.01, hue: 0.1 });
   } },
   kaksoset: { name: 'Kaksoistähti', icon: '🌗', view: 150, make(w) {
     w.bodies.push(makeBody(w, 'tahti', { m: 1500 })); at(w, 'tahti', 12, 0, { m: 900 });

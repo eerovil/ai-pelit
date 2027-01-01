@@ -145,7 +145,7 @@ window.THREE_LIB.then(T => {
     const uM = { value: new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromEuler(E.set(b.seed * 40, b.seed * 97, b.seed * 61))) };
     if (b.kind === 'star') {
       const u = { uN, uM, uColor: { value: vec([1, 1, 1]) }, uTime: { value: 0 } }; L.ball = part(BALL, keep(shader(STAR_F, u))); L.glow = sprite();
-      L.tick = (b, t) => { const c = starColour(seems(b)); u.uColor.value.set(...c); u.uTime.value = t * 0.05; L.glow.position.copy(root.position); L.glow.scale.setScalar(b.r * 7.5); L.glow.material.color.setRGB(c[0], c[1] * c[1], c[2] * c[2]).multiplyScalar(clamp(cam.position.distanceTo(root.position) / b.r / 30, 0.25, 0.8)); };
+      L.tick = (b, t) => { const c = starColour(seems(b)); u.uColor.value.set(...c); u.uTime.value = t * 0.05; L.glow.position.copy(root.position); L.glow.scale.setScalar(Math.max(b.r * 7.5, cam.position.distanceTo(root.position) * 0.035)); L.glow.material.color.setRGB(c[0], c[1] * c[1], c[2] * c[2]).multiplyScalar(clamp(cam.position.distanceTo(root.position) / b.r / 30, 0.25, 0.8)); };
     } else if (b.kind === 'neutron') {
       part(BALL, keep(new T.MeshBasicMaterial({ color: new T.Color(1.6, 2, 2.6) }))); L.glow = sprite(); const beams = new T.Group(); root.add(beams);
       for (const turn of [0, Math.PI]) { const m = part(BEAM, keep(shader(BEAM_F, {}, { ...add2, side: T.DoubleSide }))); m.rotation.z = turn; beams.add(m); }
@@ -189,7 +189,7 @@ window.THREE_LIB.then(T => {
 
   // ---- Flashes of crashes and new stars ----
   const flashes = [];
-  G3D.flash = (x, y, z, size, c, long = 0.9) => { const s = sprite(); s.position.set(x, y, z); flashes.push({ s, size, c, long, t: 0 }); };
+  G3D.flash = (x, y, z, size, c, long = 0.9) => { const s = sprite(); s.position.set(x, y, z); size = Math.max(size, cam.position.distanceTo(s.position) * 0.012); flashes.push({ s, size, c, long, t: 0 }); };
   function flare(dt) { for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / f.long; if (k >= 1) { scene.remove(f.s); f.s.material.dispose(); flashes.splice(i, 1); continue; } f.s.scale.setScalar(f.size * (1 + 5 * Math.sqrt(k))); f.s.material.color.setRGB(...f.c).multiplyScalar(2.6 * (1 - k) ** 2); } }
 
   // ---- The path ahead, while the player aims ----
@@ -199,11 +199,11 @@ window.THREE_LIB.then(T => {
   // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
   function place(look) {
     const c = Math.cos(look.pitch); cam.position.set(look.x + Math.sin(look.yaw) * c * look.dist, look.y + Math.sin(look.pitch) * look.dist, look.z + Math.cos(look.yaw) * c * look.dist);
-    cam.near = clamp(look.dist * 0.08, 0.15, 6); cam.fov = look.fov || (W > H ? 42 : 58); cam.aspect = W / H;   // 0.15: a moon is looked at from under half a unit
+    cam.near = clamp(look.dist * 0.08, 0.001, 6); cam.fov = look.fov || (W > H ? 42 : 58); cam.aspect = W / H;
     cam.lookAt(look.x, look.y, look.z); cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
-  G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 0.05) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
+  G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 1e-4) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
   // Where a finger meets the level y.
   G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < 3000 ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
   G3D.resize = (w, h) => { W = w; H = h; rd.setPixelRatio(pr); rd.setSize(w, h, false); dustM.uniforms.uS.value = h * pr; dotM.uniforms.uP.value = pr; };
