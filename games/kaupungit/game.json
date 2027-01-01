@@ -1,0 +1,14 @@
+{
+  "title": "Kaupungit kartalle",
+  "description": "Opi 15 kaupungin paikat Suomen kartalla: harjoittele viisi kerrallaan ja tee lopuksi koe.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-01",
+      "note": "Ensimmäinen versio: kolme harjoitusta, kaikki kaupungit sekaisin ja koe.",
+      "request": "Tee peli, jossa harjoitellaan. Nämä kaupungit sijoittamaan kartalle.",
+      "issue": "eerovil/ai-pelit#1137"
+    }
+  ]
+}
