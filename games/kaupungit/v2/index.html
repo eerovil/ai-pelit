@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Kaupungit kartalle</title>
+<title>Kartalle!</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="peli" hidden>
   <header><b id="otsikko"></b><button id="pois" aria-label="Lopeta ja palaa valikkoon">✕</button></header>
-  <div id="ruutu"><svg id="kartta"><g id="pohja"></g><g id="merkit"></g></svg></div>
-  <section id="alue"><div id="nimet"></div><p id="ohje" role="status"></p></section>
+  <svg id="kartta"><g id="pohja"></g><g id="merkit"></g></svg>
+  <section id="alue"><p id="ohje" role="status"></p><div id="nimet"></div></section>
 </main>
 <main id="valikko" hidden></main>
-<div id="haamu" hidden></div>
+<div id="haamu" class="nimi valittu" hidden></div>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="kartta.js"></script>
+<script src="maat.js"></script>
 <script src="kaupungit.js"></script>
 <script src="peli.js"></script>
 <script src="../../../back.js"></script>
