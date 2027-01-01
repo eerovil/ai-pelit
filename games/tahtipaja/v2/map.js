@@ -23,7 +23,7 @@ function mapTap(x, y) {
 function mapFrame(dt) {
   const l = map.look, ease = 1 - Math.exp(-dt * 6), f = map.fly;
   if (f) {
-    f.t += dt / 1.8; const k = clamp(f.t, 0, 1), e = k * k * (3 - 2 * k), s = CHART[map.picked]; for (const a of ['x', 'y', 'z']) l[a] = f.from[a] + (s[a] - f.from[a]) * e; l.dist = f.from.dist * (1.2 / f.from.dist) ** (k * k);
+    f.t += dt / 1.8; const k = clamp(f.t, 0, 1), e = k * k * (3 - 2 * k), s = CHART[map.picked]; for (const a of ['x', 'y', 'z']) l[a] = f.from[a] + (s[a] - f.from[a]) * e; l.dist = f.from.dist * (1.2 / f.from.dist) ** k ** 4;
     if (k === 1) { arrive(map.picked); return; }
   } else l.dist *= (map.to / l.dist) ** ease;
   const wide = W > H; l.side = wide ? $('tahtikortti').offsetWidth / 2 : 0; l.up = wide ? 0 : $('tahtikortti').offsetHeight / 2;
