@@ -110,6 +110,27 @@ def test_a3_two_thumbs_walk_and_look_at_once_and_the_view_never_moves_by_itself(
     assert looks == 1
 
 
+def test_a3_the_camera_goes_up_and_down_while_the_other_thumb_walks(page):
+    """Real touches: a phone sends no click for a second finger, so the button must answer the press."""
+    start(page)
+    cdp = page.context.new_cdp_session(page)
+    thumb = {"x": 80, "y": 560, "id": 1}
+
+    def touch(kind, *points):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": list(points)})
+
+    touch("touchStart", {**thumb, "y": 590})
+    touch("touchMove", thumb)
+    for raised in (True, False):
+        box = page.locator("#kamera").bounding_box()
+        touch("touchStart", thumb, {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2, "id": 2})
+        touch("touchEnd", {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2, "id": 2})
+        page.wait_for_timeout(50)
+        assert page.evaluate("[up, !!stick, stickInput()[1] !== 0, trip.film, mode]") == [raised, True, True, 12, "play"]
+    touch("touchEnd")
+    assert page.evaluate("stick") is None
+
+
 def test_a4_walking_scares_an_animal_and_sneaking_or_hiding_gets_closer(page):
     # How near each animal lets one come before it runs: walking, sneaking with stops when it looks up.
     near = rules(page, """const out = {}; for (const [n, p] of PLACES.entries()) for (const id of p.animals) { if (ANIMALS[id].move === 'whale') continue; out[id] = ['walk', 'sneak'].map(how => {

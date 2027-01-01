@@ -96,7 +96,8 @@ function press() {
 }
 let printT = 0;
 $('laukaisin').addEventListener('pointerdown', e => { e.preventDefault(); press(); });
-$('kamera').addEventListener('click', () => { if (mode === 'play') { sfx('naksu', 0.25); setCamera(!up); } });
+// On the press, not the click: a phone sends no click for a second finger while the first one walks.
+$('kamera').addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'play') { sfx('naksu', 0.25); setCamera(!up); } });
 $('zoomi').addEventListener('input', e => setZoom(e.target.value / 100));
 
 // ---- A trip ----

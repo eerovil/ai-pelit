@@ -67,6 +67,9 @@ first place is in [game-design.md](game-design.md); read that before you choose 
   finger. Curling v1 put the stone 74 px above the bottom for a 190 px pull, so upright only the
   weakest throws were possible; v2 places it `pull + 30` px above the edge (#293). Test it with a
   drag that stays on the screen, as a finger must: a mouse can run past the edge and hide the fault.
+- **A second finger sends no click.** In Luontokuvaaja v1 (#1138) the camera button did nothing while the other thumb
+  walked: a button used mid-play listens to `pointerdown`. `page.tap` is one finger and cannot see it; test with CDP
+  `Input.dispatchTouchEvent`, where `touchEnd` names the finger that lifts.
 - **Two thumbs, two corners.** Put the buttons a round uses most where thumbs rest: the lower
   corners in landscape, the lower edge in portrait. Leave the top-left for the "‹ Pelit" chip.
 - **Sound follows the game, not the finger.** Piano v5 plays each note when the song reaches it;
