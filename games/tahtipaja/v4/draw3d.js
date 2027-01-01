@@ -26,13 +26,14 @@ const BAKE = NOISE + `varying vec3 vL; void main() { vec3 p = normalize(vL) * 1.
   float land = fbm(p * 1.9), crack = 1.0 - abs(fbm(p * 4.0 + 5.0) - 0.5) * 7.0, cloud = fbm(p * 2.4 + 1.6 * vec3(fbm(p * 2.0), fbm(p * 2.0 + 9.0), fbm(p * 2.0 + 17.0)));
   gl_FragColor = vec4(smoothstep(0.24, 0.74, land), clamp(crack, 0.0, 1.0), smoothstep(0.28, 0.72, cloud), smoothstep(0.25, 0.75, fbm(p * 11.0))); }`;
 const TOWNS = NOISE + `varying vec3 vL; void main() { vec3 q = normalize(vL); gl_FragColor = vec4(vec3(smoothstep(0.42, 0.75, noise(q * 9.0 + 3.0)) * smoothstep(0.5, 0.85, noise(q * 75.0))), 1.0); }`;
-const BALL_V = `varying vec3 vL, vW, vP; void main() { vL = position; vW = normalize(mat3(modelMatrix) * position); vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
+// vE: to the eye, counted without the planet's great distance: a true-sized moon is smaller than the rounding of that.
+const BALL_V = `varying vec3 vL, vW, vP, vE; void main() { vL = position; vW = normalize(mat3(modelMatrix) * position); vP = (modelMatrix * vec4(position, 1.0)).xyz; vec4 p = modelViewMatrix * vec4(position, 1.0); vE = -(p.xyz * mat3(viewMatrix)); gl_Position = projectionMatrix * p; }`;
 const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
 const PLANET_F = `
 uniform samplerCube uN, uTown; uniform mat3 uM; uniform vec3 uA, uB, uSun, uLp[3], uLc[3]; uniform vec4 uPit[6]; uniform float uHeat[6];
-uniform float uGas, uIce, uWater, uT, uAir, uTime, uDark, uGlow, uLife; varying vec3 vL, vW, vP;
+uniform float uGas, uIce, uWater, uT, uAir, uTime, uDark, uGlow, uLife; varying vec3 vL, vW, vP, vE;
 void main() {
-  vec3 n = normalize(vL), N = normalize(vW), V = normalize(cameraPosition - vP), q = uM * n, col, glow = vec3(0.0);
+  vec3 n = normalize(vL), N = normalize(vW), V = normalize(vE), q = uM * n, col, glow = vec3(0.0);
   vec4 a = textureCube(uN, q);
   float sea = 0.0, lat = n.y, cloud = 0.0, city = 0.0, frost = 0.0;
   if (uGas > 0.5) {
@@ -73,34 +74,34 @@ void main() {
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0), air = max(uWater * (1.0 - uIce), max(uAir, uGas * 0.5));
   col = col * sum + shine * sea * (1.0 - cloud) * 0.55 + (uAir > 0.5 ? vec3(0.9, 0.65, 0.3) : uGas > 0.5 ? uB : vec3(0.25, 0.55, 1.0)) * rim * day * air * 0.8 + glow;
   gl_FragColor = vec4(col, 1.0);` + END;
-const AIR_F = `uniform vec3 uColor, uLp[3], uLc[3]; varying vec3 vL, vW, vP; void main() {
-  vec3 N = normalize(vW); float edge = pow(clamp(-dot(N, normalize(cameraPosition - vP)) * 2.6, 0.0, 1.0), 2.2), day = 0.0;
+const AIR_F = `uniform vec3 uColor, uLp[3], uLc[3]; varying vec3 vL, vW, vP, vE; void main() {
+  vec3 N = normalize(vW); float edge = pow(clamp(-dot(N, normalize(vE)) * 2.6, 0.0, 1.0), 2.2), day = 0.0;
   for (int i = 0; i < 3; i++) day += uLc[i].g * smoothstep(-0.25, 0.6, dot(N, normalize(uLp[i] - vP)));
   gl_FragColor = vec4(uColor * edge * day * 0.75, 1.0);` + END;
-const STAR_F = `uniform samplerCube uN; uniform mat3 uM; uniform vec3 uColor; uniform float uTime; varying vec3 vL, vW, vP; void main() {
+const STAR_F = `uniform samplerCube uN; uniform mat3 uM; uniform vec3 uColor; uniform float uTime; varying vec3 vL, vW, vP, vE; void main() {
   vec3 n = normalize(vL); float c = cos(uTime), s = sin(uTime);
   vec4 a = textureCube(uN, uM * n), b = textureCube(uN, uM * vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z));
-  float boil = a.a * 0.4 + b.g * 0.35 + b.b * 0.4, spot = smoothstep(0.93, 0.99, a.r), edge = max(dot(normalize(vW), normalize(cameraPosition - vP)), 0.0);
+  float boil = a.a * 0.4 + b.g * 0.35 + b.b * 0.4, spot = smoothstep(0.93, 0.99, a.r), edge = max(dot(normalize(vW), normalize(vE)), 0.0);
   float heat = smoothstep(0.25, 0.85, boil) * (0.35 + 0.65 * edge); vec3 deep = uColor * uColor * uColor;
   gl_FragColor = vec4(mix(mix(deep, uColor * uColor, 0.35), mix(uColor * uColor, uColor, heat) * 1.18, 0.15 + 0.85 * heat) * mix(vec3(1.0), vec3(0.5, 0.3, 0.2), spot), 1.0);` + END;
-const FLAT_V = 'varying vec2 vQ; varying vec3 vP; void main() { vQ = position.xy; vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }';
-const DISK_F = `uniform samplerCube uN; uniform float uTime; varying vec2 vQ; varying vec3 vP; void main() {
+const FLAT_V = 'varying vec2 vQ; varying vec3 vP, vE; void main() { vQ = position.xy; vP = (modelMatrix * vec4(position, 1.0)).xyz; vec4 p = modelViewMatrix * vec4(position, 1.0); vE = -(p.xyz * mat3(viewMatrix)); gl_Position = projectionMatrix * p; }';
+const DISK_F = `uniform samplerCube uN; uniform float uTime; varying vec2 vQ; varying vec3 vP, vE; void main() {
   float d = length(vQ), a = atan(vQ.y, vQ.x), turn = a + uTime * 5.0 / (d * sqrt(d));
   float streak = textureCube(uN, vec3(cos(turn), d * 1.7 - 5.0, sin(turn))).b, fine = textureCube(uN, vec3(cos(turn) * 0.3, d * 4.0 - 10.0, sin(turn) * 0.3)).a;
   float body = smoothstep(1.5, 1.9, d) * smoothstep(5.0, 2.4, d) * (0.3 + streak * 0.8 + fine * 0.5), side = 1.0 + 0.55 * sin(a);
   gl_FragColor = vec4(mix(vec3(1.0, 0.28, 0.06), vec3(1.6, 1.25, 0.95), smoothstep(3.8, 1.6, d)) * body * body * side * 0.62, 1.0);` + END;
-const HALO_F = `varying vec2 vQ; varying vec3 vP; void main() { float d = length(vQ); gl_FragColor = vec4(vec3(1.0, 0.62, 0.34) * (smoothstep(1.02, 1.1, d) * smoothstep(1.75, 1.08, d) * 0.75 + smoothstep(1.03, 1.07, d) * smoothstep(1.16, 1.08, d)), 1.0);` + END;
-const RING_F = `uniform samplerCube uN; uniform vec3 uColor, uLp[3], uLc[3], uAt; uniform float uR, uDark; varying vec2 vQ; varying vec3 vP; void main() {
+const HALO_F = `varying vec2 vQ; varying vec3 vP, vE; void main() { float d = length(vQ); gl_FragColor = vec4(vec3(1.0, 0.62, 0.34) * (smoothstep(1.02, 1.1, d) * smoothstep(1.75, 1.08, d) * 0.75 + smoothstep(1.03, 1.07, d) * smoothstep(1.16, 1.08, d)), 1.0);` + END;
+const RING_F = `uniform samplerCube uN; uniform vec3 uColor, uLp[3], uLc[3], uAt; uniform float uR, uDark; varying vec2 vQ; varying vec3 vP, vE; void main() {
   float d = length(vQ), band = textureCube(uN, vec3(d * 3.0 - 5.2, 0.4, 0.7)).a, gap = smoothstep(0.015, 0.035, abs(d - 1.95)), lit = uDark * 2.0;
   for (int i = 0; i < 3; i++) { vec3 L = normalize(uLp[i] - vP), o = vP - uAt; float t = dot(o, L), off = length(o - L * t); lit += uLc[i].g * (t < 0.0 ? smoothstep(uR * 0.94, uR * 1.03, off) : 1.0); }
   gl_FragColor = vec4(uColor * (0.55 + band * 0.6) * (lit * 0.8 + 0.02), (0.25 + 0.7 * band) * gap * smoothstep(1.3, 1.4, d) * smoothstep(2.35, 2.2, d));` + END;
 // The shell of an exploded star: threads of gas, brightest at its edge.
-const SHELL_F = `uniform samplerCube uN; uniform float uAge; varying vec3 vL, vW, vP; void main() {
-  vec3 n = normalize(vL); float e = 1.0 - abs(dot(normalize(vW), normalize(cameraPosition - vP))), a = textureCube(uN, n).g, b = textureCube(uN, n.yzx).b, c = textureCube(uN, n.zxy).a;
+const SHELL_F = `uniform samplerCube uN; uniform float uAge; varying vec3 vL, vW, vP, vE; void main() {
+  vec3 n = normalize(vL); float e = 1.0 - abs(dot(normalize(vW), normalize(vE))), a = textureCube(uN, n).g, b = textureCube(uN, n.yzx).b, c = textureCube(uN, n.zxy).a;
   float thread = a * a * 0.9 + smoothstep(0.45, 0.95, b) * 0.6 + 0.12, old = clamp(uAge / 25.0, 0.0, 1.0);
   vec3 col = mix(mix(vec3(0.7, 0.85, 1.3), vec3(0.4, 0.52, 0.95), old), mix(vec3(1.5, 1.1, 0.8), vec3(1.05, 0.45, 0.45), old), smoothstep(0.1, 0.9, c));
   gl_FragColor = vec4(col * thread * (0.22 + 1.1 * e * e * e) * (0.6 + 1.2 * exp(-uAge / 6.0)) * clamp(1.0 - uAge / ${CLOUD.toFixed(1)}, 0.0, 1.0), 1.0);` + END;
-const BEAM_F = 'varying vec3 vL, vW, vP; void main() { float e = abs(dot(normalize(vW), normalize(cameraPosition - vP))), k = 1.0 - vL.y / 14.0; gl_FragColor = vec4(vec3(0.5, 0.8, 1.4) * k * k * e * 1.6, 1.0);' + END;
+const BEAM_F = 'varying vec3 vL, vW, vP, vE; void main() { float e = abs(dot(normalize(vW), normalize(vE))), k = 1.0 - vL.y / 14.0; gl_FragColor = vec4(vec3(0.5, 0.8, 1.4) * k * k * e * 1.6, 1.0);' + END;
 const DUST_V = 'attribute vec4 tint; uniform float uS; varying vec4 vC; void main() { vC = tint; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = clamp(uS * abs(tint.a) / -p.z, uS * 0.0016, uS * 0.014); }';
 const DUST_F = 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * smoothstep(1.0, 0.15, d), 1.0);' + END;
 const DOT_V = 'attribute vec4 tint; uniform float uP; varying vec4 vC; void main() { vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uP * tint.a; }';
@@ -199,11 +200,11 @@ window.THREE_LIB.then(T => {
   // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
   function place(look) {
     const c = Math.cos(look.pitch); cam.position.set(look.x + Math.sin(look.yaw) * c * look.dist, look.y + Math.sin(look.pitch) * look.dist, look.z + Math.cos(look.yaw) * c * look.dist);
-    cam.near = clamp(look.dist * 0.08, 0.001, 6); cam.fov = look.fov || (W > H ? 42 : 58); cam.aspect = W / H;
+    cam.near = clamp(look.dist * 0.08, 1e-5, 6); cam.fov = look.fov || (W > H ? 42 : 58); cam.aspect = W / H;
     cam.lookAt(look.x, look.y, look.z); cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
-  G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 1e-4) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
+  G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 1e-6) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
   // Where a finger meets the level y.
   G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < 3000 ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
   G3D.resize = (w, h) => { W = w; H = h; rd.setPixelRatio(pr); rd.setSize(w, h, false); dustM.uniforms.uS.value = h * pr; dotM.uniforms.uP.value = pr; };
@@ -237,7 +238,7 @@ window.THREE_LIB.then(T => {
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
     for (const body of w.bodies) {
-      const b = under ? { ...body, r: body.r * SEEN } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
+      const b = under ? { ...body, r: plump(body) * SEEN } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
       L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
       const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
       if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, b.m < PLANET ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }

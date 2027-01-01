@@ -51,7 +51,7 @@ function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
   const b = followee() || { id: 0, x: 0, y: 0, z: 0 }, ease = 1 - Math.exp(-dt * 7);
   if (b.id !== followed) { if (!picked && !anchor) look.to = Math.max(look.to, world.view * 0.6); if (followed >= 0) for (const k of ['x', 'y', 'z']) off[k] = look[k] - b[k]; followed = b.id; }
-  for (const k of ['x', 'y', 'z']) { off[k] *= 1 - ease; if (Math.abs(off[k]) < 1e-3) off[k] = 0; if (!held) look[k] = b[k] + off[k]; }
+  for (const k of ['x', 'y', 'z']) { off[k] *= (1 - ease) ** 1.7; if (Math.abs(off[k]) < look.dist * 1e-4) off[k] = 0; if (!held) look[k] = b[k] + off[k]; }
   if (look.turn != null) { look.yaw += (look.turn - look.yaw) * ease; if (Math.abs(look.turn - look.yaw) < 0.01) look.turn = null; }
   look.to = clamp(look.to, nearest(), 900); look.dist *= (look.to / look.dist) ** ease;
   const panel = W > H ? 0 : [$('lisays'), $('kortti')].reduce((s, e) => s + e.offsetHeight, 0) + 60, side = W > H ? $('ala').offsetWidth : 0;
@@ -121,13 +121,14 @@ function foreseeAim() {
     if (a && g) { const dx = g.x - a.x, dz = g.z - a.z, d = Math.hypot(dx, dz) || 1, s = Math.min(px / 90, 2.5) * full; v = aim.v = { x: dx / d * s, z: dz / d * s }; }
   }
   if (aim.push && !aim.v) return;
-  aim.path = foresee(world, aim.b, v.x, v.z, aim.push); G3D.ahead(world, aim.path);
+  aim.wide = aim.v ? 9 / G3D.project(aim.b.x, aim.b.y, aim.b.z)?.[2] || 0 : 0;   // nine pixels: a finger's aim
+  aim.path = foresee(world, aim.b, v.x, v.z, aim.push, aim.wide); G3D.ahead(world, aim.path);
 }
 function finishAim() {
-  if (aim.dirty) foreseeAim(); const { b, v, push } = aim; aim = null; G3D.ahead(world, null);
-  if (push) { if (v) { remember(); shove(world, b, v.x, v.z); setPush(false); sfx('suhahdus', 0.3, 0.8); } return; }
+  if (aim.dirty) foreseeAim(); const { b, v, push, wide } = aim; aim = null; G3D.ahead(world, null);
+  if (push) { if (v) { remember(); shove(world, b, v.x, v.z); b.wide = wide; setPush(false); sfx('suhahdus', 0.3, 0.8); } return; }
   remember();
-  const made = add(world, tool, b.m, b.x, b.y, b.z, v); learn(2); sfx('suhahdus', 0.25, clamp(1.3 - Math.log10(b.m + 1) * 0.2, 0.5, 1.3));
+  const made = add(world, tool, b.m, b.x, b.y, b.z, v, wide); learn(2); sfx('suhahdus', 0.25, clamp(1.3 - Math.log10(b.m + 1) * 0.2, 0.5, 1.3));
   if (made) G3D.flash(made.x, made.y, made.z, made.r * 1.5, [0.5, 0.7, 1], 0.5);
   events();
 }
@@ -215,7 +216,7 @@ const LIVES = { life: 'maa alkoi vihertää', city: 'kaupunkien valot syttyivät
 function events() {
   for (const t of doneNow(world, done)) { done.push(t.id); store('tehtavat', JSON.stringify(done)); stars(); tell('⭐ ' + t.text, true); sfx('onnistui', 0.3); }
   for (const f of world.fx) {
-    const s = f.size || SMALL, heavy = s / SMALL, loud = clamp(0.12 + heavy * 0.12, 0.1, 0.4);
+    const s = f.size || 0.01, heavy = s / TRUE[(f.b || f.a || { kind: 'rock' }).kind], loud = clamp(0.12 + heavy * 0.12, 0.1, 0.4);
     if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - heavy * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); }
     if (f.what === 'shatter') { G3D.flash(f.x, f.y, f.z, s * 2.6, [1, 0.75, 0.45], 1.3); sfx('rajahdys', 0.3, 0.8); tell(f.a.name + ' ja ' + f.b.name + ' hajosivat'); }
     if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
@@ -242,7 +243,7 @@ function overlay() {
   if (land && land.k < 1) return;   // no names in flight
   const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * b.r * (land ? SEEN : 1), me = !land && b.id === picked;
+    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? plump(b) * SEEN : b.r), me = !land && b.id === picked;
     if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < 45) cx.stroke(); }
     if (used.length > 11 || r > 70 || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
     const x = p[0], y = p[1] + Math.max(r, me ? 13 : 4) + 14, w = b.name.length * 3.6 + 4;

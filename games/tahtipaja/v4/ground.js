@@ -6,7 +6,7 @@
 const DEG = Math.PI / 180, FLIGHT = 3.2;
 // Bodies are drawn far too large for their distances, to be seen from space: from the Earth the Sun and the Moon would be 20
 // times as wide as they are. From the ground they are drawn this much smaller, which makes them as in the real sky.
-const SEEN = 1 / 20 / SMALL;
+const SEEN = 1 / 20;
 function landOn(b) {
   if (picked !== b.id) pick(b.id);
   // In the morning, the brightest star 25 degrees up, and one faces it.

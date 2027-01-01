@@ -10,10 +10,10 @@ const SIZE = { rock: 0.3, comet: 0.45, gas: 0.72, star: 0.317, neutron: 0.06, ho
 const massive = b => b.kind === 'star' || b.kind === 'neutron' || b.kind === 'hole';
 // Years of life: when the land starts to turn green, when the cities light up, and the most that is counted.
 const GREEN = 2, CITY = 12, OLD = 30;
-// The bodies are this much smaller than SIZE tells (the owner: they looked too large): at a twentieth the Sun is as large
-// as it truly is for the Earth's distance. plump: the size without it, for how far things reach.
-let SMALL = 0.05; const plump = b => b.r / SMALL;
-const radius = (kind, m) => SMALL * SIZE[kind] * (kind === 'rock' ? m ** 0.28 : Math.cbrt(m));   // a small moon is drawn a little large, to be seen
+// The bodies have their true sizes beside the Earth's distance from the Sun (the owner's wish); black holes and neutron stars
+// are larger, to be seen at all. SIZE and plump are the sizes of versions 1-3: how far things reach, and how wide clouds are.
+const TRUE = { rock: 0.00467, comet: 0.00467, gas: 0.0167, star: 0.0466, neutron: 0.0466, hole: 0.0466 }, plump = b => b.r / TRUE[b.kind];
+const radius = (kind, m) => TRUE[kind] * SIZE[kind] * (kind === 'rock' ? m ** 0.28 : Math.cbrt(m));   // a small moon is drawn a little large, to be seen
 // What the player can add: mass from min to max, m to start with. warm: degrees the air adds.
 const TYPES = {
   kuu: { name: 'Kuu', icon: '🌑', kind: 'rock', min: 0.002, max: 0.24, m: 0.006, warm: -20 },
@@ -118,13 +118,14 @@ function burst(w, b, n, speed, life, size = b.r) {
 }
 
 // ---- Crashes ----
-// Young planets are wide clouds still: where planets are born they meet from as far as when bodies were drawn large.
-const reachOf = w => w.scene === 'synty' ? 1 / SMALL : 1;
+// Young planets are wide clouds still: where planets are born they meet from that far. wide: what a
+// player throws or pushes hits what it was aimed at on the screen, though that is smaller than a dot there; until its first round.
+const reachOf = (w, a, b) => Math.max(a.r + b.r, Math.min(plump(a) + plump(b), w.scene === 'synty' ? 99 : Math.max(a.wide || 0, b.wide || 0))) * 0.92;
 // Which pair met first during the last h. A body just made by a crash has no past to look back on.
 function firstHit(w, h) {
-  let best = null; const B = w.bodies, wide = 0.92 * reachOf(w);
+  let best = null; const B = w.bodies;
   for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
-    const a = B[i], b = B[j], R = (a.r + b.r) * wide, x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, u = b.vx - a.vx, v = b.vy - a.vy, s = b.vz - a.vz, q = u * u + v * v + s * s;
+    const a = B[i], b = B[j], R = reachOf(w, a, b), x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, u = b.vx - a.vx, v = b.vy - a.vy, s = b.vz - a.vz, q = u * u + v * v + s * s;
     const far = R + Math.sqrt(q) * h; if (x * x + y * y + z * z > far * far) continue;
     const back = a.fresh || b.fresh || !q ? 0 : clamp((x * u + y * v + z * s) / q, 0, h);   // how long ago they were nearest
     if (Math.hypot(x - u * back, y - v * back, z - s * back) < R && (!best || back > best.back)) best = { a, b, back };
@@ -138,7 +139,7 @@ function crash(w, { a, b, back }) {
   const len = Math.hypot(at.x, at.y, at.z) || 1, speed = Math.hypot(a.vx - b.vx, a.vy - b.vy, a.vz - b.vz), flee = Math.sqrt(2 * G * M / (plump(a) + plump(b)));
   const drop = o => w.bodies.splice(w.bodies.indexOf(o), 1), solid = a.kind === 'rock' && b.kind === 'rock';
   if (solid && !(a.shard && b.shard && a.m < PLANET) && b.m > a.m * 0.2 && speed > flee * 2 && w.bodies.length + 5 <= MAX) {   // both go to pieces, but two splinters only stick: else debris would grind itself for ever
-    const share = [0.26, 0.2, 0.16, 0.13, 0.11, 0.08, 0.06], far = (a.r + b.r) * 1.5, mean = { x: 0, y: 0, z: 0 };
+    const share = [0.26, 0.2, 0.16, 0.13, 0.11, 0.08, 0.06], far = (plump(a) + plump(b)) * 1.5, mean = { x: 0, y: 0, z: 0 };
     const dirs = share.map((s, i) => { const y = 1 - (i + 0.5) * 2 / 7, t = i * 2.4 + a.seed * 6, q = Math.sqrt(1 - y * y), d = { x: Math.cos(t) * q, y: y * 0.5, z: Math.sin(t) * q }; for (const k in mean) mean[k] += d[k] * s; return d; });
     drop(a); drop(b); burst(w, { ...mix, r: a.r }, 150, speed * 0.45, 3);
     share.forEach((s, i) => {
@@ -216,8 +217,8 @@ function scorch(w, b, q, d) {
 // Sets every body's acceleration. Returns how tight the closest pair is, for the length of the step, and whether
 // any pair is within `reach` of touching. Plain number arrays: on a phone this is most of the work.
 function pull(w, reach = 0) {
-  const B = w.bodies, n = B.length, wide = reachOf(w); let tight = Infinity, near = false;
-  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = b.m; SIZES[i] = b.r * wide + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
+  const B = w.bodies, n = B.length, wide = w.scene === 'synty' || B.some(b => b.wide); let tight = Infinity, near = false;
+  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = b.m; SIZES[i] = (wide ? plump(b) : b.r) + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
   for (let i = 0; i < n; i++) {
     const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
     for (let j = i + 1; j < n; j++) {
@@ -254,13 +255,13 @@ function rounds(w, b) {
   const c = centre(w, b, p), a = Math.atan2(b.x - c.x, b.z - c.z);
   if (b.parent !== p.id) { b.parent = p.id; b.turn = 0; b.turns = 0; b.mild = true; b.angle = a; return; }
   b.turn += Math.atan2(Math.sin(a - b.angle), Math.cos(a - b.angle)); b.angle = a;
-  if (Math.abs(b.turn) >= TAU) { b.turn = 0; b.turns++; w.fx.push({ what: 'turn', a: b, p, mild: b.mild }); b.mild = true; }
+  if (Math.abs(b.turn) >= TAU) { b.turn = 0; b.turns++; b.wide = 0; w.fx.push({ what: 'turn', a: b, p, mild: b.mild }); b.mild = true; }
 }
 // The path b will take, as steps from the ruler's place: a copy of the world runs ahead. hit: what it meets.
 // push: b is there already, and v is what a push adds to its speed.
-function foresee(w, b, vx, vz, push) {
+function foresee(w, b, vx, vz, push, wide = 0) {
   const g = { ...newWorld(), ghost: true, t: w.t, next: 1e6, bodies: w.bodies.filter(o => o.m >= PLANET || gap(o, b) < 6).map(o => ({ ...o, pits: [] })) };
-  const me = push ? byId(g, b.id) : { ...b, pits: [] }, o = round(g, me); if (push) shove(g, me, vx, vz); else { launch(g, me, vx, vz, o); g.bodies.push(me); }
+  const me = push ? byId(g, b.id) : { ...b, pits: [] }, o = round(g, me); me.wide = wide; if (push) shove(g, me, vx, vz); else { launch(g, me, vx, vz, o); g.bodies.push(me); }
   const home = o && o.p, whole = o ? TAU * o.d / o.v : 4, dt = clamp(whole / 120, 0.01, 0.5), at = []; let hit = null;
   for (let i = 0, spent = 0; i < 150 && spent < 1500; i++) {
     const p = home && g.bodies.includes(home) ? home : { x: 0, y: 0, z: 0 }; at.push(me.x - p.x, me.y - p.y, me.z - p.z);
@@ -272,9 +273,9 @@ function foresee(w, b, vx, vz, push) {
 
 // ---- What the player does to the world ----
 // A new body at a place; v from a throw (as seen from the ruler), or none: a round orbit.
-function add(w, type, m, x, y, z, v) {
+function add(w, type, m, x, y, z, v, wide = 0) {
   if (w.bodies.length >= MAX) return null;
-  const b = makeBody(w, type, { m, x, y, z, made: true, touched: true }); if (type === 'kaasu' && b.hue < 0.4) b.ring = 1;
+  const b = makeBody(w, type, { m, x, y, z, made: true, touched: true, wide }); if (type === 'kaasu' && b.hue < 0.4) b.ring = 1;
   if (v) launch(w, b, v.x, v.z); else orbit(w, b);
   b.T = warmth(w, b); w.bodies.push(b); w.touched = true; change(w, b); rounds(w, b); return b;
 }
