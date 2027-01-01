@@ -120,6 +120,27 @@ def test_a1_all_planets_and_the_moon_still_circle_after_200_years(page):
     assert 5 < got["T"] < 30 and got["water"] > 0.6
 
 
+@pytest.mark.parametrize("pace", [1, 4, 16, 64])
+def test_a1_the_galaxies_become_one_at_every_speed(page, pace):
+    """In the steps the game takes: a fixed one of 0.02 happened to merge where these flung the two apart."""
+    got = rules(page, f"""const R = rng(3), out = []; for (let i = 0; i < 4; i++) {{ const w = startScene('galaksit'); while (w.t < 40 && w.bodies.length > 1) step(w, {pace} / 60 * PACE * (0.97 + 0.06 * R())); out.push(w.bodies.length); }} return out;""")
+    assert got == [1, 1, 1, 1]
+
+
+def test_a1_a_light_gas_giant_is_a_planet(page):
+    """Uranus weighs under PLANET, yet it is no moon: its size moves softly, a hit on it is foretold and counts, and a near supernova leaves it."""
+    was, small, grown = page.evaluate("""() => { const u = world.bodies.find(b => b.name === 'Uranus'), was = u.m, e = document.getElementById('kokoa'), to = d => { e.dispatchEvent(new PointerEvent('pointerdown')); e.value = +e.value + d; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); return u.m; };
+      setSpeed(0); pick(u.id); return [was, to(-5), to(10)]; }""")
+    assert was * 0.9 < small < was < grown < was * 1.1
+    for name in ["Uranus", "Neptunus", "Saturnus"]:
+        hit, done = rules(page, f"""const w = startScene('aurinko'), u = named(w, '{name}'), sun = named(w, 'Aurinko'), d = gap(u, sun), b = makeBody(w, 'vesi', {{ m: 1, x: u.x + (u.x - sun.x) / d * 12, z: u.z + (u.z - sun.z) / d * 12, y: u.y, made: true, touched: true }});
+          const v = [(u.x - b.x) * 2, (u.z - b.z) * 2], f = foresee(w, b, v[0], v[1], false, 1), me = add(w, 'vesi', 1, b.x, b.y, b.z, {{ x: v[0], z: v[1] }}, 1); w.touched = true; let done = [];
+          for (let i = 0; i < 400 && w.bodies.includes(me) && w.bodies.includes(u); i++) {{ w.fx.length = 0; step(w, 0.01); done = doneNow(w, []); if (done.some(t => t.id === 'kolari')) break; }}
+          return [f.hit === u.id, done.map(t => t.id)];""")
+        assert hit and "kolari" in done, name
+    assert rules(page, """const w = lone(), u = put(w, 'kaasu', { m: 0.183, x: 20 }), m = u.m, moon = put(w, 'kivi', { m: 0.02, z: 20 }); scorch(w, u, { x: 0, y: 0, z: 0, m: NOVA }, 20); scorch(w, moon, { x: 0, y: 0, z: 0, m: NOVA }, 20); return [w.bodies.includes(u), u.m < m, w.bodies.includes(moon)];""") == [True, True, False]
+
+
 def test_a1_every_starting_scene_opens_and_runs(page):
     page.click("#maailmat")
     names = page.locator("#lista button").all_inner_texts()
@@ -785,6 +806,14 @@ def test_b3_pinching_out_goes_on_into_the_map_and_back(page):
     assert page.evaluate("[map, place]") == [None, 0]
     page.evaluate("frames72(1)")
     assert page.evaluate("look.pitch") >= .09
+
+
+@pytest.mark.parametrize("scene", ["aurinko", "kaksoset", "galaksit", "tyhja"])
+def test_b3_the_map_names_what_is_at_home(page, scene):
+    hold(page)
+    said = page.evaluate("""s => { begin(startScene(s)); frames72(1); openMap(); const was = cx.fillText, said = new Set(); cx.fillText = function (t) { said.add(t); return was.apply(this, arguments); }; frames72(2); cx.fillText = was; return [...said].filter(t => t.includes('(olet')); }""", scene)
+    assert said == [(page.evaluate("heaviest(world)?.name") or "Koti") + " (olet täällä)"]
+    assert (said == ["Aurinko (olet täällä)"]) == (scene == "aurinko")
 
 
 def test_b3_old_and_broken_saves(site, context):

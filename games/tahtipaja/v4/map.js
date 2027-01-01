@@ -79,7 +79,7 @@ function mapOverlay(dt) {
   const rank = s => s.n === map.picked ? -9 : s.n === place ? -8 : kept.includes(s.n) ? -7 : s.known ? s.mag / 9 - 4 : s.mag, most = 2.6;
   for (const s of CHART.filter(s => at[s.n] && rank(s) < most).sort((a, b) => rank(a) - rank(b))) {
     const p = at[s.n], me = s.n === map.picked; if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], 14, 0, TAU); cx.stroke(); }
-    label(s.n === place && !map.fly ? (s.n ? s.name : 'Aurinko') + ' (olet täällä)' : s.name, p, 13, me ? '#ffd45e' : 'rgba(214,226,250,.85)', me ? 29 : 22);
+    label(s.n === place && !map.fly ? (s.n ? s.name : heaviest(world)?.name || 'Koti') + ' (olet täällä)' : s.name, p, 13, me ? '#ffd45e' : 'rgba(214,226,250,.85)', me ? 29 : 22);
   }
   if (!map.fly) for (const s of SHAPES) { const p = s !== now && G3D.sky(s); if (p) label(s.name.toUpperCase(), p, 12, 'rgba(140,170,235,.7)', 4); }
 }

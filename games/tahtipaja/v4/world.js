@@ -6,7 +6,7 @@ const YEAR = TAU * Math.sqrt(AU ** 3 / (G * 2000));
 const DAY = YEAR / 365.25, spins = days => TAU / (DAY * days);   // how fast a body turns whose day (against the stars) is so long
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Mass where a gas giant lights up, where a star explodes (leaving a black hole when it weighs HEAVY), and where a neutron star falls into one.
-const IGNITE = 160, NOVA = 8000, HEAVY = 10000, COLLAPSE = 4000, PLANET = 0.25;
+const IGNITE = 160, NOVA = 8000, HEAVY = 10000, COLLAPSE = 4000, PLANET = 0.25, little = b => b.m < PLANET && b.kind !== 'gas';   // little: a moon or a splinter; a light gas giant is a planet still
 const SIZE = { rock: 0.3, comet: 0.45, gas: 0.72, star: 0.317, neutron: 0.06, hole: 0.0756 };
 const massive = b => b.kind === 'star' || b.kind === 'neutron' || b.kind === 'hole';
 // Years of life: when the land starts to turn green, when the cities light up, and the most that is counted.
@@ -33,7 +33,7 @@ const NAMES = ['Tuike', 'Usva', 'Halla', 'Roihu', 'Kaiku', 'Sumu', 'Pouta', 'Rou
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 function newWorld(scene = 'tyhja') {
-  return { scene, heavy: scene === 'synty' || scene === 'galaksit', view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], blasts: [], fx: [], beat: 0,
+  return { scene, heavy: hazy(scene), view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], blasts: [], fx: [], beat: 0,
     dust: { n: 0, at: new Float32Array(DUST * 3), v: new Float32Array(DUST * 3), age: new Float32Array(DUST), life: new Float32Array(DUST), heat: new Float32Array(DUST) } };
 }
 function makeBody(w, type, o = {}) {
@@ -123,9 +123,11 @@ function burst(w, b, n, speed, life, size = b.r) {
 }
 
 // ---- Crashes ----
-// Young planets are wide clouds still: where planets are born they meet from that far. wide: what a
+// Young planets are wide clouds still, and a galaxy's middle is no point: in those scenes (hazy) bodies meet from that far, or the steps
+// of time would be too long for two so heavy and so near, and fling them apart. wide: what a
 // player throws or pushes hits what it was aimed at on the screen, though that is smaller than a dot there; until its first round.
-const reachOf = (w, a, b) => Math.max(a.r + b.r, Math.min(plump(a) + plump(b), w.scene === 'synty' ? 99 : Math.max(a.wide || 0, b.wide || 0))) * 0.92;
+const hazy = scene => scene === 'synty' || scene === 'galaksit';
+const reachOf = (w, a, b) => Math.max(a.r + b.r, Math.min(plump(a) + plump(b), hazy(w.scene) ? 99 : Math.max(a.wide || 0, b.wide || 0))) * 0.92;
 // Which pair met first during the last h. A body just made by a crash has no past to look back on.
 function firstHit(w, h) {
   let best = null; const B = w.bodies;
@@ -218,7 +220,7 @@ function shock(w) {
 }
 function scorch(w, b, q, d) {
   const s = q.m / NOVA * (60 / d) ** 2, v = Math.min(6, s * 1.2);
-  if (b.m < PLANET && s > 1.5) { w.bodies.splice(w.bodies.indexOf(b), 1); burst(w, b, 40, 12, 4); w.fx.push({ what: 'gone', a: b }); return; }
+  if (little(b) && s > 1.5) { w.bodies.splice(w.bodies.indexOf(b), 1); burst(w, b, 40, 12, 4); w.fx.push({ what: 'gone', a: b }); return; }
   for (const k of ['x', 'y', 'z']) b['v' + k] += (b[k] - q[k]) / d * v;
   b.T = Math.min(2200, b.T + 900 * s);
   if (b.kind === 'gas') { b.m *= 1 - Math.min(0.5, s * 0.06); b.r = girth(b); burst(w, b, 60, 10, 4); }
@@ -228,7 +230,7 @@ function scorch(w, b, q, d) {
 // Sets every body's acceleration. Returns how tight the closest pair is, for the length of the step, and whether
 // any pair is within `reach` of touching. Plain number arrays: on a phone this is most of the work.
 function pull(w, reach = 0) {
-  const B = w.bodies, n = B.length, wide = w.scene === 'synty' || B.some(b => b.wide); let tight = Infinity, near = false;
+  const B = w.bodies, n = B.length, wide = hazy(w.scene) || B.some(b => b.wide); let tight = Infinity, near = false;
   for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = weight(w, b); SIZES[i] = (wide ? plump(b) : b.r) + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
   for (let i = 0; i < n; i++) {
     const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
@@ -272,7 +274,7 @@ function rounds(w, b) {
 // The path b will take, as steps from the ruler's place: a copy of the world runs ahead. hit: what it meets.
 // push: b is there already, and v is what a push adds to its speed.
 function foresee(w, b, vx, vz, push, wide = 0) {
-  const g = { ...newWorld(), heavy: w.heavy, ghost: true, t: w.t, next: 1e6, bodies: w.bodies.filter(o => o.m >= PLANET || gap(o, b) < 6).map(o => ({ ...o, pits: [] })) };
+  const g = { ...newWorld(), scene: w.scene, heavy: w.heavy, ghost: true, t: w.t, next: 1e6, bodies: w.bodies.filter(o => !little(o) || gap(o, b) < 6).map(o => ({ ...o, pits: [] })) };
   const me = push ? byId(g, b.id) : { ...b, pits: [] }, o = round(g, me); me.wide = wide; if (push) shove(g, me, vx, vz); else { launch(g, me, vx, vz, o); g.bodies.push(me); }
   const home = o && o.p, whole = o ? TAU * o.d / o.v : 4, dt = clamp(whole / 120, 0.01, 0.5), at = []; let hit = null;
   for (let i = 0, spent = 0; i < 150 && spent < 1500; i++) {

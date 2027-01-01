@@ -50,7 +50,7 @@ let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(w
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
 // The outermost planet fits in, and a little past that the star map begins: the same view goes on (the owner's wish), with the stars
 // of the sky named and to be tapped, as far as outermost().
-const farthest = () => { const all = heaviest(world), f = followee(), top = f && gap(f, all) > EDGE ? f : all; return clamp(3.5 * world.bodies.reduce((d, b) => b.m < PLANET && b.kind !== 'gas' || gap(b, top) > EDGE ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
+const farthest = () => { const all = heaviest(world), f = followee(), top = f && gap(f, all) > EDGE ? f : all; return clamp(3.5 * world.bodies.reduce((d, b) => little(b) || gap(b, top) > EDGE ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
 const outermost = () => clamp(farthest() * 8, 3000, 20000);
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
@@ -85,7 +85,7 @@ function state(b, T = b.T) {
   if (b.kind === 'comet') return deg + ' · jäätä ja pölyä';
   return deg + ' · ' + (T > 700 ? 'pinta on laavaa' : b.water < 0.02 ? 'kuiva' : T > BOIL ? 'meret kiehuvat pois' : T < ICE ? 'meret jäässä' : 'meret sulina') + (b.life >= CITY ? ', kaupunkeja' : b.life >= GREEN ? ', elämää' : '');
 }
-const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [1, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: [500, 20000] })[b.kind];
+const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: [500, 20000] })[b.kind];
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
 function pick(id) { picked = id; setPush(false); if (id) { shutTool(); learn(1); } card(true); awake = 2; }
 function card(fresh) {

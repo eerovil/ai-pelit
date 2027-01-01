@@ -303,6 +303,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   - A path kept as past points turns to noise when a moon goes round many times between two of them: draw its ellipse.
     When the body a path is drawn around changes, shift the old points, or the line gets a kink.
   - A true day is a blur at high speed: cap the turning per frame, or it flickers and seems to go backwards.
+  - Two heavy bodies that touch only at their true size come so near that one step of time flings them apart. Let them
+    meet from further off, and test with the steps the game takes at each speed, not one fixed step.
+  - Changed masses slip under old limits (`m < PLANET`): look up every use of the limit, sliders and tasks too.
   - Old saved worlds keep the rules they were built under (a mark in the save); only untouched ones get the new figures.
 - **A map reached by zooming out** (Tähtipaja v4) keeps the same view and the same middle; a separate picture that
   jumped in felt like a mistake.
