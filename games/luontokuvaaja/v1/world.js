@@ -123,7 +123,7 @@ function judge(g, view, q) {
   const moment = atMoment(q) ? 1 : q.act === 'flee' ? 0 : 0.35;
   const points = Math.round(seen * (35 * size + 25 * frame + 15 * face + 25 * moment)), stars = STARS.filter(s => points >= s).length;
   const why = stars === 3 ? A.moment + '!' : seen < 0.7 ? 'Jotain on edessä' : half * 2 > 1.5 ? 'Liian lähellä' : frame < 0.6 ? 'Ei mahtunut kuvaan' : size < 0.75 ? 'Liian kaukana'
-    : q.act === 'flee' ? 'Se pakeni' : face < 0.5 ? 'Kuvassa on vain selkä' : moment < 1 ? 'Hyvä! Odota vielä erikoista hetkeä' : 'Hieno hetki! Mene vähän lähemmäs';
+    : q.act === 'flee' ? 'Se pakeni' : face < 0.4 ? 'Se katsoo poispäin' : moment < 1 ? 'Hyvä! Odota vielä erikoista hetkeä' : 'Hieno hetki! Mene vähän lähemmäs';
   return { q, id: q.id, points, stars, why };
 }
 // Presses the shutter: uses a shot, startles whoever is near, and returns the best animal in the picture, if any.

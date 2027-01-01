@@ -140,7 +140,7 @@ def test_a6_what_spoils_a_picture_is_told(page):
     told = rules(page, """const g = bare(0), q = put(g, 'hirvi', 15), v = aim(g, q), tell = (w = v) => { const j = judge(g, w, q); return j && j.why; }, out = {};
       out.good = tell(); out.far = tell({ ...v, zoom: 1 }); out.cut = tell({ ...v, yaw: v.yaw + 0.17 }); out.away = tell({ ...v, yaw: v.yaw + 1 });
       q.yaw = Math.PI; out.back = tell(); q.yaw = 1.5; g.screens = [{ x: 0.5, z: 12, see: 0.6, top: 9 }]; out.tree = tell(); g.screens = [{ x: 0, z: 12, see: 9, top: 9 }]; out.wall = tell(); return out;""")
-    assert told == {"good": "Hyvä! Odota vielä erikoista hetkeä", "far": "Liian kaukana", "cut": "Ei mahtunut kuvaan", "away": None, "back": "Kuvassa on vain selkä", "tree": "Jotain on edessä", "wall": None}
+    assert told == {"good": "Hyvä! Odota vielä erikoista hetkeä", "far": "Liian kaukana", "cut": "Ei mahtunut kuvaan", "away": None, "back": "Se katsoo poispäin", "tree": "Jotain on edessä", "wall": None}
 
 
 def test_a6_the_moment_is_announced_and_comes_to_every_animal_left_in_peace(page):

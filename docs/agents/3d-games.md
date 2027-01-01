@@ -67,6 +67,9 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   own low branches hid the sawing.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
+- Thin flat blades (grass, feathers) go grey when seen from behind: give every blade both faces and normals that point
+  up, so they take the ground's light. A figure put together from parts is looked at in every pose, one picture per pose on
+  one sheet: legs came loose from a dancing bird and antlers floated in Luontokuvaaja v1 (#1138), and only the sheet showed it.
 
 ## Nicer graphics and sharp depth (lib/grafiikka-3)
 
