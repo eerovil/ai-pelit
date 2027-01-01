@@ -187,7 +187,7 @@ def test_a_reload_keeps_the_unfinished_face_exactly(page):
     assert page.inner_text("[data-face=samira] b") == "Jatka"
     start(page, "samira")
     page.evaluate("""async url => { const img = new Image(); img.src = url; await img.decode();
-      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d');
+      const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d', IN_MEMORY);
       c.drawImage(img, 0, 0); window.before = c.getImageData(0, 0, img.width, img.height).data; }""", before)
     assert page.evaluate(CHANGED) < 0.02
 
@@ -221,7 +221,12 @@ def test_the_picture_goes_to_the_gallery_and_can_be_removed(page):
     page.click("#photo")
     assert len(saved(page, "kuvat")) == 1
     assert page.inner_text("#photo") == "Katso galleriaa"  # a second tap does not take the same picture again
-    page.click("#photo")
+    page.click("#other")
+    page.click("[data-face=onni]")  # a pictured face is left without asking
+    assert shown(page) == "paint"
+    page.click("#done")
+    page.click("#other")
+    page.click("#openGallery")
     page.click("#photos button")
     page.click("#drop")
     page.click("#no")
@@ -230,8 +235,12 @@ def test_the_picture_goes_to_the_gallery_and_can_be_removed(page):
     page.click("#yes")
     assert saved(page, "kuvat") == [] and "ei ole vielä kuvia" in page.inner_text("#count")
     page.click("#closeGallery")
-    page.click("[data-face=onni]")  # a pictured face is left without asking
-    assert shown(page) == "paint"
+    page.click("[data-face=onni]")  # its picture is gone, so now it asks
+    assert "Aino on vielä kesken" in page.inner_text("#ask p")
+    page.click("#no")
+    start(page)
+    page.click("#done")
+    assert page.inner_text("#photo") == "Ota kuva"
 
 
 def test_a_new_stroke_allows_a_new_picture(page):
@@ -279,11 +288,16 @@ def test_a_full_phone_keeps_the_unfinished_face_while_the_game_is_open(page):
 def test_twelve_pictures_and_a_face_stay_under_the_save_limit(page):
     """Every phone can write JPEG; an iPhone turns WebP into a PNG ten times the size."""
     start(page, "samira")
-    drag(page, (110, 320), (130, 320))
+    page.evaluate("""() => { for (let round = 0; round < 3; round++) for (const t of TOOLS.slice(0, 8)) {
+      const s = { t: t.id, c: t.colors[(round * 3 + 1) % 8], m: true, z: 1, p: [200, 300 + round * 60] };
+      for (let k = 1; k < 80; k++) s.p.push(200 + k * 3 % 200, 300 + round * 60 + Math.round(Math.sin(k / 4) * 30) + k * 3);
+      Paint.stroke(s); add(s); } }""")
     page.click("#done")
     page.click("#photo")
     [picture] = saved(page, "kuvat")
-    assert picture.startswith("data:image/jpeg") and len(picture) * 12 < 180_000
+    face = page.evaluate("new Blob([localStorage.getItem('ai-pelit:meikki:kesken')]).size")
+    print(len(picture), face)
+    assert picture.startswith("data:image/jpeg") and len(picture) * 12 + face < 200_000
 
 
 def test_undo_waits_for_a_stroke_to_end(page):
@@ -309,6 +323,24 @@ def test_turning_the_phone_keeps_the_make_up(page):
     assert ink(page, 150, 210)[3] > 200
 
 
+def test_a_stroke_survives_the_screen_changing_size_under_the_finger(page):
+    start(page)
+    pick(page, "maali")
+    box = page.locator("#view").bounding_box()
+    page.mouse.move(box["x"] + 150, box["y"] + 200)
+    page.mouse.down()
+    # A move and a new touch before the next frame, when the picture has no scale yet.
+    assert page.evaluate("""() => { const n = stroke.p.length; cam.s = 0; move(200, 210);
+      const same = stroke.p.length === n; ask(); return same; }""")
+    for height in [700, 740, 700]:
+        page.set_viewport_size({"width": 360, "height": height})
+        page.mouse.move(box["x"] + 150 + height % 37, box["y"] + 205)
+    page.mouse.up()
+    assert page.evaluate("""() => { const e = { bubbles: true, clientX: 150, clientY: 200, pointerId: 1 };
+      cam.s = 0; canvas.dispatchEvent(new PointerEvent('pointerdown', e)); ask(); return finger; }""") is None
+    assert page.evaluate("Paint.strokes.length === 1 && Paint.strokes[0].p.every(Number.isFinite) && Paint.strokes[0].p.length < 200")
+
+
 @pytest.mark.parametrize("width, height", [(360, 640), (360, 740), (740, 360)])
 def test_every_button_fits_the_screen(page, width, height):
     page.set_viewport_size({"width": width, "height": height})
@@ -319,8 +351,20 @@ def test_every_button_fits_the_screen(page, width, height):
     for tool in ["luomi", "pyyhi"]:
         pick(page, tool)
         assert page.evaluate(fits) == []
+    drag(page, (200, 300), (200, 320))
     page.click("#done")
     assert page.evaluate(fits) == []
+    page.click("#other")
+    page.click("[data-face=mohko]")  # the longest name in the question
+    assert page.is_visible("#yes") and page.evaluate(fits) == []
+    page.click("#no")
+    start(page)
+    page.click("#done")
+    page.click("#photo")
+    page.click("#photo")
+    assert shown(page) == "gallery" and page.evaluate(fits) == []
+    page.click("#photos button")
+    assert page.is_visible("#drop") and page.evaluate(fits) == []
 
 
 def test_nothing_is_drawn_while_nothing_moves(page):

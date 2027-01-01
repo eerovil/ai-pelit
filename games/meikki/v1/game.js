@@ -1,7 +1,7 @@
 // The screens, the finger and the camera. Draws only when something changes (ask()).
 const $ = id => document.getElementById(id);
 const KEY = 'ai-pelit:meikki:';
-const MAX_PHOTOS = 12; // with the unfinished face this keeps the game's save under 200 KB (siirto.js)
+const MAX_PHOTOS = 12; // with an ordinary unfinished face this keeps the game's save under 200 KB (siirto.js)
 const VIEWS = { face: [0, 0, 400, 520], eyes: [72, 176, 256, 150], lips: [120, 318, 160, 112] };
 const BLINK_EVERY = 4000;
 
@@ -103,7 +103,7 @@ function brush(f) {
 // --- the finger ---
 const spot = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 canvas.addEventListener('pointerdown', e => {
-  if (finger || screenName() !== 'paint') return;
+  if (finger || !cam.s || screenName() !== 'paint') return;
   const [x, y] = spot(e), at = toFace(x, y);
   canvas.setPointerCapture(e.pointerId);
   finger = { id: e.pointerId, x, y, at };
@@ -118,6 +118,7 @@ canvas.addEventListener('pointermove', e => {
   ask();
 });
 function move(x, y) {
+  if (!cam.s) return; // the screen has just changed size: no scale before the next frame
   const at = toFace(x, y), p = stroke.p, n = p.length;
   finger.x = x; finger.y = y; finger.at = at;
   const dx = Math.round(at[0] * 2) - p[n - 2], dy = Math.round(at[1] * 2) - p[n - 1];
@@ -232,7 +233,7 @@ $('photo').onclick = () => {
   if (photos.length >= MAX_PHOTOS) return confirm(`Galleria on täynnä: ${MAX_PHOTOS} kuvaa. Poista sieltä ensin joku kuva.`, 'Avaa galleria', () => show('gallery'));
   const c = document.createElement('canvas');
   drawFace(portrait(c, face, 270), face, { ...looks(), open: [0.85, 0.85], gaze: [0, 0], joy: 1 });
-  const src = c.toDataURL('image/jpeg', 0.6);
+  const src = c.toDataURL('image/jpeg', 0.45);
   if (!store('kuvat', [src, ...photos])) return confirm('Kuva ei mahtunut puhelimen muistiin. Poista galleriasta joku kuva.', 'Avaa galleria', () => show('gallery'));
   photographed = true; saveFace(); photoButton(); play('kamera', 0.5);
   $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
@@ -254,7 +255,12 @@ function gallery() {
   photos.forEach((src, i) => {
     const b = button($('photos'), '', '<img alt="Kuva valmiista meikistä">', () => {
       $('big').firstChild.src = src; $('big').classList.add('on');
-      $('drop').onclick = () => confirm('Poistetaanko tämä kuva?', 'Poista', () => { photos.splice(i, 1); store('kuvat', photos); $('big').classList.remove('on'); gallery(); });
+      $('drop').onclick = () => confirm('Poistetaanko tämä kuva?', 'Poista', () => {
+        photos.splice(i, 1); store('kuvat', photos); $('big').classList.remove('on'); gallery();
+        // The newest picture was the unfinished face's only one: it may be pictured again.
+        const k = kept || load('kesken', null);
+        if (i === 0 && k) { kept = { ...k, done: false }; store('kesken', kept); }
+      });
     });
     b.firstChild.src = src;
   });
