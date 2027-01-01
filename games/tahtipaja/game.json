@@ -1,6 +1,6 @@
 {
   "title": "Tähtipaja",
-  "description": "Rakenna oma aurinkokunta: heitä planeettoja radoilleen, törmäytä ne, sulata meret ja sytytä tähtiä.",
+  "description": "Rakenna oma aurinkokunta: heitä planeettoja radoilleen, törmäytä ne, räjäytä tähtiä ja laskeudu katsomaan taivasta.",
   "category": "rauhalliset",
   "versions": [
     {
@@ -15,6 +15,13 @@
       "date": "2027-01-01",
       "note": "Oikea tähtitaivas tähtikuvioineen: lennä tähden luo katsomaan sen planeettoja. Lisäksi aika jopa 64-kertaisena ja kuun lisääminen läheltä planeettaa.",
       "request": "Versio 2: enemmän nopeutusta että esim planeettojen synty voisi edetä. Ja haluaisin päästä katsomaan muita aurinkokuntia. Ja olis hyvä että esim \"lähellä maata\" näkymässä voisi lisätä kuun. Voisko olla aitoja tähtiä. Eli tähtikuvioiden kautta jotenkin vaikka",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 3,
+      "date": "2027-01-01",
+      "note": "Liian painava tähti räjähtää supernovana, sulat meret synnyttävät elämää ja kaupunkeja, planeetan voi tönäistä radaltaan, ja kiviplaneetalle voi laskeutua katsomaan taivasta.",
+      "request": "Versio 3: supernova, elämä, planeetalla seisominen ja planeetan tönäisy.",
       "issue": "eerovil/ai-pelit#1143"
     }
   ]

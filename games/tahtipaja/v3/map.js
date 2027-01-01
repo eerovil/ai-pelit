@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v2: the star map, the flight to another star and the change of system. The map is the real night sky, always
+// Tähtipaja v3: the star map, the flight to another star and the change of system. The map is the real night sky, always
 // as seen from home, whichever star one is at. map: null, or { look (a camera of its own: where it stands, where it looks,
 // fov: how wide, home: is the home star drawn), to: { yaw, pitch, fov } it eases towards, picked (star), con (constellation in the middle), fly: null |
 // { from, yaw, pitch, fov, t } }. The world's time stands still meanwhile.

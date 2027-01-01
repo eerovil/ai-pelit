@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v2: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v3: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -59,7 +59,7 @@ function moveCamera(dt) {
 }
 // Close to a body, on the side the light falls on.
 function closeUp(b) {
-  look.to = b.r * (b.kind === 'hole' ? 11 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
+  look.to = b.r * (b.kind === 'hole' ? 11 : b.kind === 'neutron' ? 16 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
 function zoom(f) { if (look.to * f > 900 && !tool) { openMap(); return; } look.to = clamp(look.to * f, nearest(), 900); }
@@ -68,25 +68,26 @@ function zoom(f) { if (look.to * f > 900 && !tool) { openMap(); return; } look.t
 const ICE = -18, BOIL = 100;
 function state(b, T = b.T) {
   if (b.kind === 'star') return 'Tähti, pinta ' + fi(T) + ' °C';
+  if (b.kind === 'neutron') return 'Neutronitähti: räjähdyksen ydin';
   if (b.kind === 'hole') return 'Musta aukko: mikään ei pääse pois';
   const deg = fi(T) + ' °C';
   if (b.kind === 'gas') return deg + ' · kaasujätti' + (b.m > IGNITE * 0.4 ? ', melkein tähti' : '');
   if (b.kind === 'comet') return deg + ' · jäätä ja pölyä';
-  return deg + ' · ' + (T > 700 ? 'pinta on laavaa' : b.water < 0.02 ? 'kuiva' : T > BOIL ? 'meret kiehuvat pois' : T < ICE ? 'meret jäässä' : 'meret sulina');
+  return deg + ' · ' + (T > 700 ? 'pinta on laavaa' : b.water < 0.02 ? 'kuiva' : T > BOIL ? 'meret kiehuvat pois' : T < ICE ? 'meret jäässä' : 'meret sulina') + (b.life >= CITY ? ', kaupunkeja' : b.life >= GREEN ? ', elämää' : '');
 }
-const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [1, 400], star: [160, 12000], hole: [500, 20000] })[b.kind];
+const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [1, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: [500, 20000] })[b.kind];
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
-function pick(id) { picked = id; if (id) { shutTool(); learn(1); } card(true); awake = 2; }
+function pick(id) { picked = id; setPush(false); if (id) { shutTool(); learn(1); } card(true); awake = 2; }
 function card(fresh) {
   const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
+  $('laskeudu').disabled = b.kind !== 'rock'; put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
   if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
 }
 
 // ---- Adding ----
 function openTool() {
-  const b = byId(world, picked); anchor = b && b.kind !== 'star' && b.kind !== 'hole' ? b.id : 0; picked = 0; card(); $('lisays').hidden = false; chooser(true);
+  const b = byId(world, picked); anchor = b && !massive(b) ? b.id : 0; pick(0); card(); $('lisays').hidden = false; chooser(true);
   const p = anchor && ruler(world, b); if (p) { const room = Math.min(gap(b, p) * Math.cbrt(b.m / (3 * p.m)) * 0.5, b.r * 10); look.to = Math.max(look.to, room / (W > H ? 0.3 : 0.25)); }   // a moon's farthest orbit fits in
 }
 function closeTool() { if (byId(world, anchor)) pick(anchor); else shutTool(); }
@@ -99,7 +100,13 @@ $('uusikoko').oninput = () => { const k = TYPES[tool]; toolM = fromSlide(+$('uus
 $('laji').onclick = () => chooser(true); $('sulje').onclick = closeTool;
 $('lisaa').onclick = () => { if ($('lisays').hidden) openTool(); else closeTool(); };
 
+// ---- Pushing the picked body: the throw's finger, arrow and path, on a body that is there already ----
+let pushing = false;
+function setPush(on) { pushing = on; $('tonaise').textContent = on ? 'Peru' : 'Tönäise'; $('tonaise').className = on ? 'valittu' : ''; $('ohje').hidden = !on; }
+$('tonaise').onclick = () => { setPush(!pushing); sfx('valinta', 0.25); awake = 2; };
+
 function startAim(x, y) {
+  if (pushing) { const b = byId(world, picked); if (b) aim = { b, push: true, x0: x, y0: y, x, y, far: 0, v: null, path: null }; return; }
   if (world.bodies.length >= MAX) { tell('Avaruus on täynnä. Poista ensin jotain.'); return; }
   const f = followee(), g = G3D.ground(x, y, f ? f.y : 0); if (!g) return;
   let at = { x: g.x, y: f ? f.y : 0, z: g.z }; const on = bodyAt(x, y, 20);
@@ -108,15 +115,18 @@ function startAim(x, y) {
   aim = { b, x0: x, y0: y, x, y, far: 0, v: null, path: null }; foreseeAim();
 }
 function foreseeAim() {
-  const o = round(world, aim.b); let v = o ? { x: o.x * o.v, z: o.z * o.v } : { x: 0, z: 0 };
+  const o = round(world, aim.b), full = (o ? o.v : 15) * (aim.push ? 0.5 : 1); let v = o ? { x: o.x * o.v, z: o.z * o.v } : { x: 0, z: 0 };
   if (aim.far >= 12) {
     const a = G3D.ground(aim.x0, aim.y0, aim.b.y), g = G3D.ground(aim.x, aim.y, aim.b.y), px = Math.hypot(aim.x - aim.x0, aim.y - aim.y0);
-    if (a && g) { const dx = g.x - a.x, dz = g.z - a.z, d = Math.hypot(dx, dz) || 1, s = Math.min(px / 90, 2.5) * (o ? o.v : 15); v = aim.v = { x: dx / d * s, z: dz / d * s }; }
+    if (a && g) { const dx = g.x - a.x, dz = g.z - a.z, d = Math.hypot(dx, dz) || 1, s = Math.min(px / 90, 2.5) * full; v = aim.v = { x: dx / d * s, z: dz / d * s }; }
   }
-  aim.path = foresee(world, aim.b, v.x, v.z); G3D.ahead(world, aim.path);
+  if (aim.push && !aim.v) return;
+  aim.path = foresee(world, aim.b, v.x, v.z, aim.push); G3D.ahead(world, aim.path);
 }
 function finishAim() {
-  const { b, v } = aim; aim = null; G3D.ahead(world, null); remember();
+  if (aim.dirty) foreseeAim(); const { b, v, push } = aim; aim = null; G3D.ahead(world, null);
+  if (push) { if (v) { remember(); shove(world, b, v.x, v.z); setPush(false); sfx('suhahdus', 0.3, 0.8); } return; }
+  remember();
   const made = add(world, tool, b.m, b.x, b.y, b.z, v); learn(2); sfx('suhahdus', 0.25, clamp(1.3 - Math.log10(b.m + 1) * 0.2, 0.5, 1.3));
   if (made) G3D.flash(made.x, made.y, made.z, made.r * 1.5, [0.5, 0.7, 1], 0.5);
   events();
@@ -147,16 +157,16 @@ c.addEventListener('pointerdown', e => {
   if (!G3D.ready || !W) return; const [x, y] = spot(e); fingers.set(e.pointerId, { x, y }); awake = 2; try { c.setPointerCapture(e.pointerId); } catch (_) { /* a made-up finger of a test */ }
   gesture = { x0: x, y0: y, far: 0, t: e.timeStamp, pinch: fingers.size > 1 };
   if (gesture.pinch) { if (aim) { aim = null; G3D.ahead(world, null); } if (held) endMove(true); return; }
-  if (map) return; if (tool) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); gesture.grab = !!p && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, p[2] * b.r); }
+  if (map || land) return; if (tool || pushing) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); const big = p ? p[2] * b.r : 0; gesture.grab = !!p && big < 60 && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, big); }   // a globe that fills the view is turned, not moved: the view follows it, so one would not see it leave
 });
 c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
   if (gesture.pinch) {
     const two = [...fingers.values()], wide = () => Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y), was = two.length > 1 ? wide() : 0; f.x = x; f.y = y;
-    if (two.length > 1) { if (was > 8 && wide() > 8) { if (map) mapZoom(was / wide()); else { zoom(was / wide()); look.dist = look.to; } } (map ? mapTurn : turn)(dx / 2, dy / 2); learn(0); } return;
+    if (two.length > 1) { if (was > 8 && wide() > 8) { if (map) mapZoom(was / wide()); else if (land) landZoom(was / wide()); else { zoom(was / wide()); look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
   }
   f.x = x; f.y = y; gesture.far = Math.max(gesture.far, Math.hypot(x - gesture.x0, y - gesture.y0));
-  if (map) { if (gesture.far > 10) mapTurn(dx, dy); return; }
+  if (map || land) { if (gesture.far > 10) (map ? mapTurn : landTurn)(dx, dy); return; }
   if (aim) { aim.x = x; aim.y = y; aim.far = gesture.far; aim.dirty = true; }
   else if (held) moveTo(x, y);
   else if (gesture.far > 10 && gesture.grab) { startMove(byId(world, picked) || {}, gesture.x0, gesture.y0); if (held) moveTo(x, y); else gesture.grab = false; }
@@ -167,27 +177,29 @@ function lift(e) {
   if (!fingers.delete(e.pointerId)) return; const g = gesture; awake = 2; if (!fingers.size) gesture = null;
   if (!g || g.pinch) return;
   if (map) { if (e.type === 'pointerup' && g.far <= 10) mapTap(...spot(e)); return; }
+  if (land) return;
   if (e.type === 'pointercancel') { aim = null; G3D.ahead(world, null); endMove(true); return; }
   if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
 }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
-// A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world.
-document.addEventListener('pointerdown', e => { if (held && e.target !== c) { endMove(); gesture = null; } }, true);
-c.addEventListener('wheel', e => { (map ? mapZoom : zoom)(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
+// A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world. A push is dropped.
+document.addEventListener('pointerdown', e => { if ((held || aim?.push) && e.target !== c) { if (held) endMove(); else { aim = null; G3D.ahead(world, null); } gesture = null; } }, true);
+c.addEventListener('wheel', e => { (map ? mapZoom : land ? landZoom : zoom)(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
 
 // ---- Buttons ----
-let sizing = null;   // the range the drag began with: a gas giant that lights up under the finger must not jump to a star's range
-$('kokoa').oninput = () => { const b = byId(world, picked); if (!b) return; if (!sizing) { sizing = range(b); remember(); } resize(world, b, Math.max(fromSlide(+$('kokoa').value, sizing), range(b)[0])); events(); awake = 2; };
+let sizing = null;   // 'over': the star exploded under the finger, which does nothing more. the range the drag began with: a gas giant that lights up under the finger must not jump to a star's range
+$('kokoa').oninput = () => { const b = byId(world, picked); if (!b || sizing === 'over') return; if (!sizing) { sizing = range(b); remember(); } resize(world, b, Math.max(fromSlide(+$('kokoa').value, sizing), range(b)[0])); if (world.fx.some(f => f.what === 'nova')) sizing = 'over'; events(); awake = 2; };
 for (const e of ['change', 'pointerup', 'pointercancel']) $('kokoa').addEventListener(e, () => { sizing = null; });
 $('poista').onclick = () => { remember(); world.bodies = world.bodies.filter(b => b.id !== picked); world.touched = true; sfx('naksu', 0.3); pick(0); };
 $('kiinni').onclick = () => pick(0);
 $('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = world.view; else closeUp(b); awake = 2; } };
 $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 0.3); card(true); awake = 2; };
 $('kumoa').disabled = true;
+let land = null;   // on the ground: see ground.js
 // The speed chosen last is kept while the time is stopped.
 const SPEEDS = [0.25, 1, 4, 16, 64]; let pace = 1;
 function setSpeed(s) {
-  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = (pace < 1 ? '¼' : pace) + '×'; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === SPEEDS.length - 1;
+  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = (pace < 1 ? '¼' : pace) + '×'; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? 1 : SPEEDS.length - 1);
   $('seis').textContent = s ? '⏸' : '▶'; $('seis').className = s ? '' : 'valittu'; $('seis').setAttribute('aria-label', s ? 'Pysäytä aika' : 'Jatka aikaa'); awake = 2;
 }
 $('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
@@ -199,6 +211,7 @@ $('lehtikiinni').onclick = () => { $('lehti').hidden = true; awake = 2; };
 const stars = () => { $('tehtavat').textContent = '⭐ ' + done.length + '/' + TASKS.length; };
 
 // ---- What the world tells ----
+const LIVES = { life: 'maa alkoi vihertää', city: 'kaupunkien valot syttyivät', dark: 'kaupunkien valot sammuivat', dead: 'elämä sammui' };
 function events() {
   for (const t of doneNow(world, done)) { done.push(t.id); store('tehtavat', JSON.stringify(done)); stars(); tell('⭐ ' + t.text, true); sfx('onnistui', 0.3); }
   for (const f of world.fx) {
@@ -207,13 +220,16 @@ function events() {
     if (f.what === 'shatter') { G3D.flash(f.x, f.y, f.z, s * 2.6, [1, 0.75, 0.45], 1.3); sfx('rajahdys', 0.3, 0.8); tell(f.a.name + ' ja ' + f.b.name + ' hajosivat'); }
     if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3 + 0.5, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
     if (f.what === 'ignite') { G3D.flash(f.x, f.y, f.z, s * 3, [1, 0.5, 0.2], 1.6); sfx('nousu', 0.25, 0.7); tell(f.a.name + ' syttyi tähdeksi!'); }
+    if (f.what === 'nova') { G3D.flash(f.x, f.y, f.z, 60, [0.9, 0.95, 1], 4); sfx('rajahdys', 0.4, 0.45); tell(f.a.name + ' räjähti supernovana!'); if (followee() === f.a) look.to = Math.max(look.to, world.view); }
+    if (f.what === 'gone' && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ' tuhoutui');
+    if (f.what in LIVES && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ': ' + LIVES[f.what]);
     if (f.what === 'collapse') { G3D.flash(f.x, f.y, f.z, s * 4, [0.8, 0.85, 1], 2.2); sfx('rajahdys', 0.35, 0.55); tell(f.a.name + ' romahti mustaksi aukoksi!'); }
     if (f.what === 'dry' && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ': meret kiehuivat pois');
     // the eye stays with what is left
     if (f.b && f.now && f.b.id === picked) pick(f.now.id);
     if (f.what === 'shatter' && (f.a.id === picked || f.b.id === picked)) { pick(world.bodies.reduce((a, b) => gap(b, f) < gap(a, f) ? b : a).id); look.to *= 2; }
   }
-  world.fx = [];
+  world.fx = []; if (land && byId(world, land.id)?.kind !== 'rock') leaveGround();
 }
 
 // ---- Over the picture: names, the ring round the picked one, the throw ----
@@ -224,21 +240,21 @@ function overlay() {
   if (G3D.lost()) { text('Kuva katosi hetkeksi. Maailma odottaa.', W / 2, H * 0.4, 16, '#fff'); return; }
   const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * b.r, me = b.id === picked;
+    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * b.r, me = !land && b.id === picked;
     if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < 45) cx.stroke(); }
     if (used.length > 11 || r > 70 || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
     const x = p[0], y = p[1] + Math.max(r, me ? 13 : 4) + 14, w = b.name.length * 3.6 + 4;
     if (used.some(u => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < 15)) continue;
-    used.push([x, y, w]); text(b.name, x, y, 12, me ? '#ffd45e' : 'rgba(214,226,250,.72)');
+    used.push([x, y, w]); if (land) text(b.name, x + 1, y + 1, 12, 'rgba(0,0,0,.6)'); text(b.name, x, y, 12, me ? '#ffd45e' : land ? '#fff' : 'rgba(214,226,250,.72)');
   }
   const b = aim ? aim.b : held && byId(world, held.id); if (!b) return;
   const p = G3D.project(b.x, b.y, b.z); if (!p) return;
-  const T = warmth(world, b), warm = b.kind === 'star' || b.kind === 'hole' ? '' : state(b, T).split(', ')[0];
+  const T = warmth(world, b), warm = massive(b) || aim?.push ? '' : state(b, T).split(', ')[0];
   if (aim) {
-    cx.fillStyle = css(colour({ ...b, T })); cx.beginPath(); cx.arc(p[0], p[1], Math.max(p[2] * b.r, 4), 0, TAU); cx.fill();
+    cx.fillStyle = aim.push ? 'transparent' : css(colour({ ...b, T })); cx.beginPath(); cx.arc(p[0], p[1], Math.max(p[2] * b.r, 4), 0, TAU); cx.fill();
     if (aim.v) { const a = Math.atan2(aim.y - aim.y0, aim.x - aim.x0), q = [p[0] + aim.x - aim.x0, p[1] + aim.y - aim.y0]; cx.strokeStyle = cx.fillStyle = '#ffd45e'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(p[0], p[1]); cx.lineTo(...q); cx.stroke(); cx.beginPath(); cx.moveTo(q[0] + Math.cos(a) * 9, q[1] + Math.sin(a) * 9); for (const s of [2.4, -2.4]) cx.lineTo(q[0] + Math.cos(a + s) * 9, q[1] + Math.sin(a + s) * 9); cx.fill(); }
   }
-  const hit = aim && aim.path.hit && byId(world, aim.path.hit);
+  const hit = aim && aim.path?.hit && byId(world, aim.path.hit);
   const words = hit ? 'Osuu: ' + hit.name : warm; if (words) pill(words, p[0], p[1] - Math.max(p[2] * b.r, 20) - 26);
 }
 
@@ -261,8 +277,8 @@ function tickFrame(dt) {
   const still = aim || held || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 4 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
-  moveCamera(dt); G3D.draw(world, look, dt, clock); overlay(); card();
-  const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
+  moveCamera(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
+  const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(byId(world, land.id).T) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
   const hint = learned < LESSONS.length && $('kortti').hidden && $('lisays').hidden ? LESSONS[learned] : ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
   if ((saveT += dt) > 5) { saveT = 0; save(); }
 }

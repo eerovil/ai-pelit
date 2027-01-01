@@ -1,4 +1,4 @@
-"""Tähtipaja v2 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
+"""Tähtipaja v3 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
 import math
@@ -9,7 +9,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/tahtipaja/v2/"
+URL = "games/tahtipaja/v3/"
 KEY = "ai-pelit:tahtipaja:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -312,9 +312,9 @@ def test_a7_a_comet_grows_a_tail_away_from_the_star(page):
 # ---- A8 ----
 def test_a8_too_heavy_bodies_become_the_next_kind(page):
     got = rules(page, """const w = newWorld(), g = put(w, 'kaasu', { m: 100 }), s = put(w, 'tahti', { m: 7000, x: 300 }), out = [];
-      resize(w, g, 159.9); out.push(g.kind); resize(w, g, 160); out.push(g.kind, g.T, light(g) > 0); resize(w, s, 7999); out.push(s.kind); resize(w, s, 8000); out.push(s.kind, light(s)); return [out, w.fx.map(f => f.what), doneNow(w, []).map(t => t.id)];""")
-    assert got[0][0] == "gas" and got[0][1] == "star" and got[0][3] and got[0][4] == "star" and got[0][5] == "hole" and got[0][6] == 0
-    assert got[1] == ["ignite", "collapse"] and "sytytys" in got[2]
+      resize(w, g, 159.9); out.push(g.kind); resize(w, g, 160); out.push(g.kind, g.T, light(g) > 0); resize(w, s, 7999); out.push(s.kind); resize(w, s, 8000); out.push(s.kind, light(s)); resize(w, s, 4000); out.push(s.kind); return [out, w.fx.map(f => f.what), doneNow(w, []).map(t => t.id)];""")
+    assert got[0][0] == "gas" and got[0][1] == "star" and got[0][3] and got[0][4] == "star" and got[0][5] == "neutron" and got[0][6] == 0 and got[0][7] == "hole"
+    assert got[1] == ["ignite", "nova", "collapse"] and "sytytys" in got[2]
 
 
 def test_a8_the_slider_lights_a_gas_giant_without_a_jump(page):
@@ -475,7 +475,7 @@ def test_a12_everything_fits(site, browser, size):
     try:
         p = open_game(site, ctx)
         hold(p)
-        for opened in ["1", "pick(4); frames72(.1)", "openTool()", "choose('vesi')", "choose('aukko')", "closeTool(); document.getElementById('tehtavat').click()", "document.getElementById('maailmat').click()"]:
+        for opened in ["1", "pick(4); frames72(.1)", "setPush(true); frames72(.1)", "landOn(byId(world, 4)); frames72(.1)", "leaveGround(); pick(1); resize(world, byId(world, 1), 8000); events(); frames72(.1)", "openTool()", "choose('vesi')", "choose('aukko')", "closeTool(); document.getElementById('tehtavat').click()", "document.getElementById('maailmat').click()"]:
             p.evaluate(opened)
             bad = p.evaluate("""() => { const all = [...document.querySelectorAll('button, input, #tila, #nimi, #lista p')].filter(e => e.offsetParent && !e.closest('[id^=ai]')), out = [];
               for (const e of all) { const r = e.getBoundingClientRect(); if (r.left < 0 || r.top < 0 || r.right > innerWidth + .5 || r.bottom > innerHeight + .5) out.push('off ' + (e.id || e.textContent)); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push('cut ' + (e.id || e.textContent));
@@ -546,6 +546,8 @@ def test_b1_the_birth_of_planets_settles_in_about_a_minute_at_64_times(page):
 @pytest.mark.parametrize("how", ["beside", "on", "throw"])
 def test_b2_a_moon_is_added_in_the_close_up(page, name, how):
     hold(page)
+    if how == "throw":   # its other moons are away: at some starting moments Ganymede is right where the new one is thrown, and takes it
+        page.evaluate("n => { const b = world.bodies.find(b => b.name === n), own = moonsOf(world, b); world.bodies = world.bodies.filter(o => !own.includes(o)); }", name)
     page.evaluate("n => { const b = world.bodies.find(b => b.name === n); pick(b.id); closeUp(b); frames72(2); }", name)
     page.click("#lisaa")
     page.locator("#lajit button", has_text="Kuu").click()
@@ -553,14 +555,14 @@ def test_b2_a_moon_is_added_in_the_close_up(page, name, how):
     far = "n => { const b = world.bodies.find(b => b.name === n), s = brightest(world, b); return [Math.hypot(look.x - b.x, look.z - b.z), look.dist / b.r, gap(b, s) * Math.cbrt(b.m / (3 * s.m)), world.next]; }"
     away, dist, hill, born = page.evaluate(far, name)
     assert away < 0.1 and dist < 60   # the eye is still on the planet, near
-    x, y = page.evaluate("([n, d]) => { const b = world.bodies.find(b => b.name === n), p = G3D.project(b.x + d * Math.cos(look.yaw), b.y, b.z - d * Math.sin(look.yaw)); return p; }", [name, 0 if how == "on" else hill * 0.2])[:2]
+    x, y = page.evaluate("([n, d]) => { const b = world.bodies.find(b => b.name === n), p = G3D.project(b.x + d * Math.cos(look.yaw), b.y, b.z - d * Math.sin(look.yaw)); return p; }", [name, 0 if how == "on" else hill * (0.33 if how == "throw" else 0.2)])[:2]
     assert 0 < x < 360 and 60 < y < 560
     if how == "throw":   # a short pull straight away from the eye
         touch(page, ("pointerdown", 1, x, y), ("pointermove", 1, x, y - 50), ("pointermove", 1, x, y - 90), ("pointerup", 1, x, y - 90))
     else:
         tap(page, x, y)
     got = page.evaluate("([n, id]) => { const b = world.bodies.find(b => b.name === n), m = byId(world, id); for (let i = 0; i < N; i++) step(world, 0.01); return [!!m && m.made, m.parent === b.id, world.bodies.includes(m), m.turns]; }".replace("N;", "30;" if how == "throw" else "800;"), [name, born])
-    assert got[0] and got[1] and got[2]
+    assert got[0] and got[1] and got[2], got
     assert how == "throw" or got[3] > 0
     page.click("#sulje")
     assert page.locator("#nimi").inner_text() == name and page.evaluate("look.dist") < 60
@@ -775,3 +777,225 @@ def test_b4_the_map_fits(site, browser, size):
         assert all(a["x"] + a["width"] <= b["x"] for a, b in zip(row, row[1:]))
     finally:
         ctx.close()
+
+
+# ---- C1: a star explodes ----
+@pytest.mark.parametrize("how,left", [
+    ("const s = put(w, 'tahti', { m: 7000 }); resize(w, s, 7999); if (w.blasts.length) throw 1; resize(w, s, 8000);", "neutron"),
+    ("const s = add(w, 'tahti', 9999, 0, 0, 0, null);", "neutron"),
+    ("const s = add(w, 'tahti', 10000, 0, 0, 0, null);", "hole"),
+    ("const s = put(w, 'tahti', { m: 6000 }); put(w, 'tahti', { m: 3000, x: 30, vx: -60 }); go(w, 1);", "neutron"),
+    ("const s = put(w, 'tahti', { m: 7000 }); put(w, 'tahti', { m: 5000, x: 30, vx: -60 }); go(w, 1);", "hole"),
+])
+def test_c1_a_too_heavy_star_explodes_once(page, how, left):
+    kind, m, novas, blasts = rules(page, "const w = newWorld(); " + how + " return [s.kind, s.m, w.fx.filter(f => f.what === 'nova').length, w.blasts.map(q => q.m)];")
+    assert kind == left and novas == 1 and len(blasts) == 1 and 0.15 < m / blasts[0] < 0.45
+
+
+def test_c1_three_clouds_at_most(page):
+    assert rules(page, "const w = newWorld(); for (let i = 0; i < 5; i++) add(w, 'tahti', 9000, i * 200, 0, 0, null); return w.blasts.map(q => q.id);") == [3, 4, 5]
+
+
+def test_c1_a_giant_of_the_map_explodes_too(page):
+    got = rules(page, "const n = Array.from({ length: STARS }, (_, n) => n).find(n => n && starInfo(n).name === 'Betelgeuse'), w = startStar(n), s = w.bodies[0], r = s.r; resize(w, s, 8000); return [s.kind, r, s.r, light(s)];")
+    assert got[0] == "neutron" and got[2] < 1 < got[1] and got[3] == 0
+
+
+def test_c1_the_slider_does_nothing_more_until_the_finger_is_lifted(page):
+    hold(page)
+    got = page.evaluate("""() => { pick(1); const e = document.getElementById('kokoa'), out = [], to = v => { e.value = v; e.dispatchEvent(new Event('input')); const b = byId(world, 1); out.push([b.kind, Math.round(b.m)]); };
+      to(900); to(950); to(1000); to(1000); e.dispatchEvent(new Event('change')); frames72(.1); out.push(+e.value, undo.length); to(1000); takeBack(); takeBack(); out.push(byId(world, 1).m, world.blasts.length); return out; }""")
+    assert got[0][0] == "star" and got[1] == got[2] == got[3] and got[1][0] == "neutron"
+    assert 500 < got[4] < 1000 and got[5] == 1 and got[6][0] == "hole" and got[7:] == [2000, 0]
+    assert page.locator("#kortti button").all_inner_texts() == ["Lähelle", "🗑", "✕", "Tönäise", "Laskeudu"]   # no button that explodes
+
+
+# ---- C2: its shell ----
+def test_c2_the_shell_reaches_each_body_once_near_ones_worst(page):
+    got = rules(page, """const w = newWorld(), s = put(w, 'tahti', { m: 7000 }), at = (n, t, d, o) => put(w, t, { name: n, x: d, ...o });
+      at('kuu', 'kuu', 30); at('maa', 'vesi', 45, { T: 15 }); at('jatti', 'kaasu', 60, { m: 4 }); at('kauas', 'vesi', 220, { T: 15 }); at('kaukokuu', 'kuu', 150); resize(w, s, 8000); w.fx = [];
+      const real = scorch, hits = [], after = {}; scorch = (w, b, q, d) => { hits.push([b.name, w.t - w.blasts[0].t, shell(w.t - w.blasts[0].t) - d]); real(w, b, q, d); after[b.name] = [b.T, b.water, b.m]; };
+      try { step(w, 0.05); const first = [hits.length, named(w, 'maa').T]; for (let i = 0; i < 1000; i++) step(w, 0.05);
+        return { first, hits, after, gone: w.fx.filter(f => f.what === 'gone').map(f => f.a.name) }; } finally { scorch = real; }""")
+    assert got["first"][0] == 0 and got["first"][1] < 30            # nothing before it gets there
+    names = [h[0] for h in got["hits"]]
+    assert sorted(names) == sorted(set(names)) and names.index("kuu") < names.index("maa") < names.index("kauas")
+    assert all(0 <= h[2] < 4 for h in got["hits"])
+    near, gas, far = (got["after"][n] for n in ["maa", "jatti", "kauas"])
+    assert got["gone"] == ["kuu"] and "kaukokuu" in names
+    assert near[0] > 700 and near[1] < 0.2 and gas[2] < 3.9 and far[0] < 120 and far[1] > 0.55
+
+
+@pytest.mark.parametrize("dt", [0.02, 0.08])
+def test_c2_planets_that_fly_out_with_the_shell_are_hit_once(page, dt):
+    """Without the Sun's pull they run along with the shell: it used to hit some twice and pass others."""
+    got = rules(page, """const real = scorch, out = []; try { for (let k = 0; k < 12; k++) {
+        let w = startScene('aurinko'); go(w, k * 0.7); const ids = w.bodies.slice(1).map(b => b.id), hits = {}, lost = new Set(); scorch = (w, b, q, d) => { hits[b.id] = (hits[b.id] || 0) + 1; real(w, b, q, d); };
+        resize(w, w.bodies[0], 8000); for (let t = 0, n = 0; t < 60; t += DT) { step(w, DT); if (n++ === 40) w = unpack(pack(w)); for (const id of ids) if (!byId(w, id) && !hits[id]) lost.add(id); }
+        const q = w.blasts[0]; out.push([Math.max(...Object.values(hits)), Object.keys(hits).length, ids.filter(id => !hits[id] && !lost.has(id) && gap(byId(w, id), q) <= shell(w.t - q.t)).length]); } } finally { scorch = real; } return out;""".replace("DT", str(dt)))
+    assert len(got) == 12 and all(most == 1 and bodies > 5 and missed == 0 for most, bodies, missed in got), got
+
+
+def test_c2_the_cloud_fades_away_and_a_save_keeps_it(page):
+    got = rules(page, """const w = startScene('aurinko'); resize(w, w.bodies[0], 8000); go(w, 2); const a = unpack(pack(w)), t = a.blasts[0].t, same = a.t - t; w.bodies = [w.bodies[0]]; go(w, 20 * YEAR - 3, 0.1); const before = w.blasts.length; go(w, 2, 0.1);
+      const old = JSON.parse(pack(w)); delete old.blasts; const o = unpack(JSON.stringify(old)).blasts.length; old.blasts = [null, { x: 'a' }, 3]; return [same, before, w.blasts.length, o, unpack(JSON.stringify(old)).blasts.length];""")
+    assert got[0] == pytest.approx(2, abs=0.05) and got[1:] == [1, 0, 0, 0]
+
+
+# ---- C3: life ----
+def test_c3_liquid_seas_turn_green_then_light_up(page):
+    got = rules(page, """const w = lone(), b = add(w, 'vesi', 2, 40, 0, 0, null), dry = add(w, 'kivi', 2, 0, 0, 60, null), at = []; for (let i = 0; i < 20 * YEAR / 0.05; i++) { step(w, 0.05); for (const f of w.fx) if (f.what in LIVES) at.push([f.what, f.a.id === b.id, w.t / YEAR]); w.fx = []; }
+      return [at, dry.life, state(b)];""")
+    assert [(a, own) for a, own, _ in got[0]] == [("life", True), ("city", True)]
+    assert got[0][0][2] == pytest.approx(2, abs=0.3) and got[0][1][2] == pytest.approx(12, abs=0.3) and got[1] == 0 and "kaupunkeja" in got[2]
+
+
+@pytest.mark.parametrize("deed,what", [
+    ("carry(w, b, 90, 0, 0, []); settle(w, b, []); go(w, 30);", "dead"),
+    ("carry(w, b, 15, 0, 0, []); settle(w, b, []); go(w, 30);", "dead"),
+    ("put(w, 'kivi', { m: 0.6, x: b.x + 3, vx: b.vx - 8, vz: b.vz }); go(w, 1);", "dead"),
+    ("put(w, 'komeetta', { x: b.x + 3, vx: b.vx - 8, vz: b.vz }); go(w, 1);", "dark"),
+    ("go(w, 5);", None),
+])
+def test_c3_what_ends_it(page, deed, what):
+    life, did = rules(page, "const w = lone(), b = add(w, 'vesi', 2, 40, 0, 0, null); b.life = 30; " + deed + " return [b.life, w.fx.map(f => f.what).filter(k => k in LIVES)];")
+    assert did == ([what] if what else []) and (life == 0 if what == "dead" else 9 < life < 12 if what else life == 30)
+
+
+def test_c3_no_cities_on_lava_after_the_sun_explodes(page):
+    got = rules(page, """const w = startScene('aurinko'), b = named(w, 'Maa'), texts = new Set(); resize(w, w.bodies[0], 8000); w.fx = []; let dead = 0;
+      for (let i = 0; i < 1500; i++) { step(w, 0.02); dead += w.fx.filter(f => f.what === 'dead' && f.a.id === b.id).length; w.fx = []; if (w.bodies.includes(b)) texts.add(state(b).replace(/^.*?· /, '')); } return [dead, [...texts]];""")
+    assert got[0] == 1 and "pinta on laavaa" in got[1] and not any(("laavaa" in t or "kuiva" in t) and "," in t for t in got[1]), got
+
+
+def test_c3_the_earth_of_an_older_save_lives(page):
+    got = rules(page, """const w = startScene('aurinko'), was = named(w, 'Maa').life; add(w, 'vesi', 2, 0, 0, 48, null); const old = JSON.parse(pack(w)); old.bodies.forEach(b => delete b.life); const a = unpack(JSON.stringify(old)); named(a, 'Maa').T = -60; const c = JSON.parse(pack(a)); c.bodies.forEach(b => delete b.life);
+      return [was, named(a, 'Maa').life, a.bodies.filter(b => b.life).length, unpack(JSON.stringify(c)).bodies.filter(b => b.life).length];""")
+    assert got == [30, 30, 1, 0]
+
+
+# ---- C4: a push ----
+@pytest.mark.parametrize("name,dx,dz", [("Maa", 6, 0), ("Maa", -4, 5), ("Mars", 0, -7), ("Kuu", 1, 0)])
+def test_c4_the_drawn_path_is_the_path_it_takes(page, name, dx, dz):
+    got = rules(page, f"""const w = startScene('aurinko'), b = named(w, '{name}'), f = foresee(w, b, {dx}, {dz}, true), home = byId(w, f.home), whole = TAU * round(w, b).d / round(w, b).v, h = clamp(whole / 120, 0.01, 0.5), n = Math.min(f.at.length / 3 - 1, 50), kuu = gap(named(w, 'Maa'), named(w, 'Kuu'));
+      const v = [b.vx, b.vz]; shove(w, b, {dx}, {dz}); const dv = [b.vx - v[0], b.vz - v[1]]; let off = 0, far = 0; for (let i = 1; i <= n; i++) {{ step(w, h, Math.max(STEP, whole / 600)); off = Math.max(off, Math.hypot(b.x - home.x - f.at[i * 3], b.z - home.z - f.at[i * 3 + 2])); far = Math.max(far, gap(b, home)); }}
+      return [off / far, dv, gap(named(w, 'Maa'), named(w, 'Kuu')) / kuu];""")
+    assert got[0] < 0.05 and got[1] == pytest.approx([dx, dz])
+    if name == "Maa":
+        assert 0.6 < got[2] < 1.5   # the Moon came along
+
+
+def test_c4_a_push_with_the_finger(page):
+    hold(page)
+    page.evaluate("pick(4); setSpeed(0); look.turn = null; frames72(1)")
+    speed_of = "(() => { const b = byId(world, 4); return [b.vx, b.vz]; })()"
+    was = page.evaluate(speed_of)
+    page.click("#tonaise")
+    assert page.locator("#ohje").is_visible()
+    tap(page, 180, 300)                                                       # no drag, no push
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 170, 300), ("pointerdown", 2, 200, 300), ("pointerup", 1, 170, 300), ("pointerup", 2, 200, 300))
+    assert page.evaluate(speed_of) == was and page.evaluate("[undo.length, pushing, aim]") == [0, True, None]
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 140, 300), ("pointermove", 1, 170, 300))
+    page.evaluate("frames72(.1)")
+    assert page.evaluate("aim.path.at.length") > 30 and page.evaluate(speed_of) == was
+    touch(page, ("pointerup", 1, 170, 300))
+    now = page.evaluate(speed_of)
+    assert abs(now[0] - was[0]) + abs(now[1] - was[1]) > 1 and page.evaluate("[undo.length, pushing, picked]") == [1, False, 4]
+    page.click("#kumoa")
+    assert page.evaluate(speed_of) == was
+
+
+def test_close_up_a_drag_on_the_globe_turns_the_view(page):
+    """It used to fling the planet out of its orbit, unseen: the view follows it."""
+    hold(page)
+    page.evaluate("setSpeed(0); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    was = page.evaluate("[byId(world, 4).x, byId(world, 4).z]")
+    yaw = page.evaluate("look.yaw")
+    touch(page, ("pointerdown", 1, 150, 260), ("pointermove", 1, 190, 260), ("pointermove", 1, 250, 260), ("pointerup", 1, 250, 260))
+    assert page.evaluate("[byId(world, 4).x, byId(world, 4).z]") == was
+    assert page.evaluate("[undo.length, held]") == [0, None] and page.evaluate("look.yaw") < yaw - 0.3
+
+
+@pytest.mark.parametrize("button,left,earth,ground", [("kumoa", 0, True, False), ("poista", 2, False, False), ("laskeudu", 1, True, True)])
+def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, earth, ground):
+    hold(page)
+    page.evaluate("setSpeed(1); pick(4); look.turn = null; frames72(.1); remember()")
+    page.click("#tonaise")
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 140, 300), ("pointermove", 1, 170, 300))
+    assert page.evaluate("!!aim?.push")
+    got = page.evaluate("""n => { const moon = world.bodies.find(b => b.name === 'Kuu'), was = [moon.vx, moon.vz].join(), e = document.getElementById(n); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 })); e.click();
+      const c = document.getElementById('c'); for (const t of ['pointermove', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: 220, clientY: 300, bubbles: true }));
+      const now = world.bodies.find(b => b.name === 'Kuu'), same = [now.vx, now.vz].join() === was, t = world.t; frames72(0.3); return [undo.length, !!byId(world, 4), !!land, aim, same, world.t > t]; }""", button)
+    assert got == [left, earth, ground, None, True, True]
+
+
+# ---- C5: on the ground ----
+def test_c5_down_look_around_and_back(page):
+    hold(page)
+    page.evaluate("setSpeed(16); pick(4); frames72(.1)")
+    page.click("#laskeudu")
+    page.evaluate("frames72(.1)")
+    assert page.evaluate("[speed, G3D.risen(byId(world, 1)), document.getElementById('nopeammin').disabled]") == [0.25, True, False]
+    x, y = page.evaluate("(() => { const b = byId(world, 1); return G3D.project(b.x, b.y, b.z); })()")[:2]
+    assert 0 < x < 360 and 0 < y < 480                                        # one faces the Sun
+    assert not page.locator("#kortti").is_visible() and not page.locator("#lisaa").is_visible() and not page.locator("#yla").is_visible()
+    page.click("#nopeammin")
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1, True]
+    page.evaluate("setSpeed(.25)")
+    yaw, pitch, fov = page.evaluate("[land.yaw, land.pitch, land.fov]")
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 160, 300), ("pointermove", 1, 160, 340), ("pointerup", 1, 160, 340))
+    touch(page, ("pointerdown", 1, 100, 300), ("pointerdown", 2, 200, 300), ("pointermove", 2, 300, 300), ("pointerup", 1, 100, 300), ("pointerup", 2, 300, 300))
+    got = page.evaluate("[land.yaw, land.pitch, land.fov, picked]")
+    assert got[0] > yaw and got[1] > pitch and got[2] < fov * 0.6 and got[3] == 4
+    page.evaluate("for (let i = 0; i < 1500 && G3D.risen(byId(world, 1)); i++) tickFrame(1 / 30)")
+    assert page.evaluate("G3D.risen(byId(world, 1))") is False                # evening comes
+    page.click("#nouse")
+    page.evaluate("frames72(.1)")
+    assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 16, 4, ""] and page.locator("#kortti").is_visible()
+
+
+@pytest.mark.parametrize("pace", [16, 64])
+def test_c5_landing_with_the_time_stopped_is_slow_too(page, pace):
+    hold(page)
+    page.evaluate(f"setSpeed({pace}); setSpeed(0); pick(4); frames72(.1)")
+    page.click("#laskeudu")
+    assert page.evaluate("speed") == 0
+    page.click("#seis")
+    assert page.evaluate("speed") == 0.25
+    page.click("#nopeammin")
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1, True]
+    page.click("#nouse")
+    assert page.evaluate("speed") == pace
+
+
+def test_c5_where_one_can_land(page):
+    hold(page)
+    got = page.evaluate("() => world.bodies.map(b => { pick(b.id); return [b.kind, document.getElementById('laskeudu').disabled]; })")
+    assert all(off == (kind != "rock") for kind, off in got) and {k for k, _ in got} == {"star", "rock", "gas"}
+
+
+@pytest.mark.parametrize("end", [
+    "world.bodies = world.bodies.filter(b => b.id !== 4)",
+    "const b = byId(world, 4); resize(world, byId(world, 1), 8000); world.blasts[0].t = world.t - 1; b.m = 0.2; b.x = world.blasts[0].x + shell(1) + 1; b.y = b.z = b.vx = b.vy = b.vz = 0",
+    "byId(world, 4).kind = 'gas'",
+    "const b = byId(world, 4); world.bodies.push(makeBody(world, 'kaasu', { m: 50, x: b.x + 4, y: b.y, z: b.z, vx: b.vx - 20, vz: b.vz }))",
+])
+def test_c5_when_the_ground_goes_one_is_back_in_space(page, end):
+    hold(page)
+    page.evaluate("setSpeed(1); pick(4); landOn(byId(world, 4)); frames72(.1)")
+    page.evaluate("() => {" + end + "; setSpeed(1); frames72(3); }")
+    assert page.evaluate("[land, document.body.className]") == [None, ""]
+
+
+def test_c5_the_ground_is_what_the_planet_is_now(page):
+    """The middle of the lower half of the picture, on the same spot: green, ice, lava."""
+    hold(page)
+    page.evaluate("setSpeed(0); landOn(byId(world, 4)); setSpeed(0)")
+    look = """set => { const b = byId(world, 4); Object.assign(b, set); G3D.draw(world, look, 0, clock, land); const g = document.getElementById('g').getContext('webgl2'), p = new Uint8Array(4 * 40 * 20), s = [0, 0, 0];
+      g.readPixels(g.drawingBufferWidth / 2 - 20, g.drawingBufferHeight * 0.12 | 0, 40, 20, g.RGBA, g.UNSIGNED_BYTE, p); for (let i = 0; i < p.length; i++) if (i % 4 < 3) s[i % 4] += p[i] / 800; return s; }"""
+    green, bare, ice, lava = (page.evaluate(look, s) for s in [{"T": 15, "life": 30, "water": 0.65}, {"T": 15, "life": 0}, {"T": -40, "life": 0}, {"T": 1500, "water": 0}])
+    assert green[1] > green[0] * 1.15 and green[1] > green[2] * 1.5
+    assert bare[0] > bare[1]
+    assert min(ice) > 100 and ice[2] >= ice[0]
+    assert lava[0] > 120 and lava[0] > lava[2] * 2
+

@@ -1,12 +1,15 @@
 'use strict';
-// Tähtipaja v2: the world and its rules, without any drawing. Distances and masses are shrunken so
+// Tähtipaja v3: the world and its rules, without any drawing. Distances and masses are shrunken so
 // that a moon, its planet and the star fit one view: 40 units is the Earth's distance, mass 2 the Earth.
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 1400;
 const YEAR = TAU * Math.sqrt(AU ** 3 / (G * 2000));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-// Mass where a gas giant lights up, and where a star falls into a black hole.
-const IGNITE = 160, COLLAPSE = 8000, PLANET = 0.25;
-const SIZE = { rock: 0.3, comet: 0.45, gas: 0.72, star: 0.317, hole: 0.0756 };
+// Mass where a gas giant lights up, where a star explodes (leaving a black hole when it weighs HEAVY), and where a neutron star falls into one.
+const IGNITE = 160, NOVA = 8000, HEAVY = 10000, COLLAPSE = 4000, PLANET = 0.25;
+const SIZE = { rock: 0.3, comet: 0.45, gas: 0.72, star: 0.317, neutron: 0.06, hole: 0.0756 };
+const massive = b => b.kind === 'star' || b.kind === 'neutron' || b.kind === 'hole';
+// Years of life: when the land starts to turn green, when the cities light up, and the most that is counted.
+const GREEN = 2, CITY = 12, OLD = 30;
 const radius = (kind, m) => SIZE[kind] * (kind === 'rock' ? m ** 0.28 : Math.cbrt(m));   // a small moon is drawn a little large, to be seen
 // What the player can add: mass from min to max, m to start with. warm: degrees the air adds.
 const TYPES = {
@@ -23,13 +26,13 @@ const NAMES = ['Tuike', 'Usva', 'Halla', 'Roihu', 'Kaiku', 'Sumu', 'Pouta', 'Rou
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 function newWorld(scene = 'tyhja') {
-  return { scene, view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], fx: [], beat: 0,
+  return { scene, view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], blasts: [], fx: [], beat: 0,
     dust: { n: 0, at: new Float32Array(DUST * 3), v: new Float32Array(DUST * 3), age: new Float32Array(DUST), life: new Float32Array(DUST), heat: new Float32Array(DUST) } };
 }
 function makeBody(w, type, o = {}) {
   const k = TYPES[type], id = w.next++, m = o.m || k.m;
   return { id, name: k.kind === 'rock' && m < PLANET ? 'Kuu ' + id : NAMES[id % NAMES.length] + (id < NAMES.length ? '' : ' ' + (Math.floor(id / NAMES.length) + 1)), kind: k.kind, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, water: k.water || 0, warm: k.warm || 0, T: 0,
-    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, ...o, m, r: radius(k.kind, o.like || m) * (o.big || 1) };
+    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, life: o.home ? OLD : 0, ...o, m, r: radius(k.kind, o.like || m) * (o.big || 1) };
 }
 const girth = b => b.kind === 'star' ? radius('star', seems(b)) * (b.big || 1) : radius(b.kind, b.m);
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -69,7 +72,7 @@ function launch(w, b, vx, vz, o = round(w, b)) {
   for (const q of o.c.all) { q.vx -= vx * theirs; q.vz -= vz * theirs; }
 }
 function orbit(w, b) { const o = round(w, b); if (o) launch(w, b, o.x * o.v, o.z * o.v, o); else launch(w, b, 0, 0, null); }
-const moonsOf = (w, b) => b.kind === 'star' || b.kind === 'hole' ? [] : w.bodies.filter(o => o.parent === b.id && o.m < b.m * 0.5 && gap(o, b) < b.r * 12);
+const moonsOf = (w, b) => massive(b) ? [] : w.bodies.filter(o => o.parent === b.id && o.m < b.m * 0.5 && gap(o, b) < b.r * 12);
 
 // ---- Heat ----
 // like: the mass a star looks and shines as, when its system's distances are stretched so that the planets hold; lum: how
@@ -80,7 +83,8 @@ function sunshine(w, b) { let f = 0; for (const s of w.bodies) if (s !== b && s.
 const warmth = (w, b) => b.kind === 'star' ? 5500 * Math.sqrt(seems(b) / 2000) : Math.max(-270, 279 * sunshine(w, b) ** 0.25 - 273 + b.warm);
 function climate(w, b, h) {
   for (const p of b.pits) p.h *= Math.exp(-h * 0.22);
-  if (b.kind === 'star' || b.kind === 'hole') { b.T = b.kind === 'star' ? warmth(w, b) : -270; return; }
+  if (massive(b)) { b.T = b.kind === 'star' ? warmth(w, b) : -270; return; }
+  live(w, b, h / YEAR);
   b.T += (warmth(w, b) - b.T) * (1 - Math.exp(-h / 3));
   if (b.T < 1 || b.T > 75) b.mild = false;
   if (b.kind === 'rock' && b.water > 0 && b.T > 100) { b.water -= h * 0.1 * Math.min(1, (b.T - 80) / 100); if (b.water < 0.02) { b.water = 0; w.fx.push({ what: 'dry', a: b }); } }
@@ -145,20 +149,21 @@ function crash(w, { a, b, back }) {
   const wet = b.kind === 'comet' && a.kind === 'rock' ? a.water + 0.25 : (a.water * a.m + b.water * b.m) / M;
   if (a.like) a.like *= M / a.m; a.m = M; if (small && b.kind === 'gas') a.kind = 'gas'; else if (a.kind === 'comet' && b.kind === 'rock') a.kind = 'rock';
   a.water = a.kind === 'rock' || a.kind === 'comet' ? clamp(wet, 0, 1) : 0; a.touched = a.touched || b.touched;
-  a.r = girth(a);
+  a.r = girth(a); shaken(w, a, was.b.r / a.r);
   const out = { x: a.x + at.x / len * a.r, y: a.y + at.y / len * a.r, z: a.z + at.z / len * a.r };
   if (a.kind === 'rock' || a.kind === 'gas') {
     a.T = Math.min(2200, a.T + 45 * b.m * speed * speed / M);
     a.pits.unshift({ ...toLocal(w, a, at.x / len, at.y / len, at.z / len), s: clamp(1.05 * was.b.r / a.r, 0.08, 0.7), h: 1 }); a.pits.length = Math.min(6, a.pits.length);
     burst(w, { ...a, ...out }, Math.round(clamp(260 * was.b.r / a.r, 14, 150)), flee * 0.8, 2.4, was.b.r);
-  } else if (b.kind === 'star' || a.kind === 'hole' && was.b.r > 0.2) burst(w, { ...a, ...out }, 130, Math.min(flee * 0.5, 60), 2.5, was.b.r);
-  w.fx.push({ what: a.kind === 'star' || a.kind === 'hole' ? 'swallow' : 'hit', ...was, ...out, size: was.b.r, now: a });
+  } else if (b.kind === 'star' || a.kind !== 'star' && was.b.r > 0.2) burst(w, { ...a, ...out }, 130, Math.min(flee * 0.5, 60), 2.5, was.b.r);
+  w.fx.push({ what: massive(a) ? 'swallow' : 'hit', ...was, ...out, size: was.b.r, now: a });
   change(w, a);
 }
 // A body too heavy for its kind becomes the next one.
 function change(w, b) {
   if (b.kind === 'gas' && b.m >= IGNITE) { b.kind = 'star'; b.ring = 0; b.pits = []; w.fx.push({ what: 'ignite', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
-  if (b.kind === 'star' && b.m >= COLLAPSE) { b.kind = 'hole'; burst(w, b, 200, 55, 3); w.fx.push({ what: 'collapse', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
+  if (b.kind === 'star' && b.m >= NOVA) explode(w, b);
+  if (b.kind === 'neutron' && b.m >= COLLAPSE) { b.kind = 'hole'; burst(w, b, 200, 55, 3); w.fx.push({ what: 'collapse', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
   b.r = girth(b);
 }
 function resize(w, b, m) { if (b.like) b.like *= m / b.m; b.m = m; b.touched = w.touched = true; change(w, b); }
@@ -172,6 +177,37 @@ function toLocal(w, b, x, y, z) {   // world direction to the surface's own; und
 
 // ---- Time ----
 const X = new Float64Array(MAX + 1), Y = X.slice(), Z = X.slice(), M = X.slice(), AX = X.slice(), AY = X.slice(), AZ = X.slice(), SIZES = X.slice();
+// ---- Life: grows while the seas are liquid, dies within two years when they are not, at once on lava; in between it waits ----
+function live(w, b, years) {
+  const was = b.life, wet = b.kind === 'rock' && b.water > 0.1;
+  if (wet && b.T > 0 && b.T < 60) b.life = Math.min(OLD, was + years); else if (was && (!wet || b.T < -15 || b.T > 75)) b.life = b.T > 700 ? 0 : Math.max(0, was - years * 20);
+  const what = !b.life && was ? 'dead' : was < GREEN && b.life >= GREEN ? 'life' : was < CITY && b.life >= CITY ? 'city' : ''; if (what) w.fx.push({ what, a: b });
+}
+// What a crash does to it: a big one ends it, a small one puts the lights out.
+function shaken(w, a, size) { if (!a.life) return; const big = a.kind !== 'rock' || size > 0.35; if (big || a.life >= CITY) w.fx.push({ what: big ? 'dead' : 'dark', a }); a.life = big ? 0 : Math.min(a.life, CITY - 2); }
+
+// ---- A star's explosion: its shell runs out, slower and slower, and reaches each body once ----
+const shell = age => age <= 0 ? 0 : 260 * (1 - Math.exp(-age / 8)), CLOUD = 20 * YEAR;
+function explode(w, b) {
+  const m = b.m; w.blasts.push({ id: b.id, x: b.x, y: b.y, z: b.z, t: w.t, m, seen: Object.fromEntries(w.bodies.map(o => [o.id, 1])) }); w.blasts = w.blasts.slice(-3); burst(w, b, 500, 30, 14, b.r);
+  b.kind = m >= HEAVY ? 'hole' : 'neutron'; b.m = m * (m >= HEAVY ? 0.4 : 0.2); delete b.like; delete b.big; delete b.lum;
+  w.fx.push({ what: 'nova', a: b, x: b.x, y: b.y, z: b.z, size: girth(b) });
+}
+// seen: 1 for a body still outside the shell, 2 for one it has reached. Planets fly out along with it, so places alone would
+// count one twice or never; a body made inside the shell is in neither and is left alone.
+function shock(w) {
+  for (const q of w.blasts) { const seen = q.seen ||= {}, to = shell(w.t - q.t); for (const b of [...w.bodies]) { const d = gap(b, q); if (b.id === q.id || massive(b) || seen[b.id] === 2) continue; if (d > to) seen[b.id] = 1; else if (seen[b.id]) { seen[b.id] = 2; scorch(w, b, q, d); } } }
+  w.blasts = w.blasts.filter(q => w.t - q.t < CLOUD);
+}
+function scorch(w, b, q, d) {
+  const s = q.m / NOVA * (60 / d) ** 2, v = Math.min(6, s * 1.2);
+  if (b.m < PLANET && s > 1.5) { w.bodies.splice(w.bodies.indexOf(b), 1); burst(w, b, 40, 12, 4); w.fx.push({ what: 'gone', a: b }); return; }
+  for (const k of ['x', 'y', 'z']) b['v' + k] += (b[k] - q[k]) / d * v;
+  b.T = Math.min(2200, b.T + 900 * s);
+  if (b.kind === 'gas') { b.m *= 1 - Math.min(0.5, s * 0.06); b.r = girth(b); burst(w, b, 60, 10, 4); }
+  else if (b.water > 0) { b.water *= Math.exp(-s * 0.8); if (b.water < 0.02) { b.water = 0; w.fx.push({ what: 'dry', a: b }); } }
+}
+
 // Sets every body's acceleration. Returns how tight the closest pair is, for the length of the step, and whether
 // any pair is within `reach` of touching. Plain number arrays: on a phone this is most of the work.
 function pull(w, reach = 0) {
@@ -199,7 +235,7 @@ function step(w, dt, longest = STEP) {
     if (now.near) { let n = 0; for (; n < MAX && (hit = firstHit(w, h)); n++) crash(w, hit); if (n) ({ tight } = pull(w)); }
   }
   if (w.scene === 'galaksit') drag(w, dt);
-  if (!w.ghost) { moveDust(w, dt); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
+  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
   return spent;
 }
 // Two galaxies brake in each other's stars, which weigh nothing here, and so end as one.
@@ -216,9 +252,10 @@ function rounds(w, b) {
   if (Math.abs(b.turn) >= TAU) { b.turn = 0; b.turns++; w.fx.push({ what: 'turn', a: b, p, mild: b.mild }); b.mild = true; }
 }
 // The path b will take, as steps from the ruler's place: a copy of the world runs ahead. hit: what it meets.
-function foresee(w, b, vx, vz) {
-  const g = { ...newWorld(), ghost: true, t: w.t, next: 1e6, bodies: w.bodies.filter(o => o.m >= PLANET || gap(o, b) < 6).map(o => ({ ...o, pits: [] })) }, o = round(g, b);
-  const me = { ...b, pits: [] }; launch(g, me, vx, vz, o); g.bodies.push(me);
+// push: b is there already, and v is what a push adds to its speed.
+function foresee(w, b, vx, vz, push) {
+  const g = { ...newWorld(), ghost: true, t: w.t, next: 1e6, bodies: w.bodies.filter(o => o.m >= PLANET || gap(o, b) < 6).map(o => ({ ...o, pits: [] })) };
+  const me = push ? byId(g, b.id) : { ...b, pits: [] }, o = round(g, me); if (push) shove(g, me, vx, vz); else { launch(g, me, vx, vz, o); g.bodies.push(me); }
   const home = o && o.p, whole = o ? TAU * o.d / o.v : 4, dt = clamp(whole / 120, 0.01, 0.5), at = []; let hit = null;
   for (let i = 0, spent = 0; i < 150 && spent < 1500; i++) {
     const p = home && g.bodies.includes(home) ? home : { x: 0, y: 0, z: 0 }; at.push(me.x - p.x, me.y - p.y, me.z - p.z);
@@ -236,6 +273,8 @@ function add(w, type, m, x, y, z, v) {
   if (v) launch(w, b, v.x, v.z); else orbit(w, b);
   b.T = warmth(w, b); w.bodies.push(b); w.touched = true; change(w, b); rounds(w, b); return b;
 }
+// A push adds to the speed of a body and of its moons, which come along.
+function shove(w, b, vx, vz) { for (const o of [b, ...moonsOf(w, b)]) { o.vx += vx; o.vz += vz; } b.touched = w.touched = true; }
 function carry(w, b, x, y, z, moons) { const d = [x - b.x, y - b.y, z - b.z]; for (const o of [b, ...moons]) { o.x += d[0]; o.y += d[1]; o.z += d[2]; } b.touched = w.touched = true; }
 function settle(w, b, moons) { const v = [b.vx, b.vy, b.vz]; w.bodies = w.bodies.filter(o => !moons.includes(o)); orbit(w, b); w.bodies.push(...moons); for (const o of moons) { o.vx += b.vx - v[0]; o.vy += b.vy - v[1]; o.vz += b.vz - v[2]; } b.parent = 0; rounds(w, b); }
 
@@ -250,13 +289,14 @@ function moonSpot(w, b) {
 // ---- Saving: everything but the passing dust ----
 function pack(w) {
   const d = w.dust, stars = []; for (let i = 0; i < d.n; i++) if (d.life[i] === Infinity) stars.push(...d.at.subarray(i * 3, i * 3 + 3), ...d.v.subarray(i * 3, i * 3 + 3));
-  return JSON.stringify({ scene: w.scene, view: w.view, t: w.t, next: w.next, touched: w.touched, bodies: w.bodies, stars: stars.map(v => Math.round(v * 10) / 10) }, (k, v) => typeof v === 'number' ? +v.toPrecision(8) : v);
+  return JSON.stringify({ scene: w.scene, view: w.view, t: w.t, next: w.next, touched: w.touched, bodies: w.bodies, blasts: w.blasts, stars: stars.map(v => Math.round(v * 10) / 10) }, (k, v) => typeof v === 'number' ? +v.toPrecision(8) : v);
 }
 function unpack(text) {
   try {
     const s = JSON.parse(text), w = newWorld(s.scene), num = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'm', 'r', 'T', 'water', 'warm', 'seed', 'hue', 'spin', 'tilt', 'id'];
     if (!SCENES[s.scene] || !isFinite(s.t) || !(s.next > 0) || s.bodies.length > MAX || s.bodies.some(b => !(b.kind in SIZE) || !(b.m > 0) || !Array.isArray(b.pits) || num.some(k => !Number.isFinite(b[k])))) return null;
-    Object.assign(w, { view: s.view > 0 ? +s.view : w.view, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies });
+    Object.assign(w, { view: s.view > 0 ? +s.view : w.view, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies, blasts: (Array.isArray(s.blasts) ? s.blasts : []).filter(q => q && ['x', 'y', 'z', 't', 'm'].every(k => Number.isFinite(q[k]))) });
+    for (const b of w.bodies) if (!Number.isFinite(b.life)) b.life = b.home && b.water > 0.1 && b.T > 0 && b.T < 60 ? OLD : 0;   // saved before there was life
     for (let i = 0; i + 5 < s.stars.length; i += 6) puff(w, ...s.stars.slice(i, i + 6), Infinity, 0);
     return w;
   } catch (e) { return null; }

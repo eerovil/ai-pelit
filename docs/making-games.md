@@ -284,7 +284,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **A faster clock needs lighter sums, not only a button** (Tähtipaja v2): number arrays for the pull, one pull a
   step and longer steps took the Huawei from under ten game years a minute to one or more a second.
 - Noise worked out for each pixel is dear on a phone: bake it once into a cube texture and bake it
-  again on `webglcontextrestored`, which empties it (Tähtipaja v1).
+  again on `webglcontextrestored`, which empties it (Tähtipaja v1). Two noises for the city lights alone took its
+  close-up from 59 to 39 frames a second; baked, they cost one look-up (v3).
+- **To stand on a tiny planet, draw twice** (Tähtipaja v3): first the world itself from the planet's surface, as the
+  sky, then `clearDepth()` and a ground in metres with a camera that looks the same way. An additive sky dome goes
+  behind the ground by depth, not by `renderOrder`: see-through things are drawn after the solid ones.
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
 ## Build it so it can be tested

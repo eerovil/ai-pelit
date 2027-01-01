@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v2: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v3: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -10,7 +10,7 @@ function starColour(m) { const i = m >= 8000 ? 4 : Math.max(HEATS.findIndex(h =>
 const ROCKS = [[[0.3, 0.13, 0.07], [0.78, 0.38, 0.2]], [[0.33, 0.24, 0.15], [0.8, 0.66, 0.44]], [[0.2, 0.2, 0.22], [0.62, 0.6, 0.58]], [[0.22, 0.16, 0.14], [0.6, 0.48, 0.4]], [[0.16, 0.2, 0.2], [0.5, 0.6, 0.56]], [[0.24, 0.17, 0.24], [0.62, 0.5, 0.6]]];
 const GASES = [[[0.55, 0.33, 0.2], [0.93, 0.83, 0.68]], [[0.66, 0.5, 0.3], [0.96, 0.87, 0.66]], [[0.3, 0.5, 0.34], [0.75, 0.88, 0.7]], [[0.34, 0.62, 0.68], [0.74, 0.92, 0.93]], [[0.1, 0.22, 0.62], [0.42, 0.62, 0.97]], [[0.4, 0.2, 0.46], [0.86, 0.66, 0.85]]];
 const shades = b => b.kind === 'gas' ? GASES[Math.floor(b.hue * 6) % 6] : b.m < PLANET && b.hue > 0.15 || b.kind === 'comet' ? ROCKS[2] : ROCKS[Math.floor(b.hue * 6) % 6];
-function colour(b) { return b.kind === 'star' ? starColour(seems(b)) : b.kind === 'hole' ? [0.75, 0.55, 1] : b.T > 700 ? [1, 0.45, 0.15] : b.kind === 'comet' ? [0.7, 0.9, 1] : b.water > 0.1 ? (b.T < -20 ? [0.8, 0.92, 1] : [0.35, 0.65, 1]) : shades(b)[1]; }
+function colour(b) { return b.kind === 'star' ? starColour(seems(b)) : b.kind === 'hole' ? [0.75, 0.55, 1] : b.kind === 'neutron' ? [0.7, 0.85, 1] : b.T > 700 ? [1, 0.45, 0.15] : b.kind === 'comet' ? [0.7, 0.9, 1] : b.water > 0.1 ? (b.T < -20 ? [0.8, 0.92, 1] : [0.35, 0.65, 1]) : shades(b)[1]; }
 const css = c => 'rgb(' + c.map(v => Math.round(clamp(v, 0, 1) ** 0.8 * 255)) + ')';
 
 // ---- Shaders ----
@@ -24,15 +24,16 @@ float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a
 const BAKE = NOISE + `varying vec3 vL; void main() { vec3 p = normalize(vL) * 1.0 + 11.0;
   float land = fbm(p * 1.9), crack = 1.0 - abs(fbm(p * 4.0 + 5.0) - 0.5) * 7.0, cloud = fbm(p * 2.4 + 1.6 * vec3(fbm(p * 2.0), fbm(p * 2.0 + 9.0), fbm(p * 2.0 + 17.0)));
   gl_FragColor = vec4(smoothstep(0.24, 0.74, land), clamp(crack, 0.0, 1.0), smoothstep(0.28, 0.72, cloud), smoothstep(0.25, 0.75, fbm(p * 11.0))); }`;
+const TOWNS = NOISE + `varying vec3 vL; void main() { vec3 q = normalize(vL); gl_FragColor = vec4(vec3(smoothstep(0.42, 0.75, noise(q * 9.0 + 3.0)) * smoothstep(0.5, 0.85, noise(q * 75.0))), 1.0); }`;
 const BALL_V = `varying vec3 vL, vW, vP; void main() { vL = position; vW = normalize(mat3(modelMatrix) * position); vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
 const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
 const PLANET_F = `
-uniform samplerCube uN; uniform mat3 uM; uniform vec3 uA, uB, uSun, uLp[3], uLc[3]; uniform vec4 uPit[6]; uniform float uHeat[6];
-uniform float uGas, uIce, uWater, uT, uAir, uTime, uDark, uGlow; varying vec3 vL, vW, vP;
+uniform samplerCube uN, uTown; uniform mat3 uM; uniform vec3 uA, uB, uSun, uLp[3], uLc[3]; uniform vec4 uPit[6]; uniform float uHeat[6];
+uniform float uGas, uIce, uWater, uT, uAir, uTime, uDark, uGlow, uLife; varying vec3 vL, vW, vP;
 void main() {
   vec3 n = normalize(vL), N = normalize(vW), V = normalize(cameraPosition - vP), q = uM * n, col, glow = vec3(0.0);
   vec4 a = textureCube(uN, q);
-  float sea = 0.0, lat = n.y, cloud = 0.0, frost = 0.0;
+  float sea = 0.0, lat = n.y, cloud = 0.0, city = 0.0, frost = 0.0;
   if (uGas > 0.5) {
     float w = lat * 9.0 + (a.r - 0.5) * 1.1, s = sin(w * 2.1 + uM[0][0] * 5.0) * 0.5 + sin(w * 4.7 + uM[1][1] * 9.0) * 0.3 + (a.g - 0.5) * 0.25;
     vec3 flow = uM * normalize(vec3(n.x, n.y * 5.0, n.z)); s += (textureCube(uN, flow).b - 0.5) * 0.7;
@@ -42,11 +43,12 @@ void main() {
     float h = a.r * 0.8 + a.a * 0.2, local = uT + 12.0 - lat * lat * 58.0 + (a.a - 0.5) * 16.0;
     float lift = textureCube(uN, uM * normalize(n + uSun * 0.02)).r - a.r;
     col = mix(uA, uB, clamp(h * 0.9 + (a.a - 0.5) * 0.35, 0.0, 1.0));
-    float green = smoothstep(0.08, 0.3, uWater) * smoothstep(-2.0, 8.0, local) * smoothstep(62.0, 38.0, local);
+    float green = smoothstep(0.08, 0.3, uWater) * smoothstep(-2.0, 8.0, local) * smoothstep(62.0, 38.0, local) * clamp((uLife - 2.0) / 8.0, 0.0, 1.0);
     col = mix(col, mix(vec3(0.07, 0.24, 0.06), vec3(0.3, 0.36, 0.12), a.a), green * smoothstep(0.95, 0.55, h));
     col *= clamp(1.0 - lift * 7.0, 0.45, 1.6);
     float level = uWater * 0.84; sea = uWater > 0.015 ? smoothstep(level + 0.012, level - 0.012, h) : 0.0;
     col = mix(col, mix(vec3(0.01, 0.06, 0.2), vec3(0.03, 0.3, 0.42), smoothstep(level - 0.16, level, h)), sea);
+    city = uLife < 12.0 ? 0.0 : clamp((uLife - 11.0) / 10.0, 0.0, 1.0) * (1.0 - sea) * smoothstep(level + 0.3, level + 0.02, h);
     frost = smoothstep(-3.0, -11.0, local) * smoothstep(0.0, 0.12, uWater);
     col = mix(col, vec3(0.82, 0.9, 0.97) * (0.82 + 0.2 * a.a) - vec3(0.25, 0.14, 0.05) * a.g * sea, frost); sea *= 1.0 - frost;
     col = mix(col, vec3(0.62, 0.78, 0.86) * (0.6 + 0.5 * a.a), uIce);
@@ -66,6 +68,7 @@ void main() {
   col = mix(col, uAir > 0.5 ? vec3(0.86, 0.68, 0.4) : vec3(0.95), cloud); glow *= 1.0 - cloud * 0.6;
   vec3 sum = vec3(0.022 + uDark), shine = vec3(0.0); float day = uDark;
   for (int i = 0; i < 3; i++) { vec3 L = normalize(uLp[i] - vP); float d = dot(N, L), l = smoothstep(-0.07, 0.14, d) * max(d, 0.03); sum += uLc[i] * l; day += l * uLc[i].g; shine += uLc[i] * pow(max(dot(reflect(-L, N), V), 0.0), 46.0) * step(0.0, d); }
+  float night = smoothstep(0.1, 0.0, day); if (city * night > 0.0) { glow += vec3(1.7, 1.05, 0.42) * city * (1.0 - frost) * (1.0 - cloud * 0.8) * night * textureCube(uTown, q).r; }
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0), air = max(uWater * (1.0 - uIce), max(uAir, uGas * 0.5));
   col = col * sum + shine * sea * (1.0 - cloud) * 0.55 + (uAir > 0.5 ? vec3(0.9, 0.65, 0.3) : uGas > 0.5 ? uB : vec3(0.25, 0.55, 1.0)) * rim * day * air * 0.8 + glow;
   gl_FragColor = vec4(col, 1.0);` + END;
@@ -90,6 +93,13 @@ const RING_F = `uniform samplerCube uN; uniform vec3 uColor, uLp[3], uLc[3], uAt
   float d = length(vQ), band = textureCube(uN, vec3(d * 3.0 - 5.2, 0.4, 0.7)).a, gap = smoothstep(0.015, 0.035, abs(d - 1.95)), lit = uDark * 2.0;
   for (int i = 0; i < 3; i++) { vec3 L = normalize(uLp[i] - vP), o = vP - uAt; float t = dot(o, L), off = length(o - L * t); lit += uLc[i].g * (t < 0.0 ? smoothstep(uR * 0.94, uR * 1.03, off) : 1.0); }
   gl_FragColor = vec4(uColor * (0.55 + band * 0.6) * (lit * 0.8 + 0.02), (0.25 + 0.7 * band) * gap * smoothstep(1.3, 1.4, d) * smoothstep(2.35, 2.2, d));` + END;
+// The shell of an exploded star: threads of gas, brightest at its edge.
+const SHELL_F = `uniform samplerCube uN; uniform float uAge; varying vec3 vL, vW, vP; void main() {
+  vec3 n = normalize(vL); float e = 1.0 - abs(dot(normalize(vW), normalize(cameraPosition - vP))), a = textureCube(uN, n).g, b = textureCube(uN, n.yzx).b, c = textureCube(uN, n.zxy).a;
+  float thread = a * a * 0.9 + smoothstep(0.45, 0.95, b) * 0.6 + 0.12, old = clamp(uAge / 25.0, 0.0, 1.0);
+  vec3 col = mix(mix(vec3(0.7, 0.85, 1.3), vec3(0.4, 0.52, 0.95), old), mix(vec3(1.5, 1.1, 0.8), vec3(1.05, 0.45, 0.45), old), smoothstep(0.1, 0.9, c));
+  gl_FragColor = vec4(col * thread * (0.22 + 1.1 * e * e * e) * (0.6 + 1.2 * exp(-uAge / 6.0)) * clamp(1.0 - uAge / ${CLOUD.toFixed(1)}, 0.0, 1.0), 1.0);` + END;
+const BEAM_F = 'varying vec3 vL, vW, vP; void main() { float e = abs(dot(normalize(vW), normalize(cameraPosition - vP))), k = 1.0 - vL.y / 14.0; gl_FragColor = vec4(vec3(0.5, 0.8, 1.4) * k * k * e * 1.6, 1.0);' + END;
 const DUST_V = 'attribute vec4 tint; uniform float uS; varying vec4 vC; void main() { vC = tint; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = clamp(uS * abs(tint.a) / -p.z, uS * 0.0016, uS * 0.014); }';
 const DUST_F = 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * smoothstep(1.0, 0.15, d), 1.0);' + END;
 const DOT_V = 'attribute vec4 tint; uniform float uP; varying vec4 vC; void main() { vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uP * tint.a; }';
@@ -103,10 +113,12 @@ window.THREE_LIB.then(T => {
   const V = new T.Vector3(), E = new T.Euler();
 
   // ---- The shared noise, painted on the graphics card ----
-  const cube = new T.WebGLCubeRenderTarget(512, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
-  const oven = new T.Scene(), eye = new T.CubeCamera(0.1, 10, cube);
-  oven.add(new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: BAKE })));
-  const bake = () => eye.update(rd, oven); bake();
+  const oven = (paint, size) => {
+    const cube = new T.WebGLCubeRenderTarget(size, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), inside = new T.Scene(), eye = new T.CubeCamera(0.1, 10, cube);
+    inside.add(new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: paint })));
+    return { cube, bake: () => eye.update(rd, inside) };
+  };
+  const rough = oven(BAKE, 512), towns = oven(TOWNS, 512), cube = rough.cube, bake = () => { rough.bake(); towns.bake(); }; bake();
   window.AiPelitGrafiikka?.setup(T, rd, scene, { sky: false, clouds: 0, ground: 0, softShadows: false });
   el.addEventListener('webglcontextrestored', () => setTimeout(bake));
 
@@ -121,7 +133,7 @@ window.THREE_LIB.then(T => {
   const chart = new T.Scene(), chartFar = far.clone(); chart.background = scene.background; chart.add(chartFar); let chartDots = null;
 
   // ---- One look for each body ----
-  const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BLACK = new T.MeshBasicMaterial({ color: 0 });
+  const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BEAM = new T.ConeGeometry(0.11, 1, 20, 1, true).rotateX(Math.PI).translate(0, 0.5, 0).scale(9, 14, 9), BLACK = new T.MeshBasicMaterial({ color: 0 });
   const glowPic = document.createElement('canvas'); glowPic.width = glowPic.height = 128; { const x = glowPic.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [0.16, 0.62], [0.3, 0.25], [0.55, 0.07], [1, 0]].forEach(([o, a]) => g.addColorStop(o, 'rgba(255,255,255,' + a + ')')); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
   const glowTex = new T.CanvasTexture(glowPic), uLp = { value: [0, 1, 2].map(() => new T.Vector3()) }, uLc = { value: [0, 1, 2].map(() => new T.Vector3()) }, uN = { value: cube.texture }, uDark = { value: 0 };
   const vec = c => new T.Vector3(...c), TRAIL = 110, looks = new Map(); let shown = null;
@@ -133,17 +145,21 @@ window.THREE_LIB.then(T => {
     if (b.kind === 'star') {
       const u = { uN, uM, uColor: { value: vec([1, 1, 1]) }, uTime: { value: 0 } }; L.ball = part(BALL, keep(shader(STAR_F, u))); L.glow = sprite();
       L.tick = (b, t) => { const c = starColour(seems(b)); u.uColor.value.set(...c); u.uTime.value = t * 0.05; L.glow.position.copy(root.position); L.glow.scale.setScalar(b.r * 7.5); L.glow.material.color.setRGB(c[0], c[1] * c[1], c[2] * c[2]).multiplyScalar(clamp(cam.position.distanceTo(root.position) / b.r / 30, 0.25, 0.8)); };
+    } else if (b.kind === 'neutron') {
+      part(BALL, keep(new T.MeshBasicMaterial({ color: new T.Color(1.6, 2, 2.6) }))); L.glow = sprite(); const beams = new T.Group(); root.add(beams);
+      for (const turn of [0, Math.PI]) { const m = part(BEAM, keep(shader(BEAM_F, {}, { ...add2, side: T.DoubleSide }))); m.rotation.z = turn; beams.add(m); }
+      L.tick = (b, t) => { beams.rotation.set(0, t * 2.4, 0.7, 'YXZ'); L.glow.position.copy(root.position); L.glow.scale.setScalar(b.r * 9); L.glow.material.color.setRGB(0.3, 0.45, 0.8); };
     } else if (b.kind === 'hole') {
       part(BALL, BLACK); const u = { uN, uTime: { value: 0 } }, disk = part(DISK, keep(shader(DISK_F, u, { ...add2, side: T.DoubleSide }, FLAT_V))), halo = part(PLANE, keep(shader(HALO_F, {}, add2, FLAT_V)));
       disk.rotation.set(-Math.PI / 2 + 0.22, 0, 0); L.tick = (b, t) => { u.uTime.value = t; halo.quaternion.copy(cam.quaternion); };
     } else {
       const [a, c] = shades(b), pits = [0, 1, 2, 3, 4, 5].map(() => new T.Vector4()), heat = [0, 0, 0, 0, 0, 0], sun = new T.Vector3(), gas = b.kind === 'gas';
-      const u = { uN, uM, uLp, uLc, uDark, uA: { value: vec(a) }, uB: { value: vec(c) }, uSun: { value: sun }, uPit: { value: pits }, uHeat: { value: heat }, uGas: { value: +gas }, uIce: { value: b.kind === 'comet' ? 0.8 : 0 }, uWater: { value: 0 }, uT: { value: 0 }, uAir: { value: b.air || 0 }, uTime: { value: 0 }, uGlow: { value: 0 } };
+      const u = { uN, uTown: { value: towns.cube.texture }, uM, uLp, uLc, uDark, uA: { value: vec(a) }, uB: { value: vec(c) }, uSun: { value: sun }, uPit: { value: pits }, uHeat: { value: heat }, uGas: { value: +gas }, uIce: { value: b.kind === 'comet' ? 0.8 : 0 }, uWater: { value: 0 }, uT: { value: 0 }, uAir: { value: b.air || 0 }, uTime: { value: 0 }, uLife: { value: 0 }, uGlow: { value: 0 } };
       L.ball = part(BALL, keep(shader(PLANET_F, u)));
       const uColor = { value: vec([0, 0, 0]) }, air = part(BALL, keep(shader(AIR_F, { uLp, uLc, uColor }, { ...add2, side: T.BackSide })), 1.09);
       if (b.ring) { const ru = { uN, uLp, uLc, uDark, uColor: { value: vec(c) }, uAt: { value: root.position }, uR: { value: b.r } }, r = part(RING, keep(shader(RING_F, ru, { transparent: true, side: T.DoubleSide, depthWrite: false }, FLAT_V))); L.ringTick = b => { r.quaternion.setFromEuler(E.set(0, 0, b.tilt)).multiply(FLAT); ru.uR.value = b.r; }; }
       L.tick = (b, t, w) => {
-        u.uWater.value = b.kind === 'comet' ? 0 : b.water; u.uT.value = b.T; u.uTime.value = t * 0.12; u.uGlow.value = gas ? Math.max(clamp((b.m - 30) / 120, 0, 1), clamp((b.T - 500) / 900, 0, 0.6)) : 0;
+        u.uWater.value = b.kind === 'comet' ? 0 : b.water; u.uT.value = b.T; u.uLife.value = b.life; u.uTime.value = t * 0.12; u.uGlow.value = gas ? Math.max(clamp((b.m - 30) / 120, 0, 1), clamp((b.T - 500) / 900, 0, 0.6)) : 0;
         const s = toLocal(w, b, uLp.value[0].x - b.x, uLp.value[0].y - b.y, uLp.value[0].z - b.z); sun.set(s.x, s.y, s.z).normalize();
         for (let i = 0; i < 6; i++) { const p = b.pits[i]; if (p) { pits[i].set(p.x, p.y, p.z, p.s); heat[i] = p.h; } else pits[i].w = 0; }
         const k = gas ? 0.35 : b.air || clamp(b.water * 3, 0, 1) * clamp((b.T + 90) / 60, 0.25, 1) * (b.kind === 'comet' ? 0 : 1); air.visible = k > 0.02; uColor.value.set(...(gas ? c : b.air ? [1, 0.75, 0.4] : [0.3, 0.6, 1])).multiplyScalar(k);
@@ -200,17 +216,26 @@ window.THREE_LIB.then(T => {
     slow = mid > 1 / 27 ? Math.min(3, slow + 2) : slow + 1; pr = Math.min(devicePixelRatio || 1, STEPS[slow]); G3D.resize(W, H);
   }
 
-  G3D.draw = (w, look, dt, clock) => {
-    place(look); far.position.copy(cam.position);
+  // ---- Exploded stars' shells, and the ground one stands on ----
+  const shells = []; function drawShells(w) {
+    while (shells.length < w.blasts.length) { const uAge = { value: 0 }, m = new T.Mesh(BALL, shader(SHELL_F, { uN, uAge }, { ...add2, side: T.DoubleSide })); scene.add(m); shells.push({ m, uAge }); }
+    shells.forEach(({ m, uAge }, i) => { const q = w.blasts[i]; if (!(m.visible = !!q)) return; uAge.value = w.t - q.t; m.position.set(q.x, q.y, q.z); m.scale.setScalar(Math.max(shell(uAge.value), 0.01)); });
+  }
+  const turnOf = (b, w) => new T.Quaternion().setFromEuler(new T.Euler(0, turned(b, w.t), b.tilt, 'ZYX')); let ground = null;
+  G3D.risen = b => ground.risen(b);
+
+  G3D.draw = (w, look, dt, clock, land) => {
+    const under = land && byId(w, land.id); if (under) { ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam }); ground.stand(cam, under, land, turnOf(under, w), W / H); } else place(look); far.position.copy(cam.position);
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(seems(s)), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
-    uDark.value = suns.length ? 0 : 0.35;
+    uDark.value = (suns.length ? 0 : 0.35) + flashes.reduce((a, f) => Math.max(a, f.size > 20 ? 1.2 * (1 - f.t / f.long) ** 2 : 0), 0); drawShells(w);   // an exploding star lights up every side
+    far.material.color.setScalar(under ? ground.light(under, clock) : 1);
     if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
     for (const b of w.bodies) {
       let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
-      L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, clock, w); trail(w, b, L);
+      L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, clock, w); trail(w, b, L); L.root.visible = b !== under; if (under) { L.line.visible = false; if (b === under) continue; }
       const p = G3D.project(b.x, b.y, b.z), k = p ? clamp(2.4 - p[2] * b.r, 0, 1) : 0;   // too small to see: a dot instead
       if (k > 0 && n < MAX) { at.set([b.x, b.y, b.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, b.m < PLANET ? 4 : 8], n * 4); n++; }
     }
@@ -218,7 +243,7 @@ window.THREE_LIB.then(T => {
     const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));
     for (let i = 0; i < d.n; i++) { const k = d.life[i] === Infinity ? 1 : 1 - d.age[i] / d.life[i], h = d.heat[i], o = i * 4; if (h > 0) { dt4[o] = 1.6 * k; dt4[o + 1] = 0.95 * k * k; dt4[o + 2] = 0.5 * k * k * k; dt4[o + 3] = 0.16; } else if (h < 0) { dt4[o] = 0.16 * k; dt4[o + 1] = 0.3 * k; dt4[o + 2] = 0.42 * k; dt4[o + 3] = 0.35; } else { const b = i % 7 / 7; dt4[o] = 0.6 - b * 0.28; dt4[o + 1] = 0.5; dt4[o + 2] = 0.48 + b * 0.5; dt4[o + 3] = 1.15; } }
     dust.geometry.setDrawRange(0, d.n); dust.geometry.attributes.position.needsUpdate = dust.geometry.attributes.tint.needsUpdate = true;
-    flare(dt); rd.render(scene, cam); tune(dt);
+    flare(dt); rd.render(scene, cam); if (under) ground.draw(rd); tune(dt);
   };
   G3D.drawMap = (stars, look, dt) => {
     if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const c = s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like), at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); at.tint.setXYZW(i, ...c.map(v => v * 1.5), clamp(19 - s.mag * 2.6, 8, 22)); }); }
