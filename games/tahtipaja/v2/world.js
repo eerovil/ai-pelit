@@ -127,7 +127,7 @@ function crash(w, { a, b, back }) {
   for (const [k, v] of [['x', 'vx'], ['y', 'vy'], ['z', 'vz']]) { at[k] = (b[k] - b[v] * back) - (a[k] - a[v] * back); mix[k] = (a[k] * a.m + b[k] * b.m) / M; mix[v] = (a[v] * a.m + b[v] * b.m) / M; }
   const len = Math.hypot(at.x, at.y, at.z) || 1, speed = Math.hypot(a.vx - b.vx, a.vy - b.vy, a.vz - b.vz), flee = Math.sqrt(2 * G * M / (a.r + b.r));
   const drop = o => w.bodies.splice(w.bodies.indexOf(o), 1), solid = a.kind === 'rock' && b.kind === 'rock';
-  if (solid && !(a.shard && b.shard) && b.m > a.m * 0.2 && speed > flee * 2 && w.bodies.length + 5 <= MAX) {   // both go to pieces, but two splinters only stick: else debris would grind itself for ever
+  if (solid && !(a.shard && b.shard && a.m < PLANET) && b.m > a.m * 0.2 && speed > flee * 2 && w.bodies.length + 5 <= MAX) {   // both go to pieces, but two splinters only stick: else debris would grind itself for ever
     const share = [0.26, 0.2, 0.16, 0.13, 0.11, 0.08, 0.06], far = (a.r + b.r) * 1.5, mean = { x: 0, y: 0, z: 0 };
     const dirs = share.map((s, i) => { const y = 1 - (i + 0.5) * 2 / 7, t = i * 2.4 + a.seed * 6, q = Math.sqrt(1 - y * y), d = { x: Math.cos(t) * q, y: y * 0.5, z: Math.sin(t) * q }; for (const k in mean) mean[k] += d[k] * s; return d; });
     drop(a); drop(b); burst(w, { ...mix, r: a.r }, 150, speed * 0.45, 3);
@@ -291,7 +291,7 @@ const SCENES = {
     }
   } },
   tyhja: { name: 'Tyhjä avaruus', icon: '✨', view: 120, make() {} },
-  tahti: { view: 190, make() {} },   // a system of the star map (stars.js); not in the menu
+  tahti: { view: 190 },   // a system of the star map (stars.js); not in the menu
 };
 function startScene(name) {
   const w = newWorld(name); SCENES[name].make(w); return start(w);

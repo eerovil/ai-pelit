@@ -7,10 +7,10 @@ const fi = n => Math.round(n).toLocaleString('fi-FI').replace('-', '−');
 const PACE = YEAR / 20;   // a year in 20 seconds at 1×
 
 // Where the player was: 0 is home and has version 1's save; the other stars have one each (see map.js).
-const placeKey = n => n ? 'tahti:' + n : 'maailma', saved = n => unpack(rawText(placeKey(n)));
+const placeKey = n => n ? 'tahti:' + n : 'maailma';
 let place = clamp(Math.floor(+load('paikka', 0)) || 0, 0, STARS - 1), world = openPlace(place), done = load('tehtavat', []), learned = load('opittu', 0), speed = 1;
 if (!Array.isArray(done)) done = [];
-function openPlace(n) { return saved(n) || (n ? startStar(n) : startScene('aurinko')); }
+function openPlace(n) { return unpack(rawText(placeKey(n))) || (n ? startStar(n) : startScene('aurinko')); }
 function rawText(k) { try { return localStorage.getItem(KEY + k); } catch (e) { return null; } }
 let W = 0, H = 0, DPR = 1, tool = null, toolM = 1, picked = 0, aim = null, held = null, awake = 2, clock = 0;
 const undo = [];
@@ -20,8 +20,9 @@ let kept = load('tahdet', []); if (!Array.isArray(kept)) kept = [];
 // A star's system is saved once the player has changed something there: untouched ones come back from their number.
 function keep() {
   if (!place || kept.at(-1) === place) return;
-  kept = [...kept.filter(n => n !== place), place]; store('tahdet', JSON.stringify(kept.slice(-40)));
+  kept = [...kept.filter(n => n !== place), place];
   while (kept.length > 40) try { localStorage.removeItem(KEY + placeKey(kept.shift())); } catch (e) { /* private */ }
+  store('tahdet', JSON.stringify(kept));
 }
 function save() {
   if (aim || held) return; store('paikka', place); if (world.touched) keep(); if (place && !kept.includes(place)) return;
@@ -47,6 +48,7 @@ const look = { x: 0, y: 0, z: 0, yaw: 0.5, pitch: 0.62, dist: 190, to: 190, up: 
 let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(world, anchor) || heaviest(world);
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
 function moveCamera(dt) {
+  if (!byId(world, anchor)) anchor = 0;
   const b = followee() || { id: 0, x: 0, y: 0, z: 0 }, ease = 1 - Math.exp(-dt * 7);
   if (b.id !== followed) { if (!picked && !anchor) look.to = Math.max(look.to, world.view * 0.6); if (followed >= 0) for (const k of ['x', 'y', 'z']) off[k] = look[k] - b[k]; followed = b.id; }
   for (const k of ['x', 'y', 'z']) { off[k] *= 1 - ease; if (Math.abs(off[k]) < 1e-3) off[k] = 0; if (!held) look[k] = b[k] + off[k]; }
@@ -87,7 +89,7 @@ function openTool() {
   const b = byId(world, picked); anchor = b && b.kind !== 'star' && b.kind !== 'hole' ? b.id : 0; picked = 0; card(); $('lisays').hidden = false; chooser(true);
   const p = anchor && ruler(world, b); if (p) { const room = Math.min(gap(b, p) * Math.cbrt(b.m / (3 * p.m)) * 0.5, b.r * 10); look.to = Math.max(look.to, room / (W > H ? 0.3 : 0.25)); }   // a moon's farthest orbit fits in
 }
-function closeTool() { const a = anchor; shutTool(); if (byId(world, a)) pick(a); }
+function closeTool() { if (byId(world, anchor)) pick(anchor); else shutTool(); }
 function shutTool() { anchor = 0; tool = null; aim = null; G3D.ahead?.(world, null); $('lisays').hidden = true; }
 function chooser(open) { $('lajit').hidden = !open; $('koko').hidden = open; $('lisays').querySelector('p').hidden = open; }
 function choose(type) { tool = type; const k = TYPES[type]; toolM = k.m; $('laji').textContent = k.icon + ' ' + k.name; $('uusikoko').value = toSlide(toolM, [k.min, k.max]); chooser(false); sfx('valinta', 0.25); }
@@ -143,10 +145,9 @@ function bodyAt(x, y, slack) {
 const spot = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
 c.addEventListener('pointerdown', e => {
   if (!G3D.ready || !W) return; const [x, y] = spot(e); fingers.set(e.pointerId, { x, y }); awake = 2; try { c.setPointerCapture(e.pointerId); } catch (_) { /* a made-up finger of a test */ }
-  if (map) { gesture = { x0: x, y0: y, far: 0, t: e.timeStamp, pinch: fingers.size > 1 }; return; }
-  if (fingers.size > 1) { if (aim) { aim = null; G3D.ahead(world, null); } if (held) endMove(true); gesture = { pinch: true }; return; }
-  gesture = { x0: x, y0: y, far: 0, t: e.timeStamp };
-  if (tool) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); gesture.grab = !!p && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, p[2] * b.r); }
+  gesture = { x0: x, y0: y, far: 0, t: e.timeStamp, pinch: fingers.size > 1 };
+  if (gesture.pinch) { if (aim) { aim = null; G3D.ahead(world, null); } if (held) endMove(true); return; }
+  if (map) return; if (tool) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); gesture.grab = !!p && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, p[2] * b.r); }
 });
 c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
@@ -190,10 +191,10 @@ function setSpeed(s) {
   $('seis').textContent = s ? '⏸' : '▶'; $('seis').className = s ? '' : 'valittu'; $('seis').setAttribute('aria-label', s ? 'Pysäytä aika' : 'Jatka aikaa'); awake = 2;
 }
 $('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
-function begin(w) { const scene = w.scene; remember(); keep(); world = w; shutTool(); pick(0); look.to = world.view; if (scene === 'tyhja') openTool(); if (!speed) setSpeed(1); save(); }
+function begin(w) { $('lehti').hidden = true; remember(); keep(); world = w; shutTool(); pick(0); look.to = world.view; if (w.scene === 'tyhja') openTool(); if (!speed) setSpeed(1); save(); }
 function sheet(title, items) { $('otsikko').textContent = title; $('lista').replaceChildren(...items); $('lehti').hidden = false; }
 $('tehtavat').onclick = () => sheet('Tehtävät', TASKS.map(t => { const p = document.createElement('p'); p.textContent = t.text; if (done.includes(t.id)) p.className = 'tehty'; return p; }));
-$('maailmat').onclick = () => sheet('Aloita uusi maailma', [...(place ? [iconButton({ name: starInfo(place).name + ' alusta', icon: '🔄' }, () => { $('lehti').hidden = true; begin(startStar(place)); })] : []), ...Object.entries(SCENES).filter(([, s]) => s.icon).map(([id, s]) => iconButton(s, () => { $('lehti').hidden = true; begin(startScene(id)); }))]);
+$('maailmat').onclick = () => sheet('Aloita uusi maailma', [...(place ? [iconButton({ name: starInfo(place).name + ' alusta', icon: '🔄' }, () => begin(startStar(place)))] : []), ...Object.entries(SCENES).filter(([, s]) => s.icon).map(([id, s]) => iconButton(s, () => begin(startScene(id))))]);
 $('lehtikiinni').onclick = () => { $('lehti').hidden = true; awake = 2; };
 const stars = () => { $('tehtavat').textContent = '⭐ ' + done.length + '/' + TASKS.length; };
 
@@ -244,8 +245,8 @@ function overlay() {
 // ---- The main loop ----
 function onResize() { W = c.clientWidth; H = c.clientHeight; DPR = Math.min(devicePixelRatio || 1, 2); c.width = W * DPR; c.height = H * DPR; if (W && H) G3D.resize?.(W, H); awake = 2; }
 // Runs the world by dt seconds of the player's time, in even pieces; a phone too slow for them all runs the world slower.
-function advance(dt, limit = Infinity) { const t0 = performance.now(); const fast = speed > 4 && world.dust.n < 600 ? 4 : 1, h = 0.02 * fast; let n = 0;
-  for (let left = dt * speed * PACE; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast > 1 ? 0.04 : STEP); if (fast > 1 && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
+function advance(dt, limit = Infinity) { const t0 = performance.now(), fast = speed > 4 && world.dust.n < 600, h = fast ? 0.08 : 0.02; let n = 0;
+  for (let left = dt * speed * PACE; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast ? 0.04 : STEP); if (fast && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
 let prevT = 0, saveT = 0, sized = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = clamp(now / 1000 - prevT, 0, 0.1); prevT = now / 1000;

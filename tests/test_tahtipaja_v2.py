@@ -566,6 +566,19 @@ def test_b2_without_a_picked_planet_the_panel_keeps_the_whole_view(page):
     assert page.evaluate("[look.to, anchor]") == [was, 0]
 
 
+def test_b2_when_the_planet_by_the_panel_is_gone_the_whole_view_comes_back(page):
+    hold(page)
+    page.evaluate("remember(); const b = add(world, 'kivi', 1, 0, 0, -22, null); pick(b.id); closeUp(b); frames72(2); openTool(); frames72(1)")
+    page.click("#kumoa")
+    page.evaluate("frames72(2)")
+    assert page.evaluate("[anchor, look.dist > 100]") == [0, True]
+
+
+def test_b1_splinters_grown_to_planets_shatter_again(page):
+    crash = "const w = newWorld(), a = put(w, 'kivi', { m: %s, shard: true }); put(w, 'kivi', { m: %s, x: 3, vx: -60, shard: true }); go(w, 0.2); return w.fx[0].what;"
+    assert rules(page, crash % (2, 1.5)) == "shatter" and rules(page, crash % (0.1, 0.08)) == "hit"
+
+
 @pytest.mark.parametrize("part", range(4))
 def test_b3_every_star_has_a_system_that_holds(page, part):
     bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || was < 2) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
@@ -610,6 +623,9 @@ def test_b3_fly_away_change_something_come_back_and_reload(page):
     page.click("#poista")
     fly(page, 30)
     assert page.evaluate("place") == 30
+    page.evaluate("openMap(); choosestar(2)")
+    assert page.locator("#tahdesta").inner_text().startswith("Olet muokannut tätä. Pieni punainen")
+    page.click("#takaisin")
     fly(page, 2)
     assert page.evaluate("world.bodies.length") == 7
     page.evaluate("save()")

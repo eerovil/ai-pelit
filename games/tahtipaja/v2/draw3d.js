@@ -118,7 +118,7 @@ window.THREE_LIB.then(T => {
   const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(DUST, dustM);
   const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);
   // The star map is a picture of its own: every star a dot in its colour, before the same far sky.
-  const chart = new T.Scene(), chartFar = new T.Points(far.geometry, far.material); chart.background = scene.background; chartFar.frustumCulled = false; chart.add(chartFar); let chartDots = null;
+  const chart = new T.Scene(), chartFar = far.clone(); chart.background = scene.background; chart.add(chartFar); let chartDots = null;
 
   // ---- One look for each body ----
   const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BLACK = new T.MeshBasicMaterial({ color: 0 });
@@ -221,7 +221,7 @@ window.THREE_LIB.then(T => {
     flare(dt); rd.render(scene, cam); tune(dt);
   };
   G3D.drawMap = (stars, look, dt) => {
-    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const c = s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like), at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); at.tint.setXYZW(i, ...c.map(v => v * 1.5), s.about.startsWith('Keksitty') ? 11 : 17); }); }
+    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const c = s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like), at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); at.tint.setXYZW(i, ...c.map(v => v * 1.5), s.kind ? 11 : 17); }); }
     place(look); chartFar.position.copy(cam.position); rd.render(chart, cam); tune(dt);
   };
   G3D.ready = true;

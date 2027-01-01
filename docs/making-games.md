@@ -279,7 +279,10 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - A slow phone runs short of pixels, not shapes: step down the pixel ratio, then the shadows.
 - **Planets that pull on each other need a check run, not real figures** (Tähtipaja v1, #1143). Shrunken
   distances bring bodies too close: run a start scene for 200 years in Node before drawing it. A moon stayed
-  within about 0.4 of its planet's Hill radius, and a second one only when both were light.
+  within about 0.4 of its planet's Hill radius, and a second one only when both were light. Nudge the start by a
+  millionth as well: a system that holds in Node can break in the browser when its planets are too close (v2).
+- **A faster clock needs lighter sums, not only a button** (Tähtipaja v2): number arrays for the pull, one pull a
+  step and longer steps took the Huawei from under ten game years a minute to one or more a second.
 - Noise worked out for each pixel is dear on a phone: bake it once into a cube texture and bake it
   again on `webglcontextrestored`, which empties it (Tähtipaja v1).
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.

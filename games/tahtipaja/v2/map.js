@@ -3,14 +3,14 @@
 // { look (a camera of its own), picked (star), fly: null | { from, t } }. The world's time stands still meanwhile.
 let CHART = null;
 function openMap() {
-  if (map || !G3D.ready) return; if (held) endMove(true); shutTool(); pick(0); save(); CHART = CHART || Array.from({ length: STARS }, (_, n) => starInfo(n));
-  const s = CHART[place]; map = { look: { x: s.x, y: s.y, z: s.z, yaw: look.yaw, pitch: 0.7, dist: 8, up: H * 0.1, side: 0 }, to: 80, picked: 0, fly: null }; gesture = null;
+  if (map || !G3D.ready) return; if (held) endMove(true); shutTool(); pick(0); save(); CHART ||= Array.from({ length: STARS }, (_, n) => starInfo(n));
+  const s = CHART[place]; map = { look: { x: s.x, y: s.y, z: s.z, yaw: look.yaw, pitch: 0.7, dist: 8 }, to: 80, picked: 0, fly: null }; gesture = null;
   document.body.className = 'kartalla'; $('tahtikortti').hidden = false; choosestar(place); sfx('suhahdus', 0.2, 0.7);
 }
 function closeMap() { map = null; gesture = null; document.body.className = ''; $('tahtikortti').hidden = true; awake = 2; }
 function choosestar(n) {
   const s = CHART[n]; map.picked = n; $('tahti').textContent = s.name + (s.away ? ' · ' + s.away : '');
-  $('tahdesta').textContent = n === place ? 'Olet täällä. Napauta toista tähteä.' : kept.includes(n) ? s.about.replace('Kukaan ei ole vielä käynyt katsomassa, mitä siellä on.', 'Sinun muokkaamasi.') : s.about;
+  $('tahdesta').textContent = n === place ? 'Olet täällä. Napauta toista tähteä.' : (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + (s.kind && kept.includes(n) ? 'Keksitty tähti.' : s.about);
   $('lenna').hidden = n === place; awake = 2;
 }
 function mapZoom(f) { if (map.fly) return; map.to = clamp(map.to * f, 5, 260); if (map.to <= 5 && f < 1) closeMap(); awake = 2; }
@@ -32,7 +32,7 @@ function mapFrame(dt) {
 function arrive(n) {
   place = n; world = openPlace(n); undo.length = 0; $('kumoa').disabled = true; followed = -1; for (const k of ['x', 'y', 'z']) off[k] = 0;
   look.yaw = map.look.yaw; look.to = world.view; look.dist = 1500; closeMap(); if (!speed) setSpeed(1); store('paikka', place);
-  const s = starInfo(n); tell(n ? 'Perillä: ' + s.name : 'Kotona taas'); sfx('nousu', 0.2);
+  tell(n ? 'Perillä: ' + CHART[n].name : 'Kotona taas'); sfx('nousu', 0.2);
 }
 function mapOverlay() {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H); const used = [], floor = W > H ? H : $('tahtikortti').offsetTop;
