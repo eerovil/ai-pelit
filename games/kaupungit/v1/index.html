@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kaupungit kartalle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="peli" hidden>
+  <header><b id="otsikko"></b><button id="pois" aria-label="Lopeta ja palaa valikkoon">✕</button></header>
+  <svg id="kartta"><g id="pohja"></g><g id="merkit"></g></svg>
+  <section id="alue"><p id="ohje" role="status"></p><div id="nimet"></div></section>
+</main>
+<main id="valikko" hidden></main>
+<div id="haamu" hidden></div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="kartta.js"></script>
+<script src="kaupungit.js"></script>
+<script src="peli.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
