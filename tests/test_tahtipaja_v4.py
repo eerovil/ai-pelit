@@ -16,7 +16,7 @@ FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new Po
 # go: a world run by seconds. sum: its mass and momentum. lone: a world with just one star of mass 2000.
 TOOLS = r"""
 const go = (w, s, h = 0.02) => { for (let i = 0; i < s / h; i++) step(w, h); return w; };
-const sum = w => w.bodies.reduce((s, b) => [s[0] + b.m, s[1] + b.m * b.vx, s[2] + b.m * b.vy, s[3] + b.m * b.vz], [0, 0, 0, 0]);
+const sum = w => w.bodies.reduce((s, b) => (m => [s[0] + m, s[1] + m * b.vx, s[2] + m * b.vy, s[3] + m * b.vz])(weight(w, b)), [0, 0, 0, 0]);
 const lone = () => { const w = newWorld(); w.bodies.push(makeBody(w, 'tahti', { m: 2000 })); return w; };
 const put = (w, type, o) => { const b = makeBody(w, type, o); w.bodies.push(b); return b; };
 const named = (w, n) => w.bodies.find(b => b.name === n);
@@ -112,11 +112,11 @@ def test_a1_the_solar_system_moves_at_once(page):
 
 
 def test_a1_all_planets_and_the_moon_still_circle_after_200_years(page):
-    got = rules(page, """const w = startScene('aurinko'), n = w.bodies.length; go(w, 200 * YEAR); const sun = named(w, 'Aurinko');
+    got = rules(page, """const w = startScene('aurinko'), n = w.bodies.length; go(w, 200 * YEAR, .08); const sun = named(w, 'Aurinko');
       return { n, left: w.bodies.length, d: Object.fromEntries(w.bodies.map(b => [b.name, gap(b, sun)])), moon: named(w, 'Kuu').parent === named(w, 'Maa').id, T: named(w, 'Maa').T, water: named(w, 'Maa').water };""")
     assert got["left"] == got["n"] and got["moon"]
-    for name, d in {"Merkurius": 16, "Venus": 27, "Maa": 40, "Mars": 56, "Jupiter": 92, "Saturnus": 145, "Uranus": 200, "Neptunus": 258}.items():
-        assert abs(got["d"][name] - d) < d * 0.15, name
+    for name, d in {"Merkurius": 15.5, "Venus": 28.9, "Maa": 40, "Mars": 61, "Jupiter": 208, "Saturnus": 383, "Uranus": 769, "Neptunus": 1203}.items():
+        assert abs(got["d"][name] - d) < d * 0.02, name
     assert 5 < got["T"] < 30 and got["water"] > 0.6
 
 
@@ -253,7 +253,7 @@ def test_a5_a_second_finger_cancels_the_move(page):
 
 
 # ---- A6 ----
-CRASH = """const w = newWorld(), a = put(w, '%s', { m: %s, water: 0 }), b = put(w, '%s', { m: %s, x: %s, vx: %s, water: 0 }), was = sum(w);
+CRASH = """const w = newWorld(), a = put(w, '%s', { m: %s, water: 0 }), b = put(w, '%s', { m: %s, x: %s, vx: %s, water: 0, wide: 9 }), was = sum(w);
   go(w, 1.2); const now = sum(w); return { what: w.fx.map(f => f.what), n: w.bodies.length, was, now, kind: w.bodies[0].kind, pits: w.bodies[0].pits.map(p => p.h), T: w.bodies[0].T };"""
 
 
@@ -380,8 +380,8 @@ DEEDS = {
     "jaa": "const w = startScene('aurinko'), m = named(w, 'Maa'); carry(w, m, 80, 0, 0, []); settle(w, m, []); go(w, 12);",
     "kuiva": "const w = startScene('aurinko'), m = named(w, 'Maa'); carry(w, m, 8, 0, 0, []); settle(w, m, []); go(w, 20);",
     "elo": "const w = startScene('aurinko'); add(w, 'vesi', 1, 0, 0, -33, null); go(w, 10);",
-    "kolari": "const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'kivi', 1, m.x + 3, 0, m.z, { x: m.vx - 20, z: m.vz }); go(w, 2);",
-    "vesi": "const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: -12, z: 0 }); go(w, 1);",
+    "kolari": "const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'kivi', 1, m.x + 3, 0, m.z, { x: m.vx - 20, z: m.vz }, 9); go(w, 2);",
+    "vesi": "const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: m.vx - 12, z: m.vz }, 9); go(w, 1);",
     "sytytys": "const w = startScene('aurinko'); resize(w, named(w, 'Jupiter'), 200);",
     "kaksoset": "const w = newWorld(); add(w, 'tahti', 1000, 0, 0, 0, null); add(w, 'tahti', 900, 12, 0, 0, null); go(w, 4);",
     "aukko": "const w = newWorld(); add(w, 'aukko', 3000, 0, 0, 0, null); add(w, 'kivi', 1, 10, 0, 0, { x: -5, z: 0 }); go(w, 2);",
@@ -420,8 +420,8 @@ def test_a10_a_growing_world_dries_and_breaks_unaided_without_doing_a_task(page)
 
 
 @pytest.mark.parametrize("world,never", [
-    ("const w = startScene('aurinko'), m = named(w, 'Maa'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: -12, z: 0 }); go(w, 3 * YEAR);", {"kierto", "elo"}),
-    ("const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: -12, z: 0 }); go(w, 3 * YEAR);", {"kierto", "elo"}),
+    ("const w = startScene('aurinko'), m = named(w, 'Maa'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: m.vx - 12, z: m.vz }, 9); go(w, 3 * YEAR);", {"kierto", "elo"}),
+    ("const w = startScene('aurinko'), m = named(w, 'Mars'); add(w, 'komeetta', 0.005, m.x + 2, 0, m.z, { x: m.vx - 12, z: m.vz }, 9); go(w, 3 * YEAR);", {"kierto", "elo"}),
     ("const w = startScene('kaksoset'), s = w.bodies[0]; add(w, 'kuu', 0.01, s.x + 9, s.y, s.z, { x: -40, z: 0 }); go(w, 2 * YEAR);", {"kaksoset"}),
 ])
 def test_a10_what_is_hit_does_not_become_the_players_own(page, world, never):
@@ -532,7 +532,7 @@ def test_a13_a_full_world_says_so_and_still_survives_crashes(page):
 def test_a9_planets_keep_their_orbits_at_64_times(page):
     hold(page)
     got = page.evaluate("""() => { setSpeed(1024); const far = () => world.bodies.map(b => [b.name, gap(b, heaviest(world))]), was = far(); for (let i = 0; i < 60 * 16; i++) advance(1 / 60); return [was, far(), world.t / YEAR]; }""")
-    assert got[2] > 50 and len(got[1]) == 12
+    assert got[2] > 50 and len(got[1]) == 15
     for (name, a), (same, b) in zip(*got[:2]):
         assert name == same and abs(a - b) <= a * 0.15, name
 
@@ -555,16 +555,16 @@ def test_b2_a_moon_is_added_in_the_close_up(page, name, how):
     page.click("#lisaa")
     page.locator("#lajit button", has_text="Kuu").click()
     page.evaluate("frames72(1.5)")
-    far = "n => { const b = world.bodies.find(b => b.name === n), s = brightest(world, b); return [Math.hypot(look.x - b.x, look.z - b.z), look.dist / b.r, gap(b, s) * Math.cbrt(b.m / (3 * s.m)), world.next]; }"
+    far = "n => { const b = world.bodies.find(b => b.name === n), s = brightest(world, b); return [Math.hypot(look.x - b.x, look.z - b.z), look.dist / hillOf(world, b), hillOf(world, b), world.next]; }"
     away, dist, hill, born = page.evaluate(far, name)
-    assert away < 0.1 and dist < 60   # the eye is still on the planet, near
-    x, y = page.evaluate("([n, d]) => { const b = world.bodies.find(b => b.name === n), p = G3D.project(b.x + d * Math.cos(look.yaw), b.y, b.z - d * Math.sin(look.yaw)); return p; }", [name, 0 if how == "on" else hill * (0.33 if how == "throw" else 0.2)])[:2]
+    assert away < 0.1 and dist < 3   # the eye is still on the planet, near
+    x, y = page.evaluate("([n, d]) => { const b = world.bodies.find(b => b.name === n), p = G3D.project(b.x + d * Math.cos(look.yaw), b.y, b.z - d * Math.sin(look.yaw)); return p; }", [name, 0 if how == "on" else hill * (0.33 if how == "throw" else 0.12)])[:2]
     assert 0 < x < 360 and 60 < y < 560
     if how == "throw":   # a short pull straight away from the eye
         touch(page, ("pointerdown", 1, x, y), ("pointermove", 1, x, y - 50), ("pointermove", 1, x, y - 90), ("pointerup", 1, x, y - 90))
     else:
         tap(page, x, y)
-    got = page.evaluate("([n, id]) => { const b = world.bodies.find(b => b.name === n), m = byId(world, id); for (let i = 0; i < N; i++) step(world, 0.01); return [!!m && m.made, m.parent === b.id, world.bodies.includes(m), m.turns]; }".replace("N;", "30;" if how == "throw" else "800;"), [name, born])
+    got = page.evaluate("([n, id]) => { const b = world.bodies.find(b => b.name === n), m = byId(world, id); for (let i = 0; i < N; i++) step(world, 0.01); return [!!m && m.made, m.parent === b.id, world.bodies.includes(m), m.turns]; }".replace("N;", "30;" if how == "throw" else "2500;"), [name, born])
     assert got[0] and got[1] and got[2], got
     assert how == "throw" or got[3] > 0
     page.click("#sulje")
@@ -694,9 +694,9 @@ def test_b5_a_drag_during_the_glide_to_the_next_constellation_does_not_jump(page
 
 
 def test_b5_the_flash_of_a_planet_falling_into_a_giant_star_is_on_its_surface(page):
-    far, r = rules(page, "const w = startStar(SKY.findIndex(s => s[0] === 'Rigel') + 1), s = w.bodies[0], p = at(w, 'kaasu', 90, 0); p.x = s.x + s.r; p.y = s.y; p.z = s.z; p.vx = -5; p.vy = p.vz = 0; w.fx.length = 0; step(w, .05);"
+    far, r = rules(page, "const w = startStar(SKY.findIndex(s => s[0] === 'Rigel') + 1), s = w.bodies[0], p = at(w, 'kaasu', 90, 0); p.x = s.x + s.r * .95; p.y = s.y; p.z = s.z; p.vx = -20; p.vy = p.vz = 0; w.fx.length = 0; step(w, .05);"
                    " const f = w.fx.find(f => f.what === 'swallow'); return [Math.hypot(f.x - s.x, f.y - s.y, f.z - s.z), s.r];")
-    assert r > 15 and abs(far - r) < 1
+    assert r > 14 and abs(far - r) < 1
 
 
 def fly(page, n):
@@ -878,8 +878,8 @@ def test_c3_liquid_seas_turn_green_then_light_up(page):
 @pytest.mark.parametrize("deed,what", [
     ("carry(w, b, 90, 0, 0, []); settle(w, b, []); go(w, 30);", "dead"),
     ("carry(w, b, 15, 0, 0, []); settle(w, b, []); go(w, 30);", "dead"),
-    ("put(w, 'kivi', { m: 0.6, x: b.x + 3, vx: b.vx - 8, vz: b.vz }); go(w, 1);", "dead"),
-    ("put(w, 'komeetta', { x: b.x + 3, vx: b.vx - 8, vz: b.vz }); go(w, 1);", "dark"),
+    ("put(w, 'kivi', { m: 0.6, wide: 9, x: b.x + 3, vx: b.vx - 8, vz: b.vz }); go(w, 1);", "dead"),
+    ("put(w, 'komeetta', { wide: 9, x: b.x + 3, vx: b.vx - 8, vz: b.vz }); go(w, 1);", "dark"),
     ("go(w, 5);", None),
 ])
 def test_c3_what_ends_it(page, deed, what):
@@ -900,7 +900,7 @@ def test_c3_the_earth_of_an_older_save_lives(page):
 
 
 # ---- C4: a push ----
-@pytest.mark.parametrize("name,dx,dz", [("Maa", 6, 0), ("Maa", -4, 5), ("Mars", 0, -7), ("Kuu", 1, 0)])
+@pytest.mark.parametrize("name,dx,dz", [("Maa", 3, 0), ("Maa", -4, 5), ("Mars", 0, -7), ("Kuu", 1, 0)])
 def test_c4_the_drawn_path_is_the_path_it_takes(page, name, dx, dz):
     got = rules(page, f"""const w = startScene('aurinko'), b = named(w, '{name}'), f = foresee(w, b, {dx}, {dz}, true), home = byId(w, f.home), whole = TAU * round(w, b).d / round(w, b).v, h = clamp(whole / 120, 0.01, 0.5), n = Math.min(f.at.length / 3 - 1, 50), kuu = gap(named(w, 'Maa'), named(w, 'Kuu'));
       const v = [b.vx, b.vz]; shove(w, b, {dx}, {dz}); const dv = [b.vx - v[0], b.vz - v[1]]; let off = 0, far = 0; for (let i = 1; i <= n; i++) {{ step(w, h, Math.max(STEP, whole / 600)); off = Math.max(off, Math.hypot(b.x - home.x - f.at[i * 3], b.z - home.z - f.at[i * 3 + 2])); far = Math.max(far, gap(b, home)); }}
@@ -1107,3 +1107,44 @@ def test_c5_the_ground_is_what_the_planet_is_now(page):
     assert min(ice) > 100 and ice[2] >= ice[0]
     assert lava[0] > 120 and lava[0] > lava[2] * 2
 
+
+
+# ---- D5: true distances, and pulls to go with them (the owner's wish) ----
+def test_d5_the_solar_system_is_as_it_is(page):
+    got = rules(page, """const w = startScene('aurinko'), km = 149.6e6 / AU, out = {}; for (const b of w.bodies) { const p = byId(w, b.parent); out[b.name] = [Math.round(b.r * km), p ? gap(b, p) / AU : 0]; }
+      go(w, 3 * YEAR); for (const b of w.bodies) out[b.name].push(b.turns / 3); return out;""")
+    real = {"Maa": (6371, 1, 1), "Mars": (3390, 1.52, .53), "Jupiter": (69911, 5.2, 0), "Neptunus": (24622, 30.1, 0), "Aurinko": (695700, 0, 0),
+            "Kuu": (1737, .00257, 13.4), "Io": (1822, .00282, 206), "Europa": (1561, .00448, 103), "Ganymedes": (2634, .00715, 51), "Kallisto": (2410, .0126, 21.9), "Titan": (2575, .00817, 22.9)}
+    for name, (r, far, rounds) in real.items():
+        assert got[name][0] == pytest.approx(r, rel=.07) and got[name][1] == pytest.approx(far, rel=.01, abs=1e-9), (name, got[name])
+        assert got[name][2] == pytest.approx(rounds, rel=.03, abs=.7), (name, got[name])
+
+
+@pytest.mark.parametrize("name", ["Maa", "Jupiter"])
+def test_d5_two_more_moons_stay(page, name):
+    assert rules(page, f"""const w = startScene('aurinko'), p = named(w, '{name}'), had = w.bodies.filter(b => b.parent === p.id).length;
+      for (let i = 0; i < 2; i++) {{ const q = moonSpot(w, p); add(w, 'kuu', .006, q.x, q.y, q.z, null); }} go(w, 5 * YEAR, .08); return w.bodies.filter(b => b.parent === p.id).length - had;""") == 2
+
+
+def old_save(page, touched):
+    """The home of version 3: far moons and heavy planets, without the mark of a true world."""
+    return rules(page, f"""const w = newWorld('aurinko'); w.heavy = true; w.touched = {str(touched).lower()}; w.t = 100; w.bodies.push(makeBody(w, 'tahti', {{ m: 2000, name: 'Aurinko' }}));
+      const maa = at(w, 'vesi', 40, 4.1, {{ name: 'Maa', home: true }}); moon(w, maa, .95, 1, {{ name: 'Kuu' }}); start(w); const s = JSON.parse(pack(w)); delete s.heavy; return JSON.stringify(s);""")
+
+
+def test_d5_a_world_built_before_keeps_its_rules(site, context, page):
+    p = open_game(site, context, maailma=old_save(page, True))
+    assert p.evaluate("[world.heavy, world.bodies.length, place]") == [True, 3, 0]
+    assert p.evaluate("(() => { while (world.t < 20 * YEAR) step(world, .08, .04); const b = n => world.bodies.find(b => b.name === n); return b('Kuu').parent === b('Maa').id && unpack(pack(world)).heavy; })()")
+    assert p.errors == []
+
+
+def test_d5_an_untouched_old_world_gets_the_true_distances(site, context, page):
+    p = open_game(site, context, maailma=old_save(page, False))
+    assert p.evaluate("[world.heavy, world.bodies.length]") == [False, 15]
+
+
+def test_d5_every_real_system_holds(page):
+    lost = rules(page, """const lost = []; for (const n of [1, 2, 3, 4, 5, 6, 7, ...SKY.map((s, i) => FACTS[s[0]]?.[1]?.giants || FACTS[s[0]]?.[1]?.twin ? i + 1 : 0).filter(Boolean)]) { const w = startStar(n), ids = w.bodies.map(b => b.id + ':' + b.parent).join(), sun = w.bodies[0];
+      for (const b of w.bodies.slice(1)) if (gap(b, sun) < (b.r + sun.r) * 1.2) lost.push(b.name + ' inside'); go(w, YEAR, .08); if (w.bodies.map(b => b.id + ':' + b.parent).join() !== ids) lost.push(starInfo(n).name); } return lost;""")
+    assert lost == []

@@ -4,9 +4,8 @@
 // k (the flight: 0 in space, 0.5 the picture changes, 1 on the ground), to (where k is going) }. The world goes on meanwhile,
 // but not during the flight, or one would not face the Sun when down.
 const DEG = Math.PI / 180, FLIGHT = 3.2;
-// Bodies are drawn far too large for their distances, to be seen from space: from the Earth the Sun and the Moon would be 20
-// times as wide as they are. From the ground they are drawn this much smaller, which makes them as in the real sky.
-const SEEN = 1 / 20;
+// How large a body is in the sky of the ground: as it is. In a heavy world (see PULL) the moons are far out, and are drawn larger.
+const skyR = b => world.heavy ? plump(b) / 20 : b.r;
 function landOn(b) {
   if (picked !== b.id) pick(b.id);
   // In the morning, the brightest star 25 degrees up, and one faces it.

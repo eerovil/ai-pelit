@@ -110,7 +110,7 @@ window.THREE_LIB.then(T => {
   const el = document.getElementById('g'); let rd;
   try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
   let pr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1; rd.setPixelRatio(pr); rd.toneMapping = T.NeutralToneMapping;   // also on a phone where the library steps aside
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.3, 5000), add2 = { blending: T.AdditiveBlending, transparent: true, depthWrite: false };
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.3, 30000), add2 = { blending: T.AdditiveBlending, transparent: true, depthWrite: false };
   scene.background = new T.Color(0x010206);
   const V = new T.Vector3(), E = new T.Euler();
 
@@ -176,17 +176,25 @@ window.THREE_LIB.then(T => {
   }
   const FLAT = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
   function undress(L) { scene.remove(L.root, L.line); L.mats.forEach(m => m.dispose()); L.line.geometry.dispose(); L.line.material.dispose(); if (L.glow) { scene.remove(L.glow); L.glow.material.dispose(); } }
+  // A near moon goes far between two pictures, and points of its path would make a tangle: its whole round is worked out instead.
+  function roundTrip(P, r, v, mu) {
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], d = Math.hypot(...r), s = dot(v, v), a = 1 / (2 / d - s / mu), rv = dot(r, v); if (!(a > 0)) return false;
+    let p = r.map((q, i) => ((s - mu / d) * q - rv * v[i]) / mu); const e = Math.hypot(...p); if (e > 0.95) return false; p = e < 1e-4 ? r.map(q => q / d) : p.map(q => q / e);
+    const h = [r[1] * v[2] - r[2] * v[1], r[2] * v[0] - r[0] * v[2], r[0] * v[1] - r[1] * v[0]], l = Math.hypot(...h), q = [h[1] * p[2] - h[2] * p[1], h[2] * p[0] - h[0] * p[2], h[0] * p[1] - h[1] * p[0]].map(k => k / l), b = a * Math.sqrt(1 - e * e), now = Math.atan2(dot(r, q) / b, dot(r, p) / a + e);
+    for (let i = 0; i <= TRAIL; i++) { const t = now - TAU * (1 - i / TRAIL), x = a * (Math.cos(t) - e), y = b * Math.sin(t); for (let k = 0; k < 3; k++) P[i * 3 + k] = p[k] * x + q[k] * y; }
+    return true;
+  }
   function trail(w, b, L) {
     const p = b.parent && byId(w, b.parent); L.line.visible = !!p; if (!p) { L.home = -1; return; }
     const c = centre(w, b, p), x = b.x - c.x, y = b.y - c.y, z = b.z - c.z, P = L.path, e = TRAIL * 3;
     if (L.home !== p.id) { L.home = p.id; for (let i = 0; i <= TRAIL; i++) P.set([x, y, z], i * 3); }
-    if (Math.hypot(x - P[e - 3], y - P[e - 2], z - P[e - 1]) > Math.hypot(x, y, z) * 0.05) P.copyWithin(0, 3);
-    P.set([x, y, z], e); L.line.position.set(c.x, c.y, c.z); L.line.geometry.attributes.position.needsUpdate = true;
+    const far = Math.hypot(x - P[e - 3], y - P[e - 2], z - P[e - 1]) / Math.hypot(x, y, z); L.fast = far > 0.15;
+    if (!L.fast || !roundTrip(P, [x, y, z], [b.vx - c.vx, b.vy - c.vy, b.vz - c.vz], G * (c.m + weight(w, b)))) { if (far > 0.05) P.copyWithin(0, 3); P.set([x, y, z], e); } L.line.position.set(c.x, c.y, c.z); L.line.geometry.attributes.position.needsUpdate = true;
     L.line.material.color.setRGB(...colour(b)).multiplyScalar(0.8);
   }
 
   // At a fast pace one picture covers a good part of a round: the paths are marked between pictures too.
-  G3D.trace = w => { if (w === shown) for (const b of w.bodies) { const L = looks.get(b.id); if (L) trail(w, b, L); } };
+  G3D.trace = w => { if (w === shown) for (const b of w.bodies) { const L = looks.get(b.id); if (L && !L.fast) trail(w, b, L); } };
 
   // ---- Flashes of crashes and new stars ----
   const flashes = [];
@@ -206,7 +214,7 @@ window.THREE_LIB.then(T => {
   // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 1e-6) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
   // Where a finger meets the level y.
-  G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < 3000 ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
+  G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < 30000 ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
   G3D.resize = (w, h) => { W = w; H = h; rd.setPixelRatio(pr); rd.setSize(w, h, false); dustM.uniforms.uS.value = h * pr; dotM.uniforms.uP.value = pr; };
   G3D.lost = () => rd.getContext().isContextLost();
 
@@ -238,7 +246,7 @@ window.THREE_LIB.then(T => {
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
     for (const body of w.bodies) {
-      const b = under ? { ...body, r: plump(body) * SEEN } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
+      const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
       L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
       const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
       if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, b.m < PLANET ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }

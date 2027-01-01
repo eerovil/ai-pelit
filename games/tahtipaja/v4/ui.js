@@ -10,7 +10,8 @@ const PACE = YEAR / 320;   // a year in 320 seconds at 1×: the owner found the 
 const placeKey = n => n ? 'tahti:' + n : 'maailma';
 let place = clamp(Math.floor(+load('paikka', 0)) || 0, 0, STARS - 1), world = openPlace(place), done = load('tehtavat', []), learned = load('opittu', 0), speed = 1;
 if (!Array.isArray(done)) done = [];
-function openPlace(n) { return unpack(rawText(placeKey(n))) || (n ? startStar(n) : startScene('aurinko')); }
+// A world of versions 1-3 keeps its distances and pulls if the player has built there; an untouched one starts again with the true ones.
+function openPlace(n) { const w = unpack(rawText(placeKey(n))); return w && (w.touched || !w.heavy || newWorld(w.scene).heavy) ? w : n ? startStar(n) : startScene(w?.scene || 'aurinko'); }
 function rawText(k) { try { return localStorage.getItem(KEY + k); } catch (e) { return null; } }
 let W = 0, H = 0, DPR = 1, tool = null, toolM = 1, picked = 0, aim = null, held = null, awake = 2, clock = 0;
 const undo = [];
@@ -47,13 +48,15 @@ const look = { x: 0, y: 0, z: 0, yaw: 0.5, pitch: 0.62, dist: 190, to: 190, up: 
 // anchor: the body the add panel was opened beside; the eye stays with it, so that it can be given a moon.
 let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(world, anchor) || heaviest(world);
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
+// The outermost planet fits in; past that the star map opens.
+const farthest = () => { const top = heaviest(world); return clamp(3.5 * world.bodies.reduce((d, b) => b.m < PLANET && b.kind !== 'gas' ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
   const b = followee() || { id: 0, x: 0, y: 0, z: 0 }, ease = 1 - Math.exp(-dt * 7);
   if (b.id !== followed) { if (!picked && !anchor) look.to = Math.max(look.to, world.view * 0.6); if (followed >= 0) for (const k of ['x', 'y', 'z']) off[k] = look[k] - b[k]; followed = b.id; }
   for (const k of ['x', 'y', 'z']) { off[k] *= (1 - ease) ** 1.7; if (Math.abs(off[k]) < look.dist * 1e-4) off[k] = 0; if (!held) look[k] = b[k] + off[k]; }
   if (look.turn != null) { look.yaw += (look.turn - look.yaw) * ease; if (Math.abs(look.turn - look.yaw) < 0.01) look.turn = null; }
-  look.to = clamp(look.to, nearest(), 900); look.dist *= (look.to / look.dist) ** ease;
+  look.to = clamp(look.to, nearest(), farthest()); look.dist *= (look.to / look.dist) ** ease;
   const panel = W > H ? 0 : [$('lisays'), $('kortti')].reduce((s, e) => s + e.offsetHeight, 0) + 60, side = W > H ? $('ala').offsetWidth : 0;
   look.up += (panel / 2 - look.up) * ease; look.side += (side / 2 - look.side) * ease;
 }
@@ -62,7 +65,7 @@ function closeUp(b) {
   look.to = b.r * (b.kind === 'hole' ? 11 : b.kind === 'neutron' ? 16 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
-function zoom(f) { if (look.to * f > 900 && !tool) { openMap(); return; } look.to = clamp(look.to * f, nearest(), 900); }
+function zoom(f) { if (look.to * f > farthest() && !tool) { openMap(); return; } look.to = clamp(look.to * f, nearest(), farthest()); }
 
 // ---- Words about a body ----
 const ICE = -18, BOIL = 100;
@@ -88,7 +91,7 @@ function card(fresh) {
 // ---- Adding ----
 function openTool() {
   const b = byId(world, picked); anchor = b && !massive(b) ? b.id : 0; pick(0); card(); $('lisays').hidden = false; chooser(true);
-  const p = anchor && ruler(world, b); if (p) { const room = Math.min(gap(b, p) * Math.cbrt(b.m / (3 * p.m)) * 0.5, plump(b) * 10); look.to = Math.max(look.to, room / (W > H ? 0.3 : 0.25)); }   // a moon's farthest orbit fits in
+  const p = anchor && ruler(world, b); if (p) { const room = Math.min(hillOf(world, b, p) * 0.5, plump(b) * 10); look.to = Math.max(look.to, room / (W > H ? 0.3 : 0.25)); }   // a moon's farthest orbit fits in
 }
 function closeTool() { if (byId(world, anchor)) pick(anchor); else shutTool(); }
 function shutTool() { anchor = 0; tool = null; aim = null; G3D.ahead?.(world, null); $('lisays').hidden = true; }
@@ -121,7 +124,8 @@ function foreseeAim() {
     if (a && g) { const dx = g.x - a.x, dz = g.z - a.z, d = Math.hypot(dx, dz) || 1, s = Math.min(px / 90, 2.5) * full; v = aim.v = { x: dx / d * s, z: dz / d * s }; }
   }
   if (aim.push && !aim.v) return;
-  aim.wide = aim.v ? 9 / G3D.project(aim.b.x, aim.b.y, aim.b.z)?.[2] || 0 : 0;   // nine pixels: a finger's aim
+  const close = Math.min(...world.bodies.map(o => o.id === aim.b.id ? Infinity : gap(o, aim.b)));
+  aim.wide = aim.v ? Math.min(9 / G3D.project(aim.b.x, aim.b.y, aim.b.z)?.[2] || 0, close / 3) : 0;   // nine pixels: a finger's aim, but not what is beside it from the start
   aim.path = foresee(world, aim.b, v.x, v.z, aim.push, aim.wide); G3D.ahead(world, aim.path);
 }
 function finishAim() {
@@ -130,6 +134,8 @@ function finishAim() {
   remember();
   const made = add(world, tool, b.m, b.x, b.y, b.z, v, wide); learn(2); sfx('suhahdus', 0.25, clamp(1.3 - Math.log10(b.m + 1) * 0.2, 0.5, 1.3));
   if (made) G3D.flash(made.x, made.y, made.z, made.r * 1.5, [0.5, 0.7, 1], 0.5);
+  // a moon too near its planet to be told from it here: one goes closer
+  const p = made && byId(world, made.parent), d = p && gap(made, p); if (p && !massive(p) && d * G3D.project(p.x, p.y, p.z)?.[2] < 30) { anchor = p.id; look.to = d / 0.15; }
   events();
 }
 
@@ -243,9 +249,10 @@ function overlay() {
   if (land && land.k < 1) return;   // no names in flight
   const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? plump(b) * SEEN : b.r), me = !land && b.id === picked;
+    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked;
     if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < 45) cx.stroke(); }
     if (used.length > 11 || r > 70 || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
+    const up = !me && !massive(b) && byId(world, b.parent), q = up && !massive(up) && G3D.project(up.x, up.y, up.z); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14) continue;   // a moon not told from its planet here
     const x = p[0], y = p[1] + Math.max(r, me ? 13 : 4) + 14, w = b.name.length * 3.6 + 4;
     if (used.some(u => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < 15)) continue;
     used.push([x, y, w]); if (land) text(b.name, x + 1, y + 1, 12, 'rgba(0,0,0,.6)'); text(b.name, x, y, 12, me ? '#ffd45e' : land ? '#fff' : 'rgba(214,226,250,.72)');
