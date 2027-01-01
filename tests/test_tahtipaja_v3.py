@@ -546,6 +546,8 @@ def test_b1_the_birth_of_planets_settles_in_about_a_minute_at_64_times(page):
 @pytest.mark.parametrize("how", ["beside", "on", "throw"])
 def test_b2_a_moon_is_added_in_the_close_up(page, name, how):
     hold(page)
+    if how == "throw":   # its other moons are away: at some starting moments Ganymede is right where the new one is thrown, and takes it
+        page.evaluate("n => { const b = world.bodies.find(b => b.name === n), own = moonsOf(world, b); world.bodies = world.bodies.filter(o => !own.includes(o)); }", name)
     page.evaluate("n => { const b = world.bodies.find(b => b.name === n); pick(b.id); closeUp(b); frames72(2); }", name)
     page.click("#lisaa")
     page.locator("#lajit button", has_text="Kuu").click()
@@ -560,7 +562,7 @@ def test_b2_a_moon_is_added_in_the_close_up(page, name, how):
     else:
         tap(page, x, y)
     got = page.evaluate("([n, id]) => { const b = world.bodies.find(b => b.name === n), m = byId(world, id); for (let i = 0; i < N; i++) step(world, 0.01); return [!!m && m.made, m.parent === b.id, world.bodies.includes(m), m.turns]; }".replace("N;", "30;" if how == "throw" else "800;"), [name, born])
-    assert got[0] and got[1] and got[2]
+    assert got[0] and got[1] and got[2], got
     assert how == "throw" or got[3] > 0
     page.click("#sulje")
     assert page.locator("#nimi").inner_text() == name and page.evaluate("look.dist") < 60
