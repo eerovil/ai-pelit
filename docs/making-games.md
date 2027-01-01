@@ -232,6 +232,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   test turning mid-round.
 - **The end screen says what happened and offers the next step.** The result, the record, and one
   big button to play again; the round's high-score list if the game has one.
+- **Names on a small map need sides of their own.** Kaupungit kartalle v1 (#1137): each city says which side its name
+  stands on, so none covers another city's dot sideways on a phone; test every pair of names and dots at every size.
+  Its `kartta.js` is a ready map of Finland with lakes, rivers and neighbours (Natural Earth, public domain), 1 unit = 1 km.
 - **Tell players apart.** The player's own character must stand out from the computer's
   (Kaahari: the yellow driver was too like the player's own kart).
 - **One message at a time.** Before adding an on-screen message, check which others fire at the same
