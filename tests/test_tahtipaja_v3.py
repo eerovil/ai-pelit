@@ -790,6 +790,10 @@ def test_c1_a_too_heavy_star_explodes_once(page, how, left):
     assert kind == left and novas == 1 and len(blasts) == 1 and 0.15 < m / blasts[0] < 0.45
 
 
+def test_c1_three_clouds_at_most(page):
+    assert rules(page, "const w = newWorld(); for (let i = 0; i < 5; i++) add(w, 'tahti', 9000, i * 200, 0, 0, null); return w.blasts.map(q => q.id);") == [3, 4, 5]
+
+
 def test_c1_a_giant_of_the_map_explodes_too(page):
     got = rules(page, "const n = Array.from({ length: STARS }, (_, n) => n).find(n => n && starInfo(n).name === 'Betelgeuse'), w = startStar(n), s = w.bodies[0], r = s.r; resize(w, s, 8000); return [s.kind, r, s.r, light(s)];")
     assert got[0] == "neutron" and got[2] < 1 < got[1] and got[3] == 0

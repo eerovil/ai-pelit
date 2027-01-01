@@ -189,7 +189,7 @@ function shaken(w, a, size) { if (!a.life) return; const big = a.kind !== 'rock'
 // ---- A star's explosion: its shell runs out, slower and slower, and reaches each body once ----
 const shell = age => age <= 0 ? 0 : 260 * (1 - Math.exp(-age / 8)), CLOUD = 20 * YEAR;
 function explode(w, b) {
-  const m = b.m; w.blasts.push({ id: b.id, x: b.x, y: b.y, z: b.z, t: w.t, m }); burst(w, b, 500, 30, 14, b.r);
+  const m = b.m; w.blasts.push({ id: b.id, x: b.x, y: b.y, z: b.z, t: w.t, m }); w.blasts = w.blasts.slice(-3); burst(w, b, 500, 30, 14, b.r);
   b.kind = m >= HEAVY ? 'hole' : 'neutron'; b.m = m * (m >= HEAVY ? 0.4 : 0.2); delete b.like; delete b.big; delete b.lum;
   w.fx.push({ what: 'nova', a: b, x: b.x, y: b.y, z: b.z, size: girth(b) });
 }
