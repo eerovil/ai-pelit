@@ -296,6 +296,17 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   `hash(i)` in the next. `floor(p + 0.5)` first in the hash mends it and keeps the pattern.
 - **Looking around from where one stands** (Tähtipaja v4): the eyes turn the way the finger goes. Eero called the other
   way, pulling the scenery along, inverted.
+- **A space game in true sizes** (Tähtipaja v4; Eero wanted real figures over ones easy to hit):
+  - Positions far from zero shake on the card: let three.js multiply `modelViewMatrix` on the processor and use that
+    in the shader for the place and the way to the eye, never `modelMatrix` and then `viewMatrix`.
+  - A body smaller than a pixel needs a dot and a finger area of their own, and the camera a way to each by name.
+  - A path kept as past points turns to noise when a moon goes round many times between two of them: draw its ellipse.
+    When the body a path is drawn around changes, shift the old points, or the line gets a kink.
+  - A true day is a blur at high speed: cap the turning per frame, or it flickers and seems to go backwards.
+  - Old saved worlds keep the rules they were built under (a mark in the save); only untouched ones get the new figures.
+- **A map reached by zooming out** (Tähtipaja v4) keeps the same view and the same middle; a separate picture that
+  jumped in felt like a mistake.
+- **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
 ## Build it so it can be tested
