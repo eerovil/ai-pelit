@@ -110,7 +110,7 @@ window.THREE_LIB.then(T => {
   const el = document.getElementById('g'); let rd;
   try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
   let pr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1; rd.setPixelRatio(pr); rd.toneMapping = T.NeutralToneMapping;   // also on a phone where the library steps aside
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.3, 30000), add2 = { blending: T.AdditiveBlending, transparent: true, depthWrite: false };
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.3, 1e6), add2 = { blending: T.AdditiveBlending, transparent: true, depthWrite: false };
   scene.background = new T.Color(0x010206);
   const V = new T.Vector3(), E = new T.Euler();
 

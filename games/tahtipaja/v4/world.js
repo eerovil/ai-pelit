@@ -252,7 +252,7 @@ function step(w, dt, longest = STEP) {
     if (now.near) { let n = 0; for (; n < MAX && (hit = firstHit(w, h)); n++) crash(w, hit); if (n) ({ tight } = pull(w)); }
   }
   if (w.scene === 'galaksit') drag(w, dt);
-  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { spinOn(w, b, dt); climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
+  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { spinOn(w, b, dt); climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE || w.bodies.some(o => o.far && gap(o, b) < EDGE)); }
   return spent;
 }
 // Two galaxies brake in each other's stars, which weigh nothing here, and so end as one.

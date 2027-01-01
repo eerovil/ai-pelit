@@ -50,7 +50,7 @@ let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(w
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
 // The outermost planet fits in, and a little past that the star map begins: the same view goes on (the owner's wish), with the stars
 // of the sky named and to be tapped, as far as outermost().
-const farthest = () => { const top = heaviest(world); return clamp(3.5 * world.bodies.reduce((d, b) => b.m < PLANET && b.kind !== 'gas' ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
+const farthest = () => { const all = heaviest(world), f = followee(), top = f && gap(f, all) > EDGE ? f : all; return clamp(3.5 * world.bodies.reduce((d, b) => b.m < PLANET && b.kind !== 'gas' || gap(b, top) > EDGE ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
 const outermost = () => clamp(farthest() * 8, 3000, 20000);
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;

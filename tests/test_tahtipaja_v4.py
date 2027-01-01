@@ -599,7 +599,7 @@ def test_b1_splinters_grown_to_planets_shatter_again(page):
 
 @pytest.mark.parametrize("part", range(4))
 def test_b3_every_star_has_a_system_that_holds(page, part):
-    bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || (was > (i.kind && i.kind !== 'synty' ? 2 : 1)) !== i.worlds) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
+    bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || (was > (i.far ? 4 : i.kind && i.kind !== 'synty' ? 2 : 1)) !== i.worlds) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
                 " while (w.t < 50 * YEAR) step(w, 0.08, 0.04); if (w.bodies.length !== was || w.bodies.some((b, k) => k && !b.parent)) bad.push([n, i.name, was, w.bodies.length]); } return bad;")
     assert bad == []
 
@@ -1201,3 +1201,23 @@ def test_d6_a_path_past_twin_stars_has_no_kink(page):
       scene72.traverse(o => { const q = o.isLine && o.visible && o.geometry.attributes.position; if (!q || q.count !== 111 || Math.hypot(o.position.x + q.getX(110) - K.x, o.position.z + q.getZ(110) - K.z) > .01) return;
         for (let j = 1; j < 111; j++) top = Math.max(top, Math.hypot(q.getX(j) - q.getX(j - 1), q.getZ(j) - q.getZ(j - 1)) / Math.hypot(q.getX(j), q.getZ(j))); }); } return [top, seen.size]; }""")
     assert top[1] == 2 and top[0] < .16, top
+
+
+def test_d7_capellas_far_pair(page):
+    """The owner: "it's missing Capella H". It is ten thousand times as far from the bright pair as the Earth from the Sun."""
+    hold(page)
+    page.evaluate("begin(startStar(SKY.findIndex(s => s[0] === 'Capella') + 1))")
+    assert page.evaluate("world.bodies.map(b => b.name.slice(8))") == ["", "B", "H", "L"]
+    far = page.evaluate("[gap(world.bodies[0], world.bodies[2]) / AU, gap(world.bodies[2], world.bodies[3]) / AU, byId(world, world.bodies[3].parent).name, farthest()]")
+    assert far[:3] == [pytest.approx(10000, rel=.01), pytest.approx(40, rel=.01), "Capella H"] and far[3] < 1000
+    page.evaluate("const h = world.bodies[2], a = world.bodies[0]; Object.assign(look, facing(h.x - a.x, h.y - a.y, h.z - a.z)); look.yaw += .15; frames72(1)")
+    x, y, _ = spot(page, "Capella H")
+    tap(page, x, y)
+    assert page.locator("#nimi").inner_text() in ("Capella H", "Capella L")
+    page.click("#lahelle")
+    page.evaluate("frames72(4)")
+    x, y, one = page.evaluate("(() => { const b = byId(world, picked); return [...G3D.project(b.x, b.y, b.z).slice(0, 2), G3D.project(b.x, b.y, b.z)[2] * b.r]; })()")
+    assert abs(x - 180) < 3 and 100 < y < 500 and one > 40
+    # a planet of one's own stays there, and the save keeps it all
+    page.evaluate("const h = world.bodies[2]; window.P = add(world, 'kivi', 1, h.x + 20, h.y, h.z, null); setSpeed(64); frames72(4)")
+    assert page.evaluate("world.bodies.includes(P) && byId(world, P.parent).name === 'Capella H' && unpack(pack(world)).bodies.length") == 5

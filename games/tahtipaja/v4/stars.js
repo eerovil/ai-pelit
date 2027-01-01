@@ -21,7 +21,8 @@ const REAL = [
     planets: [['b', 'kivi', 2.96, 4.5], ['c', 'kivi', 3.56, 3.6], ['i', 'kivi', 4.8, 4.6], ['d', 'kaasu', 12.8, 0.108, { ring: 0 }], ['e', 'kaasu', 16.8, 0.095, { ring: 0 }], ['f', 'kaasu', 19.2, 0.109, { ring: 0 }], ['g', 'kaasu', 28.7, 0.19, { big: 1.9 }], ['h', 'kaasu', 38.8, 2.56]] },
 ];
 // What is known of some of the others. kind: as built in startStar; giants: gas planets [letter, distance,
-// mass, °C]; m: the star's mass; R: its width beside the Sun's, where the brightness does not tell it; apart and twin: the other star's distance and [mass, like, R].
+// mass, °C]; m: the star's mass; R: its width beside the Sun's, where the brightness does not tell it; apart and twin: the other star's distance and [mass, like, R];
+// far: a second pair of stars, far outside the first. Capella L's width and light are guesses from its mass and type.
 const FACTS = {
   'Ypsilon Andromedae': ['Ensimmäinen Auringon kaltainen tähti, jolta löytyi monta planeettaa. Niitä on kolme, kaikki kaasujättejä.', { giants: [['b', 2.37, 2.75, 1250], ['c', 33.1, 56, 130], ['d', 100.5, 41, -40]], m: 2600 }],
   'HL Tauri': ['Vastasyntynyt tähti, jonka ympärillä on oikeasti kiekko pölyä. Siellä syntyy planeettoja juuri nyt!', { kind: 'synty' }],
@@ -35,7 +36,7 @@ const FACTS = {
   Vega: ['Kesäkolmion kirkkain tähti. Noin 12 000 vuoden päästä se on pohjantähti. Ihan sen vieressä on ehkä tulikuuma planeetta, mutta se ei ole varmaa.', { giants: [['b', 1.82, 0.28, 2900]], m: 4200 }],
   Deneb: ['Joutsenen pyrstö. Yksi kaukaisimmista tähdistä, jotka näkee helposti paljain silmin.', { R: 200 }],
   Altair: ['Pyörii niin nopeasti, että se on litistynyt.'],
-  Capella: ['Näyttää yhdeltä tähdeltä, mutta siinä on kaksi keltaista jättiläistä vierekkäin.', { kind: 'kaksoset', m: 5140, R: 12, apart: 30, twin: [4960, 2100, 8.8] }],
+  Capella: ['Näyttää yhdeltä tähdeltä, mutta siinä on kaksi keltaista jättiläistä vierekkäin. Hyvin kaukana niitä kiertää kaksi pientä punaista tähteä, Capella H ja L: etsi ne taivaalta ja napauta.', { kind: 'kaksoset', m: 5140, R: 12, apart: 30, twin: [4960, 2100, 8.8], far: { at: 400000, apart: 1600, H: { m: 1140, like: 870, R: 0.54, L: 0.05 }, L: { m: 1060, like: 670, R: 0.5, L: 0.02 } } }],
   Mizar: ['Otavan kauhan varressa. Tarkka silmä näkee vieressä toisen tähden, Alcorin.', { kind: 'kaksoset', m: 4400, R: 2.4, apart: 10, twin: [4400, 4500, 2.4] }],
   Albireo: ['Joutsenen pää. Kaukoputkella siitä näkee kaksi tähteä, kultaisen ja sinisen. Oikeasti ne ovat vielä paljon kauempana toisistaan.', { kind: 'kaksoset', m: 7600, R: 69, apart: 2400, twin: [7400, 7000, 2.7] }],
   Castor: ['Yhdeltä näyttävä tähti, jossa on oikeasti kuusi tähteä. Tässä niistä on kaksi.', { kind: 'kaksoset', m: 4740, R: 2.1, apart: 4.8, twin: [780, 600, 0.4] }],
@@ -92,6 +93,10 @@ function startStar(n) {
   else {
     sun(shine({ m: info.m || 2000, like: info.like, R: info.R, L: info.R ** 2 * heat(info.like) ** 4 })); w.view = Math.max(110, w.bodies[0].r * 8);   // room to build planets of one's own
     if (info.twin) { const [m, like, R] = info.twin; pair(info.apart, shine({ m, like, R, L: R ** 2 * heat(like) ** 4 })); }
+    if (info.far) {   // one finds it in the sky, a little over the level of the others
+      const { H, L, ...o } = info.far, [h, l] = [H, L].map(shine), y = -0.3 * o.at; at(w, 'tahti', Math.sqrt(o.at ** 2 - y * y), 4.3, { ...h, y, far: true, name: info.name + ' H' });
+      moon(w, w.bodies.at(-1), o.apart, 1, { ...l, far: true, name: info.name + ' L' }, 'tahti');
+    }
     for (const [letter, a, m, hot] of info.giants || []) put(letter, 'kaasu', a, m, { ring: 0, hot });
   }
   return start(w);
