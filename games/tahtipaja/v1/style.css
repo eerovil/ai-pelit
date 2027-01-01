@@ -1,0 +1,56 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#010206;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#eaf1ff}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none}
+[hidden]{display:none!important}
+button{font:700 15px system-ui,sans-serif;border:0;border-radius:10px;min-height:44px;min-width:44px;padding:0 10px;color:#eaf1ff;background:#22304d;touch-action:manipulation}
+button:active{background:#34487a}
+button:disabled{opacity:.35}
+p{margin:0}
+.rivi{display:flex;align-items:center;gap:8px}
+#yla{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);display:flex;gap:8px}
+#yla button{background:rgba(24,34,58,.82)}
+#vuosi{position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:calc(env(safe-area-inset-left,0px) + 14px);font-size:14px;font-weight:600;color:#aebddb;font-variant-numeric:tabular-nums;pointer-events:none}
+#viesti,#neuvo{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:min(320px,calc(100vw - 40px));text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;line-height:1.3}
+#viesti{top:calc(env(safe-area-inset-top,0px) + 84px);font-size:16px;font-weight:700;padding:9px 14px;border-radius:10px;background:rgba(24,34,58,.9)}
+#viesti.tehty{background:#f2b632;color:#241a02}
+#neuvo{bottom:calc(env(safe-area-inset-bottom,0px) + 82px);font-size:15px;font-weight:600;text-shadow:0 1px 4px #000,0 0 10px #000}
+.nakyy{opacity:1!important}
+#ala{position:fixed;left:0;right:0;bottom:0;padding:0 calc(env(safe-area-inset-right,0px) + 12px) calc(env(safe-area-inset-bottom,0px) + 14px) calc(env(safe-area-inset-left,0px) + 12px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#ala>*{pointer-events:auto;box-sizing:border-box;width:100%;max-width:380px}
+.paneeli{background:rgba(16,24,43,.93);border-radius:14px;padding:8px}
+.paneeli p{text-align:center;font-size:13.5px;color:#b9c8e6;padding-top:4px}
+#palkki{justify-content:space-between}
+#aika{display:flex;background:rgba(24,34,58,.9);border-radius:10px}
+#aika button{background:none;padding:0;min-width:42px}
+#aika .valittu{background:#5b7fd6;color:#fff}
+#kumoa{font-size:20px;background:rgba(24,34,58,.9)}
+#lisaa{flex:1;background:#f2b632;color:#241a02;font-size:17px;white-space:nowrap}
+#lajit{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#lajit button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 0;min-height:56px;font-size:11px;letter-spacing:-.2px;min-width:0}
+#lajit i{font-style:normal;font-size:22px;line-height:1.1}
+#laji{white-space:nowrap}
+#laji::after{content:' ▾';color:#aebddb}
+input[type=range]{flex:1;min-width:0;height:44px;margin:0;accent-color:#f2b632;touch-action:none}
+#tiedot{flex:1;min-width:0;padding-left:4px}
+#tiedot b{display:block;font-size:17px;line-height:1.2}
+#tiedot span{display:block;font-size:13px;color:#b9c8e6;line-height:1.25;min-height:2.5em}
+label.rivi{padding-left:4px;font-size:14px;font-weight:600}
+#lehti{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(1,2,6,.6);padding:54px 14px 14px}
+#lehti>div{box-sizing:border-box;width:100%;max-width:400px;max-height:100%;overflow:auto;touch-action:pan-y;background:#101a30;border-radius:16px;padding:14px}
+h2{margin:0 0 8px;font-size:21px}
+#lista p{display:flex;gap:10px;font-size:15px;line-height:1.3;padding:6px 2px;color:#dbe5fb}
+#lista p::before{content:'☆';color:#7f90b5}
+#lista p.tehty{color:#9dabc9}
+#lista p.tehty::before{content:'★';color:#f2b632}
+#lista button{display:flex;align-items:center;gap:12px;width:100%;margin-bottom:8px;font-size:16px;min-height:50px;text-align:left}
+#lista button i{font-style:normal;font-size:24px}
+#lehtikiinni{width:100%;margin-top:6px;background:#5b7fd6}
+#vika{position:fixed;left:20px;right:20px;top:42%;text-align:center;font-size:17px;line-height:1.4}
+@media(orientation:landscape){
+  #ala{left:auto;width:min(344px,48vw);padding-left:0}
+  #neuvo{left:28%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);max-width:44vw}
+  #viesti{left:34%;top:calc(env(safe-area-inset-top,0px) + 62px);max-width:44vw}
+  #lehti{padding:10px}
+  #lehti>div{max-width:640px}
+  #lista{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  #lista p{font-size:14px;padding:4px 2px}
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Tähtipaja",
+  "description": "Rakenna oma aurinkokunta: heitä planeettoja radoilleen, törmäytä ne, sulata meret ja sytytä tähtiä.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-01",
+      "note": "Ensimmäinen versio: elävä aurinkokunta kolmessa ulottuvuudessa, seitsemän lisättävää kappaletta, viisi aloitusmaailmaa ja kymmenen tehtävää.",
+      "request": "3d avaruus simulaattori, samaan tyyliin kuin universe simulator",
+      "issue": "eerovil/ai-pelit#1143"
+    }
+  ]
+}
