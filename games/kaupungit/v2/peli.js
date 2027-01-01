@@ -1,5 +1,5 @@
 'use strict';
-// Kaupungit kartalle v1 (#1137). Practice asks one name at a time and teaches where a missed one is.
+// Kaupungit kartalle v2 (#1137, #1144). Practice asks one name at a time and teaches where a missed one is.
 // The test (koe) gives all fifteen names and says nothing until the player asks to have it checked.
 const AVAIN = 'ai-pelit:kaupungit:';
 const $ = id => document.getElementById(id);
@@ -192,6 +192,7 @@ function valikko() {
 // The dot nearest to the finger, when it is near enough to be meant.
 function lahin(x, y) {
   const r = $('kartta').getBoundingClientRect();
+  if (x > r.right + 8 || y > r.bottom + 8) return null;   // on the names: a tap there only picks one up
   let paras = null, matka = 48;
   for (const c of pisteet()) {
     const [px, py] = ruudulla(c), d = Math.hypot(r.left + px - x, r.top + py - y);

@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: kolme harjoitusta, kaikki kaupungit sekaisin ja koe.",
       "request": "Tee peli, jossa harjoitellaan. Nämä kaupungit sijoittamaan kartalle.",
       "issue": "eerovil/ai-pelit#1137"
+    },
+    {
+      "n": 2,
+      "date": "2027-01-01",
+      "note": "Koko kartta näkyy nyt iPhonella, ja nimet ovat ylempänä, kauempana ruudun alareunasta.",
+      "request": "Iphone bugi kartta pelissä. Lisäksi tuo voisi olla tuo muutenkin vähän ylempänä tuo kun tulee herkästi tehtyä swipe ylös alareunasta",
+      "issue": "eerovil/ai-pelit#1144"
     }
   ]
 }

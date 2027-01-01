@@ -1,4 +1,4 @@
-"""Kaupungit kartalle v1 (#1137): practise placing the school sheet's 15 cities on the map of Finland."""
+"""Kaupungit kartalle v2 (#1137, #1144): practise placing the school sheet's 15 cities on the map of Finland."""
 import json
 import shutil
 
@@ -200,3 +200,36 @@ def test_everything_fits(site, context, size):
       const gs = [...document.querySelectorAll('#merkit g')], box = e => e.getBoundingClientRect();
       return gs.flatMap(g => gs.filter(h => h !== g && (hit(box(g.querySelector('text')), box(h.querySelector('circle')))
         || hit(box(g.querySelector('text')), box(h.querySelector('text'))))).map(h => g.dataset.c + '/' + h.dataset.c)); }""") == []
+
+
+@pytest.mark.parametrize("row", [0, 4], ids=["practice", "koe"])
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s['width']}x{s['height']}")
+def test_map_ends_at_the_panel_and_names_stay_off_the_bottom_edge(site, context, size, row):
+    page = open_game(site, context)
+    page.set_viewport_size(size)
+    page.locator(".rivi").nth(row).tap()
+    kartta, alue = (page.locator(s).bounding_box() for s in ("#kartta", "#alue"))
+    if size["width"] < size["height"]:
+        assert kartta["y"] == 56 and abs(kartta["y"] + kartta["height"] - alue["y"]) < 1
+    else:
+        assert kartta["height"] == size["height"] and abs(kartta["width"] - alue["x"]) < 1
+    # Safari sizes an svg that is itself a grid item by the whole grid; Chromium does not, so the cure is pinned.
+    assert page.locator("#kartta").evaluate("e => getComputedStyle(e.parentElement).display") == "block"
+    # A drag up from a name must not start the phone's own swipe from the bottom edge.
+    assert all(size["height"] - b["y"] - b["height"] >= (36 if row else 48) for b in (n.bounding_box() for n in page.locator(".nimi").all()))
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s['width']}x{s['height']}")
+def test_a_tap_on_a_name_never_places_it_on_a_dot_nearby(site, context, size):
+    page = open_game(site, context)
+    page.set_viewport_size(size)
+    page.get_by_text("Kaikki 15").tap()
+    for c in CITIES:
+        page.evaluate("c => { kierros.jono = [{ c }]; piirra(); }", c)
+        name(page, c).tap()
+        assert page.evaluate("[kierros.tehty, kierros.vaara]") == [0, None]
+    page.locator("#pois").tap()
+    page.locator(".rivi").last.tap()
+    for c in CITIES:
+        name(page, c).tap()
+        assert page.evaluate("[valittu, kierros.paikat]") == [c, {}]

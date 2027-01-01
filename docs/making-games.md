@@ -385,6 +385,10 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
 - **A canvas on the graphics card can vanish while the game is open** (`contextlost`), and what the player drew with it. Meikkaus v1's
   own test lost the make-up in 8 of 8 tries on this host. Keep a canvas that holds the player's work in plain memory
   (`getContext('2d', { willReadFrequently: true })`, as fast on the Huawei) and redraw the visible one on `contextrestored`.
+- **Safari makes an `<svg>` with `height: 100%` that is itself a grid item as tall as the whole grid**, not its row
+  (Kaupungit v1, #1144): the map ran on under the name panel, and Chromium showed nothing wrong. Put it in a `<div>` that is
+  the grid item, with the svg `position: absolute` inside. This host runs Safari's engine only in a container:
+  `podman run --network host mcr.microsoft.com/playwright/python:v<X>-noble`, then `pip install playwright==<X>` and `p.webkit`.
 - **An iPhone probably saves `toDataURL('image/webp')` as a PNG** ten times the size (not tried on one): save pictures as JPEG.
 - **Any picture moving 60 times a second costs a fixed price.** On the test phone Skuutti v5 (#414) cost 30–32 % of the processor at 60 frames a second even with one small canvas and a rectangle, and 19–20 % with nothing changing, whatever the size: drawing less stops helping there, and only fewer frames lower it. Steady 30 cost 28 %.
 - **Per-pixel effects at full sharpness sink a mid-range 3D phone.** `lib/grafiikka-1` (#583) took most 3D games on the Redmi Note 5 to 12–24 frames a second (Kaaosrata v12: 17, 60 without it), while this host's GPU and the headless tests kept 60 (#617). The glow cost most, then noise computed per pixel (sky, ground) and even the tone mapping. Measure a 3D change on the phone with `scripts/phone_perf.py` before calling it cheap; `lib/grafiikka-2` steps itself down.
