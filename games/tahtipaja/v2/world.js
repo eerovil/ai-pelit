@@ -31,6 +31,7 @@ function makeBody(w, type, o = {}) {
   return { id, name: k.kind === 'rock' && m < PLANET ? 'Kuu ' + id : NAMES[id % NAMES.length] + (id < NAMES.length ? '' : ' ' + (Math.floor(id / NAMES.length) + 1)), kind: k.kind, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, water: k.water || 0, warm: k.warm || 0, T: 0,
     seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, ...o, m, r: radius(k.kind, o.like || m) * (o.big || 1) };
 }
+const girth = b => b.kind === 'star' ? radius('star', seems(b)) * (b.big || 1) : radius(b.kind, b.m);
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const byId = (w, id) => w.bodies.find(b => b.id === id);
 const heaviest = w => w.bodies.reduce((a, b) => !a || b.m > a.m ? b : a, null);
@@ -144,7 +145,7 @@ function crash(w, { a, b, back }) {
   const wet = b.kind === 'comet' && a.kind === 'rock' ? a.water + 0.25 : (a.water * a.m + b.water * b.m) / M;
   if (a.like) a.like *= M / a.m; a.m = M; if (small && b.kind === 'gas') a.kind = 'gas'; else if (a.kind === 'comet' && b.kind === 'rock') a.kind = 'rock';
   a.water = a.kind === 'rock' || a.kind === 'comet' ? clamp(wet, 0, 1) : 0; a.touched = a.touched || b.touched;
-  a.r = radius(a.kind, M);
+  a.r = girth(a);
   const out = { x: a.x + at.x / len * a.r, y: a.y + at.y / len * a.r, z: a.z + at.z / len * a.r };
   if (a.kind === 'rock' || a.kind === 'gas') {
     a.T = Math.min(2200, a.T + 45 * b.m * speed * speed / M);
@@ -158,7 +159,7 @@ function crash(w, { a, b, back }) {
 function change(w, b) {
   if (b.kind === 'gas' && b.m >= IGNITE) { b.kind = 'star'; b.ring = 0; b.pits = []; w.fx.push({ what: 'ignite', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
   if (b.kind === 'star' && b.m >= COLLAPSE) { b.kind = 'hole'; burst(w, b, 200, 55, 3); w.fx.push({ what: 'collapse', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
-  b.r = b.kind === 'star' ? radius('star', seems(b)) * (b.big || 1) : radius(b.kind, b.m);
+  b.r = girth(b);
 }
 function resize(w, b, m) { if (b.like) b.like *= m / b.m; b.m = m; b.touched = w.touched = true; change(w, b); }
 

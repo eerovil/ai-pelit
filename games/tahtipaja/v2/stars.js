@@ -54,26 +54,29 @@ const STARS = 1 + SKY.length;
 // squeezed), its name, and its colour as that of a star of mass like. big: how much wider a giant is than its colour tells.
 function starInfo(n) {
   if (!n) return { n, x: 0, y: 0, z: 0, name: 'Koti', like: 2000, mag: -2, about: 'Oma maailmasi.' };
-  const [name, con, ra, dec, mag, ly, bv] = SKY[n - 1], real = REAL[n - 1], [about, more] = FACTS[name] || [], a = ra * TAU / 360, d = dec * TAU / 360, far = 16 * Math.log(1 + ly);
+  const [name, , ra, dec, mag, ly, bv] = SKY[n - 1], real = REAL[n - 1], [about, more] = FACTS[name] || [], a = ra * TAU / 360, d = dec * TAU / 360, far = 16 * Math.log(1 + ly);
   const heat = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62)), wide = 10 ** ((4.8 - mag + 5 * Math.log10(ly / 32.6)) / 5) * (5770 / heat) ** 2;
   const size = mag > 8 || more?.kind ? 0 : wide > 60 ? 2 : wide > 7 ? 1 : 0, tint = heat < 4100 ? 'Punainen' : heat < 5100 ? 'Oranssi' : heat < 6300 ? 'Keltainen' : heat < 9800 ? 'Valkoinen' : 'Sininen';
-  return { n, x: Math.cos(d) * Math.cos(a) * far, y: Math.sin(d) * far, z: -Math.cos(d) * Math.sin(a) * far, name, con, mag, away: ly.toLocaleString('fi') + ' valovuotta', known: !!(real || about), ...more,
+  return { n, x: Math.cos(d) * Math.cos(a) * far, y: Math.sin(d) * far, z: -Math.cos(d) * Math.sin(a) * far, name, mag, away: ly.toLocaleString('fi') + ' valovuotta', known: !!(real || about), ...more,
     like: real ? real.star.like : clamp(2000 * (heat / 5600) ** 2, 300, 7000), big: [1, 1.6, 2.6][size], own: !(real || more?.giant || more?.planets || more?.kind === 'synty'),
     about: real?.about || about || tint + ' ' + ['tähti', 'jättiläistähti', 'ylijättiläinen'][size] + '.' };
 }
 function startStar(n) {
   const info = starInfo(n), real = REAL[n - 1] || (info.planets && { view: 170, star: { like: info.like }, planets: info.planets }), R = rng(n * 104729 + 3), w = newWorld(info.kind === 'synty' ? 'synty' : 'tahti');
-  const sun = (o, type = 'tahti') => { const b = makeBody(w, type, { m: 2000, name: info.name, ...o }); w.bodies.push(b); return b; };
+  const sun = (o, type = 'tahti') => w.bodies.push(makeBody(w, type, { m: 2000, name: info.name, ...o }));
   const put = (letter, type, a, m, o) => at(w, type, a, R() * TAU, { m, name: info.name + ' ' + letter, seed: R(), hue: R(), ...o });
+  const pair = (apart, o) => { at(w, 'tahti', apart, 0, { ...o, name: info.name + ' B' }); for (const b of w.bodies) rounds(w, b); };
   if (real) {
     w.view = real.view; sun(real.star);
-    if (real.twin) { at(w, 'tahti', 12, 0, { ...real.twin, name: info.name + ' B' }); for (const b of w.bodies) rounds(w, b); }
+    if (real.twin) pair(12, real.twin);
     for (const p of real.planets) put(...p);
   } else if (info.kind === 'synty') SCENES.synty.make(w, R, { like: info.like, lum: (info.like / 2000) ** -1.5, name: info.name });
   else {
     // hz: where the Earth would be as warm as here; the brightness is set to fit it
     const hz = 30 + R() * 40, lum = (hz / AU) ** 2 * (info.like / 2000) ** -1.5, hole = info.kind === 'aukko', twin = info.kind === 'kaksoset', apart = Math.max(10, 1.3 * (radius('star', info.like) + radius('star', info.like * 0.6)));
-    if (hole) { sun({ m: 3000 }, 'aukko'); at(w, 'tahti', 12, 0, { m: 300, like: 6500, lum, name: info.name + ' B' }); for (const b of w.bodies) rounds(w, b); } else if (twin) { sun({ m: 1400, like: info.like, lum: lum * 0.7 }); at(w, 'tahti', apart, 0, { m: 800, like: info.like * 0.6, lum, name: info.name + ' B' }); for (const b of w.bodies) rounds(w, b); } else sun({ like: info.like, big: info.big, lum });
+    if (hole) { sun({ m: 3000 }, 'aukko'); pair(12, { m: 300, like: 6500, lum }); }
+    else if (twin) { sun({ m: 1400, like: info.like, lum: lum * 0.7 }); pair(apart, { m: 800, like: info.like * 0.6, lum }); }
+    else sun({ like: info.like, big: info.big, lum });
     if (info.giant) { put('b', 'kaasu', info.giant, 5, { ring: 0 }); w.view = 150; return start(w); }
     let a = twin || hole ? apart * 3.5 + 3 + R() * 8 : 13 + R() * 9 + (w.bodies[0].r - 4) * 1.5; const many = 3 + Math.floor(R() * 5);
     for (let i = 0; i < many && a < 270; i++, a *= 1.52 + R() * 0.38) {

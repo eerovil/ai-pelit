@@ -646,14 +646,32 @@ def test_b5_the_sky_follows_the_finger(page):
     assert 35 < x2 - x < 80 and 20 < y2 - y < 60
 
 
+def test_b5_a_drag_during_the_glide_to_the_next_constellation_does_not_jump(page):
+    hold(page)
+    page.click("#kartta")
+    page.evaluate("frames72(2)")
+    for _ in range(9):
+        page.click("#seuraava")
+    yaw = page.evaluate("map.look.yaw")
+    touch(page, ("pointerdown", 1, 180, 300), ("pointermove", 1, 192, 300), ("pointerup", 1, 192, 300))
+    assert 0 < page.evaluate("map.look.yaw") - yaw < 0.2
+    page.evaluate("frames72(1)")
+    assert abs(page.evaluate("map.look.yaw") - yaw) < 0.2
+
+
+def test_b5_the_flash_of_a_planet_falling_into_a_giant_star_is_on_its_surface(page):
+    far, r = rules(page, "const w = startStar(SKY.findIndex(s => s[0] === 'Rigel') + 1), s = w.bodies[0], p = w.bodies[1]; p.x = s.x + s.r; p.y = s.y; p.z = s.z; p.vx = -5; p.vy = p.vz = 0; w.fx.length = 0; step(w, .05);"
+                   " const f = w.fx.find(f => f.what === 'swallow'); return [Math.hypot(f.x - s.x, f.y - s.y, f.z - s.z), s.r];")
+    assert r > 15 and abs(far - r) < 1
+
+
 def fly(page, n):
     page.click("#kartta")
     page.evaluate("frames72(1)")
     if not n:
         page.click("#kotiin")
     else:
-        page.evaluate("n => { const s = CHART[n]; Object.assign(map.to, facing(s.x, s.y, s.z), { fov: 20 }); frames72(2); }", n)
-        x, y, _ = page.evaluate("n => G3D.project(CHART[n].x, CHART[n].y, CHART[n].z)", n)
+        x, y, _ = page.evaluate("n => { const s = CHART[n]; Object.assign(map.to, facing(s.x, s.y, s.z), { fov: 20 }); frames72(2); return G3D.project(s.x, s.y, s.z); }", n)
         tap(page, x, y)
         assert page.evaluate("map.picked") == n
         page.click("#lenna")

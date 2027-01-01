@@ -2,7 +2,7 @@
 // Tähtipaja v2: the star map, the flight to another star and the change of system. The map is the real night sky, always
 // as seen from home, whichever star one is at. map: null, or { look (a camera of its own: where it stands, where it looks,
 // fov: how wide, home: is the home star drawn), to: { yaw, pitch, fov } it eases towards, picked (star), con (constellation in the middle), fly: null |
-// { from, yaw, pitch, t } }. The world's time stands still meanwhile.
+// { from, yaw, pitch, fov, t } }. The world's time stands still meanwhile.
 let CHART = null, SHAPES = null;
 const facing = (x, y, z) => ({ yaw: Math.atan2(-x, -z), pitch: Math.asin(-y / (Math.hypot(x, y, z) || 1)) });
 const nearTurn = (a, b) => b + Math.round((a - b) / TAU) * TAU;   // the turn b, by the shorter way from a
@@ -10,42 +10,43 @@ function openMap() {
   if (map || !G3D.ready) return; if (held) endMove(true); shutTool(); pick(0); save();
   CHART ||= Array.from({ length: STARS }, (_, n) => starInfo(n));
   SHAPES ||= CONSTELLATIONS.map(([name, text]) => {
-    const lines = text.split(',').map(l => l.split(' ').map(Number)), mid = [0, 0, 0];
-    for (const n of new Set(lines.flat())) { const s = CHART[n], r = Math.hypot(s.x, s.y, s.z); mid[0] += s.x / r; mid[1] += s.y / r; mid[2] += s.z / r; }
-    const r = Math.hypot(...mid) / 50; return { name, lines, x: mid[0] / r, y: mid[1] / r, z: mid[2] / r };
+    const lines = text.split(',').map(l => l.split(' ').map(Number)), mid = { x: 0, y: 0, z: 0 };
+    for (const n of new Set(lines.flat())) { const s = CHART[n], r = Math.hypot(s.x, s.y, s.z); for (const k in mid) mid[k] += s[k] / r; }
+    const r = Math.hypot(mid.x, mid.y, mid.z) / 50; for (const k in mid) mid[k] /= r; return { name, lines, ...mid };
   });
   const s = place ? CHART[place] : SHAPES[0], wide = W > H ? 50 : 74, to = { ...facing(s.x, s.y, s.z), fov: wide };
-  map = { look: { x: 0, y: 0, z: 0, dist: 1, ...to, fov: wide * 1.4 }, to, picked: 0, con: 0, fly: null }; gesture = null;
+  map = { look: { x: 0, y: 0, z: 0, dist: 1, ...to, fov: wide * 1.4 }, to, con: 0, fly: null }; gesture = null;
   document.body.className = 'kartalla'; $('tahtikortti').hidden = $('kuviot').hidden = false; choosestar(place); sfx('suhahdus', 0.2, 0.7);
 }
 function closeMap() { map = null; gesture = null; document.body.className = ''; $('tahtikortti').hidden = $('kuviot').hidden = true; awake = 2; }
 function choosestar(n) {
   const s = CHART[n]; map.picked = n; $('tahti').textContent = n ? s.name + ' · ' + s.away : 'Tähtitaivas';
-  $('tahdesta').textContent = (n && n === place ? 'Olet täällä. ' : '') + (n ? (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.own ? ' Planeetat on keksitty.' : '') : 'Oikeat tähdet ja tähtikuviot. Napauta tähteä ja lennä sen luo.');
-  $('lenna').hidden = n === place || !n; $('kotiin').hidden = !place; awake = 2;
+  $('tahdesta').textContent = n ? (n === place ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.own ? ' Planeetat on keksitty.' : '') : 'Oikeat tähdet ja tähtikuviot. Napauta tähteä ja lennä sen luo.';
+  $('lenna').hidden = n === place || !n; $('kotiin').hidden = !place;
 }
 function mapTurn(dx, dy) {   // the sky follows the finger
-  if (map.fly) return; const k = map.look.fov * TAU / 360 / H, to = map.to; to.yaw += dx * k / Math.max(0.25, Math.cos(to.pitch)); to.pitch = clamp(to.pitch - dy * k, -1.5, 1.5); map.look.yaw = to.yaw; map.look.pitch = to.pitch; awake = 2;
+  if (map.fly) return; const l = map.look, k = l.fov * TAU / 360 / H; l.yaw += dx * k / Math.max(0.25, Math.cos(l.pitch)); l.pitch = clamp(l.pitch - dy * k, -1.5, 1.5); map.to.yaw = l.yaw; map.to.pitch = l.pitch; map.going = 0;
 }
-function mapZoom(f) { if (!map.fly) map.to.fov = clamp(map.to.fov * f, 14, 100); awake = 2; }
+function mapZoom(f) { if (!map.fly) map.to.fov = clamp(map.to.fov * f, 14, 100); }
 function mapTap(x, y) {
   if (map.fly) return; let best = 0, top = 30;
   for (const s of CHART) { const p = s.n && G3D.project(s.x, s.y, s.z); if (!p) continue; const d = Math.hypot(p[0] - x, p[1] - y) - (s.known ? 7 : clamp(7 - 2 * s.mag, 0, 7)); if (d < top) { top = d; best = s.n; } }
   if (best) { choosestar(best); sfx('valinta', 0.25); }
 }
-function nextShape(by) { if (map.fly) return; const s = SHAPES[map.con = (map.con + by + SHAPES.length) % SHAPES.length]; Object.assign(map.to, facing(s.x, s.y, s.z)); map.to.yaw = nearTurn(map.look.yaw, map.to.yaw); map.going = 1.2; awake = 2; sfx('valinta', 0.2); }
+function nextShape(by) { if (map.fly) return; const s = SHAPES[map.con = (map.con + by + SHAPES.length) % SHAPES.length]; Object.assign(map.to, facing(s.x, s.y, s.z)); map.to.yaw = nearTurn(map.look.yaw, map.to.yaw); map.going = 1.2; sfx('valinta', 0.2); }
 // The flight: the camera turns to the star and goes there, so the constellations come apart on the way; then from far off
 // into the star's system. Home is flown to from the star one is at.
 function fly(n) {
-  if (map.fly || n === place) return; const s = CHART[n], h = CHART[place], l = map.look; choosestar(n); l.home = !n; if (!n) for (const a of ['x', 'y', 'z']) l[a] = h[a];
-  const f = facing(s.x - l.x, s.y - l.y, s.z - l.z); map.fly = { from: { ...l }, yaw: n ? nearTurn(l.yaw, f.yaw) : f.yaw, pitch: f.pitch, t: 0 }; if (!n) Object.assign(map.fly.from, f);
+  if (map.fly || n === place) return; const s = CHART[n], l = map.look; choosestar(n); l.home = !n; if (!n) for (const a of ['x', 'y', 'z']) l[a] = CHART[place][a];
+  const f = facing(s.x - l.x, s.y - l.y, s.z - l.z); if (!n) Object.assign(l, f);
+  map.fly = { from: { ...l }, yaw: nearTurn(l.yaw, f.yaw), pitch: f.pitch, fov: 70, t: 0 };
   $('lenna').hidden = $('kotiin').hidden = true; sfx('suhahdus', 0.35, 0.5);
 }
 function mapFrame(dt) {
   const l = map.look, ease = 1 - Math.exp(-dt * 6), f = map.fly, s = CHART[map.picked], soft = k => k * k * (3 - 2 * k);
   if (f) {
     f.t += dt / 2.6; const k = clamp(f.t, 0, 1), a = soft(Math.min(1, k * 3)), b = soft(clamp((k - 0.25) / 0.75, 0, 1)) * 0.985;
-    l.yaw = f.from.yaw + (f.yaw - f.from.yaw) * a; l.pitch = f.from.pitch + (f.pitch - f.from.pitch) * a; l.fov = f.from.fov + (70 - f.from.fov) * a; for (const x of ['x', 'y', 'z']) l[x] = f.from[x] + (s[x] - f.from[x]) * b;
+    for (const x of ['yaw', 'pitch', 'fov']) l[x] = f.from[x] + (f[x] - f.from[x]) * a; for (const x of ['x', 'y', 'z']) l[x] = f.from[x] + (s[x] - f.from[x]) * b;
     if (k === 1) { arrive(map.picked); return; }
   } else for (const x of ['yaw', 'pitch', 'fov']) l[x] += (map.to[x] - l[x]) * ease;
   const wide = W > H; l.side = wide ? $('tahtikortti').offsetWidth / 2 : 0; l.up = wide ? 0 : $('tahtikortti').offsetHeight / 2;
