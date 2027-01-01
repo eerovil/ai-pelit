@@ -1,0 +1,14 @@
+{
+  "title": "Luontokuvaaja",
+  "description": "Hiivi eläinten luo metsässä, savannilla, riutalla ja jäällä, odota oikeaa hetkeä ja täytä albumi kuvilla.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-01",
+      "note": "Ensimmäinen versio: kuusi maastoa ympäri maailman, yksi niistä veden alla, ja 24 eläintä kuvattavaksi.",
+      "request": "Semmonen luontokuvaaja-peli, jossa aina eri kenttiä olis eri maastoissa ja siellä... Pitäis ottaa kuvat eläimistä. Also underwater.",
+      "issue": "eerovil/ai-pelit#1138"
+    }
+  ]
+}

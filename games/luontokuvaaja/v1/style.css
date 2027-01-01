@@ -1,0 +1,65 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#17221c;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+[hidden]{display:none!important}
+.screen{position:fixed;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;
+  padding:calc(env(safe-area-inset-top,0px) + 54px) calc(env(safe-area-inset-right,0px) + 14px) calc(env(safe-area-inset-bottom,0px) + 20px) calc(env(safe-area-inset-left,0px) + 14px);
+  background:linear-gradient(rgba(12,26,20,.72),rgba(12,26,20,.25) 45%,rgba(12,26,20,.72))}
+#albumi,#loppu{background:#ece3d0;color:#33291d}
+.head{display:flex;flex-direction:column;align-items:center;gap:6px}
+h1{margin:0;font-size:38px;font-weight:900;text-align:center;line-height:1.05}
+#menu h1{text-shadow:0 3px 0 #1c4630,0 6px 14px rgba(0,0,0,.5)}
+.screen p,#vika{margin:0;font-size:16px;text-align:center;max-width:330px;line-height:1.35}
+#menu p{text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.col{display:flex;flex-direction:column;gap:10px;width:100%;max-width:350px}
+.row{display:flex;gap:10px;align-items:center;justify-content:center}
+.row button{flex:1}
+.top{width:100%;max-width:350px}
+.top b{flex:3;text-align:center;font-size:21px}
+button{font:700 16px system-ui,sans-serif;border:0;border-radius:13px;padding:12px 14px;color:#fff;background:#2c4a3b;touch-action:manipulation}
+button.big{background:#e2622c;font-size:20px;padding:14px;box-shadow:0 4px 0 #a3421a}
+button:disabled{opacity:.4}
+#albumista{width:100%;max-width:350px}
+#paikat{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#paikat button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 6px;background:rgba(24,48,36,.86);font-size:15px}
+#paikat button.uusin{outline:3px solid #ffc53d}
+#paikat img{width:62px;height:62px;object-fit:contain}
+#paikat button:disabled{opacity:1;background:rgba(24,48,36,.6);color:#b9c6bc}
+#paikat .kiinni img{filter:brightness(0);opacity:.55}
+#paikat small{font-weight:600;color:#ffd977;font-size:13px}
+#kuvat,#saalis{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:min(350px,calc(100vh - 345px))}
+#saalis{max-width:min(350px,calc(100vh - 380px))}
+.kortti{background:#fff;padding:7px 7px 6px;box-shadow:0 2px 7px rgba(60,40,10,.3);color:#33291d;text-align:center;font:700 14px system-ui,sans-serif;border-radius:3px;min-width:0}
+.kortti:nth-child(odd){transform:rotate(-1.2deg)}.kortti:nth-child(even){transform:rotate(1deg)}
+.kortti img{display:block;width:100%;aspect-ratio:1;object-fit:cover;margin-bottom:4px}
+.kortti.puuttuu img{object-fit:contain;filter:brightness(0);opacity:.22}
+.kortti i{display:block;font-style:normal;color:#d98a00;letter-spacing:1px}
+.kortti.valittu{outline:3px solid #e2622c}
+#tieto{min-height:44px;font-weight:600}
+#ohjaimet button,#tauko{position:fixed;padding:0;touch-action:none}
+#tauko{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:44px;height:44px;font-size:21px;background:rgba(12,26,20,.55)}
+#kamera{right:calc(env(safe-area-inset-right,0px) + 22px);bottom:calc(env(safe-area-inset-bottom,0px) + 26px);width:74px;height:74px;border-radius:50%;font-size:32px;background:rgba(12,26,20,.62);border:3px solid rgba(255,255,255,.75)}
+#kamera::before{content:'📷'}
+#laukaisin{right:calc(env(safe-area-inset-right,0px) + 20px);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);width:80px;height:80px;border-radius:50%;background:radial-gradient(#ff6a4a 55%,#fff 57%);box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#laukaisin:active{transform:scale(.92)}
+#zoomi{position:fixed;right:calc(env(safe-area-inset-right,0px) + 112px);bottom:calc(env(safe-area-inset-bottom,0px) + 78px);width:130px;height:44px;margin:0;accent-color:#ffc53d;touch-action:none}
+#ohjaimet:not(.ylos) #laukaisin,#ohjaimet:not(.ylos) #zoomi{display:none}
+.ylos #kamera{right:calc(env(safe-area-inset-right,0px) + 120px);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);width:104px;height:46px;border-radius:23px;font-size:15px;border-width:2px}
+.ylos #kamera::before{content:'Laske 📷'}
+#vedos{position:fixed;left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 112px);width:132px;background:#fff;color:#33291d;padding:6px 6px 8px;text-align:center;box-shadow:0 3px 12px rgba(0,0,0,.5);transform:rotate(-3deg);pointer-events:none;animation:vedos .35s ease-out}
+#vedos img{display:block;width:100%;aspect-ratio:1}
+#vedos b{display:block;color:#d98a00;font-size:20px;line-height:1.2}
+#vedos span{font-size:12.5px;font-weight:700;line-height:1.2;display:block}
+@keyframes vedos{from{transform:translateY(30px) rotate(6deg) scale(.6);opacity:0}}
+#vika{position:fixed;left:20px;right:20px;top:45%;max-width:none}
+@media(orientation:landscape){
+  .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+  .head{flex:0 1 220px}h1{font-size:30px}.col{max-width:400px}#loppu .col{max-width:210px}
+  #loppu .row{flex-direction:column;align-items:stretch}
+  #paikat{grid-template-columns:repeat(3,1fr)}#paikat img{width:48px;height:48px}
+  #albumi{display:grid;grid-template-columns:minmax(0,330px) 210px;grid-template-rows:auto 1fr auto;justify-content:center;align-items:center;gap:8px 22px}
+  #albumi .top{grid-area:1/2}#kuvat{grid-area:1/1/4/2}#tieto{grid-area:2/2}#albumista{grid-area:3/2}
+  #kuvat{max-width:min(330px,calc(100vh - 70px));margin:auto}#saalis{max-width:min(300px,calc(100vh - 70px))}
+  .kortti{font-size:12px;padding:4px 4px 3px}.kortti img{aspect-ratio:1.25}
+  #vedos{width:104px;top:calc(env(safe-area-inset-top,0px) + 58px)}
+}

@@ -67,6 +67,9 @@ first place is in [game-design.md](game-design.md); read that before you choose 
   finger. Curling v1 put the stone 74 px above the bottom for a 190 px pull, so upright only the
   weakest throws were possible; v2 places it `pull + 30` px above the edge (#293). Test it with a
   drag that stays on the screen, as a finger must: a mouse can run past the edge and hide the fault.
+- **A second finger sends no click.** In Luontokuvaaja v1 (#1138) the camera button did nothing while the other thumb
+  walked: a button used mid-play listens to `pointerdown`. `page.tap` is one finger and cannot see it; test with CDP
+  `Input.dispatchTouchEvent`, where `touchEnd` names the finger that lifts.
 - **Two thumbs, two corners.** Put the buttons a round uses most where thumbs rest: the lower
   corners in landscape, the lower edge in portrait. Leave the top-left for the "‹ Pelit" chip.
 - **Sound follows the game, not the finger.** Piano v5 plays each note when the song reaches it;
@@ -124,6 +127,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   A computer player gets a small, random error and a reaction time, not perfect play.
 - **The field stays playable for a whole game.** Mölkky v1: pins knocked over slid and rolled so far that late in a game every one stood past the longest throw, or off the screen to the sides. Play a whole game of computer throws in a test and check the targets stay within reach and in view (Mölkky v2).
 - **Doing nothing must not score.** Tikanheitto v1–v6: the sight stayed on the 10 and the hand hardly swayed, so tapping alone gave a perfect 300, and the top of the list was full of them. v7's hand shakes, settles and tires, and the sight leaves the target after each dart. Measure a whole game played the laziest way, and read the live high-score list: a list topped by the highest possible score says the game is too easy.
+  Luontokuvaaja v1 (#1138): standing still and photographing whatever came by earned nearly as much as
+  sneaking. Three scripted players over eight rounds each (careful, hurried, standing still) showed it in
+  seconds, because the rules are plain functions without the drawing.
 - **Harder rules start a new list.** When points no longer compare with the old ones (Mäkihyppy v9, Tikanheitto v7), give the new game its own list and its own saved best and keep the old list beside it: a phone that holds a best it can no longer beat would never send a score again.
 - **A script's hit is not a person's.** Kiekkoammunta v1: a scripted drag hit skeet's crossing discs, but only inside about 0.02 s, and Eero found it too hard. For a moving target, work out how much timing a hit forgives and test that a person's 60 ms still hits (v2).
 - **A thing with weight falls as its weight says.** Huojuva torni's first draft added sway points for a crooked floor, and
@@ -210,6 +216,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **A reload is not a lost round.** If the page reloads or the phone turns mid-round, the round
   goes on or comes back (Jään alla saves the submarine's place on each dive; rule 4 in AGENTS.md
   for turning).
+- **Pictures in a save stay tiny.** A joined phone gets the whole save in one piece of at most 200 KB (`siirto.js`), so
+  Luontokuvaaja v1 (#1138) lowers each photo's JPEG quality until it fits 7000 characters, and keeps one photo per animal.
 
 ## Screens and layout
 
