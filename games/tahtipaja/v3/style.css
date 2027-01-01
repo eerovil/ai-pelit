@@ -54,6 +54,13 @@ h2{margin:0 0 8px;font-size:21px}
 #lista button i{font-style:normal;font-size:24px}
 #lehtikiinni{width:100%;margin-top:6px;background:#5b7fd6}
 #vika{position:fixed;left:20px;right:20px;top:42%;text-align:center;font-size:17px;line-height:1.4}
+#teot button{flex:1}
+#teot .valittu{background:#f2b632;color:#241a02}
+#nouse{display:none;background:#f2b632;color:#241a02;font-size:16px}
+.maassa #nouse{display:block}
+.maassa #yla,.maassa #kortti,.maassa #neuvo,.maassa #lisaa,.maassa #kumoa{display:none!important}
+.maassa #vuosi{color:#fff;text-shadow:0 1px 3px #000}
+.maassa #palkki{justify-content:center}
 @media(orientation:landscape){
   #ala{left:auto;width:min(344px,48vw);padding-left:0}
   #tahtikortti{left:auto;right:calc(env(safe-area-inset-right,0px) + 12px);transform:none;width:min(332px,46vw)}

@@ -27,7 +27,10 @@
   <div id="kortti" class="paneeli" hidden>
     <div class="rivi"><div id="tiedot"><b id="nimi"></b><span id="tila"></span></div><button id="lahelle">Lähelle</button><button id="poista" aria-label="Poista">🗑</button><button id="kiinni" aria-label="Sulje">✕</button></div>
     <label class="rivi">Koko<input id="kokoa" type="range" min="0" max="1000" aria-label="Koko"></label>
+    <div class="rivi" id="teot"><button id="tonaise">Tönäise</button><button id="laskeudu">Laskeudu</button></div>
+    <p id="ohje" hidden>Vedä siihen suuntaan, johon tönäiset</p>
   </div>
+  <button id="nouse">Takaisin avaruuteen</button>
   <div id="palkki" class="rivi">
     <div id="aika" role="group" aria-label="Ajan nopeus"><button id="seis" aria-label="Pysäytä aika">⏸</button><button id="hitaammin" aria-label="Hitaammin">−</button><output id="nopeus"></output><button id="nopeammin" aria-label="Nopeammin">+</button></div>
     <button id="kumoa" aria-label="Kumoa">↶</button>
@@ -53,7 +56,9 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="sky.js"></script>
 <script src="stars.js"></script>
 <script src="draw3d.js"></script>
+<script src="ground3d.js"></script>
 <script src="ui.js"></script>
+<script src="ground.js"></script>
 <script src="map.js"></script>
 <script src="../../../back.js"></script>
 </body>

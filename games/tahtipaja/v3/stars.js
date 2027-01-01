@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v2: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
+// Tähtipaja v3: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
 // always the same. Number 0 is the player's home, then come the systems of REAL; the planets of most others are invented.
 // Real ones have the right number, order and rough warmth of planets; the distances are stretched or squeezed.
 // planets: [name, type, distance, mass, more]; like and lum: see `seems` in world.js.
