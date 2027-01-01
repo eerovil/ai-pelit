@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/kaupungit/v1/"
+URL = "games/kaupungit/v2/"
 KEY = "ai-pelit:kaupungit:"
 CITIES = {"Rovaniemi", "Kemijärvi", "Kemi", "Oulu", "Kajaani", "Kokkola", "Vaasa", "Lieksa", "Kuopio", "Jyväskylä",
           "Joensuu", "Tampere", "Turku", "Helsinki", "Maarianhamina"}   # the owner's sheet
