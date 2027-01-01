@@ -123,6 +123,25 @@ def test_a4_walking_scares_an_animal_and_sneaking_or_hiding_gets_closer(page):
       const hidden = reach(g, q); g.screens = []; q.hidden = false; g.inGrass = true; return [hidden < far * 0.5, reach(g, q) < far * 0.7];""") == [True, True]
 
 
+def test_a4_the_warning_stays_long_enough_to_read(page):
+    """An animal wary for one picture only still leaves the words up for over a second."""
+    shown = page.evaluate("""() => { begin(0); const told = [], real = cx.fillText; cx.fillText = function (t, ...a) { told.push(t); real.call(cx, t, ...a); };
+        const q = trip.beasts[0]; trip.beasts = [q]; trip.x = q.x; trip.z = q.z + 12; trip.yaw = 0; trip.pitch = 0; q.act = 'idle'; let n = 0;
+        q.alarm = 0.6; hud(0.05); if (told.includes('Pysähdy! Se huomasi jotain.')) n++;
+        for (let i = 0; i < 60; i++) { q.alarm = 0; told.length = 0; hud(0.05); if (told.includes('Pysähdy! Se huomasi jotain.')) n++; } return n * 0.05; }""")
+    assert 1.2 < shown < 2
+
+
+def test_a3_one_never_walks_inside_a_spruce(page):
+    """From every side the eye stays outside the branches at its own height."""
+    near = page.evaluate("""() => { const g = newTrip(0, 5); let least = 9;
+        for (const p of g.plants.filter(p => p.kind === 'kuusi').slice(0, 20)) for (let a = 0; a < 6.2; a += 0.8) {
+          g.x = p.x + Math.sin(a) * 4; g.z = p.z + Math.cos(a) * 4; g.yaw = a; g.beasts = [];
+          for (let i = 0; i < 90; i++) { step(g, 1 / 30, 0, -1, false); g.time = 200; const e = Math.hypot(g.x - p.x, g.z - p.z), up = (g.y - g.h(p.x, p.z)) / p.s; least = Math.min(least, e / p.s - Math.max(0, 1.35 * (1 - (up - 0.55) / 1.9))); } }
+        return least; }""")
+    assert near > 0.1
+
+
 def test_a5_under_water_one_swims_where_one_looks_but_not_through_the_bottom_or_the_top(page):
     up, down, level = rules(page, """return [1, -1, 0].map(way => { const g = newTrip(4, 2); g.beasts = []; g.solids = []; g.pitch = way; const y = g.y; let worst = 9; for (let i = 0; i < 900; i++) { step(g, 1 / 30, 0, -1); worst = Math.min(worst, g.y - g.h(g.x, g.z), g.place.under - g.y); } return [g.y - y, worst, g.y]; });""")
     assert up[0] > 2 and up[2] == pytest.approx(10.4) and down[1] >= 0.59 and up[1] >= 0.59

@@ -15,9 +15,9 @@ const GRASS_K = 0.6, HIDDEN_K = 0.35;                   // in tall grass, and be
 const CUE = 1.1, MOMENT = 3.6;                          // the sign before the special moment, and the moment
 const STARS = [30, 72, 86];                             // points for one, two and three stars; 86 needs the moment
 
-// solid: what one bumps into. see: what hides things behind it, up to `tall`.
+// solid: what one bumps into (a spruce's branches too, or the view fills with green). see: what hides things behind it, up to `tall`.
 const PLANTS = {
-  kuusi: { solid: 0.35, see: 0.9, tall: 7 }, koivu: { solid: 0.2, see: 0.16, tall: 6 }, kivi: { solid: 0.75, see: 0.7, tall: 0.8 }, pensas: { solid: 0, see: 0.5, tall: 0.8 },
+  kuusi: { solid: 1, see: 0.9, tall: 7 }, koivu: { solid: 0.2, see: 0.16, tall: 6 }, kivi: { solid: 0.75, see: 0.7, tall: 0.8 }, pensas: { solid: 0, see: 0.5, tall: 0.8 },
   akaasia: { solid: 0.3, see: 0.22, tall: 5 }, keko: { solid: 0.7, see: 0.6, tall: 2 }, jattipuu: { solid: 0.8, see: 0.7, tall: 14 }, saniainen: { solid: 0, see: 0.35, tall: 0.7 }, palmu: { solid: 0.25, see: 0.2, tall: 5 },
   risu: { solid: 0, see: 0, tall: 0 }, aivokoralli: { solid: 0.7, see: 0.65, tall: 0.8 }, sarvikoralli: { solid: 0.3, see: 0.3, tall: 1 }, viuhka: { solid: 0.2, see: 0.4, tall: 1.3 }, putki: { solid: 0.4, see: 0.35, tall: 1.2 },
   jaa: { solid: 0.8, see: 0.75, tall: 1.1 }, jaavuori: { solid: 0, see: 5, tall: 9 }, vuokko: { solid: 0.3, see: 0, tall: 0 }, kelo: { solid: 0.2, see: 0, tall: 0 },

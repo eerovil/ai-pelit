@@ -65,6 +65,8 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - A camera that comes down beside the work ends up inside leaves. Look at that view for a couple of dozen trees of every
   kind and direction, not one: in Halkosavotta v1 a neighbour's crown filled the picture, and every spruce's
   own low branches hid the sawing.
+- Where the player walks with the eye, a spruce is solid out to its branches, not only its trunk: in Luontokuvaaja v1 (#1138)
+  walking into one filled the picture with green for seconds.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 - Thin flat blades (grass, feathers) go grey when seen from behind: give every blade both faces and normals that point

@@ -101,7 +101,7 @@ $('zoomi').addEventListener('input', e => setZoom(e.target.value / 100));
 
 // ---- A trip ----
 function begin(n) {
-  trip = newTrip(n, Math.floor(Math.random() * 4294967296)); taken = {}; printT = endT = shotT = 0; setZoom(0.35); setCamera(false); calls.length = 0; resume();
+  trip = newTrip(n, Math.floor(Math.random() * 4294967296)); taken = {}; printT = endT = shotT = 0; setZoom(0.35); setCamera(false); calls.length = warnT = 0; resume();
 }
 function resume() { mode = 'play'; letGo(); show(null); $('ohjaimet').hidden = $('tauko').hidden = false; ambience(true); }
 function pause() { if (mode === 'play') trip.over ? finish() : menu(); }   // a trip just over still shows its pictures
@@ -149,7 +149,8 @@ function text(t, x, y, size, col = '#fff') {
 const box = (x, y, w, h, fill, r) => { cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, w, h, r) : cx.rect(x, y, w, h); cx.fillStyle = fill; cx.fill(); };
 // Where something above an animal is on the screen, or null when it is out of sight.
 function onScreen(q, v) { const p = project(v, q.x, q.y + q.A.tall * 1.1 + rise(q), q.z), s = frameSide(); if (!p) return null; const x = W / 2 + p.u * s, y = H / 2 - p.v * s; return x > 0 && x < W && y > -20 && y < H ? [x, clamp(y - 14, SAFE.t + 96, H)] : null; }
-const iconImg = {};
+const iconImg = {}, WARN = 'Pysähdy! Se huomasi jotain.';
+let warnT = 0;
 function hud(dt) {
   const g = trip, v = view(), s = frameSide(), mid = W / 2;
   if (up) {
@@ -165,7 +166,7 @@ function hud(dt) {
   let hint = '';
   for (const q of g.beasts) {
     const at = onScreen(q, v); if (!at || q.hidden || q.far > 60) continue;
-    if (q.alarm > 0.12) { const a = Math.min(1, q.alarm), col = q.act === 'flee' || a > 0.7 ? '#ff5a3c' : a > 0.4 ? '#ffb02e' : '#fff3c0'; cx.fillStyle = 'rgba(8,20,14,.6)'; cx.beginPath(); cx.ellipse(at[0], at[1], 15, 9.5, 0, 0, TAU); cx.fill(); cx.save(); cx.beginPath(); cx.rect(at[0] - 16, at[1] + 9.5 - 19 * a, 32, 19); cx.clip(); cx.fillStyle = col; cx.beginPath(); cx.ellipse(at[0], at[1], 13, 7.5, 0, 0, TAU); cx.fill(); cx.restore(); cx.fillStyle = '#14201a'; cx.beginPath(); cx.arc(at[0], at[1], 3.6, 0, TAU); cx.fill(); if (q.act !== 'flee' && a > 0.4) hint = 'Pysähdy! Se huomasi jotain.'; }
+    if (q.alarm > 0.12) { const a = Math.min(1, q.alarm), col = q.act === 'flee' || a > 0.7 ? '#ff5a3c' : a > 0.4 ? '#ffb02e' : '#fff3c0'; cx.fillStyle = 'rgba(8,20,14,.6)'; cx.beginPath(); cx.ellipse(at[0], at[1], 15, 9.5, 0, 0, TAU); cx.fill(); cx.save(); cx.beginPath(); cx.rect(at[0] - 16, at[1] + 9.5 - 19 * a, 32, 19); cx.clip(); cx.fillStyle = col; cx.beginPath(); cx.ellipse(at[0], at[1], 13, 7.5, 0, 0, TAU); cx.fill(); cx.restore(); cx.fillStyle = '#14201a'; cx.beginPath(); cx.arc(at[0], at[1], 3.6, 0, TAU); cx.fill(); if (q.act !== 'flee' && a > 0.4) hint = WARN; }
     else if (q.act === 'cue' || q.act === 'special') text('✨', at[0], at[1], 20 + Math.sin(g.t * 12) * 3);
   }
   // A voice from outside the view: ripples at the edge tell which way to turn.
@@ -179,6 +180,7 @@ function hud(dt) {
   if (stick) { const [ix, iy] = stickInput(), m = Math.hypot(ix, iy), loud = m >= 0.55 && !up; cx.strokeStyle = loud ? 'rgba(255,150,90,.75)' : 'rgba(255,255,255,.5)'; cx.lineWidth = 3; for (const r of [STICK, STICK * 0.55]) { cx.beginPath(); cx.arc(stick.x0, stick.y0, r, 0, TAU); cx.stroke(); } box(stick.x0 + ix * STICK - 19, stick.y0 + iy * STICK - 19, 38, 38, loud ? 'rgba(255,150,90,.7)' : 'rgba(255,255,255,.6)', 19); }
   // The first trip teaches one thing at a time.
   const near = g.beasts.some(q => q.far < q.A.r * 26 && onScreen(q, v));
+  if (hint) warnT = 1.5; else if ((warnT -= dt) > 0) hint = WARN;   // long enough to read
   if (!hint && !taught) hint = up ? (near ? 'Zoomaa, odota hetkeä ja paina punaista' : 'Etsi eläin kuvaan') : near ? 'Nosta kamera 📷' : 'Hiivi: työnnä vain vähän';
   if (hint) text(hint, mid, !up ? H * 0.63 : land ? (H - s) / 2 + 18 : (H + s) / 2 - 20, 16, '#ffe14a');
   if (!taught && !up) { if (!stick) text('Kävele: vedä', W * 0.22, H * 0.82, 15); if (!eye) text('Katso: vedä', W * 0.72, H * 0.72, 15); }
