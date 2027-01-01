@@ -390,7 +390,7 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
   own test lost the make-up in 8 of 8 tries on this host. Keep a canvas that holds the player's work in plain memory
   (`getContext('2d', { willReadFrequently: true })`, as fast on the Huawei) and redraw the visible one on `contextrestored`.
 - **Safari makes an `<svg>` with `height: 100%` that is itself a grid item as tall as the whole grid**, not its row
-  (Kaupungit v1, #1144): the map ran on under the name panel, and Chromium showed nothing wrong. Put it in a `<div>` that is
+  (Kartalle! v1, #1144): the map ran on under the name panel, and Chromium showed nothing wrong. Put it in a `<div>` that is
   the grid item, with the svg `position: absolute` inside. This host runs Safari's engine only in a container:
   `podman run --network host mcr.microsoft.com/playwright/python:v<X>-noble`, then `pip install playwright==<X>` and `p.webkit`.
 - **An iPhone probably saves `toDataURL('image/webp')` as a PNG** ten times the size (not tried on one): save pictures as JPEG.

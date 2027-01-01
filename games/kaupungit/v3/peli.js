@@ -1,5 +1,5 @@
 'use strict';
-// Kartalle! v2 (#1137). Practice asks one name at a time and teaches where a missed one is.
+// Kartalle! v3 (#1137, #1144). Practice asks one name at a time and teaches where a missed one is.
 // The test (koe) gives all the names of a map and says nothing until the player asks to have it checked.
 // Finland's cities are dots on one map. Countries are shapes, shown one area of a continent at a time.
 const AVAIN = 'ai-pelit:kaupungit:';
