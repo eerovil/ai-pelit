@@ -45,7 +45,7 @@ def open_game(site, context, **saves):
 
 def hold(page):
     """From here on the test moves the time: run(s) seconds of frames."""
-    page.evaluate("""() => { window.HOLD = true; window.frames72 = s => { for (let i = 0; i < s * 30; i++) tickFrame(1 / 30); }; frames72(0.5); }""")
+    page.evaluate("""() => { window.HOLD = true; setSpeed(16); window.frames72 = s => { for (let i = 0; i < s * 30; i++) tickFrame(1 / 30); }; frames72(0.5); }""")
 
 
 @pytest.fixture
@@ -337,23 +337,23 @@ def test_a8_the_slider_lights_a_gas_giant_without_a_jump(page):
 
 # ---- A9 ----
 def test_a9_time_stops_slows_and_speeds_up(page):
+    assert page.evaluate("speed") == 1 and page.locator("#nopeus").inner_text() == "1×"   # the owner: a year in 320 s to start with
     hold(page)
-    assert page.locator("#nopeus").inner_text() == "1×"
-    for _ in range(3):
-        page.click("#hitaammin")
+    page.evaluate("setSpeed(1)")
+    page.click("#hitaammin")
     assert page.locator("#hitaammin").is_disabled() and "aika" in page.locator("#nopeus").inner_text()
     page.click("#nopeammin")
-    assert page.locator("#nopeus").inner_text() == "1/16×"
-    for want in [1 / 16, 0.25, 1, 4, 16, 64]:
+    assert page.locator("#nopeus").inner_text() == "1×"
+    for want in [1, 4, 16, 64, 256, 1024]:
         ran = page.evaluate("() => { const t = world.t; for (let i = 0; i < 60; i++) advance(1 / 60); return [speed, (world.t - t) / YEAR]; }")
-        assert ran[0] == want and ran[1] == pytest.approx(want / 20, rel=0.01)
-        if want < 64:
+        assert ran[0] == want and ran[1] == pytest.approx(want / 320, rel=0.01)
+        if want < 1024:
             page.click("#nopeammin")
-    assert page.locator("#nopeammin").is_disabled() and page.locator("#nopeus").inner_text() == "64×"
+    assert page.locator("#nopeammin").is_disabled() and page.locator("#nopeus").inner_text() == "1024×"
     page.click("#seis")
     assert page.evaluate("() => { const t = world.t; advance(1); return [speed, world.t - t]; }") == [0, 0]
     page.click("#seis")   # goes on at the speed it had
-    assert page.evaluate("speed") == 64
+    assert page.evaluate("speed") == 1024
     page.click("#seis")
     page.click("#lisaa")
     page.locator("#lajit button", has_text="Kuu").click()
@@ -531,7 +531,7 @@ def test_a13_a_full_world_says_so_and_still_survives_crashes(page):
 # ---- Version 2 (acceptance v2: A9, B1-B4) ----
 def test_a9_planets_keep_their_orbits_at_64_times(page):
     hold(page)
-    got = page.evaluate("""() => { setSpeed(64); const far = () => world.bodies.map(b => [b.name, gap(b, heaviest(world))]), was = far(); for (let i = 0; i < 60 * 16; i++) advance(1 / 60); return [was, far(), world.t / YEAR]; }""")
+    got = page.evaluate("""() => { setSpeed(1024); const far = () => world.bodies.map(b => [b.name, gap(b, heaviest(world))]), was = far(); for (let i = 0; i < 60 * 16; i++) advance(1 / 60); return [was, far(), world.t / YEAR]; }""")
     assert got[2] > 50 and len(got[1]) == 12
     for (name, a), (same, b) in zip(*got[:2]):
         assert name == same and abs(a - b) <= a * 0.15, name
@@ -944,7 +944,7 @@ def test_close_up_a_drag_on_the_globe_turns_the_view(page):
 @pytest.mark.parametrize("button,left,earth,ground", [("kumoa", 0, True, False), ("poista", 2, False, False), ("laskeudu", 1, True, True)])
 def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, earth, ground):
     hold(page)
-    page.evaluate("setSpeed(1); pick(4); look.turn = null; frames72(.1); remember()")
+    page.evaluate("setSpeed(16); pick(4); look.turn = null; frames72(.1); remember()")
     page.click("#tonaise")
     touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 140, 300), ("pointermove", 1, 170, 300))
     assert page.evaluate("!!aim?.push")
@@ -957,7 +957,7 @@ def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, ear
 # ---- D2: real time (the owner's wish) ----
 def test_d2_in_real_time_a_year_takes_a_year(page):
     hold(page)
-    page.evaluate("setSpeed(1 / 16)")
+    page.evaluate("setSpeed(1)")
     page.click("#hitaammin")
     assert "vuosi kestää vuoden" in page.locator("#viesti").inner_text()
     got = page.evaluate("() => { const t = world.t; for (let i = 0; i < 36000; i++) advance(0.1); return (world.t - t) / YEAR; }")    # an hour
@@ -998,16 +998,16 @@ def test_d3_the_sun_and_the_moon_are_small_from_the_ground(page, ground, body, r
 # ---- C5: on the ground ----
 def test_c5_down_look_around_and_back(page):
     hold(page)
-    page.evaluate("setSpeed(16); pick(4); frames72(.1)")
+    page.evaluate("setSpeed(256); pick(4); frames72(.1)")
     page.click("#laskeudu")
     page.evaluate("frames72(3.5)")
-    assert page.evaluate("[speed, G3D.risen(byId(world, 1)), document.getElementById('nopeammin').disabled]") == [0.25, True, False]
+    assert page.evaluate("[speed, G3D.risen(byId(world, 1)), document.getElementById('nopeammin').disabled]") == [4, True, False]
     x, y = page.evaluate("(() => { const b = byId(world, 1); return G3D.project(b.x, b.y, b.z); })()")[:2]
     assert 0 < x < 360 and 0 < y < 480                                        # one faces the Sun
     assert not page.locator("#kortti").is_visible() and not page.locator("#lisaa").is_visible() and not page.locator("#yla").is_visible()
     page.click("#nopeammin")
-    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1, True]
-    page.evaluate("setSpeed(.25)")
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [16, True]
+    page.evaluate("setSpeed(4)")
     yaw, pitch, fov = page.evaluate("[land.yaw, land.pitch, land.fov]")
     touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 160, 300), ("pointermove", 1, 160, 340), ("pointerup", 1, 160, 340))
     touch(page, ("pointerdown", 1, 100, 300), ("pointerdown", 2, 200, 300), ("pointermove", 2, 300, 300), ("pointerup", 1, 100, 300), ("pointerup", 2, 300, 300))
@@ -1018,26 +1018,26 @@ def test_c5_down_look_around_and_back(page):
     assert page.evaluate("G3D.risen(byId(world, 1))") is False                # evening comes
     page.click("#nouse")
     page.evaluate("frames72(3.5)")
-    assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 16, 4, ""] and page.locator("#kortti").is_visible()
+    assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 256, 4, ""] and page.locator("#kortti").is_visible()
 
 
-@pytest.mark.parametrize("pace", [16, 64])
+@pytest.mark.parametrize("pace", [256, 1024])
 def test_c5_landing_with_the_time_stopped_is_slow_too(page, pace):
     hold(page)
     page.evaluate(f"setSpeed({pace}); setSpeed(0); pick(4); frames72(.1)")
     page.click("#laskeudu")
     assert page.evaluate("speed") == 0
     page.click("#seis")
-    assert page.evaluate("speed") == 0.25
+    assert page.evaluate("speed") == 4
     page.click("#nopeammin")
-    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1, True]
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [16, True]
     page.click("#nouse")
     page.evaluate("frames72(.1)")
     assert page.evaluate("speed") == pace
 
 
 @pytest.mark.parametrize("name", ["Maa", "Kuu"])
-@pytest.mark.parametrize("pace", [0, 4])
+@pytest.mark.parametrize("pace", [0, 64])
 def test_d1_one_flies_down_and_up(page, name, pace):
     """The owner's wish: landing is animated. The planet stays in the middle, comes nearer all the time, then the ground does."""
     hold(page)
@@ -1064,7 +1064,7 @@ def test_d1_one_flies_down_and_up(page, name, pace):
 @pytest.mark.parametrize("when", [0.5, 2.5])
 def test_d1_turning_back_in_flight(page, when):
     hold(page)
-    page.evaluate("when => { setSpeed(16); pick(4); closeUp(byId(world, 4)); frames72(2); document.getElementById('laskeudu').click(); frames72(when); }", when)
+    page.evaluate("when => { setSpeed(256); pick(4); closeUp(byId(world, 4)); frames72(2); document.getElementById('laskeudu').click(); frames72(when); }", when)
     was = page.evaluate("[land.yaw, land.pitch, land.fov]")
     touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 200, 340), ("pointerup", 1, 200, 340))    # no looking around in flight
     assert page.evaluate("[land.yaw, land.pitch, land.fov]") == was
@@ -1073,7 +1073,7 @@ def test_d1_turning_back_in_flight(page, when):
     page.click("#nouse")                                                                                 # a second tap changes nothing
     assert page.evaluate("!!land")
     page.evaluate("when => frames72(when)", when)
-    assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 16, 4, ""]
+    assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 256, 4, ""]
 
 
 def test_c5_where_one_can_land(page):
@@ -1090,8 +1090,8 @@ def test_c5_where_one_can_land(page):
 ])
 def test_c5_when_the_ground_goes_one_is_back_in_space(page, end):
     hold(page)
-    page.evaluate("setSpeed(1); pick(4); landOn(byId(world, 4)); frames72(3.5)")
-    page.evaluate("() => {" + end + "; setSpeed(1); frames72(3); }")
+    page.evaluate("setSpeed(16); pick(4); landOn(byId(world, 4)); frames72(3.5)")
+    page.evaluate("() => {" + end + "; setSpeed(16); frames72(3); }")
     assert page.evaluate("[land, document.body.className]") == [None, ""]
 
 

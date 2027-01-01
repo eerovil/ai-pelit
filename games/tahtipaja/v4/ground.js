@@ -16,7 +16,7 @@ function landOn(b) {
   const n = sun.map((v, i) => v * Math.sin(25 * DEG) - e[i] / l * Math.cos(25 * DEG)), east = cross(ax, n), south = cross(east, n);
   land = { id: b.id, dir: toLocal(world, b, ...n), yaw: Math.atan2(-dot(sun, east), -dot(sun, south)) + 0.12, pitch: 0.16, fov: W > H ? 50 : 72, pace, k: 1, to: 1 };
   G3D.draw(world, look, 0, clock, land); land.k = 0;   // the ground is made now, before anything moves
-  setPush(false); document.body.className = 'maassa'; gesture = null; pace = Math.min(pace, 0.25); setSpeed(speed ? pace : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
+  setPush(false); document.body.className = 'maassa'; gesture = null; pace = Math.min(pace, 4); setSpeed(speed ? pace : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
 }
 function takeOff() {
   const b = byId(world, land.id); if (!b) { leaveGround(); return; } if (!land.to) return;

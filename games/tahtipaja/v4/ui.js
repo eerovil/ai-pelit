@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d')
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
 const fi = n => Math.round(n).toLocaleString('fi-FI').replace('-', '−');
-const PACE = YEAR / 20;   // a year in 20 seconds at 1×
+const PACE = YEAR / 320;   // a year in 320 seconds at 1×: the owner found the 16 times faster start too fast
 
 // Where the player was: 0 is home and has version 1's save; the other stars have one each (see map.js).
 const placeKey = n => n ? 'tahti:' + n : 'maailma';
@@ -197,9 +197,9 @@ $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 
 $('kumoa').disabled = true;
 let land = null;   // on the ground: see ground.js
 // The speed chosen last is kept while the time is stopped.
-const REALTIME = 20 / 31557600, SPEEDS = [REALTIME, 1 / 16, 0.25, 1, 4, 16, 64]; let pace = 1;   // REALTIME: a year takes a year
+const REALTIME = 320 / 31557600, SPEEDS = [REALTIME, 1, 4, 16, 64, 256, 1024]; let pace = 1;   // REALTIME: a year takes a year
 function setSpeed(s) {
-  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = pace === REALTIME ? 'reaali-aika' : ({ 0.0625: '1/16', 0.25: '¼' }[pace] || pace) + '×'; $('nopeus').className = pace < 0.2 ? 'pitka' : ''; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? SPEEDS.indexOf(1) : SPEEDS.length - 1);
+  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = pace === REALTIME ? 'reaali-aika' : pace + '×'; $('nopeus').className = pace === REALTIME || pace > 999 ? 'pitka' : ''; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? SPEEDS.indexOf(16) : SPEEDS.length - 1);
   $('seis').textContent = s ? '⏸' : '▶'; $('seis').className = s ? '' : 'valittu'; $('seis').setAttribute('aria-label', s ? 'Pysäytä aika' : 'Jatka aikaa'); awake = 2;
 }
 $('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => { setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); if (speed === REALTIME) tell('Reaaliaika: vuosi kestää vuoden'); }; $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
@@ -264,7 +264,7 @@ function overlay() {
 function onResize() { W = c.clientWidth; H = c.clientHeight; DPR = Math.min(devicePixelRatio || 1, 2); c.width = W * DPR; c.height = H * DPR; if (W && H) G3D.resize?.(W, H); awake = 2; }
 // Runs the world by dt seconds of the player's time, in even pieces; a phone too slow for them all runs the world slower.
 let owed = 0;   // in real time a picture's share is too short a step to take: it is saved up
-function advance(dt, limit = Infinity) { if ((owed += dt * speed * PACE) < 1e-5) { events(); return; } const t0 = performance.now(), fast = speed > 4 && world.dust.n < 600, h = fast ? 0.08 : 0.02; let n = 0;
+function advance(dt, limit = Infinity) { if ((owed += dt * speed * PACE) < 1e-5) { events(); return; } const t0 = performance.now(), fast = speed > 64 && world.dust.n < 600, h = fast ? 0.08 : 0.02; let n = 0;
   let left = owed; owed = 0; for (; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast ? 0.04 : STEP); if (fast && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
 let prevT = 0, saveT = 0, sized = false;
 function frame(now) {
@@ -276,9 +276,9 @@ function frame(now) {
 }
 let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner's wish), still when it stands
 function tickFrame(dt) {
-  clock += dt; drift += dt * (speed === REALTIME ? 0.1 : Math.min(1, speed * 4)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
+  clock += dt; drift += dt * (speed === REALTIME ? 0.1 : Math.min(1, speed / 4)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
   if (map) { mapFrame(dt); return; }
-  const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 4 ? 14 : 8); awake = 2; }
+  const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 64 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
   moveCamera(dt); flyLand(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
