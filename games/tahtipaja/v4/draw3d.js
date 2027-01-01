@@ -224,6 +224,7 @@ window.THREE_LIB.then(T => {
   }
   const turnOf = (b, w) => new T.Quaternion().setFromEuler(new T.Euler(0, turned(b, w.t), b.tilt, 'ZYX')); let ground = null;
   G3D.risen = b => ground.risen(b);
+  G3D.size = id => looks.get(id)?.root.scale.x;   // how large a body is drawn
 
   G3D.draw = (w, look, dt, clock, land) => {
     const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
@@ -235,9 +236,9 @@ window.THREE_LIB.then(T => {
     if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
-    for (const b of w.bodies) {
-      let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
-      L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, clock, w); trail(w, b, L); L.root.visible = b !== under; if (under) { L.line.visible = false; if (b === under) continue; }
+    for (const body of w.bodies) {
+      const b = under ? { ...body, r: body.r * SEEN } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
+      L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
       const p = G3D.project(b.x, b.y, b.z), k = p ? clamp(2.4 - p[2] * b.r, 0, 1) : 0;   // too small to see: a dot instead
       if (k > 0 && n < MAX) { at.set([b.x, b.y, b.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, b.m < PLANET ? 4 : 8], n * 4); n++; }
     }

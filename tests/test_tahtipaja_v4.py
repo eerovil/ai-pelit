@@ -339,9 +339,12 @@ def test_a8_the_slider_lights_a_gas_giant_without_a_jump(page):
 def test_a9_time_stops_slows_and_speeds_up(page):
     hold(page)
     assert page.locator("#nopeus").inner_text() == "1×"
-    page.click("#hitaammin")
-    assert page.locator("#hitaammin").is_disabled()
-    for want in [0.25, 1, 4, 16, 64]:
+    for _ in range(3):
+        page.click("#hitaammin")
+    assert page.locator("#hitaammin").is_disabled() and "aika" in page.locator("#nopeus").inner_text()
+    page.click("#nopeammin")
+    assert page.locator("#nopeus").inner_text() == "1/16×"
+    for want in [1 / 16, 0.25, 1, 4, 16, 64]:
         ran = page.evaluate("() => { const t = world.t; for (let i = 0; i < 60; i++) advance(1 / 60); return [speed, (world.t - t) / YEAR]; }")
         assert ran[0] == want and ran[1] == pytest.approx(want / 20, rel=0.01)
         if want < 64:
@@ -927,6 +930,40 @@ def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, ear
       const c = document.getElementById('c'); for (const t of ['pointermove', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: 220, clientY: 300, bubbles: true }));
       const now = world.bodies.find(b => b.name === 'Kuu'), same = [now.vx, now.vz].join() === was, t = world.t; frames72(4); return [undo.length, !!byId(world, 4), !!land, aim, same, world.t > t]; }""", button)
     assert got == [left, earth, ground, None, True, True]
+
+
+# ---- D2: real time (the owner's wish) ----
+def test_d2_in_real_time_a_year_takes_a_year(page):
+    hold(page)
+    page.evaluate("setSpeed(1 / 16)")
+    page.click("#hitaammin")
+    assert "vuosi kestää vuoden" in page.locator("#viesti").inner_text()
+    got = page.evaluate("() => { const t = world.t; for (let i = 0; i < 36000; i++) advance(0.1); return (world.t - t) / YEAR; }")    # an hour
+    assert got == pytest.approx(1 / (365.25 * 24), rel=0.01)
+    # what the player does still happens at once
+    assert page.evaluate("() => { resize(world, byId(world, 1), 8000); advance(1 / 60); return document.getElementById('viesti').textContent; }") == "Aurinko räjähti supernovana!"
+
+
+def test_d2_real_time_stays_on_the_ground_and_back(page):
+    hold(page)
+    page.evaluate("setSpeed(SPEEDS[0]); pick(4)")
+    page.click("#laskeudu")
+    page.evaluate("frames72(3.5)")
+    assert page.evaluate("[land.k, speed === REALTIME]") == [1, True]
+    page.click("#nouse")
+    page.evaluate("frames72(3.5)")
+    assert page.evaluate("[land, speed === REALTIME]") == [None, True]
+
+
+# ---- D3: the sky's bodies are as wide as in the real sky (the owner: "way too big") ----
+@pytest.mark.parametrize("ground,body,real", [("Maa", "Aurinko", 0.53), ("Maa", "Kuu", 0.52), ("Kuu", "Maa", 1.9), ("Mars", "Aurinko", 0.35)])
+def test_d3_the_sun_and_the_moon_are_small_from_the_ground(page, ground, body, real):
+    hold(page)
+    page.evaluate("n => { setSpeed(0); landOn(world.bodies.find(b => b.name === n)); frames72(3.5); }", ground)
+    got = page.evaluate("""n => { const b = world.bodies.find(b => b.name === n), on = byId(world, land.id); return [2 * Math.asin(G3D.size(b.id) / gap(b, on)) * 180 / Math.PI, G3D.size(b.id) / b.r]; }""", body)
+    assert real * 0.7 < got[0] < real * 1.4, got
+    page.evaluate("takeOff(); frames72(3.5)")
+    assert page.evaluate("n => { const b = world.bodies.find(b => b.name === n); return G3D.size(b.id) / b.r; }", body) == pytest.approx(1)
 
 
 # ---- C5: on the ground ----

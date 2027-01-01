@@ -197,12 +197,12 @@ $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 
 $('kumoa').disabled = true;
 let land = null;   // on the ground: see ground.js
 // The speed chosen last is kept while the time is stopped.
-const SPEEDS = [0.25, 1, 4, 16, 64]; let pace = 1;
+const REALTIME = 20 / 31557600, SPEEDS = [REALTIME, 1 / 16, 0.25, 1, 4, 16, 64]; let pace = 1;   // REALTIME: a year takes a year
 function setSpeed(s) {
-  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = (pace < 1 ? '¼' : pace) + '×'; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? 1 : SPEEDS.length - 1);
+  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = pace === REALTIME ? 'reaali-aika' : ({ 0.0625: '1/16', 0.25: '¼' }[pace] || pace) + '×'; $('nopeus').className = pace < 0.2 ? 'pitka' : ''; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? SPEEDS.indexOf(1) : SPEEDS.length - 1);
   $('seis').textContent = s ? '⏸' : '▶'; $('seis').className = s ? '' : 'valittu'; $('seis').setAttribute('aria-label', s ? 'Pysäytä aika' : 'Jatka aikaa'); awake = 2;
 }
-$('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
+$('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => { setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); if (speed === REALTIME) tell('Reaaliaika: vuosi kestää vuoden'); }; $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
 function begin(w) { $('lehti').hidden = true; remember(); keep(); world = w; shutTool(); pick(0); look.to = world.view; if (w.scene === 'tyhja') openTool(); if (!speed) setSpeed(1); save(); }
 function sheet(title, items) { $('otsikko').textContent = title; $('lista').replaceChildren(...items); $('lehti').hidden = false; }
 $('tehtavat').onclick = () => sheet('Tehtävät', TASKS.map(t => { const p = document.createElement('p'); p.textContent = t.text; if (done.includes(t.id)) p.className = 'tehty'; return p; }));
@@ -242,7 +242,7 @@ function overlay() {
   if (land && land.k < 1) return;   // no names in flight
   const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * b.r, me = !land && b.id === picked;
+    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * b.r * (land ? SEEN : 1), me = !land && b.id === picked;
     if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < 45) cx.stroke(); }
     if (used.length > 11 || r > 70 || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
     const x = p[0], y = p[1] + Math.max(r, me ? 13 : 4) + 14, w = b.name.length * 3.6 + 4;
@@ -263,8 +263,9 @@ function overlay() {
 // ---- The main loop ----
 function onResize() { W = c.clientWidth; H = c.clientHeight; DPR = Math.min(devicePixelRatio || 1, 2); c.width = W * DPR; c.height = H * DPR; if (W && H) G3D.resize?.(W, H); awake = 2; }
 // Runs the world by dt seconds of the player's time, in even pieces; a phone too slow for them all runs the world slower.
-function advance(dt, limit = Infinity) { const t0 = performance.now(), fast = speed > 4 && world.dust.n < 600, h = fast ? 0.08 : 0.02; let n = 0;
-  for (let left = dt * speed * PACE; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast ? 0.04 : STEP); if (fast && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
+let owed = 0;   // in real time a picture's share is too short a step to take: it is saved up
+function advance(dt, limit = Infinity) { if ((owed += dt * speed * PACE) < 1e-5) { events(); return; } const t0 = performance.now(), fast = speed > 4 && world.dust.n < 600, h = fast ? 0.08 : 0.02; let n = 0;
+  let left = owed; owed = 0; for (; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast ? 0.04 : STEP); if (fast && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
 let prevT = 0, saveT = 0, sized = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = clamp(now / 1000 - prevT, 0, 0.1); prevT = now / 1000;

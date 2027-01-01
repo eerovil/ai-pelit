@@ -27,8 +27,8 @@
     {
       "n": 4,
       "date": "2027-01-01",
-      "note": "Planeetalle laskeudutaan nyt lentäen ja sieltä noustaan takaisin avaruuteen, ja pinnalla katse kääntyy sormen suuntaan.",
-      "request": "Lisää ainakin animaatio kun laskeutuu. Ja jostain syystä planeetan pinnalla kontrollit on inverted",
+      "note": "Planeetalle laskeudutaan nyt lentäen ja katse kääntyy pinnalla sormen suuntaan, Aurinko ja Kuu näkyvät taivaalla oikean kokoisina, ja aikaa voi hidastaa reaaliaikaan asti.",
+      "request": "Lisää ainakin animaatio kun laskeutuu. Ja jostain syystä planeetan pinnalla kontrollit on inverted\n\nOn hyvä. Lisätään samalla reaaliaika (eli hidastus).\n\nJa onko mitään tehtävissä sille että aurinko ja kuu näyttää maasta ihan liian suurelta",
       "issue": "eerovil/ai-pelit#1143"
     }
   ]
