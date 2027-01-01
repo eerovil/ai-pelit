@@ -197,6 +197,13 @@ def test_a9_the_whole_album_stays_under_the_limit_for_joined_phones(page):
     assert 24 * 7000 + 3000 < 200_000
 
 
+def test_a7_leaving_right_after_the_last_shot_still_shows_the_pictures(page):
+    """The trip is over but its results are not up yet: the menu button shows them, and the shutter does nothing more."""
+    seen = page.evaluate("""() => { begin(0); trip.time = 0.01; tickFrame(0.05); setCamera(true); press(); const white = flash;
+        document.getElementById('tauko').click(); return [trip.over, white, mode, document.getElementById('loppu').hidden]; }""")
+    assert seen == [True, 0, "end", False]
+
+
 @pytest.mark.parametrize("size", [(360, 640), (740, 360)], ids=["portrait", "landscape"])
 def test_a9_everything_fits_and_turning_keeps_the_trip(site, context, size):
     page = open_game(site, context, tahdet={"hirvi": {"stars": 3, "points": 95}, "karhu": {"stars": 3, "points": 95}})

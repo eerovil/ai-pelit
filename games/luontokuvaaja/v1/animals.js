@@ -8,11 +8,11 @@ const LOOKS = {
   karhu: { len: 0.72, h: 0.76, w: 0.38, d: 0.4, hump: 0.12, neck: [0.34, 0.3, 0.3], head: [0.44, 0.23, 0.1], leg: 0.14, col: '#5f4029', low: '#4d3321', legs: '#3c281a', muzzle: '#9a7a58', ears: [0.1, 0.09], tail: [0.1, 0.07] },
   kettu: { len: 0.28, h: 0.35, w: 0.1, d: 0.115, neck: [0.15, 0.6, 0.085], head: [0.25, 0.088, 0.028], leg: 0.03, col: '#d4702a', low: '#f3e6d6', legs: '#2c211c', muzzle: '#f3e6d6', ears: [0.12, 0.05], tail: [0.44, 0.085, '#ffffff'] },
   leijona: { len: 0.62, h: 0.84, w: 0.23, d: 0.28, neck: [0.32, 0.5, 0.2], head: [0.38, 0.18, 0.11], leg: 0.085, col: '#cf9c56', low: '#e6c48c', ears: [0.09, 0.07], mane: '#7a4520', tail: [0.75, 0.03, '#5a3418'] },
-  norsu: { len: 1.05, h: 1.95, w: 0.76, d: 0.84, neck: [0.4, 0.3, 0.55], head: [0.55, 0.5, 0.3], leg: 0.25, col: '#8d8a8c', low: '#7d7a7c', ears: null, trunk: true, tail: [0.7, 0.04, '#3a3638'] },
+  norsu: { len: 1.05, h: 1.95, w: 0.76, d: 0.84, neck: [0.4, 0.3, 0.55], head: [0.55, 0.5, 0.3], leg: 0.25, col: '#8d8a8c', low: '#7d7a7c', trunk: true, tail: [0.7, 0.04, '#3a3638'] },
   kirahvi: { len: 0.72, h: 2.35, w: 0.32, d: 0.4, slope: 0.16, neck: [2, 1.1, 0.2], head: [0.52, 0.14, 0.09], leg: 0.095, col: '#e6c184', low: '#f0dcb4', legs: '#ead2a4', spots: ['#9a5c2a', 5, 0.02], ears: [0.17, 0.05], horns: 'nupit', tail: [0.8, 0.025, '#2c1c10'] },
   seepra: { len: 0.66, h: 1.08, w: 0.28, d: 0.32, neck: [0.56, 0.72, 0.17], head: [0.5, 0.13, 0.085], leg: 0.065, col: '#f6f3ec', low: '#f6f3ec', stripes: '#1e1b1b', muzzle: '#2b2626', ears: [0.16, 0.05], crest: '#1e1b1b', tail: [0.5, 0.03, '#1e1b1b'] },
   jaguaari: { len: 0.58, h: 0.62, w: 0.19, d: 0.21, neck: [0.26, 0.35, 0.16], head: [0.32, 0.15, 0.095], leg: 0.075, col: '#dc9c3c', low: '#f2e2c0', spots: ['#33200f', 15, 0.28], ears: [0.07, 0.06], tail: [0.65, 0.04, '#2a1a0c'] },
-  kaimaani: { len: 0.5, h: 0.19, w: 0.22, d: 0.13, neck: [0.2, 0, 0.16], head: [0.5, 0.14, 0.085], leg: 0.05, col: '#4f5a35', low: '#c9c48e', ears: null, flat: true, ridge: '#3a4427', tail: [1.05, 0.14] },
+  kaimaani: { len: 0.5, h: 0.19, w: 0.22, d: 0.13, neck: [0.2, 0, 0.16], head: [0.5, 0.14, 0.085], leg: 0.05, col: '#4f5a35', low: '#c9c48e', flat: true, ridge: '#3a4427', tail: [1.05, 0.14] },
   muurahaiskarhu: { len: 0.5, h: 0.6, w: 0.19, d: 0.24, neck: [0.26, 0, 0.15], head: [0.66, 0.1, 0.025], leg: 0.085, col: '#6a5f55', low: '#2b2522', band: '#1d1917', ears: [0.05, 0.04], tail: [0.9, 0.2] },
   kameli: { len: 0.82, h: 1.55, w: 0.33, d: 0.4, hump: 0.62, neck: [1, 0.72, 0.16], head: [0.48, 0.125, 0.09], leg: 0.08, col: '#c89a62', low: '#d8b07c', ears: [0.1, 0.04], tail: [0.5, 0.03, '#6a4826'] },
   fennekki: { len: 0.18, h: 0.23, w: 0.072, d: 0.08, neck: [0.1, 0.7, 0.058], head: [0.17, 0.068, 0.018], leg: 0.02, col: '#ecc890', low: '#fff3dc', ears: [0.19, 0.06], tail: [0.28, 0.05, '#3a2a1c'] },
@@ -112,8 +112,8 @@ function makeZoo(T) {
     // Legs of two pieces: [front or hind, side].
     for (const [f, s] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
       const y = -d * 0.25, full = h + y + (f > 0 ? slope : 0), r = L.leg, leg = part(f > 0 ? shape : root, loft([[-full * 0.1, 0, r * 1.5, r * (f > 0 ? 1.7 : 2.3)], [full * 0.15, 0, r * 1.4, r * (f > 0 ? 1.5 : 2)], [full * 0.42, 0, r, r * 1.05], [full * 0.53, 0, r * 0.9, r * 0.9]], L.stripes || L.spots ? coat(0.6) : col, 12, 10), f > 0 ? [s * w * 0.62, y + slope, len * 0.68] : [s * w * 0.62, h + y, -len * 0.72]);
-      const shin = part(leg, fuse([{ geo: loft([[-r * 0.4, 0, r * 0.9, r * 0.9], [full * 0.2, 0, r * 0.72, r * 0.72], [full * 0.42, 0, r * 0.7, r * 0.72], [full * 0.47, 0, r * 0.9, r]], L.stripes ? coat(0.5) : L.legs || col, 10, 8) }, { geo: BALL, color: L.hoof || '#2a211c', at: [0, r * 0.35, full * 0.49 - r * 0.15], size: [r * 1.05, r * 1.45, r * 0.55] }]), [0, 0, full * 0.5]);
-      J.legs.push({ hip: leg, shin, f, s, splay: L.flat ? 0.9 : 0 });
+      const shin = part(leg, fuse([{ geo: loft([[-r * 0.4, 0, r * 0.9, r * 0.9], [full * 0.2, 0, r * 0.72, r * 0.72], [full * 0.42, 0, r * 0.7, r * 0.72], [full * 0.47, 0, r * 0.9, r]], L.stripes ? coat(0.5) : L.legs || col, 10, 8) }, { geo: BALL, color: '#2a211c', at: [0, r * 0.35, full * 0.49 - r * 0.15], size: [r * 1.05, r * 1.45, r * 0.55] }]), [0, 0, full * 0.5]);
+      J.legs.push({ hip: leg, shin, f, s });
     }
     const [tl, tr, tip] = L.tail, fat = tr > 0.1 || tl < 0.5;
     J.tail = part(J.body, fuse([{ geo: loft(fat ? [[0, 0, tr * 0.7, tr * 0.7], [tl * 0.35, 0, tr, tr * (L.flat ? 0.8 : 1.25)], [tl * 0.75, 0, tr * 0.6, tr * 0.7], [tl, 0, 0.005, 0.005]] : [[0, 0, tr, tr], [tl * 0.6, 0, tr * 0.7, tr * 0.7], [tl, 0, tr * 0.5, tr * 0.5]], k => tip && k > 0.72 ? tip : col, 12, 8) }, ...(fat ? [] : [ball(tip || col, [0, 0, tl], [tr * 1.7, tr * 1.7, tl * 0.14])])]), [0, d * (L.flat ? 0 : 0.3), -len * 0.22]);
@@ -126,7 +126,7 @@ function makeZoo(T) {
     J.body = part(root, null, [0, y, 0]);
     const shape = part(J.body, loft([[-bl, tall ? 0 : 0.02, 0.01, 0.01], [-bl * 0.7, 0, br * 0.55, br * 0.5], [-bl * 0.1, 0, br, br], [bl * 0.5, 0, br * 0.85, br * 0.88], [bl * 0.9, br * 0.2, nr * 1.15, nr * 1.15], [bl, br * 0.25, 0.01, 0.01]], (k, down) => down > (tall ? -0.25 : 0.45) ? L.low : k > 0.9 ? L.neckCol : L.col, 20, 14));
     if (L.tailFeathers) part(shape, fuse([-1, 0, 1].map(i => ({ geo: BOX, color: i ? L.col : wt, at: [i * br * 0.3, 0, -bl - L.tailFeathers * 0.35], size: [br * 0.45, 0.012, L.tailFeathers], rot: [0, -i * 0.25, 0] }))));
-    shape.rotation.x = -L.up; J.up = L.up;
+    shape.rotation.x = -L.up;
     J.neck = part(shape, loft([[-nr, 0, nr, nr], [nl * 0.5, 0, nr * 0.85, nr * 0.85], [nl, 0, nr * 0.8, nr * 0.8]], L.neckCol, 10, 10), [0, br * 0.2, bl * 0.9]);
     const s0 = L.skull, [il, ir, ic] = L.bill;
     const head = [ball(L.hood || (L.cap ? '#e8eaea' : L.ring ? '#17171c' : L.neckCol), [0, 0, 0], [s0 * 0.86, s0 * 0.9, s0 * 1.1]), ...eyes(s0 * 0.74, s0 * 0.2, s0 * 0.45, s0 * 0.17), { geo: loft([[0, 0, ir, ir], [il * 0.5, L.ring ? 0.012 : 0, ir * 0.85, ir * (L.ring ? 1.1 : 0.8)], [il * 0.95, L.ring ? -0.02 : 0, ir * 0.35, ir * 0.35], [il, L.ring ? -0.035 : 0, 0.002, 0.002]], k => L.ring && k > 0.8 ? '#241a18' : ic, 8, 8), at: [0, -s0 * 0.1, s0 * 0.75] }];
@@ -134,11 +134,11 @@ function makeZoo(T) {
     if (L.ring) for (const s of [-1, 1]) head.splice(1, 0, ball(L.ring, [s * s0 * 0.66, s0 * 0.2, s0 * 0.43], [s0 * 0.2, s0 * 0.34, s0 * 0.34]));
     J.head = part(J.neck, fuse(head), [0, 0, nl]);
     for (const s of [-1, 1]) {
-      const wing = part(shape, null, [s * br * 0.72, br * 0.45, bl * 0.35]), m = part(wing, blade([wl, ww, ww * 0.4, wl * 0.18, 0.018 + br * 0.05], k => k > 0.68 ? wt : wc)); m.scale.x = s;
+      const wing = part(shape, null, [s * br * 0.72, br * 0.45, bl * 0.35]), m = part(wing, blade([wl, ww, ww * 0.4, wl * 0.18, 0.018 + br * 0.05], k => k > 0.68 ? wt : wc));
       J.wings.push({ o: wing, m, s });
-      const t = L.thick || Math.max(0.012, br * 0.1), leg = part(root, loft([[-br * 0.3, 0, t * 2, t * 2], [L.leg * 0.35, 0, t * 1.1, t * 1.1], [L.leg * 0.55, 0, t, t]], L.leg > 0.5 && L.thick ? L.legCol : L.leg > 0.5 ? L.col : L.legCol, 8, 8), [s * br * 0.42, L.leg, 0]);
+      const t = L.thick || Math.max(0.012, br * 0.1), leg = part(root, loft([[-br * 0.3, 0, t * 2, t * 2], [L.leg * 0.35, 0, t * 1.1, t * 1.1], [L.leg * 0.55, 0, t, t]], L.leg > 0.5 && !L.thick ? L.col : L.legCol, 8, 8), [s * br * 0.42, L.leg, 0]);
       const shin = part(leg, fuse([{ geo: loft([[0, 0, t, t], [L.leg * 0.48, 0, t * 0.8, t * 0.8]], L.legCol, 4, 6) }, { geo: BOX, color: L.legCol, at: [0, br * 0.22, L.leg * 0.48], size: [br * 0.35, br * 0.75, t] }]), [0, 0, L.leg * 0.5]);
-      J.legs.push({ hip: leg, shin, f: 1, s, splay: 0 });
+      J.legs.push({ hip: leg, shin, s });
     }
     J.fold = Math.min(1, (bl * 1.9) / wl);
     return J;
@@ -146,8 +146,8 @@ function makeZoo(T) {
 
   // ---- Swimmers, and the seal on the ice ----
   function fish(id, root) {
-    const J = { legs: [], fins: [] }, B = J.body = part(root), fin = (geo, at, s, flap = 1) => { const o = part(B, null, at), m = part(o, geo); m.scale.x = s; J.fins.push({ o, s, flap }); return o; };
-    const upright = (geo, at, rot = 0) => { const o = part(B, geo, at); o.rotation.set(0, rot, Math.PI / 2); return o; };
+    const J = { fins: [] }, B = J.body = part(root), fin = (geo, at, s, flap = 1) => { const o = part(B, null, at), m = part(o, geo); m.scale.x = s; J.fins.push({ o, s, flap }); };
+    const upright = (geo, at) => { part(B, geo, at).rotation.z = Math.PI / 2; };
     if (id === 'vuokkokala') {
       B.position.y = 0.1;
       part(B, loft([[-0.13, 0, 0.008, 0.02], [-0.08, 0, 0.02, 0.045], [0, 0, 0.038, 0.075], [0.08, 0, 0.034, 0.06], [0.14, 0, 0.004, 0.01]], k => (k > 0.66 && k < 0.78) || (k > 0.4 && k < 0.53) || k < 0.14 ? '#ffffff' : '#ff7a1c', 24, 12));
@@ -182,7 +182,7 @@ function makeZoo(T) {
     return J;
   }
   function seal(root) {
-    const J = { legs: [], fins: [] }, B = J.body = part(root, null, [0, 0.28, 0]), fur = (k, down, x, y, z) => down > 0.45 ? '#cfd3d4' : noise(x * 9, y * 9, z * 9) > 0.9 ? '#d3d6d6' : '#6f7780';
+    const J = { fins: [] }, B = J.body = part(root, null, [0, 0.28, 0]), fur = (k, down, x, y, z) => down > 0.45 ? '#cfd3d4' : noise(x * 9, y * 9, z * 9) > 0.9 ? '#d3d6d6' : '#6f7780';
     part(B, loft([[-1.05, -0.17, 0.05, 0.04], [-0.8, -0.14, 0.14, 0.12], [-0.3, -0.02, 0.34, 0.27], [0.2, 0.01, 0.38, 0.3], [0.6, 0, 0.26, 0.23], [0.8, 0, 0.05, 0.05]], fur, 28, 16));
     J.neck = part(B, loft([[-0.15, 0, 0.24, 0.22], [0.15, 0.02, 0.17, 0.16], [0.35, 0.02, 0.15, 0.14], [0.47, 0, 0.09, 0.075], [0.52, 0, 0.01, 0.01]], fur, 14, 12), [0, 0.02, 0.6]);
     J.head = part(J.neck, fuse([...eyes(0.1, 0.07, 0.07, 0.032), ball('#1d1a1c', [0, 0.01, 0.2], [0.035, 0.025, 0.02])]), [0, 0, 0.32]);
@@ -204,7 +204,7 @@ function makeZoo(T) {
   // ---- Movement: every joint eases toward where the act wants it ----
   function pose(J, q, clock, dt, watcher) {
     const A = q.A, L = LOOKS[J.id], n = J.now, moving = q.go > 0, run = q.act === 'flee', on = q.act === 'special', k = on ? smooth(0, 0.45, q.t) * (1 - smooth(MOMENT - 0.45, MOMENT, q.t)) : 0;
-    const ease = (key, to, speed = 6) => n[key] = key in n ? n[key] + (to - n[key]) * Math.min(1, dt * speed) : to;
+    const ease = (key, to, speed) => n[key] = key in n ? n[key] + (to - n[key]) * Math.min(1, dt * speed) : to;
     const alert = q.alarm > 0.3 && !run && !on, sp = A.special, is = name => on && sp === name ? k : 0, roar = is('karjaisu'), rear = is('pystyyn'), bow = is('kumarrus'), dance = is('tanssi'), trunk = is('karsa'), leap = is('loikka');
     const beat = q.way * (J.kind === 'bird' ? 3.2 / (L.leg + 0.25) : L ? (run ? 2.6 : 3.4) / (L.h + 0.1) : 2.4), stride = ease('stride', moving ? (run ? 0.75 : 0.42) : 0, 8), air = ease('air', q.air && moving ? 1 : 0, 7);
     J.root.position.set(q.x, q.y + rise(q) * (sp === 'pystyyn' ? 0 : 1) + Math.abs(Math.sin(clock * 6)) * dance * A.tall * 0.1, q.z); J.root.rotation.set(0, q.yaw, 0);
@@ -221,13 +221,13 @@ function makeZoo(T) {
       J.body.position.y = L.h + Math.sin(clock * 1.7 + q.home[1]) * L.d * 0.012 + Math.abs(Math.sin(beat)) * stride * L.h * 0.06 - bow * 0.1;
       for (const g of J.legs) {
         const ph = beat + (run ? (g.f > 0 ? 0 : 2.2) + g.s * 0.3 : (g.f * g.s > 0 ? 0 : Math.PI)), sw = Math.sin(ph) * stride, tuck = Math.max(0, Math.cos(ph)) * stride * 1.1;
-        let hip = sw, knee = g.f > 0 ? tuck : -tuck * 0.4 + tuck, side = g.splay * g.s;
+        let hip = sw, knee = g.f > 0 ? tuck : tuck * 0.6, side = L.flat ? 0.9 * g.s : 0;
         if (g.f > 0) { hip = lerp(hip, -0.5 + Math.sin(clock * 7 + g.s) * 0.18, rear); knee += rear * 0.9; side += g.s * (rear * (J.id === 'muurahaiskarhu' ? 0.9 : 0.12) + bow * 0.34); }
         else if (rear) hip = lerp(hip, 0.12, rear);
         if (leap) { hip = g.f * -0.35 * leap; knee = J.id === 'gaselli' ? 0 : 0.7 * leap; }
         g.hip.rotation.set(Math.PI / 2 + hip, side, 0); g.shin.rotation.set(knee, L.flat ? -side : 0, 0);
       }
-      if (J.tail) J.tail.rotation.set(L.flat ? 0.1 : L.tail[1] > 0.1 ? 0.2 : L.tail[0] < 0.5 && L.tail[1] > 0.04 ? 0.35 - run * 0.4 : 1.15 - run * 0.9, Math.PI + Math.sin(clock * 1.8 + q.home[0]) * (L.flat ? 0.14 : 0.25), 0, 'YXZ');
+      J.tail.rotation.set(L.flat ? 0.1 : L.tail[1] > 0.1 ? 0.2 : L.tail[0] < 0.5 && L.tail[1] > 0.04 ? 0.35 - run * 0.4 : 1.15 - run * 0.9, Math.PI + Math.sin(clock * 1.8 + q.home[0]) * (L.flat ? 0.14 : 0.25), 0, 'YXZ');
       if (J.trunk) J.trunk.forEach((t, i) => { t.rotation.x = lerp(i ? 0.06 - grazing * 0.02 + Math.sin(clock * 1.1 + i * 0.5) * 0.05 : 1.25 - down * 0.5, i ? -0.34 : 0.35, trunk); });
     } else if (J.kind === 'bird') {
       const open = ease('open', Math.max(dance, air), 9), eat = ease('graze', q.act === 'idle' && q.eat && !alert && L.neck[0] > 0.3 ? 1 : 0, 3), flap = air ? Math.sin(clock * (L.wing[0] > 1 ? 7 : 13)) * 0.6 * air : Math.sin(clock * 8) * 0.4 * dance, tall = L.up > 1;
@@ -248,5 +248,5 @@ function makeZoo(T) {
       for (const { o, s, flap } of J.fins) { o.rotation.z = s * (Math.sin(wave) * 0.42 * flap - 0.1 + (land ? 0.1 : 0)); if (jump) o.rotation.z = s * (0.5 + Math.sin(clock * 3) * 0.3); }
     }
   }
-  return { make, pose, fuse, loft, ball, cone, mat, BALL, BOX, CONE };
+  return { make, pose, fuse, ball, cone, CONE };
 }

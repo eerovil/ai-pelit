@@ -26,7 +26,7 @@ const PLANTS = {
 // ---- A trip: the land, what grows there and who lives there, new every time ----
 function newTrip(placeNo, seed) {
   const place = PLACES[placeNo], R = rng(seed), a = R() * TAU, b = R() * TAU, c = R() * TAU;
-  const g = { place, placeNo, seed, R, x: 0, y: 0, z: 34, yaw: 0, pitch: 0, speed: 0, inGrass: false, time: TRIP, film: SHOTS, t: 0, over: false, best: {}, fx: [], plants: [], grass: [], beasts: [] };
+  const g = { place, placeNo, seed, R, x: 0, z: 34, yaw: 0, pitch: 0, speed: 0, inGrass: false, time: TRIP, film: SHOTS, t: 0, over: false, fx: [], plants: [], grass: [], beasts: [] };
   g.h = (x, z) => {
     const d = Math.hypot(x, z), roll = 0.5 + 0.28 * Math.sin(x * 0.085 + a) * Math.cos(z * 0.075 + b) + 0.22 * Math.sin(x * 0.037 - z * 0.05 + c);
     let y = 0.5 + place.hills * roll;
@@ -49,7 +49,7 @@ function newTrip(placeNo, seed) {
     else if (herd) [x, z] = spot(44, (px, pz) => { const d = Math.hypot(px - herd[0], pz - herd[1]); return dry(px, pz) && d < 2.5 + A.r * 5 && d > A.r * 2.2; });
     else [x, z] = spot(42, (px, pz) => dry(px, pz) && Math.hypot(px, pz - 34) > 20 && apart(px, pz, homes, 11) && (id !== 'kaimaani' || g.h(px, pz) < 0.9));
     homes.push({ x, z });
-    const q = { id, A, home: [x, z], x, z, y: 0, yaw: R() * TAU, act: 'idle', t: 0, len: 1 + R() * 3, eat: R() < 0.5, next: 5 + R() * 8, alarm: 0, goal: null, go: 0, way: 0, callT: 2 + R() * 6, spots: null };
+    const q = { id, A, home: [x, z], x, z, yaw: R() * TAU, act: 'idle', t: 0, len: 1 + R() * 3, eat: R() < 0.5, next: 5 + R() * 8, alarm: 0, go: 0, way: 0, callT: 2 + R() * 6 };
     if (A.perch) {
       q.spots = [[x, z], ...[1, 2].map(() => spot(44, (px, pz) => { const d = Math.hypot(px - x, pz - z); return dry(px, pz) && d > 5 && d < 15; }))];
       for (const [px, pz] of q.spots) g.plants.push({ kind: 'kelo', x: px, z: pz, s: 1, yaw: R() * TAU });
@@ -100,7 +100,7 @@ function shows(g, x, y, z, q) {
 function project(view, x, y, z) {
   const dx = x - view.x, dy = y - view.y, dz = z - view.z, sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), sp = Math.sin(view.pitch), cp = Math.cos(view.pitch);
   const flat = -sy * dx - cy * dz, deep = flat * cp + dy * sp, k = FOCAL * view.zoom / deep;
-  return deep < 0.2 ? null : { u: (cy * dx - sy * dz) * k, v: (dy * cp - flat * sp) * k, deep };
+  return deep < 0.2 ? null : { u: (cy * dx - sy * dz) * k, v: (dy * cp - flat * sp) * k };
 }
 
 // How high the special moment lifts an animal off its place.
@@ -124,14 +124,13 @@ function judge(g, view, q) {
   const points = Math.round(seen * (35 * size + 25 * frame + 15 * face + 25 * moment)), stars = STARS.filter(s => points >= s).length;
   const why = stars === 3 ? A.moment + '!' : seen < 0.7 ? 'Jotain on edessä' : half * 2 > 1.5 ? 'Liian lähellä' : frame < 0.6 ? 'Ei mahtunut kuvaan' : size < 0.75 ? 'Liian kaukana'
     : q.act === 'flee' ? 'Se pakeni' : face < 0.4 ? 'Se katsoo poispäin' : moment < 1 ? 'Hyvä! Odota vielä erikoista hetkeä' : 'Hieno hetki! Mene vähän lähemmäs';
-  return { q, id: q.id, points, stars, why };
+  return { id: q.id, points, stars, why };
 }
 // Presses the shutter: uses a shot, startles whoever is near, and returns the best animal in the picture, if any.
 function shoot(g, view) {
-  if (g.over || g.film <= 0) return null;
+  if (g.over) return null;
   g.film--;
   const shot = g.beasts.map(q => judge(g, view, q)).filter(Boolean).sort((a, b) => b.points - a.points)[0] || { id: null, points: 0, stars: 0, why: 'Kuvassa ei ole eläintä' };
-  if (shot.id && shot.points > (g.best[shot.id]?.points || 0)) g.best[shot.id] = { points: shot.points, stars: shot.stars };
   for (const q of g.beasts) if (Math.hypot(q.x - g.x, q.z - g.z) < q.A.shy * 1.2) q.alarm += 0.1;
   if (!g.film) g.over = true;
   return shot;
@@ -177,11 +176,12 @@ function notice(g, q, dt) {
   q.far = d; q.seeT = (q.seeT || 0) - dt;
   if (q.seeT <= 0) { q.seeT = 0.25; q.hidden = d < q.A.shy * WALK_K && shows(g, g.x, g.y, g.z, q) < 0.3; }
   if (q.act === 'flee') return;
-  const near = 1 - d / (reach(g, q) || 1e-9);
+  const near = 1 - d / reach(g, q);
   q.alarm = near > 0 ? q.alarm + (0.12 + near * 2) * dt : Math.max(0, q.alarm - 0.22 * dt);
   if (q.alarm >= 1) for (const o of g.beasts) if (o === q || (o.id === q.id && Math.hypot(o.x - q.x, o.z - q.z) < 7)) flee(g, o);
 }
 
+// len: how long it idles; the other acts end by themselves.
 function setAct(q, act, len) { q.act = act; q.t = 0; q.len = len; }
 const canStand = (g, q, x, z) => q.A.move === 'whale' ? z < g.place.sea - 20 : g.h(x, z) > (q.id === 'kaimaani' ? -0.5 : 0.1) && Math.hypot(x, z) < BOUND;
 function flee(g, q) {
@@ -194,7 +194,7 @@ function flee(g, q) {
     if (e > top && canStand(g, q, x, z) && (q.A.move || canStand(g, q, (x + q.x) / 2, (z + q.z) / 2))) { top = e; to = [x, z]; }
   }
   to = to || q.home; if (!q.spots && q.id !== 'vuokkokala') q.home = to;
-  q.alarm = 1; setAct(q, 'flee', 9); depart(g, q, to); g.fx.push(['flee', q]);
+  q.alarm = 1; setAct(q, 'flee'); depart(g, q, to); g.fx.push(['flee', q]);
 }
 function depart(g, q, [x, z]) { q.goal = [x, restY(g, q, x, z), z]; q.from = [q.x, q.y, q.z]; }
 
@@ -208,15 +208,15 @@ function live(g, q, dt) {
     return;
   }
   if (q.act === 'special') { if (q.t >= MOMENT) { q.next = 11 + g.R() * 9; setAct(q, 'idle', 2 + g.R() * 3); } return; }
-  if (q.act === 'cue') { if (!calm) setAct(q, 'idle', 3); else if (q.t >= CUE) setAct(q, 'special', MOMENT); return; }
-  if (q.next <= 0 && calm) { q.next = 0; setAct(q, 'cue', CUE); g.fx.push(['cue', q]); return; }
+  if (q.act === 'cue') { if (!calm) setAct(q, 'idle', 3); else if (q.t >= CUE) setAct(q, 'special'); return; }
+  if (q.next <= 0 && calm) { setAct(q, 'cue'); g.fx.push(['cue', q]); return; }
   if (!calm) { q.t = 0; return; }   // it has noticed something: it stops and looks
   if (q.t < q.len) return;
   q.eat = g.R() < 0.55;
-  if (q.spots) { depart(g, q, q.spots[Math.floor(g.R() * 3)]); setAct(q, 'walk', 0); return; }
+  if (q.spots) { depart(g, q, q.spots[Math.floor(g.R() * 3)]); setAct(q, 'walk'); return; }
   for (let i = 0; i < 8; i++) {
     const a = g.R() * TAU, r = (A.range || 4 + A.r * 3) * (0.3 + g.R() * 0.7), x = q.home[0] + Math.sin(a) * r, z = q.home[1] + Math.cos(a) * r;
-    if (canStand(g, q, x, z)) { depart(g, q, [x, z]); setAct(q, 'walk', 0); return; }
+    if (canStand(g, q, x, z)) { depart(g, q, [x, z]); setAct(q, 'walk'); return; }
   }
   setAct(q, 'idle', 2);
 }

@@ -5,11 +5,10 @@ window.G3D = { failed: false, ready: false, draw() {}, resize() {} };
 
 // One shape for each kind of plant, rock and coral, about life size, standing at y 0.
 function plantShapes(T, Z) {
-  const { fuse, loft, ball, cone, BALL, CONE } = Z, CYL = new T.CylinderGeometry(0.7, 1, 1, 7), ICO = new T.IcosahedronGeometry(1, 1);
+  const { fuse, ball, cone, CONE } = Z, CYL = new T.CylinderGeometry(0.7, 1, 1, 7), ICO = new T.IcosahedronGeometry(1, 1);
   const stem = (color, x, y, z, r, h, rot) => ({ geo: CYL, color, at: [x, y, z], size: [r, h, r], rot }), lump = (color, at, size, rot) => ({ geo: ICO, color, at, size, rot });
   // Leaves that bend outward from one point.
   const fan = (n, color, at, long, wide, droop) => [...Array(n)].map((_, i) => ({ geo: new T.ConeGeometry(wide, long, 4).translate(0, long / 2, 0).scale(1, 1, 0.25), color: i % 2 ? color : new T.Color(color).multiplyScalar(0.82).getStyle(), at, rot: [droop, i / n * TAU, 0, 'YXZ'] }));
-  for (const f of [BALL, CONE]) f.computeBoundingSphere();
   // A tuft is nine flat blades, a triangle for each side: thousands are drawn. Their light comes from above, as the ground's does.
   const BLADE = new T.BufferGeometry(); BLADE.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0], 3)); BLADE.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   const blades = color => [...Array(9)].map((_, i) => ({ geo: BLADE, color: new T.Color(color).multiplyScalar(0.8 + (i % 3) * 0.13).getStyle(), at: [Math.sin(i * 2.4) * 0.11 * Math.sqrt(i), 0, Math.cos(i * 2.4) * 0.11 * Math.sqrt(i)], size: [0.04, 0.85 + (i % 3) * 0.2, 1], rot: [Math.cos(i * 2.4) * 0.28, i * 1.3, -Math.sin(i * 2.4) * 0.28] }));
@@ -45,11 +44,11 @@ window.THREE_LIB.then(T => {
   // near 0.2: a clownfish is photographed from under half a metre.
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(70, 1, 0.2, 420);
   scene.background = new T.Color('#cfeaff'); scene.fog = new T.Fog('#cfeaff', 30, 150);
-  const hemi = new T.HemisphereLight('#ffffff', '#93a872', 2), sun = new T.DirectionalLight('#fff0cf', 2.4);
+  const hemi = new T.HemisphereLight(), sun = new T.DirectionalLight();
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
   Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
   scene.add(hemi, sun, sun.target);
-  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { zenith: '#5aa2e6', clouds: 1, sun: new T.Vector3(-0.5, 0.6, -0.4) }) : null;
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene) : null;
   const Z = makeZoo(T), SHAPES = plantShapes(T, Z), plain = new T.MeshLambertMaterial({ vertexColors: true });
   const up = new T.Vector3(0, 1, 0), M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
 
@@ -60,7 +59,7 @@ window.THREE_LIB.then(T => {
     const all = new T.Group(), own = [], place = g.place, R = rng(g.seed + 9), keep = o => (own.push(o), o);
     scene.fog.color.set(place.sky); scene.background.set(place.sky); [scene.fog.near, scene.fog.far] = place.fog;
     sun.color.set(place.sun[0]); sun.intensity = place.sun[1]; hemi.color.set(place.hemi[0]); hemi.groundColor.set(place.hemi[1]); hemi.intensity = place.hemi[2];
-    if (gfx) gfx.set({ zenith: place.zenith, clouds: place.under ? 0 : 1, sun: new T.Vector3(...place.sun[2]).normalize() });
+    if (gfx) gfx.set({ zenith: place.zenith, clouds: place.under ? 0 : 1, sun: new T.Vector3(...place.sun[2]) });
     // Rings that widen with distance: fine where one walks, coarse in the hills.
     const rings = [0]; for (let r = 0; r < 190;) { r += r < 56 ? 1.6 : 2 + (r - 56) * 0.16; rings.push(r); }
     const seg = 110, pos = [], col = [], idx = [], low = new T.Color(place.ground[0]), high = new T.Color(place.ground[1]), odd = new T.Color(place.ground[2]), wet = new T.Color(place.ground[0]).multiplyScalar(0.62);
@@ -72,11 +71,9 @@ window.THREE_LIB.then(T => {
     } });
     const geo = keep(new T.BufferGeometry()); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     const ground = new T.Mesh(geo, plain); ground.receiveShadow = true; all.add(ground);
-    let water = null;
-    if (place.water) {   // the sea and the ponds, and the bright surface seen from below
-      water = new T.Mesh(keep(new T.PlaneGeometry(420, 420)), keep(place.under ? new T.MeshBasicMaterial({ color: place.water, transparent: true, opacity: 0.55, side: T.DoubleSide }) : new T.MeshPhongMaterial({ color: place.water, transparent: true, opacity: 0.84, shininess: 90, specular: '#a8b8c0' })));
-      water.rotation.x = -Math.PI / 2; water.position.y = place.under || 0; all.add(water);
-    }
+    // The sea and the ponds, and the bright surface seen from below.
+    const water = new T.Mesh(keep(new T.PlaneGeometry(420, 420)), keep(place.under ? new T.MeshBasicMaterial({ color: place.water, transparent: true, opacity: 0.55, side: T.DoubleSide }) : new T.MeshPhongMaterial({ color: place.water, transparent: true, opacity: 0.84, shininess: 90, specular: '#a8b8c0' })));
+    water.rotation.x = -Math.PI / 2; water.position.y = place.under || 0; all.add(water);
     // Everything that grows, in squares of 40 metres so that the ones behind the back are not drawn.
     const lots = new Map(), put = (kind, x, z, s, yaw, shape) => { const key = kind + Math.floor(x / 40) + ',' + Math.floor(z / 40); if (!lots.has(key)) lots.set(key, { kind, shape, list: [] }); lots.get(key).list.push([x, z, s, yaw]); };
     for (const p of g.plants) put(p.kind, p.x, p.z, p.s, p.yaw, SHAPES[p.kind]);
@@ -88,7 +85,7 @@ window.THREE_LIB.then(T => {
     }
     let motes = null;
     if (place.under || place.id === 'etelamanner' || place.id === 'sademetsa') {   // plankton, snow, or specks in the sunlight
-      const n = place.under ? 260 : 160, at = []; for (let i = 0; i < n * 3; i++) at.push(R() * 24 - 12);
+      const n = place.under ? 260 : 160, at = []; for (let i = 0; i < n; i++) { const x = R() * 24 - 12, y = R() * 24 - 12, z = R() * 24 - 12; at.push(x, y, z, x, y + 24, z); }   // twice, one above the other: the snow falls without a seam
       const dust = keep(new T.BufferGeometry()); dust.setAttribute('position', new T.Float32BufferAttribute(at, 3));
       motes = new T.Points(dust, keep(new T.PointsMaterial({ color: place.id === 'sademetsa' ? '#fff3b0' : '#ffffff', size: 0.045, transparent: true, opacity: 0.7 }))); motes.frustumCulled = false; all.add(motes);
     }
@@ -127,9 +124,9 @@ window.THREE_LIB.then(T => {
     const ahead = menu ? 0 : 12; sun.target.position.set(cam.position.x - Math.sin(view.yaw) * ahead, 0, cam.position.z - Math.cos(view.yaw) * ahead);
     sun.position.set(...g.place.sun[2]).normalize().multiplyScalar(38).add(sun.target.position);
     set.beasts.forEach((J, i) => Z.pose(J, g.beasts[i], clock, dt, menu ? null : g));
-    if (set.water && !g.place.under) set.water.position.y = Math.sin(clock * 0.8) * 0.03;
-    if (set.motes) { const m = set.motes.position; m.set(cam.position.x, cam.position.y + (g.place.id === 'etelamanner' ? 2 - clock * 0.9 % 4 : Math.sin(clock * 0.3)), cam.position.z); }
-    rd.info.reset(); rd.render(scene, cam);
+    if (!g.place.under) set.water.position.y = Math.sin(clock * 0.8) * 0.03;
+    if (set.motes) { const m = set.motes.position; m.set(cam.position.x, cam.position.y + (g.place.id === 'etelamanner' ? -clock * 0.9 % 24 : Math.sin(clock * 0.3)), cam.position.z); }
+    rd.render(scene, cam);
   };
   // The middle of what was just drawn, as the photo. Call it right after draw(), before the browser shows the frame.
   G3D.photo = (side, size) => {
@@ -158,5 +155,5 @@ window.THREE_LIB.then(T => {
     rd.setRenderTarget(null); rd.setClearAlpha(old); rt.dispose();
     return out;
   };
-  G3D.resize(); G3D.cam = cam; G3D.gfx = gfx; rd.info.autoReset = false; G3D.info = () => rd.info.render; G3D.ready = true;
+  G3D.resize(); G3D.cam = cam; G3D.ready = true;
 }).catch(e => { console.error(e); G3D.failed = true; });

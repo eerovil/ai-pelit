@@ -1,12 +1,12 @@
 'use strict';
 // Luontokuvaaja v1: the fingers, the camera, the menus, the album, the sounds and the main loop.
 const c = document.getElementById('c'), cx = c.getContext('2d'), $ = id => document.getElementById(id);
-let W = 360, H = 640, DPR = 1, SAFE = { t: 0, b: 0, l: 0, r: 0 };
+let W = 360, H = 640, DPR = 1, SAFE = { t: 0, l: 0, r: 0 };
 function onResize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   const r = c.getBoundingClientRect(), s = getComputedStyle($('safe')), px = k => parseFloat(s['padding' + k]) || 0;
   W = r.width || innerWidth; H = r.height || innerHeight; c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
-  SAFE = { t: px('Top'), b: px('Bottom'), l: px('Left'), r: px('Right') };
+  SAFE = { t: px('Top'), l: px('Left'), r: px('Right') };
   G3D.resize(); letGo();
 }
 // The side of the square that becomes the photo.
@@ -16,7 +16,7 @@ const frameSide = () => Math.min(W * 0.94, H * 0.62);
 // All 24 pictures must stay under siirto.js's 200 KB, hence at most PHOTO_MAX characters each. ----
 const KEY = 'ai-pelit:luontokuvaaja:', PHOTO_MAX = 7000;
 function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
-function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
 let album = load('tahdet', {}), taught = !!load('osattu', false);
 if (!album || typeof album !== 'object' || Array.isArray(album)) album = {};
 const starsOf = id => clamp(Math.floor(+album[id]?.stars) || 0, 0, 3), placeStars = p => p.animals.reduce((n, id) => n + starsOf(id), 0), isOpen = n => n === 0 || (!!PLACES[n] && placeStars(PLACES[n - 1]) >= OPEN_AT && isOpen(n - 1));
@@ -25,8 +25,8 @@ function small(canvas) { let q = 0.72, s; do { s = canvas.toDataURL('image/jpeg'
 
 // ---- Sounds: only after the first tap, quiet ----
 const A5 = window.AiPelitAanet; let actx = null, air = null;
-if (A5) A5.load(['kamera', 'valinta', 'onnistui', 'voitto', 'naksu', 'ruoho', 'hiekka', 'lumi', 'kupla', 'kuplat', 'tuuli', 'loiskis']);
-const sfx = (name, vol, rate) => { if (A5) A5.play(name, { vol, rate: rate || 1 }); };
+if (A5) A5.load(['kamera', 'valinta', 'onnistui', 'voitto', 'naksu', 'ruoho', 'hiekka', 'lumi', 'kupla', 'kuplat', 'tuuli']);
+const sfx = (name, vol, rate) => { if (A5) A5.play(name, { vol, rate }); };
 // An animal's voice: a note that slides, quieter from afar.
 function voice(q, loud = 1) {
   if (!actx || actx.state !== 'running') return;
@@ -74,15 +74,15 @@ function stickInput() {
 // ---- The camera ----
 const view = () => ({ x: trip.x, y: trip.y, z: trip.z, yaw: trip.yaw, pitch: trip.pitch, zoom: up ? zoom : 0.72 });
 function setCamera(on) { up = on; $('ohjaimet').classList.toggle('ylos', on); $('kamera').setAttribute('aria-label', on ? 'Laske kamera' : 'Nosta kamera'); }
-function setZoom(k) { zoom = lerp(ZOOM[0], ZOOM[1], clamp(k, 0, 1)); $('zoomi').value = k * 100; }
+function setZoom(k) { zoom = lerp(ZOOM[0], ZOOM[1], k); $('zoomi').value = k * 100; }
 let flash = 0, shotT = 0, taken = {};   // taken: this trip's best picture of each animal
 function press() {
-  if (mode !== 'play' || !up || shotT > 0) return;
+  if (mode !== 'play' || trip.over || !up || shotT > 0) return;
   shotT = 0.45; flash = 1;
   // The animals may have moved since the last frame: draw, judge and keep the very same moment.
   const v = view(), shot = shoot(trip, v);
   if (!shot) return;
-  flash = 0; G3D.draw(trip, v, frameSide(), clock, false); const canvas = G3D.photo(Math.round(frameSide()), 200); flash = 1;
+  G3D.draw(trip, v, frameSide(), clock, false); const canvas = G3D.photo(Math.round(frameSide()), 200);
   sfx('kamera', 0.5); if (shot.stars > 1) setTimeout(() => sfx('onnistui', 0.2 + shot.stars * 0.04, 0.9 + shot.stars * 0.1), 350);
   const url = small(canvas);
   if (shot.stars) {
@@ -101,18 +101,18 @@ $('zoomi').addEventListener('input', e => setZoom(e.target.value / 100));
 
 // ---- A trip ----
 function begin(n) {
-  trip = newTrip(n, Math.floor(Math.random() * 4294967296)); taken = {}; printT = endT = shotT = 0; setZoom(0.35); setCamera(false); marks.length = 0; calls.length = 0; resume();
+  trip = newTrip(n, Math.floor(Math.random() * 4294967296)); taken = {}; printT = endT = shotT = 0; setZoom(0.35); setCamera(false); calls.length = 0; resume();
 }
 function resume() { mode = 'play'; letGo(); show(null); $('ohjaimet').hidden = $('tauko').hidden = false; ambience(true); }
-function pause() { if (mode === 'play') menu(); }
+function pause() { if (mode === 'play') trip.over ? finish() : menu(); }   // a trip just over still shows its pictures
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('pagehide', pause);
 function finish() {
   mode = 'end'; ambience(false); letGo(); const p = trip.place, got = p.animals.filter(id => taken[id]), n = got.reduce((s, id) => s + taken[id].stars, 0), next = trip.placeNo + 1;
   $('tulos').textContent = !got.length ? 'Tällä kertaa eläimet pääsivät karkuun. Hiivi hitaasti ja seiso välillä aivan paikallasi.' : p.name + ': ' + n + ' tähteä. Albumissa nyt ' + placeStars(p) + '\u00a0/\u00a012.';
   $('saalis').replaceChildren(...p.animals.map(id => card(id, taken[id]?.url, taken[id]?.stars || 0)));
-  const go = PLACES[next] && isOpen(next), b = $('eteenpain'); b.textContent = go ? 'Seuraavaksi: ' + PLACES[next].name : 'Uusi retki tänne'; b.onclick = () => begin(go ? next : trip.placeNo); $('uudestaan').hidden = !go;
-  show('loppu'); sfx('voitto', 0.25); trip.done = true;
+  const go = isOpen(next), b = $('eteenpain'); b.textContent = go ? 'Seuraavaksi: ' + PLACES[next].name : 'Uusi retki tänne'; b.onclick = () => begin(go ? next : trip.placeNo); $('uudestaan').hidden = !go;
+  show('loppu'); sfx('voitto', 0.25);
 }
 
 // ---- Menus and the album ----
@@ -124,7 +124,7 @@ function card(id, url, stars) {
 }
 function menu() {
   mode = 'menu'; ambience(false); letGo(); show('menu');
-  const on = trip && !trip.over && !trip.done, all = Object.keys(ANIMALS).reduce((n, id) => n + starsOf(id), 0), latest = PLACES.reduce((m, _, n) => isOpen(n) ? n : m, 0);
+  const on = trip && !trip.over, all = Object.keys(ANIMALS).reduce((n, id) => n + starsOf(id), 0), latest = PLACES.reduce((m, _, n) => isOpen(n) ? n : m, 0);
   $('jatka').hidden = $('lopeta').hidden = !on; $('saldo').textContent = all ? '★ ' + all + ' / 72' : 'Hiivi eläinten luo ja ota niistä kuvia.';
   $('paikat').replaceChildren(...PLACES.map((p, n) => {
     const b = document.createElement('button'), i = new Image(), s = document.createElement('small'), open = isOpen(n), id = p.animals.reduce((m, q) => starsOf(q) > starsOf(m) ? q : m); i.alt = ''; if (faces[id]) i.src = faces[id];
@@ -138,13 +138,13 @@ function showAlbum() {
   $('tieto').textContent = !chosen ? 'Napauta kuvaa.' : starsOf(chosen) === 3 ? ANIMALS[chosen].fact : starsOf(chosen) ? 'Kolme tähteä: ' + ANIMALS[chosen].tip[0].toLowerCase() + ANIMALS[chosen].tip.slice(1) : ANIMALS[chosen].tip;
 }
 const tap = (id, f) => $(id).addEventListener('click', () => { sfx('valinta', 0.3); f(); });
-tap('tauko', menu); tap('jatka', resume); tap('lopeta', () => { trip.over = true; finish(); }); tap('albumiin', () => { page = trip ? trip.placeNo : 0; chosen = null; showAlbum(); }); tap('albumista', menu);
+tap('tauko', pause); tap('jatka', resume); tap('lopeta', () => { trip.over = true; finish(); }); tap('albumiin', () => { page = trip ? trip.placeNo : 0; chosen = null; showAlbum(); }); tap('albumista', menu);
 tap('edellinen', () => { page--; chosen = null; showAlbum(); }); tap('seuraava', () => { page++; chosen = null; showAlbum(); }); tap('uudestaan', () => begin(trip.placeNo)); tap('valikkoon', menu);
 
 // ---- The 2D layer over the picture ----
-const marks = [], calls = [];   // marks: signs over animals. calls: voices heard from outside the view
-function text(t, x, y, size, col = '#fff', align = 'center') {
-  cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = align; cx.textBaseline = 'middle'; cx.lineWidth = Math.max(2.5, size / 6); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(8,20,14,.72)'; cx.strokeText(t, x, y); cx.fillStyle = col; cx.fillText(t, x, y);
+const calls = [];   // voices heard from outside the view
+function text(t, x, y, size, col = '#fff') {
+  cx.font = '800 ' + size + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = Math.max(2.5, size / 6); cx.lineJoin = 'round'; cx.strokeStyle = 'rgba(8,20,14,.72)'; cx.strokeText(t, x, y); cx.fillStyle = col; cx.fillText(t, x, y);
 }
 const box = (x, y, w, h, fill, r) => { cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, w, h, r) : cx.rect(x, y, w, h); cx.fillStyle = fill; cx.fill(); };
 // Where something above an animal is on the screen, or null when it is out of sight.
@@ -159,7 +159,7 @@ function hud(dt) {
   }
   // What is still to find, the time and the shots.
   const n = g.place.animals.length, land = W > H, wide = 44, x0 = land ? SAFE.l + 104 : mid - n * wide / 2, y0 = land ? SAFE.t + 6 : SAFE.t + 54;
-  g.place.animals.forEach((id, i) => { const x = x0 + i * wide, st = Math.max(starsOf(id), 0); box(x + 2, y0, wide - 4, 52, 'rgba(12,26,20,.55)', 9); const im = iconImg[id]; if (im) { cx.globalAlpha = st ? 1 : 0.55; cx.drawImage(im, x + 5, y0 + 1, 34, 34); cx.globalAlpha = 1; } text(starText(st), x + wide / 2, y0 + 42, 10, st ? '#ffc53d' : '#cfd6cf'); });
+  g.place.animals.forEach((id, i) => { const x = x0 + i * wide, st = starsOf(id); box(x + 2, y0, wide - 4, 52, 'rgba(12,26,20,.55)', 9); const im = iconImg[id]; if (im) { cx.globalAlpha = st ? 1 : 0.55; cx.drawImage(im, x + 5, y0 + 1, 34, 34); cx.globalAlpha = 1; } text(starText(st), x + wide / 2, y0 + 42, 10, st ? '#ffc53d' : '#cfd6cf'); });
   const sec = Math.ceil(g.time), info = '🎞 ' + g.film + '   ⏱ ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); text(info, land ? W - SAFE.r - 130 : mid, SAFE.t + 28, 17, g.time < 20 ? '#ff9d7a' : '#fff');
   // An animal that is growing wary shows it: the eye fills up, and when full the animal runs.
   let hint = '';
@@ -209,7 +209,7 @@ function frame(now) {
 function tickFrame(dt) {
   clock += dt; shotT = Math.max(0, shotT - dt);
   if (mode === 'play') {
-    if (!trip.over) advance(dt); else if ((endT += dt) > 2.2) { finish(); }
+    if (!trip.over) advance(dt); else if ((endT += dt) > 2.2) finish();
     if (printT > 0 && (printT -= dt) <= 0) $('vedos').hidden = true;
   }
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
