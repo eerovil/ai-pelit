@@ -10,9 +10,9 @@ const SIZE = { rock: 0.3, comet: 0.45, gas: 0.72, star: 0.317, neutron: 0.06, ho
 const massive = b => b.kind === 'star' || b.kind === 'neutron' || b.kind === 'hole';
 // Years of life: when the land starts to turn green, when the cities light up, and the most that is counted.
 const GREEN = 2, CITY = 12, OLD = 30;
-// The bodies are this much smaller than SIZE tells (the owner: they looked too large): at a tenth Jupiter's four great moons
-// fit round it at their true distances, counted in Jupiters. plump: the size without it, for how far things reach.
-let SMALL = 0.1; const plump = b => b.r / SMALL;
+// The bodies are this much smaller than SIZE tells (the owner: they looked too large): at a twentieth the Sun is as large
+// as it truly is for the Earth's distance. plump: the size without it, for how far things reach.
+let SMALL = 0.05; const plump = b => b.r / SMALL;
 const radius = (kind, m) => SMALL * SIZE[kind] * (kind === 'rock' ? m ** 0.28 : Math.cbrt(m));   // a small moon is drawn a little large, to be seen
 // What the player can add: mass from min to max, m to start with. warm: degrees the air adds.
 const TYPES = {

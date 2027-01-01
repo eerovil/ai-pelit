@@ -239,8 +239,8 @@ window.THREE_LIB.then(T => {
     for (const body of w.bodies) {
       const b = under ? { ...body, r: body.r * SEEN } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
       L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
-      const p = G3D.project(b.x, b.y, b.z), k = p ? clamp(2.4 - p[2] * b.r, 0, 1) : 0;   // too small to see: a dot instead
-      if (k > 0 && n < MAX) { at.set([b.x, b.y, b.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, b.m < PLANET ? 4 : 8], n * 4); n++; }
+      const p = G3D.project(b.x, b.y, b.z), k = p ? clamp(3.5 - p[2] * b.r, 0, 1) : 0;   // too small to see: a dot instead
+      if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, b.m < PLANET ? 3.5 : massive(b) ? 7 : 5], n * 4); n++; }
     }
     dots.geometry.setDrawRange(0, n); dots.geometry.attributes.position.needsUpdate = dots.geometry.attributes.tint.needsUpdate = true;
     const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));
