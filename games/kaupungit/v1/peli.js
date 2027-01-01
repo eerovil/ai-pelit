@@ -91,6 +91,8 @@ function tarkista() {
 /* ---- drawing ---- */
 const elementti = (html, luokka, teksti) => { const e = document.createElement(html); e.className = luokka; e.textContent = teksti; return e; };
 function nappi(teksti, luokka, teko) { const b = elementti('button', luokka, teksti); b.onclick = teko; return b; }
+function nimilappu(c, luokka) { const n = elementti('span', 'nimi' + luokka, c); n.dataset.nimi = c; return n; }
+const tahtina = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 const ruudulla = c => [mitat.ox + KAUPUNGIT[c].x * mitat.s, mitat.oy + KAUPUNGIT[c].y * mitat.s];
 
 $('pohja').innerHTML = `<path class="naapurit" d="${NAAPURIT}"/><path class="suomi" d="${SUOMI}"/><path class="joet" d="${JOET}"/><path class="jarvet" d="${JARVET}"/>`;
@@ -148,7 +150,7 @@ function piirra() {
     nimet.push(nappi('Uusi koe', tulos.vaarat.length ? '' : 'iso', koe));
   } else if (tulos) {
     const { taso, vainVaarat, virheet } = kierros;
-    ohje = (vainVaarat ? '' : '★'.repeat(tulos.tahdet) + '☆'.repeat(3 - tulos.tahdet) + ' ')
+    ohje = (vainVaarat ? '' : tahtina(tulos.tahdet) + ' ')
       + (virheet.length ? `Vaikeimmat: ${[...new Set(virheet)].join(', ')}.` : 'Ei yhtään virhettä!');
     if (taso < 3) nimet.push(nappi(taso === 2 ? 'Kaikki 15' : 'Seuraavat kaupungit', 'iso', () => harjoittele(taso + 1)));
     else nimet.push(nappi('Kokeeseen', 'iso', koe));
@@ -158,17 +160,13 @@ function piirra() {
     ohje = valmis ? 'Voit vielä siirtää nimiä kartalla.' : 'Vie nimet pisteiden kohdalle.';
     if (valmis) nimet.push(nappi('Tarkista', 'iso', tarkista));
     else for (const c of [...KAIKKI].sort((a, b) => a.localeCompare(b, 'fi'))) {
-      const n = elementti('span', 'nimi' + (c === valittu ? ' valittu' : '') + (paikoillaan.includes(c) ? ' poissa' : ''), c);
-      n.dataset.nimi = c;
-      nimet.push(n);
+      nimet.push(nimilappu(c, (c === valittu ? ' valittu' : '') + (paikoillaan.includes(c) ? ' poissa' : '')));
     }
   } else {
     const c = oikein || t.c;
     ohje = oikein ? 'Oikein!' : t.uusi ? `Tässä on ${c}. ${KAUPUNGIT[c].vihje} Vie nimi pisteelle.`
       : kierros.apu ? `${kierros.vaara ? `Se oli ${kierros.vaara}. ` : ''}${c}: ${KAUPUNGIT[c].vihje}` : `Missä on ${c}?`;
-    const n = elementti('span', 'nimi valittu' + (oikein ? ' poissa' : ''), c);
-    n.dataset.nimi = c;
-    nimet.push(n);
+    nimet.push(nimilappu(c, ' valittu' + (oikein ? ' poissa' : '')));
   }
   $('ohje').textContent = ohje;
   $('nimet').replaceChildren(...nimet);
@@ -184,10 +182,9 @@ function valikko() {
     b.append(elementti('b', '', otsikko), elementti('i', '', merkinta), elementti('small', '', teksti));
     return b;
   };
-  const tahti = i => '★'.repeat(tahdet[i] || 0) + '☆'.repeat(3 - (tahdet[i] || 0));
   $('valikko').replaceChildren(elementti('h1', '', 'Kaupungit kartalle'),
-    ...TASOT.map((c, i) => rivi(i, `Harjoitus ${i + 1}`, c.join(', '), tahti(i), () => harjoittele(i))),
-    rivi(3, 'Kaikki 15', 'Kaikki kaupungit sekaisin', tahti(3), () => harjoittele(3)),
+    ...TASOT.map((c, i) => rivi(i, `Harjoitus ${i + 1}`, c.join(', '), tahtina(tahdet[i] || 0), () => harjoittele(i))),
+    rivi(3, 'Kaikki 15', 'Kaikki kaupungit sekaisin', tahtina(tahdet[3] || 0), () => harjoittele(3)),
     rivi('koe', 'Koe', 'Vie kaikki nimet paikoilleen ja tarkista lopuksi', paras === null ? '' : `Paras ${paras} / 15`, koe));
 }
 

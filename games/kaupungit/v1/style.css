@@ -40,7 +40,7 @@ circle { fill: #17324d; stroke: #fff; stroke-width: 2; }
 @keyframes syke { to { stroke: #ffc93c; stroke-width: 12; } }
 #merkit .kohde circle { r: 11px; fill: #ffc93c; stroke: #17324d; stroke-width: 3; animation: none; }
 
-#valikko { display: grid; align-content: center; gap: 10px; background: #bfe0f2; }
+#valikko { display: grid; align-content: center; gap: 10px; }
 #valikko > * { margin: 0 14px; }
 h1 { font-size: 27px; text-align: center; }
 .rivi { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 10px 14px; }

@@ -169,6 +169,8 @@ def test_koe_names_can_be_moved_and_survive_a_reload_and_a_turn(site, context):
     assert saved(page, "kesken")["paikat"] == {"Vaasa": "Oulu"}
     page.reload()
     turn(page, {"width": 740, "height": 360})
+    page.wait_for_function("""() => { const { width, height } = $('kartta').getBoundingClientRect();   // measured after the turn
+      return height === 360 && width < 500 && Math.abs(2 * mitat.oy + 1175 * mitat.s - height) < 1; }""")
     assert page.locator('[data-c="Vaasa"] text').text_content() == "Oulu"
     drag(page, spot(page, "Vaasa"), (720, 340))   # dropped off the map: back among the names
     assert saved(page, "kesken")["paikat"] == {}
