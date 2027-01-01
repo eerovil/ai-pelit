@@ -80,7 +80,8 @@ function startStar(n) {
     const big = type === 'kaasu' && m > 1.5 ? 1.1 * Math.cbrt(4 / m) : 1;   // a gas giant heavier than Jupiter is no wider
     const o = { m, big, name: info.name + ' ' + letter, seed: R(), hue: R(), ...more }, turn = R() * TAU;
     if (info.kind === 'kaksoset') moon(w, w.bodies[0], a, turn, o, type); else at(w, type, a, turn, o);
-    const p = w.bodies.at(-1); if (hot != null) { p.warm = 0; p.warm = hot - warmth(w, p); } w.view = Math.min(EDGE, a * 3.8 + w.bodies[0].r * 4);
+    const p = w.bodies.at(-1); if (a ** 1.5 / Math.sqrt(w.bodies[0].m) < 0.35) p.lock = w.bodies[0].id;   // round in under a month or so: one side is always towards the star
+    if (hot != null) { p.warm = 0; p.warm = hot - warmth(w, p); } w.view = Math.min(EDGE, a * 3.8 + w.bodies[0].r * 4);
   };
   const pair = (apart, o) => { at(w, 'tahti', apart, 0, { ...o, name: info.name + ' B' }); for (const b of w.bodies) rounds(w, b); w.view = Math.min(EDGE, apart * 4 + w.bodies[0].r * 4); };
   if (real) {

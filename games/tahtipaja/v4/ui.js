@@ -204,9 +204,11 @@ $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 
 $('kumoa').disabled = true;
 let land = null;   // on the ground: see ground.js
 // The speed chosen last is kept while the time is stopped.
-const REALTIME = 320 / 31557600, SPEEDS = [REALTIME, 1, 4, 16, 64, 256, 1024]; let pace = 1;   // REALTIME: a year takes a year
+const REALTIME = 320 / 31557600, SPEEDS = [REALTIME, 1 / 64, 1 / 16, 1 / 4, 1, 4, 16, 64, 256, 1024]; let pace = 1;   // REALTIME: a year takes a year
+// The fastest pace (16 at most) at which a day there lasts at least s seconds.
+const calmest = (b, s) => SPEEDS.findLast(v => v <= 16 && b && TAU / Math.abs(b.spin) / PACE / v >= s) ?? REALTIME;
 function setSpeed(s) {
-  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = pace === REALTIME ? 'reaali-aika' : pace + '×'; $('nopeus').className = pace === REALTIME || pace > 999 ? 'pitka' : ''; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? SPEEDS.indexOf(16) : SPEEDS.length - 1);
+  speed = s; if (s) pace = s; const i = SPEEDS.indexOf(pace); $('nopeus').textContent = pace === REALTIME ? 'reaali-aika' : (pace < 1 ? '1/' + 1 / pace : pace) + '×'; $('nopeus').className = pace === REALTIME || pace > 999 || pace < 0.05 ? 'pitka' : ''; $('hitaammin').disabled = !i; $('nopeammin').disabled = i === (land ? SPEEDS.indexOf(calmest(byId(world, land.id), 3)) : SPEEDS.length - 1);
   $('seis').textContent = s ? '⏸' : '▶'; $('seis').className = s ? '' : 'valittu'; $('seis').setAttribute('aria-label', s ? 'Pysäytä aika' : 'Jatka aikaa'); awake = 2;
 }
 $('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => { setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); if (speed === REALTIME) tell('Reaaliaika: vuosi kestää vuoden'); }; $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
@@ -273,7 +275,7 @@ function onResize() { W = c.clientWidth; H = c.clientHeight; DPR = Math.min(devi
 // Runs the world by dt seconds of the player's time, in even pieces; a phone too slow for them all runs the world slower.
 let owed = 0;   // in real time a picture's share is too short a step to take: it is saved up
 function advance(dt, limit = Infinity) { if ((owed += dt * speed * PACE) < 1e-5) { events(); return; } const t0 = performance.now(), fast = speed > 64 && world.dust.n < 600, h = fast ? 0.08 : 0.02; let n = 0;
-  let left = owed; owed = 0; for (; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast ? 0.04 : STEP); if (fast && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
+  world.calm = 18 / (speed * PACE); let left = owed; owed = 0; for (; left > 1e-9; left -= h) { step(world, Math.min(left, h), fast ? 0.04 : STEP); if (fast && ++n % 2 === 0) G3D.trace(world); if (performance.now() - t0 > limit) break; } events(); }
 let prevT = 0, saveT = 0, sized = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = clamp(now / 1000 - prevT, 0, 0.1); prevT = now / 1000;
@@ -284,7 +286,7 @@ function frame(now) {
 }
 let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner's wish), still when it stands
 function tickFrame(dt) {
-  clock += dt; drift += dt * (speed === REALTIME ? 0.1 : Math.min(1, speed / 4)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
+  clock += dt; drift += dt * (speed && clamp(speed / 4, 0.1, 1)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
   if (map) { mapFrame(dt); return; }
   const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 64 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again

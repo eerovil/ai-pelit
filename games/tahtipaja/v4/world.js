@@ -3,6 +3,7 @@
 // owner's wish): 40 units is the Earth's distance from the Sun, mass 2000 the Sun, 2 the Earth and 4 Jupiter (see PULL).
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 9000;
 const YEAR = TAU * Math.sqrt(AU ** 3 / (G * 2000));
+const DAY = YEAR / 365.25, spins = days => TAU / (DAY * days);   // how fast a body turns whose day (against the stars) is so long
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Mass where a gas giant lights up, where a star explodes (leaving a black hole when it weighs HEAVY), and where a neutron star falls into one.
 const IGNITE = 160, NOVA = 8000, HEAVY = 10000, COLLAPSE = 4000, PLANET = 0.25;
@@ -38,7 +39,7 @@ function newWorld(scene = 'tyhja') {
 function makeBody(w, type, o = {}) {
   const k = TYPES[type], id = w.next++, m = o.m || k.m;
   return { id, name: k.kind === 'rock' && m < PLANET ? 'Kuu ' + id : NAMES[id % NAMES.length] + (id < NAMES.length ? '' : ' ' + (Math.floor(id / NAMES.length) + 1)), kind: k.kind, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, water: k.water || 0, warm: k.warm || 0, T: 0,
-    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, life: o.home ? OLD : 0, ...o, m, r: radius(k.kind, o.like || m) * (o.big || 1) };
+    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: spins(k.kind === 'star' ? 25 : k.kind === 'gas' ? 0.4 + id * 0.37 % 0.3 : 0.5 + id * 0.37 % 1), way: (o.seed ?? id * 0.618 % 1) * TAU, lock: 0, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, life: o.home ? OLD : 0, ...o, m, r: radius(k.kind, o.like || m) * (o.big || 1) };
 }
 const girth = b => radius(b.kind, b.kind === 'star' ? seems(b) : b.m) * (b.big || 1);
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -179,9 +180,15 @@ function change(w, b) {
 function resize(w, b, m) { if (b.like) b.like *= m / b.m; b.m = m; b.touched = w.touched = true; change(w, b); }
 
 // ---- How a body is turned: a tilted axis and a day. Draw and craters must agree. ----
-const turned = (b, t) => b.seed * TAU + t * b.spin;
+// way: how far it has turned. lock: the body it always shows the same side to, as moons do; then the spin is its round.
+// w.calm: the most one may turn in a unit of time, or at a fast pace a globe would only flicker.
+const turned = b => b.way;
+function spinOn(w, b, h) {
+  const p = b.lock && b.lock === b.parent && byId(w, b.lock); if (!p) { const s = w.calm || Infinity; b.way = (b.way + clamp(b.spin, -s, s) * h) % TAU; return; }
+  const x = p.x - b.x, z = p.z - b.z; b.way = Math.atan2(-z, x); b.spin = (z * (b.vx - p.vx) - x * (b.vz - p.vz)) / -Math.max(x * x + z * z, 1e-9);
+}
 function toLocal(w, b, x, y, z) {   // world direction to the surface's own; undoes tilt (about z), then the day (about y)
-  const c = Math.cos(b.tilt), s = Math.sin(b.tilt), x1 = x * c + y * s, y1 = -x * s + y * c, a = turned(b, w.t), ca = Math.cos(a), sa = Math.sin(a);
+  const c = Math.cos(b.tilt), s = Math.sin(b.tilt), x1 = x * c + y * s, y1 = -x * s + y * c, a = turned(b), ca = Math.cos(a), sa = Math.sin(a);
   return { x: x1 * ca - z * sa, y: y1, z: x1 * sa + z * ca };
 }
 
@@ -245,7 +252,7 @@ function step(w, dt, longest = STEP) {
     if (now.near) { let n = 0; for (; n < MAX && (hit = firstHit(w, h)); n++) crash(w, hit); if (n) ({ tight } = pull(w)); }
   }
   if (w.scene === 'galaksit') drag(w, dt);
-  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
+  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { spinOn(w, b, dt); climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
   return spent;
 }
 // Two galaxies brake in each other's stars, which weigh nothing here, and so end as one.
@@ -257,7 +264,7 @@ function drag(w, h) {
 function rounds(w, b) {
   const p = ruler(w, b); if (!p) { b.parent = 0; return; }
   const c = centre(w, b, p), x = b.x - c.x, z = b.z - c.z, a = Math.atan2(x, z), past = w.t - (b.seen ?? w.t); b.seen = w.t;
-  if (b.parent !== p.id) { b.parent = p.id; b.turn = 0; b.turns = 0; b.mild = true; b.angle = a; return; }
+  if (b.parent !== p.id) { if (b.lock !== p.id) b.lock = 0; b.parent = p.id; b.turn = 0; b.turns = 0; b.mild = true; b.angle = a; return; }
   const sure = (z * (b.vx - c.vx) - x * (b.vz - c.vz)) / Math.max(x * x + z * z, 1e-9) * past;   // a near moon goes round faster than one looks: then its speed tells
   b.turn += Math.abs(sure) > 1.5 ? sure : Math.atan2(Math.sin(a - b.angle), Math.cos(a - b.angle)); b.angle = a;
   const whole = Math.floor(Math.abs(b.turn) / TAU); if (whole) { b.turn %= TAU; b.turns += whole; b.wide = 0; w.fx.push({ what: 'turn', a: b, p, mild: b.mild }); b.mild = true; }
@@ -282,7 +289,7 @@ function add(w, type, m, x, y, z, v, wide = 0) {
   if (w.bodies.length >= MAX) return null;
   const b = makeBody(w, type, { m, x, y, z, made: true, touched: true, wide }); if (type === 'kaasu' && b.hue < 0.4) b.ring = 1;
   if (v) launch(w, b, v.x, v.z); else orbit(w, b);
-  b.T = warmth(w, b); w.bodies.push(b); w.touched = true; change(w, b); rounds(w, b); return b;
+  b.T = warmth(w, b); w.bodies.push(b); w.touched = true; change(w, b); const p = ruler(w, b); if (p && !massive(p)) b.lock = p.id; rounds(w, b); spinOn(w, b, 0); return b;
 }
 // A push adds to the speed of a body and of its moons, which come along.
 function shove(w, b, vx, vz) { for (const o of [b, ...moonsOf(w, b)]) { o.vx += vx; o.vz += vz; } b.touched = w.touched = true; }
@@ -309,6 +316,7 @@ function unpack(text) {
     Object.assign(w, { heavy: s.heavy !== false, view: s.view > 0 ? +s.view : w.view, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies, blasts: (Array.isArray(s.blasts) ? s.blasts : []).filter(q => q && ['x', 'y', 'z', 't', 'm'].every(k => Number.isFinite(q[k]))) });
     for (const b of w.bodies) b.r = girth(b);   // saved when bodies were larger
     for (const b of w.bodies) if (!Number.isFinite(b.life)) b.life = b.home && b.water > 0.1 && b.T > 0 && b.T < 60 ? OLD : 0;   // saved before there was life
+    for (const b of w.bodies) if (!Number.isFinite(b.way)) { const p = byId(w, b.parent); b.way = b.seed * TAU; b.lock = p && !massive(p) ? p.id : 0; b.spin = spins(b.home ? 0.997 : b.kind === 'star' ? 25 : b.kind === 'gas' ? 0.45 : 0.5 + b.seed); }   // saved when days were months long
     for (let i = 0; i + 5 < s.stars.length; i += 6) puff(w, ...s.stars.slice(i, i + 6), Infinity, 0);
     return w;
   } catch (e) { return null; }
@@ -316,17 +324,17 @@ function unpack(text) {
 
 // ---- The starting scenes: view is how far the camera stands ----
 const at = (w, type, a, turn, o) => { const b = makeBody(w, type, { x: Math.cos(turn) * a, z: Math.sin(turn) * a, ...o }); orbit(w, b); w.bodies.push(b); return b; };
-const moon = (w, p, a, turn, o, type = 'kuu') => { const b = makeBody(w, type, { x: p.x + Math.cos(turn) * a, y: p.y, z: p.z + Math.sin(turn) * a, ...o }), m = weight(w, p), v = Math.sqrt(G * (m + weight(w, b)) / a); launch(w, b, Math.sin(turn) * v, -Math.cos(turn) * v, { c: { ...p, m, all: [p] } }); w.bodies.push(b); };
+const moon = (w, p, a, turn, o, type = 'kuu') => { const b = makeBody(w, type, { x: p.x + Math.cos(turn) * a, y: p.y, z: p.z + Math.sin(turn) * a, tilt: 0, lock: massive(p) ? 0 : p.id, ...o }), m = weight(w, p), v = Math.sqrt(G * (m + weight(w, b)) / a); launch(w, b, Math.sin(turn) * v, -Math.cos(turn) * v, { c: { ...p, m, all: [p] } }); w.bodies.push(b); };
 const SCENES = {
   // True distances, sizes, masses and pulls; warm makes the warmth true as well.
   aurinko: { name: 'Aurinkokunta', icon: '☀️', view: 240, make(w) {
     w.bodies.push(makeBody(w, 'tahti', { m: 2000, name: 'Aurinko' }));
-    at(w, 'kivi', 15.5, 0.5, { m: 0.3, big: 0.65, name: 'Merkurius', warm: -8, hue: 0.4, tilt: 0 });
-    at(w, 'kivi', 28.9, 2.4, { m: 1.6, name: 'Venus', warm: 409, hue: 0.2, seed: 0.3, air: 1 });
-    const maa = at(w, 'vesi', 40, 4.1, { name: 'Maa', home: true, tilt: 0.41, seed: 0.37 });
-    at(w, 'kivi', 61, 5.6, { m: 0.26, name: 'Mars', warm: -16, hue: 0.03, tilt: 0.44, seed: 0.62 });
-    const jup = at(w, 'kaasu', 208, 1.2, { m: 4, name: 'Jupiter', warm: 43, hue: 0.05, tilt: 0.05 }), sat = at(w, 'kaasu', 383, 3.3, { m: 1.2, big: 1.26, name: 'Saturnus', warm: 44, hue: 0.2, ring: 1, tilt: 0.46 });
-    at(w, 'kaasu', 769, 5.1, { m: 0.183, name: 'Uranus', warm: 12, hue: 0.55, tilt: 1.6 }); at(w, 'kaasu', 1203, 0.1, { m: 0.216, big: 0.92, name: 'Neptunus', warm: 21, hue: 0.7, tilt: 0.49 });
+    at(w, 'kivi', 15.5, 0.5, { m: 0.3, big: 0.65, spin: spins(58.6), name: 'Merkurius', warm: -8, hue: 0.4, tilt: 0 });
+    at(w, 'kivi', 28.9, 2.4, { m: 1.6, spin: spins(-243), name: 'Venus', warm: 409, hue: 0.2, seed: 0.3, air: 1 });
+    const maa = at(w, 'vesi', 40, 4.1, { spin: spins(0.997), name: 'Maa', home: true, tilt: 0.41, seed: 0.37 });
+    at(w, 'kivi', 61, 5.6, { m: 0.26, spin: spins(1.026), name: 'Mars', warm: -16, hue: 0.03, tilt: 0.44, seed: 0.62 });
+    const jup = at(w, 'kaasu', 208, 1.2, { m: 4, spin: spins(0.414), name: 'Jupiter', warm: 43, hue: 0.05, tilt: 0.05 }), sat = at(w, 'kaasu', 383, 3.3, { m: 1.2, big: 1.26, spin: spins(0.444), name: 'Saturnus', warm: 44, hue: 0.2, ring: 1, tilt: 0.46 });
+    at(w, 'kaasu', 769, 5.1, { m: 0.183, spin: spins(-0.718), name: 'Uranus', warm: 12, hue: 0.55, tilt: 1.6 }); at(w, 'kaasu', 1203, 0.1, { m: 0.216, big: 0.92, spin: spins(0.671), name: 'Neptunus', warm: 21, hue: 0.7, tilt: 0.49 });
     moon(w, maa, 0.1028, 1, { name: 'Kuu', m: 0.0194 }); for (const [name, a, turn, m, hue] of [['Io', 0.1128, 1, 0.023, 0.15], ['Europa', 0.1794, 3, 0.013, 0.6], ['Ganymedes', 0.2862, 5, 0.085, 0.1], ['Kallisto', 0.5034, 0, 0.062, 0.05]]) moon(w, jup, a, turn, { name, m, hue }); moon(w, sat, 0.3267, 0, { name: 'Titan', m: 0.079, hue: 0.1 });
   } },
   kaksoset: { name: 'Kaksoistähti', icon: '🌗', view: 150, make(w) {
@@ -353,6 +361,6 @@ function startScene(name) {
 function start(w) {
   let m = 0; const v = { x: 0, z: 0 };
   for (const b of w.bodies) { const k = weight(w, b); m += k; v.x += b.vx * k; v.z += b.vz * k; }
-  for (const b of w.bodies) { b.vx -= v.x / m; b.vz -= v.z / m; if (w.scene !== 'synty') b.T = warmth(w, b); rounds(w, b); }
+  for (const b of w.bodies) { b.vx -= v.x / m; b.vz -= v.z / m; if (w.scene !== 'synty') b.T = warmth(w, b); rounds(w, b); spinOn(w, b, 0); }
   return w;
 }

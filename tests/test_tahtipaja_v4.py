@@ -340,9 +340,14 @@ def test_a9_time_stops_slows_and_speeds_up(page):
     assert page.evaluate("speed") == 1 and page.locator("#nopeus").inner_text() == "1×"   # the owner: a year in 320 s to start with
     hold(page)
     page.evaluate("setSpeed(1)")
-    page.click("#hitaammin")
+    seen = []
+    for _ in range(4):
+        page.click("#hitaammin")
+        seen.append(page.locator("#nopeus").inner_text())
+    assert seen[:3] == ["1/4×", "1/16×", "1/64×"]
     assert page.locator("#hitaammin").is_disabled() and "aika" in page.locator("#nopeus").inner_text()
-    page.click("#nopeammin")
+    for _ in range(4):
+        page.click("#nopeammin")
     assert page.locator("#nopeus").inner_text() == "1×"
     for want in [1, 4, 16, 64, 256, 1024]:
         ran = page.evaluate("() => { const t = world.t; for (let i = 0; i < 60; i++) advance(1 / 60); return [speed, (world.t - t) / YEAR]; }")
@@ -958,7 +963,7 @@ def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, ear
 # ---- D2: real time (the owner's wish) ----
 def test_d2_in_real_time_a_year_takes_a_year(page):
     hold(page)
-    page.evaluate("setSpeed(1)")
+    page.evaluate("setSpeed(1 / 64)")
     page.click("#hitaammin")
     assert "vuosi kestää vuoden" in page.locator("#viesti").inner_text()
     got = page.evaluate("() => { const t = world.t; for (let i = 0; i < 36000; i++) advance(0.1); return (world.t - t) / YEAR; }")    # an hour
@@ -971,7 +976,7 @@ def test_d2_the_clouds_follow_the_speed(page):
     """The owner: in real time they moved too fast."""
     hold(page)
     got = page.evaluate("() => [0, ...SPEEDS].map(s => { setSpeed(s); const was = drift; frames72(1); return drift - was; })")
-    assert got == pytest.approx([0, 0.1, 0.25, 1, 1, 1, 1, 1])
+    assert got == pytest.approx([0, 0.1, 0.1, 0.1, 0.1, 0.25, 1, 1, 1, 1, 1])
 
 
 def test_d2_real_time_stays_on_the_ground_and_back(page):
@@ -1002,13 +1007,14 @@ def test_c5_down_look_around_and_back(page):
     page.evaluate("setSpeed(256); pick(4); frames72(.1)")
     page.click("#laskeudu")
     page.evaluate("frames72(3.5)")
-    assert page.evaluate("[speed, G3D.risen(byId(world, 1)), document.getElementById('nopeammin').disabled]") == [4, True, False]
+    assert page.evaluate("[speed, G3D.risen(byId(world, 1)), document.getElementById('nopeammin').disabled]") == [1 / 64, True, False]
     x, y = page.evaluate("(() => { const b = byId(world, 1); return G3D.project(b.x, b.y, b.z); })()")[:2]
     assert 0 < x < 360 and 0 < y < 480                                        # one faces the Sun
     assert not page.locator("#kortti").is_visible() and not page.locator("#lisaa").is_visible() and not page.locator("#yla").is_visible()
     page.click("#nopeammin")
-    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [16, True]
-    page.evaluate("setSpeed(4)")
+    page.click("#nopeammin")
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1 / 4, True]   # faster, a day would only flicker
+    page.evaluate("setSpeed(1 / 64)")
     yaw, pitch, fov = page.evaluate("[land.yaw, land.pitch, land.fov]")
     touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 160, 300), ("pointermove", 1, 160, 340), ("pointerup", 1, 160, 340))
     touch(page, ("pointerdown", 1, 100, 300), ("pointerdown", 2, 200, 300), ("pointermove", 2, 300, 300), ("pointerup", 1, 100, 300), ("pointerup", 2, 300, 300))
@@ -1029,9 +1035,10 @@ def test_c5_landing_with_the_time_stopped_is_slow_too(page, pace):
     page.click("#laskeudu")
     assert page.evaluate("speed") == 0
     page.click("#seis")
-    assert page.evaluate("speed") == 4
+    assert page.evaluate("speed") == 1 / 64
     page.click("#nopeammin")
-    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [16, True]
+    page.click("#nopeammin")
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1 / 4, True]   # faster, a day would only flicker
     page.click("#nouse")
     page.evaluate("frames72(.1)")
     assert page.evaluate("speed") == pace
@@ -1149,3 +1156,22 @@ def test_d5_every_real_system_holds(page):
     lost = rules(page, """const lost = []; for (const n of [1, 2, 3, 4, 5, 6, 7, ...SKY.map((s, i) => FACTS[s[0]]?.[1]?.giants || FACTS[s[0]]?.[1]?.twin ? i + 1 : 0).filter(Boolean)]) { const w = startStar(n), ids = w.bodies.map(b => b.id + ':' + b.parent).join(), sun = w.bodies[0];
       for (const b of w.bodies.slice(1)) if (gap(b, sun) < (b.r + sun.r) * 1.2) lost.push(b.name + ' inside'); go(w, YEAR, .08); if (w.bodies.map(b => b.id + ':' + b.parent).join() !== ids) lost.push(starInfo(n).name); } return lost;""")
     assert lost == []
+
+
+# ---- D6: days as long as they are (the owner: "the Earth spins at quite the wrong speed") ----
+def test_d6_days_are_as_long_as_they_are(page):
+    got = rules(page, """const w = startScene('aurinko'), names = ['Maa', 'Mars', 'Jupiter', 'Merkurius', 'Venus', 'Kuu'], far = {}; let was = {}; for (const n of names) { far[n] = 0; was[n] = named(w, n).way; }
+      const t = w.t; while (w.t - t < 30 * DAY) { step(w, DAY / 20); for (const n of names) { const a = named(w, n).way, d = a - was[n]; far[n] += Math.atan2(Math.sin(d), Math.cos(d)); was[n] = a; } }
+      const m = named(w, 'Kuu'), e = named(w, 'Maa'); return [far, 30 * TAU, Math.cos(m.way) * (e.x - m.x) - Math.sin(m.way) * (e.z - m.z), gap(e, m)];""")
+    far, month = got[0], got[1]
+    for name, days in {"Maa": .997, "Mars": 1.026, "Jupiter": .414, "Merkurius": 58.6, "Venus": -243, "Kuu": 27.3}.items():
+        assert far[name] == pytest.approx(month / days, rel=.05), name
+    assert got[2] == pytest.approx(got[3], rel=.01)   # the Moon's same side is always towards the Earth
+
+
+def test_d6_the_earth_turns_once_a_day_at_1x_and_never_flickers(page):
+    hold(page)
+    turns = """s => { setSpeed(s); const b = byId(world, 4); let was = b.way, far = 0, top = 0; for (let i = 0; i < 180; i++) { advance(1 / 60); const d = Math.abs(Math.atan2(Math.sin(b.way - was), Math.cos(b.way - was))); far += d; top = Math.max(top, d); was = b.way; } return [far / TAU, top]; }"""
+    assert page.evaluate(turns, 1)[0] == pytest.approx(3 * 365.25 / 320, rel=.03)
+    assert page.evaluate(turns, 1 / 64)[0] == pytest.approx(3 * 365.25 / 320 / 64, rel=.03)
+    assert page.evaluate(turns, 64)[1] < .5
