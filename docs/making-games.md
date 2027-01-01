@@ -289,6 +289,13 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **To stand on a tiny planet, draw twice** (Tähtipaja v3): first the world itself from the planet's surface, as the
   sky, then `clearDepth()` and a ground in metres with a camera that looks the same way. An additive sky dome goes
   behind the ground by depth, not by `renderOrder`: see-through things are drawn after the solid ones.
+- **A flight between two pictures** (Tähtipaja v4): keep the last picture of the one side (`drawImage` of the WebGL
+  canvas in the same task as its draw) and fade it over the other; end and begin looking straight down, so they match.
+  Make the next side's shaders before the flight starts, and stop the world's time meanwhile.
+- **A straight seam across a noise picture** (Tähtipaja v4): the card rounds `hash(i + 1)` in one cell otherwise than
+  `hash(i)` in the next. `floor(p + 0.5)` first in the hash mends it and keeps the pattern.
+- **Looking around from where one stands** (Tähtipaja v4): the eyes turn the way the finger goes. Eero called the other
+  way, pulling the scenery along, inverted.
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
 ## Build it so it can be tested

@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v3: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v4: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -15,7 +15,8 @@ const css = c => 'rgb(' + c.map(v => Math.round(clamp(v, 0, 1) ** 0.8 * 255)) + 
 
 // ---- Shaders ----
 const NOISE = `
-float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// floor: p is whole already, but a card may sum i + 1 into the next line, round it otherwise and so tear the picture along a cell's edge.
+float hash(vec3 p) { p = fract(floor(p + 0.5) * 0.3183099 + vec3(0.1, 0.27, 0.43)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }`;
@@ -225,7 +226,8 @@ window.THREE_LIB.then(T => {
   G3D.risen = b => ground.risen(b);
 
   G3D.draw = (w, look, dt, clock, land) => {
-    const under = land && byId(w, land.id); if (under) { ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam }); ground.stand(cam, under, land, turnOf(under, w), W / H); } else place(look); far.position.copy(cam.position);
+    const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
+    if (under) ground.stand(cam, under, land, turnOf(under, w), W / H); else { place(look); if (at0) ground.dive(cam, at0, land, turnOf(at0, w), look, land.k * 2); } far.position.copy(cam.position);
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(seems(s)), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
     uDark.value = (suns.length ? 0 : 0.35) + flashes.reduce((a, f) => Math.max(a, f.size > 20 ? 1.2 * (1 - f.t / f.long) ** 2 : 0), 0); drawShells(w);   // an exploding star lights up every side

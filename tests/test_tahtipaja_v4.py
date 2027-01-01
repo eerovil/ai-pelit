@@ -1,4 +1,4 @@
-"""Tähtipaja v3 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
+"""Tähtipaja v4 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
 import math
@@ -475,7 +475,7 @@ def test_a12_everything_fits(site, browser, size):
     try:
         p = open_game(site, ctx)
         hold(p)
-        for opened in ["1", "pick(4); frames72(.1)", "setPush(true); frames72(.1)", "landOn(byId(world, 4)); frames72(.1)", "leaveGround(); pick(1); resize(world, byId(world, 1), 8000); events(); frames72(.1)", "openTool()", "choose('vesi')", "choose('aukko')", "closeTool(); document.getElementById('tehtavat').click()", "document.getElementById('maailmat').click()"]:
+        for opened in ["1", "pick(4); frames72(.1)", "setPush(true); frames72(.1)", "landOn(byId(world, 4)); frames72(1)", "frames72(3)", "leaveGround(); pick(1); resize(world, byId(world, 1), 8000); events(); frames72(.1)", "openTool()", "choose('vesi')", "choose('aukko')", "closeTool(); document.getElementById('tehtavat').click()", "document.getElementById('maailmat').click()"]:
             p.evaluate(opened)
             bad = p.evaluate("""() => { const all = [...document.querySelectorAll('button, input, #tila, #nimi, #lista p')].filter(e => e.offsetParent && !e.closest('[id^=ai]')), out = [];
               for (const e of all) { const r = e.getBoundingClientRect(); if (r.left < 0 || r.top < 0 || r.right > innerWidth + .5 || r.bottom > innerHeight + .5) out.push('off ' + (e.id || e.textContent)); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push('cut ' + (e.id || e.textContent));
@@ -925,7 +925,7 @@ def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, ear
     assert page.evaluate("!!aim?.push")
     got = page.evaluate("""n => { const moon = world.bodies.find(b => b.name === 'Kuu'), was = [moon.vx, moon.vz].join(), e = document.getElementById(n); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 })); e.click();
       const c = document.getElementById('c'); for (const t of ['pointermove', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: 220, clientY: 300, bubbles: true }));
-      const now = world.bodies.find(b => b.name === 'Kuu'), same = [now.vx, now.vz].join() === was, t = world.t; frames72(0.3); return [undo.length, !!byId(world, 4), !!land, aim, same, world.t > t]; }""", button)
+      const now = world.bodies.find(b => b.name === 'Kuu'), same = [now.vx, now.vz].join() === was, t = world.t; frames72(4); return [undo.length, !!byId(world, 4), !!land, aim, same, world.t > t]; }""", button)
     assert got == [left, earth, ground, None, True, True]
 
 
@@ -934,7 +934,7 @@ def test_c5_down_look_around_and_back(page):
     hold(page)
     page.evaluate("setSpeed(16); pick(4); frames72(.1)")
     page.click("#laskeudu")
-    page.evaluate("frames72(.1)")
+    page.evaluate("frames72(3.5)")
     assert page.evaluate("[speed, G3D.risen(byId(world, 1)), document.getElementById('nopeammin').disabled]") == [0.25, True, False]
     x, y = page.evaluate("(() => { const b = byId(world, 1); return G3D.project(b.x, b.y, b.z); })()")[:2]
     assert 0 < x < 360 and 0 < y < 480                                        # one faces the Sun
@@ -946,11 +946,12 @@ def test_c5_down_look_around_and_back(page):
     touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 160, 300), ("pointermove", 1, 160, 340), ("pointerup", 1, 160, 340))
     touch(page, ("pointerdown", 1, 100, 300), ("pointerdown", 2, 200, 300), ("pointermove", 2, 300, 300), ("pointerup", 1, 100, 300), ("pointerup", 2, 300, 300))
     got = page.evaluate("[land.yaw, land.pitch, land.fov, picked]")
-    assert got[0] > yaw and got[1] > pitch and got[2] < fov * 0.6 and got[3] == 4
+    # the eyes turn the way the finger went: right and down (the owner's words: it was "inverted")
+    assert got[0] < yaw and got[1] < pitch and got[2] < fov * 0.6 and got[3] == 4
     page.evaluate("for (let i = 0; i < 1500 && G3D.risen(byId(world, 1)); i++) tickFrame(1 / 30)")
     assert page.evaluate("G3D.risen(byId(world, 1))") is False                # evening comes
     page.click("#nouse")
-    page.evaluate("frames72(.1)")
+    page.evaluate("frames72(3.5)")
     assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 16, 4, ""] and page.locator("#kortti").is_visible()
 
 
@@ -965,7 +966,48 @@ def test_c5_landing_with_the_time_stopped_is_slow_too(page, pace):
     page.click("#nopeammin")
     assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1, True]
     page.click("#nouse")
+    page.evaluate("frames72(.1)")
     assert page.evaluate("speed") == pace
+
+
+@pytest.mark.parametrize("name", ["Maa", "Kuu"])
+@pytest.mark.parametrize("pace", [0, 4])
+def test_d1_one_flies_down_and_up(page, name, pace):
+    """The owner's wish: landing is animated. The planet stays in the middle, comes nearer all the time, then the ground does."""
+    hold(page)
+    page.evaluate("([n, p]) => { setSpeed(p); const b = world.bodies.find(b => b.name === n); pick(b.id); closeUp(b); frames72(3); window.B = b; window.T0 = world.t; }", [name, pace])
+    page.click("#laskeudu")
+    state = """() => { tickFrame(1 / 30); const p = G3D.project(B.x, B.y, B.z); return land && { k: land.k, x: p && p[0], y: p && p[1], big: p && p[2] * B.r, still: world.t === window.T0 }; }"""
+    down = page.evaluate("() => { const f = " + state + ", out = []; for (let i = 0; i < 110; i++) out.push(f()); return out; }")
+    space = [f for f in down if f["k"] < 0.5]
+    assert 40 < len(space) < 60 and down[90]["k"] < 1 and down[-1]["k"] == 1                      # about three seconds
+    assert all(b["big"] > a["big"] for a, b in zip(space, space[1:])) and space[-1]["big"] > space[0]["big"] * 3
+    assert all(abs(f["x"] - 180) < 3 and 200 < f["y"] < 373 for f in space) and abs(space[-1]["y"] - 370) < 6
+    assert all(f["still"] for f in down if f["k"] < 1)                                            # the Sun waits
+    x, y = page.evaluate("(() => { const b = byId(world, 1); return G3D.project(b.x, b.y, b.z); })()")[:2]
+    assert 0 < x < 360 and 0 < y < 480
+    page.click("#nouse")
+    up = page.evaluate("() => { const f = " + state + ", out = []; for (let i = 0; i < 110; i++) out.push(f()); return out; }")
+    flown = [f for f in up if f]
+    assert 85 < len(flown) < 100 and up[-1] is None
+    space = [f for f in flown if f["k"] < 0.5]
+    assert all(b["big"] < a["big"] for a, b in zip(space, space[1:]))
+    assert page.evaluate("[picked === B.id, speed, look.dist / B.r < 6]") == [True, pace, True] and page.locator("#kortti").is_visible()
+
+
+@pytest.mark.parametrize("when", [0.5, 2.5])
+def test_d1_turning_back_in_flight(page, when):
+    hold(page)
+    page.evaluate("when => { setSpeed(16); pick(4); closeUp(byId(world, 4)); frames72(2); document.getElementById('laskeudu').click(); frames72(when); }", when)
+    was = page.evaluate("[land.yaw, land.pitch, land.fov]")
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 200, 340), ("pointerup", 1, 200, 340))    # no looking around in flight
+    assert page.evaluate("[land.yaw, land.pitch, land.fov]") == was
+    page.click("#nouse")
+    page.evaluate("frames72(.2)")
+    page.click("#nouse")                                                                                 # a second tap changes nothing
+    assert page.evaluate("!!land")
+    page.evaluate("when => frames72(when)", when)
+    assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 16, 4, ""]
 
 
 def test_c5_where_one_can_land(page):
@@ -982,7 +1024,7 @@ def test_c5_where_one_can_land(page):
 ])
 def test_c5_when_the_ground_goes_one_is_back_in_space(page, end):
     hold(page)
-    page.evaluate("setSpeed(1); pick(4); landOn(byId(world, 4)); frames72(.1)")
+    page.evaluate("setSpeed(1); pick(4); landOn(byId(world, 4)); frames72(3.5)")
     page.evaluate("() => {" + end + "; setSpeed(1); frames72(3); }")
     assert page.evaluate("[land, document.body.className]") == [None, ""]
 
@@ -990,7 +1032,7 @@ def test_c5_when_the_ground_goes_one_is_back_in_space(page, end):
 def test_c5_the_ground_is_what_the_planet_is_now(page):
     """The middle of the lower half of the picture, on the same spot: green, ice, lava."""
     hold(page)
-    page.evaluate("setSpeed(0); landOn(byId(world, 4)); setSpeed(0)")
+    page.evaluate("setSpeed(0); landOn(byId(world, 4)); frames72(3.5)")
     look = """set => { const b = byId(world, 4); Object.assign(b, set); G3D.draw(world, look, 0, clock, land); const g = document.getElementById('g').getContext('webgl2'), p = new Uint8Array(4 * 40 * 20), s = [0, 0, 0];
       g.readPixels(g.drawingBufferWidth / 2 - 20, g.drawingBufferHeight * 0.12 | 0, 40, 20, g.RGBA, g.UNSIGNED_BYTE, p); for (let i = 0; i < p.length; i++) if (i % 4 < 3) s[i % 4] += p[i] / 800; return s; }"""
     green, bare, ice, lava = (page.evaluate(look, s) for s in [{"T": 15, "life": 30, "water": 0.65}, {"T": 15, "life": 0}, {"T": -40, "life": 0}, {"T": 1500, "water": 0}])

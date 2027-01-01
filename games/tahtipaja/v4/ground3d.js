@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v3: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
+// Tähtipaja v4: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
 // In metres: x east, y up, z south. Everything is painted from what the planet is now: sea, ice, lava, green, cities.
 const LIGHT = `uniform vec3 uSd[3], uLc[3]; uniform float uDark;
 vec3 lit(vec3 n, vec3 sky) { vec3 s = sky * 0.45 + vec3(0.035, 0.045, 0.07) + uDark; for (int i = 0; i < 3; i++) s += uLc[i] * max(dot(n, uSd[i]), 0.0) * smoothstep(-0.06, 0.08, uSd[i].y); return s; }`;
@@ -13,7 +13,7 @@ const SOIL_F = LIGHT + `uniform sampler2D uG; uniform vec3 uA, uB, uSky, uHaze; 
   float snow = smoothstep(2.0, -9.0, uT + 6.0 * (g - 0.5) - max(vH, 0.0) * 0.12) * uWet; col = mix(col, vec3(0.82, 0.88, 0.95), snow * smoothstep(0.55, 0.8, vN.y));
   vec3 sum = lit(n, uSky) * col;
   if (sea > 0.0) {
-    float ice = smoothstep(-8.0, -18.0, uT); vec2 q = vec2(texture2D(uG, p * 0.03 + uTime * 0.012).g, texture2D(uG, p * 0.041 - uTime * 0.01).b) - 0.5;
+    float ice = smoothstep(-8.0, -18.0, uT); vec2 q = vec2(texture2D(uG, p * 0.03 + uTime * 0.012).g, texture2D(uG, p * 0.041 - uTime * 0.01).b) - 0.5; q /= 1.0 + cameraPosition.y / 150.0;   // from high up the waves are too small to see
     vec3 m = normalize(vec3(q.x * 0.35, 1.0, q.y * 0.35)), water = mix(uSky, vec3(0.01, 0.06, 0.1) * lit(vec3(0.0, 1.0, 0.0), uSky), clamp(0.25 + V.y * 2.0, 0.0, 0.9));
     for (int i = 0; i < 3; i++) water += uLc[i] * pow(max(dot(reflect(-uSd[i], m), V), 0.0), 90.0) * 1.3 * smoothstep(-0.03, 0.05, uSd[i].y);
     sum = mix(sum, mix(water, vec3(0.6, 0.74, 0.84) * (0.75 + 0.4 * g) * lit(n, uSky), ice), sea);
@@ -54,12 +54,12 @@ function makeGround(T, S) {
   // A spruce: three skirts one above the other.
   const spruce = new T.BufferGeometry(); { const p = [], n = []; for (const [r, y, h] of [[0.5, 0.1, 0.5], [0.38, 0.36, 0.42], [0.25, 0.62, 0.38]]) { const g = new T.ConeGeometry(r, h, 8, 1, true).translate(0, y + h / 2, 0).toNonIndexed(); p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); } spruce.setAttribute('position', new T.Float32BufferAttribute(p, 3)); spruce.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); }
   const stones = thing(new T.IcosahedronGeometry(1, 0), 0, 90), trees = thing(spruce, 1, 260), houses = thing(new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 2, 110);
-  const SHORE = -2.2, CITY_X = 290, M = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), z = new T.Vector3(), up = new T.Vector3(), east = new T.Vector3(), south = new T.Vector3(), Q = new T.Quaternion(), E = new T.Euler(); let made = null, height = null;
+  const SHORE = -2.2, CITY_X = 290, M = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), z = new T.Vector3(), up = new T.Vector3(), east = new T.Vector3(), south = new T.Vector3(), Q = new T.Quaternion(), E = new T.Euler(); let made = null, height = null, high = 0;
   function build(seed) {
     made = seed; const R = rng(seed * 1e6 + 1), L = Array.from({ length: 64 * 64 }, R), n = (x, y) => soft(L, 64, x + 6400, y + 6400);
     // Level where one stands; a bay opens in the east, the city lies on a cape in the north-east, mountains rise elsewhere.
     height = (x, y) => { const d = Math.hypot(x, y), bay = clamp(x / (d + 1) * 1.5 - 0.5 + (n(d * 0.004, 3) - 0.5), 0, 1) * clamp((d - 14) / 90, 0, 1), land = 1 - clamp(bay * 2, 0, 1);
-      const h = n(x * 0.06, y * 0.06) * 1.2 * clamp(d / 12, 0, 1) + (n(x * 0.017, y * 0.017) - 0.4) * 9 * clamp(d / 90, 0, 1) * land + (n(x * 0.0035, y * 0.0035) ** 2 * 330 + n(x * 0.011, y * 0.011) * 60) * clamp((d - 260) / 1500, 0, 1) * land - bay * 17; return Math.max(h, 4 - 10 * (Math.hypot(x - CITY_X, y + CITY_X) / 230) ** 4); };
+      const h = n(x * 0.06, y * 0.06) * 1.2 * clamp(d / 12, 0, 1) + (n(x * 0.017, y * 0.017) - 0.4) * 9 * clamp(d / 90, 0, 1) * land + (n(x * 0.0035, y * 0.0035) ** 2 * 330 + n(x * 0.011, y * 0.011) * 60) * clamp((d - 260) / 1500, 0, 1) * land - bay * 17; return Math.max(h, 4 - 10 * (Math.hypot(x - CITY_X, y + CITY_X) / (150 + 170 * n(x * 0.009, y * 0.009))) ** 4); };
     const at = [], g = soil.geometry; for (let r = 0; r <= RINGS; r++) { const d = r ? 1.2 * (6500 / 1.2) ** ((r - 1) / (RINGS - 1)) : 0; for (let s = 0; s <= SPOKES; s++) { const a = s % SPOKES / SPOKES * TAU, x = Math.cos(a) * d, y = Math.sin(a) * d; at.push(x, height(x, y), y); } }
     g.setAttribute('position', new T.Float32BufferAttribute(at, 3)); g.setIndex(index); g.computeVertexNormals();
     const strew = (m, near, far, min, size, ok = () => true) => { let i = 0; for (let t = 0; t < 4000 && i < m.count; t++) { const a = R() * TAU, d = near + (far - near) * R() ** 1.6, x = Math.cos(a) * d, y = Math.sin(a) * d, h = height(x, y); if (h < min || !ok(x, y)) continue; size(z); m.setMatrixAt(i++, M.compose(v.set(x, h - z.y * 0.05, y), q.setFromEuler(E.set(0, R() * TAU, 0)), z)); } while (i < m.count) m.setMatrixAt(i++, M.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; };
@@ -67,17 +67,27 @@ function makeGround(T, S) {
     strew(trees, 24, 420, SHORE + 1.4, z => { const s = 4 + R() * 7; z.set(s * 0.6, s, s * 0.6); }, (x, y) => x < 0 || Math.abs(y) > x * 0.35);
     strew(houses, 200, 640, SHORE + 0.6, z => { z.set(12 + R() * 14, 12 + R() ** 3 * 95, 12 + R() * 14); }, (x, y) => Math.hypot(x - CITY_X, y + CITY_X) < 200);
   }
+  // The spot's own directions in the world, as it is now.
+  const spotOf = (land, turn) => { up.set(land.dir.x, land.dir.y, land.dir.z).applyQuaternion(turn).normalize(); east.set(0, 1, 0).applyQuaternion(turn).cross(up).normalize(); south.copy(east).cross(up); Q.setFromRotationMatrix(M.makeBasis(east, up, south)); };
+  const part = (t, a) => { const k = clamp((t - a) / (1 - a), 0, 1); return k * k * (3 - 2 * k); };
   return {
+    // The first half of the flight down, t 0..1: from the close-up, where cam is already, to right above the spot. Every
+    // direction on the way looks at the planet's middle, so that it stays in view.
+    dive(cam, b, land, turn, look, t) {
+      spotOf(land, turn); const e = t * t * (2 - t), high = Math.max(look.dist - b.r, b.r * 0.2), d = b.r + high * (b.r * 0.12 / high) ** e;
+      cam.quaternion.slerp(q.setFromEuler(E.set(-Math.PI / 2, land.yaw, 0, 'YXZ')).premultiply(Q), e); cam.position.set(look.x, look.y, look.z).addScaledVector(v.set(0, 0, 1).applyQuaternion(cam.quaternion), d);
+      cam.fov += (land.fov - cam.fov) * e; cam.near = clamp((d - b.r) * 0.3, 0.001, 6); cam.setViewOffset(W, H, (look.side || 0) * (1 - e), (look.up || 0) * (1 - e), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    },
     // Where the eye stands and looks, for the camera of the sky.
     stand(cam, b, land, turn, aspect) {
-      up.set(land.dir.x, land.dir.y, land.dir.z).applyQuaternion(turn).normalize(); east.set(0, 1, 0).applyQuaternion(turn).cross(up).normalize(); south.copy(east).cross(up); Q.setFromRotationMatrix(M.makeBasis(east, up, south));
-      eye.quaternion.setFromEuler(E.set(land.pitch, land.yaw, 0, 'YXZ')); eye.fov = cam.fov = land.fov; eye.aspect = cam.aspect = aspect; cam.near = 0.15; cam.clearViewOffset();
+      spotOf(land, turn); const t = land.k * 2 - 1, look = part(t, 0.15); high = 1400 * (1 - t) ** 3;   // the second half: down the last stretch, and the eyes rise to the horizon
+      eye.quaternion.setFromEuler(E.set(land.pitch * look - Math.PI / 2 * (1 - look), land.yaw, 0, 'YXZ')); eye.fov = cam.fov = land.fov; eye.aspect = cam.aspect = aspect; cam.near = 0.15; cam.clearViewOffset();
       cam.position.set(b.x, b.y, b.z).addScaledVector(up, b.r * 1.02); cam.quaternion.copy(Q).multiply(eye.quaternion); for (const c of [cam, eye]) { c.updateProjectionMatrix(); c.updateMatrixWorld(); }
     },
     risen: b => v.set(b.x, b.y, b.z).sub(S.cam.position).normalize().dot(up) > 0.01,
     // How much of the sky's stars the daylight hides; called before the sky is drawn.
     light(b, clock) {
-      if (made !== b.seed) build(b.seed); eye.position.set(0, height(0, 0) + 3.2, 0); eye.updateMatrixWorld();
+      if (made !== b.seed) build(b.seed); eye.position.set(0, height(0, 0) + 3.2 + high, 0); eye.updateMatrixWorld();
       const air = b.air || clamp(b.water * 3, 0, 1) * clamp((b.T + 120) / 80, 0.3, 1), [a, c] = shades(b); q.copy(Q).invert(); let day = 0, red = 0;
       S.uLp.value.forEach((p, i) => { const d = U.uSd.value[i].copy(p).sub(S.cam.position).normalize().applyQuaternion(q), k = clamp((d.y + 0.16) / 0.41, 0, 1), g = S.uLc.value[i].y; day += k * g; red += Math.exp(-Math.abs(d.y) * 7) * g; });
       U.uA.value.set(...a); U.uB.value.set(...c); U.uTint.value.set(...(b.air ? [1.5, 0.9, 0.3] : [1, 1, 1])); U.uSky.value.set(0.32, 0.5, 0.8).multiply(U.uTint.value).multiplyScalar(day * air); U.uHaze.value.set(0.42 * day + 0.16 * red, 0.58 * day + 0.06 * red, 0.8 * day).multiply(U.uTint.value).multiplyScalar(air);

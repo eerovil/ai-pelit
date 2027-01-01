@@ -23,6 +23,13 @@
       "note": "Liian painava tähti räjähtää supernovana, sulat meret synnyttävät elämää ja kaupunkeja, planeetan voi tönäistä radaltaan, ja kiviplaneetalle voi laskeutua katsomaan taivasta.",
       "request": "Versio 3: supernova, elämä, planeetalla seisominen ja planeetan tönäisy.",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 4,
+      "date": "2027-01-01",
+      "note": "Planeetalle laskeudutaan nyt lentäen ja sieltä noustaan takaisin avaruuteen, ja pinnalla katse kääntyy sormen suuntaan.",
+      "request": "Lisää ainakin animaatio kun laskeutuu. Ja jostain syystä planeetan pinnalla kontrollit on inverted",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

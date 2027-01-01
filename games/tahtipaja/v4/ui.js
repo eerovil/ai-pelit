@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v3: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v4: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -238,6 +238,8 @@ function pill(s, x, y) { cx.font = '700 14px system-ui,sans-serif'; const w = cx
 function overlay() {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (G3D.lost()) { text('Kuva katosi hetkeksi. Maailma odottaa.', W / 2, H * 0.4, 16, '#fff'); return; }
+  if (fade) { const s = 1 + (1 - fade) * (land?.to ? 0.25 : 0); cx.globalAlpha = fade * fade * (3 - 2 * fade); cx.drawImage(before, W / 2 * (1 - s), H / 2 * (1 - s), W * s, H * s); cx.globalAlpha = 1; }
+  if (land && land.k < 1) return;   // no names in flight
   const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
     if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * b.r, me = !land && b.id === picked;
@@ -274,10 +276,10 @@ function frame(now) {
 function tickFrame(dt) {
   clock += dt; tickNews(dt); if (G3D.lost()) { overlay(); return; }
   if (map) { mapFrame(dt); return; }
-  const still = aim || held || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 4 ? 14 : 8); awake = 2; }
+  const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 4 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
-  moveCamera(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
+  moveCamera(dt); flyLand(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
   const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(byId(world, land.id).T) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
   const hint = learned < LESSONS.length && $('kortti').hidden && $('lisays').hidden ? LESSONS[learned] : ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
   if ((saveT += dt) > 5) { saveT = 0; save(); }

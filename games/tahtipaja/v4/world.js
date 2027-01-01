@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v3: the world and its rules, without any drawing. Distances and masses are shrunken so
+// Tähtipaja v4: the world and its rules, without any drawing. Distances and masses are shrunken so
 // that a moon, its planet and the star fit one view: 40 units is the Earth's distance, mass 2 the Earth.
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 1400;
 const YEAR = TAU * Math.sqrt(AU ** 3 / (G * 2000));
