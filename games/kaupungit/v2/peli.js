@@ -200,8 +200,7 @@ function riveina(teksti) {
 // Each country's name and flag as near to its place as they fit without covering another name or a dot.
 function maidenMerkit(maat) {
   const { width, height } = $('kartta').getBoundingClientRect();
-  const pisteet = maat.filter(m => onPiste(m.c)).map(m => { const [x, y] = ruudulla(m.c); return [x - 8, y - 8, x + 8, y + 8]; });
-  const varatut = [...pisteet];
+  const varatut = maat.filter(m => onPiste(m.c)).map(m => { const [x, y] = ruudulla(m.c); return [x - 8, y - 8, x + 8, y + 8]; });
   const osuu = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   kyna.font = '700 13px system-ui, sans-serif';
   let viivat = '', laput = '';
@@ -371,6 +370,7 @@ addEventListener('pointerup', e => {
 });
 addEventListener('pointercancel', e => { if (sormi && e.pointerId === sormi.id) { sormi = null; piirra(); } });
 $('pois').onclick = () => aloita(null);
-new ResizeObserver(() => { if (kierros) mittaa(false); }).observe($('kartta'));
+// A tray of another height resizes the map in the middle of a glide, which then goes on to the new place.
+new ResizeObserver(() => { if (kierros) mittaa(!!liike); }).observe($('kartta'));
 
 piirra();

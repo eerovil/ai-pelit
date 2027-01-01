@@ -31,12 +31,6 @@ def menu(page, name="Suomen kaupungit"):
     page.locator(".rivi b").get_by_text(name, exact=True).tap()
 
 
-def start(page, script):
-    """Starts a round from a script, with the map already in its place."""
-    page.evaluate(script)
-    still(page)
-
-
 def still(page):
     page.wait_for_function("!liike")
 
@@ -83,7 +77,7 @@ def finish_practice(page, wrong=()):
 
 
 def fill_test(page, swap=()):
-    for c in CITIES:
+    for c in page.evaluate("pisteet()"):
         name(page, c).tap()
         tap_dot(page, swap[1 - swap.index(c)] if c in swap else c)
 
@@ -287,7 +281,7 @@ def test_a_country_never_goes_without_its_flag(site, context):
 
 def test_a_missed_country_is_shown_and_the_map_moves_to_each_question(site, context):
     page = open_game(site, context)
-    start(page, "harjoittele('aasia', 7, [{ c: 'PH' }, { c: 'TR' }, { c: 'IQ' }])")
+    page.evaluate("harjoittele('aasia', 7, [{ c: 'PH' }, { c: 'TR' }, { c: 'IQ' }])")
     assert page.locator("#ohje").inner_text() == "Missä ovat Filippiinit?"
     assert page.locator(".lappu").count() == 0
     tap_dot(page, "ID")
@@ -300,21 +294,28 @@ def test_a_missed_country_is_shown_and_the_map_moves_to_each_question(site, cont
     assert "Filippiinit" in page.locator("#ohje").inner_text()
 
 
+def test_the_map_glides_also_when_the_tray_changes_its_height(site, context):
+    page = open_game(site, context)
+    page.evaluate("harjoittele('afrikka', 8, [{ c: 'DZ' }, { c: 'CD' }, { c: 'DZ' }])")
+    still(page)
+    steps = page.evaluate("""async () => { const korkeus = () => $('kartta').getBoundingClientRect().height, ennen = korkeus(), nahty = new Set();
+      sijoita('DZ'); while (oikein) await new Promise(requestAnimationFrame);
+      while (liike) { nahty.add(mitat.s); await new Promise(requestAnimationFrame); }
+      return [korkeus() !== ennen, nahty.size, Math.abs(mitat.s - sovitus().s) < 1e-9]; }""")
+    assert steps[0] and steps[1] > 3 and steps[2], steps
+
+
 def test_the_test_of_a_continent_goes_area_by_area(site, context):
     page = open_game(site, context, kesken={"koe": True, "paikat": {"Oulu": "Oulu"}}, tahdet={"0": 3, "1": 2})
     assert "★ 5 / 12" in page.locator(".rivi").first.inner_text()   # v1's stars are still there
     menu(page, "Etelä-Amerikka")
     page.locator(".rivi").last.tap()
-    for c in page.evaluate("pisteet()"):
-        name(page, c).tap()
-        tap_dot(page, {"CO": "VE", "VE": "CO"}.get(c, c))
+    fill_test(page, swap=("CO", "VE"))
     assert page.locator(".vaarin, .oikein").count() == 0
     page.get_by_role("button", name="Tarkista", exact=True).tap()
     assert page.locator("#ohje").inner_text() == "Pohjoisosa: 4 / 6 oikein. Punaiset väärin."
     page.reload()   # goes on from the next area, the misses kept
-    for c in page.evaluate("pisteet()"):
-        name(page, c).tap()
-        tap_dot(page, c)
+    fill_test(page)
     page.get_by_role("button", name="Tarkista", exact=True).tap()
     assert page.locator("#ohje").inner_text() == "Yhteensä 10 / 12 oikein."
     assert saved(page, "paras-etela-amerikka") == 10 and saved(page, "paras") is None

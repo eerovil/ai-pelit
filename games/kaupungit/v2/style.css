@@ -32,8 +32,7 @@ button.iso { background: #ffc93c; }
 .joet { fill: none; stroke: #6aaed6; stroke-width: 1.2; }
 #merkit text { font-size: 14px; font-weight: 700; fill: #17324d; stroke: #fff; stroke-width: 4; paint-order: stroke; stroke-linejoin: round; }
 #merkit .vesi { font-size: 11px; font-weight: 400; font-style: italic; fill: #4a7593; stroke: none; }
-.muut { fill: #dfe3e0; stroke: #b9c0bc; stroke-width: .7; fill-rule: evenodd; }
-#pohja [data-c] { fill: #dfe3e0; stroke: #b9c0bc; stroke-width: .7; fill-rule: evenodd; }
+.muut, #pohja [data-c] { fill: #dfe3e0; stroke: #b9c0bc; stroke-width: .7; fill-rule: evenodd; }
 #pohja .mukana { fill: #f8f4d8; stroke: #17324d; stroke-width: 1.2; }
 #pohja .oikein { fill: #a5dcb8; }
 #pohja .vaarin { fill: #f2b0a8; }
