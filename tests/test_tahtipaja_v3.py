@@ -824,6 +824,16 @@ def test_c2_the_shell_reaches_each_body_once_near_ones_worst(page):
     assert near[0] > 700 and near[1] < 0.2 and gas[2] < 3.9 and far[0] < 120 and far[1] > 0.55
 
 
+@pytest.mark.parametrize("dt", [0.02, 0.08])
+def test_c2_planets_that_fly_out_with_the_shell_are_hit_once(page, dt):
+    """Without the Sun's pull they run along with the shell: it used to hit some twice and pass others."""
+    got = rules(page, """const real = scorch, out = []; try { for (let k = 0; k < 12; k++) {
+        let w = startScene('aurinko'); go(w, k * 0.7); const ids = w.bodies.slice(1).map(b => b.id), hits = {}, lost = new Set(); scorch = (w, b, q, d) => { hits[b.id] = (hits[b.id] || 0) + 1; real(w, b, q, d); };
+        resize(w, w.bodies[0], 8000); for (let t = 0, n = 0; t < 60; t += DT) { step(w, DT); if (n++ === 40) w = unpack(pack(w)); for (const id of ids) if (!byId(w, id) && !hits[id]) lost.add(id); }
+        const q = w.blasts[0]; out.push([Math.max(...Object.values(hits)), Object.keys(hits).length, ids.filter(id => !hits[id] && !lost.has(id) && gap(byId(w, id), q) <= shell(w.t - q.t)).length]); } } finally { scorch = real; } return out;""".replace("DT", str(dt)))
+    assert len(got) == 12 and all(most == 1 and bodies > 5 and missed == 0 for most, bodies, missed in got), got
+
+
 def test_c2_the_cloud_fades_away_and_a_save_keeps_it(page):
     got = rules(page, """const w = startScene('aurinko'); resize(w, w.bodies[0], 8000); go(w, 2); const a = unpack(pack(w)), t = a.blasts[0].t, same = a.t - t; w.bodies = [w.bodies[0]]; go(w, 20 * YEAR - 3, 0.1); const before = w.blasts.length; go(w, 2, 0.1);
       const old = JSON.parse(pack(w)); delete old.blasts; const o = unpack(JSON.stringify(old)).blasts.length; old.blasts = [null, { x: 'a' }, 3]; return [same, before, w.blasts.length, o, unpack(JSON.stringify(old)).blasts.length];""")
@@ -848,6 +858,12 @@ def test_c3_liquid_seas_turn_green_then_light_up(page):
 def test_c3_what_ends_it(page, deed, what):
     life, did = rules(page, "const w = lone(), b = add(w, 'vesi', 2, 40, 0, 0, null); b.life = 30; " + deed + " return [b.life, w.fx.map(f => f.what).filter(k => k in LIVES)];")
     assert did == ([what] if what else []) and (life == 0 if what == "dead" else 9 < life < 12 if what else life == 30)
+
+
+def test_c3_no_cities_on_lava_after_the_sun_explodes(page):
+    got = rules(page, """const w = startScene('aurinko'), b = named(w, 'Maa'), texts = new Set(); resize(w, w.bodies[0], 8000); w.fx = []; let dead = 0;
+      for (let i = 0; i < 1500; i++) { step(w, 0.02); dead += w.fx.filter(f => f.what === 'dead' && f.a.id === b.id).length; w.fx = []; if (w.bodies.includes(b)) texts.add(state(b).replace(/^.*?· /, '')); } return [dead, [...texts]];""")
+    assert got[0] == 1 and "pinta on laavaa" in got[1] and not any(("laavaa" in t or "kuiva" in t) and "," in t for t in got[1]), got
 
 
 def test_c3_the_earth_of_an_older_save_lives(page):
@@ -898,6 +914,19 @@ def test_close_up_a_drag_on_the_globe_turns_the_view(page):
     assert page.evaluate("[undo.length, held]") == [0, None] and page.evaluate("look.yaw") < yaw - 0.3
 
 
+@pytest.mark.parametrize("button,left,earth,ground", [("kumoa", 0, True, False), ("poista", 2, False, False), ("laskeudu", 1, True, True)])
+def test_c4_a_button_tapped_during_a_push_drops_the_push(page, button, left, earth, ground):
+    hold(page)
+    page.evaluate("setSpeed(1); pick(4); look.turn = null; frames72(.1); remember()")
+    page.click("#tonaise")
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 140, 300), ("pointermove", 1, 170, 300))
+    assert page.evaluate("!!aim?.push")
+    got = page.evaluate("""n => { const moon = world.bodies.find(b => b.name === 'Kuu'), was = [moon.vx, moon.vz].join(), e = document.getElementById(n); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 })); e.click();
+      const c = document.getElementById('c'); for (const t of ['pointermove', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: 220, clientY: 300, bubbles: true }));
+      const now = world.bodies.find(b => b.name === 'Kuu'), same = [now.vx, now.vz].join() === was, t = world.t; frames72(0.3); return [undo.length, !!byId(world, 4), !!land, aim, same, world.t > t]; }""", button)
+    assert got == [left, earth, ground, None, True, True]
+
+
 # ---- C5: on the ground ----
 def test_c5_down_look_around_and_back(page):
     hold(page)
@@ -921,6 +950,20 @@ def test_c5_down_look_around_and_back(page):
     page.click("#nouse")
     page.evaluate("frames72(.1)")
     assert page.evaluate("[land, speed, picked, document.body.className]") == [None, 16, 4, ""] and page.locator("#kortti").is_visible()
+
+
+@pytest.mark.parametrize("pace", [16, 64])
+def test_c5_landing_with_the_time_stopped_is_slow_too(page, pace):
+    hold(page)
+    page.evaluate(f"setSpeed({pace}); setSpeed(0); pick(4); frames72(.1)")
+    page.click("#laskeudu")
+    assert page.evaluate("speed") == 0
+    page.click("#seis")
+    assert page.evaluate("speed") == 0.25
+    page.click("#nopeammin")
+    assert page.evaluate("[speed, document.getElementById('nopeammin').disabled]") == [1, True]
+    page.click("#nouse")
+    assert page.evaluate("speed") == pace
 
 
 def test_c5_where_one_can_land(page):

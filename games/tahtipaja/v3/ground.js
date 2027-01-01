@@ -9,7 +9,7 @@ function landOn(b) {
   const ax = [-Math.sin(b.tilt), Math.cos(b.tilt), 0], e = cross(ax, sun), l = Math.hypot(...e) || 1;
   const n = sun.map((v, i) => v * Math.sin(25 * DEG) - e[i] / l * Math.cos(25 * DEG)), east = cross(ax, n), south = cross(east, n);
   land = { id: b.id, dir: toLocal(world, b, ...n), yaw: Math.atan2(-dot(sun, east), -dot(sun, south)) + 0.12, pitch: 0.16, fov: W > H ? 50 : 72, pace };
-  setPush(false); document.body.className = 'maassa'; gesture = null; setSpeed(speed ? Math.min(pace, 0.25) : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
+  setPush(false); document.body.className = 'maassa'; gesture = null; pace = Math.min(pace, 0.25); setSpeed(speed ? pace : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
 }
 function leaveGround() {
   const b = byId(world, land.id), was = land.pace; land = null; pace = was; document.body.className = ''; gesture = null; setSpeed(speed ? was : 0); if (b) { pick(b.id); closeUp(b); look.dist = look.to; } else pick(0); awake = 2;

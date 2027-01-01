@@ -177,10 +177,10 @@ function toLocal(w, b, x, y, z) {   // world direction to the surface's own; und
 
 // ---- Time ----
 const X = new Float64Array(MAX + 1), Y = X.slice(), Z = X.slice(), M = X.slice(), AX = X.slice(), AY = X.slice(), AZ = X.slice(), SIZES = X.slice();
-// ---- Life: grows while the seas are liquid, dies within two years when they are not; in between it waits ----
+// ---- Life: grows while the seas are liquid, dies within two years when they are not, at once on lava; in between it waits ----
 function live(w, b, years) {
   const was = b.life, wet = b.kind === 'rock' && b.water > 0.1;
-  if (wet && b.T > 0 && b.T < 60) b.life = Math.min(OLD, was + years); else if (was && (!wet || b.T < -15 || b.T > 75)) b.life = Math.max(0, was - years * 20);
+  if (wet && b.T > 0 && b.T < 60) b.life = Math.min(OLD, was + years); else if (was && (!wet || b.T < -15 || b.T > 75)) b.life = b.T > 700 ? 0 : Math.max(0, was - years * 20);
   const what = !b.life && was ? 'dead' : was < GREEN && b.life >= GREEN ? 'life' : was < CITY && b.life >= CITY ? 'city' : ''; if (what) w.fx.push({ what, a: b });
 }
 // What a crash does to it: a big one ends it, a small one puts the lights out.
@@ -189,12 +189,14 @@ function shaken(w, a, size) { if (!a.life) return; const big = a.kind !== 'rock'
 // ---- A star's explosion: its shell runs out, slower and slower, and reaches each body once ----
 const shell = age => age <= 0 ? 0 : 260 * (1 - Math.exp(-age / 8)), CLOUD = 20 * YEAR;
 function explode(w, b) {
-  const m = b.m; w.blasts.push({ id: b.id, x: b.x, y: b.y, z: b.z, t: w.t, m }); w.blasts = w.blasts.slice(-3); burst(w, b, 500, 30, 14, b.r);
+  const m = b.m; w.blasts.push({ id: b.id, x: b.x, y: b.y, z: b.z, t: w.t, m, seen: Object.fromEntries(w.bodies.map(o => [o.id, 1])) }); w.blasts = w.blasts.slice(-3); burst(w, b, 500, 30, 14, b.r);
   b.kind = m >= HEAVY ? 'hole' : 'neutron'; b.m = m * (m >= HEAVY ? 0.4 : 0.2); delete b.like; delete b.big; delete b.lum;
   w.fx.push({ what: 'nova', a: b, x: b.x, y: b.y, z: b.z, size: girth(b) });
 }
-function shock(w, dt) {
-  for (const q of w.blasts) { const age = w.t - q.t, from = shell(age - dt), to = shell(age); for (const b of [...w.bodies]) { const d = gap(b, q); if (b.id !== q.id && !massive(b) && d > from && d <= to) scorch(w, b, q, d); } }
+// seen: 1 for a body still outside the shell, 2 for one it has reached. Planets fly out along with it, so places alone would
+// count one twice or never; a body made inside the shell is in neither and is left alone.
+function shock(w) {
+  for (const q of w.blasts) { const seen = q.seen ||= {}, to = shell(w.t - q.t); for (const b of [...w.bodies]) { const d = gap(b, q); if (b.id === q.id || massive(b) || seen[b.id] === 2) continue; if (d > to) seen[b.id] = 1; else if (seen[b.id]) { seen[b.id] = 2; scorch(w, b, q, d); } } }
   w.blasts = w.blasts.filter(q => w.t - q.t < CLOUD);
 }
 function scorch(w, b, q, d) {
@@ -233,7 +235,7 @@ function step(w, dt, longest = STEP) {
     if (now.near) { let n = 0; for (; n < MAX && (hit = firstHit(w, h)); n++) crash(w, hit); if (n) ({ tight } = pull(w)); }
   }
   if (w.scene === 'galaksit') drag(w, dt);
-  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w, dt); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
+  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < EDGE); }
   return spent;
 }
 // Two galaxies brake in each other's stars, which weigh nothing here, and so end as one.

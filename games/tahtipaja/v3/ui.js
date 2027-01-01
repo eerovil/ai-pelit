@@ -182,8 +182,8 @@ function lift(e) {
   if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
 }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
-// A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world.
-document.addEventListener('pointerdown', e => { if (held && e.target !== c) { endMove(); gesture = null; } }, true);
+// A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world. A push is dropped.
+document.addEventListener('pointerdown', e => { if ((held || aim?.push) && e.target !== c) { if (held) endMove(); else { aim = null; G3D.ahead(world, null); } gesture = null; } }, true);
 c.addEventListener('wheel', e => { (map ? mapZoom : land ? landZoom : zoom)(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
 
 // ---- Buttons ----
