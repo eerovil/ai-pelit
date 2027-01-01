@@ -1,4 +1,4 @@
-"""Kaupungit kartalle v1 (#1137): practise placing the school sheet's 15 cities on the map of Finland."""
+"""Kartalle! v2 (#1137): practise placing the school sheet's 15 cities, and every country with its flag, on the map."""
 import json
 import shutil
 
@@ -27,6 +27,20 @@ def open_game(site, context, **saves):
     return page
 
 
+def menu(page, name="Suomen kaupungit"):
+    page.locator(".rivi b").get_by_text(name, exact=True).tap()
+
+
+def start(page, script):
+    """Starts a round from a script, with the map already in its place."""
+    page.evaluate(script)
+    still(page)
+
+
+def still(page):
+    page.wait_for_function("!liike")
+
+
 def saved(page, name):
     return page.evaluate("k => JSON.parse(localStorage.getItem(k))", KEY + name)
 
@@ -36,6 +50,7 @@ def spot(page, city):
 
 
 def tap_dot(page, city):
+    still(page)
     page.touchscreen.tap(*spot(page, city))
 
 
@@ -76,7 +91,8 @@ def fill_test(page, swap=()):
 def test_the_cities_of_the_sheet(site, context):
     page = open_game(site, context)
     assert set(page.evaluate("KAIKKI")) == CITIES
-    assert page.evaluate("TASOT.flat().length") == 15
+    assert page.evaluate("KARTAT.suomi.tasot.flatMap(t => t.kohteet).length") == 15
+    menu(page)
     page.locator(".rivi").last.tap()
     assert page.evaluate("""KAIKKI.every(c => { const { x, y } = KAUPUNGIT[c];   // on land, give or take the simplified shore
       return [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => document.querySelector('.suomi').isPointInFill(new DOMPoint(x + a, y + b))); })""")
@@ -84,6 +100,7 @@ def test_the_cities_of_the_sheet(site, context):
 
 def test_first_practice_shows_each_city_and_asks_it_twice(site, context):
     page = open_game(site, context)
+    menu(page)
     page.get_by_text("Harjoitus 1").tap()
     seen = finish_practice(page)
     first = {"Helsinki", "Turku", "Tampere", "Oulu", "Rovaniemi"}
@@ -91,7 +108,7 @@ def test_first_practice_shows_each_city_and_asks_it_twice(site, context):
         assert [new for city, new in seen if city == c] == [True, False, False]
     assert {c for c, _ in seen} == first
     assert "★★★" in page.locator("#ohje").inner_text()
-    assert saved(page, "tahdet") == {"0": 3} and saved(page, "kesken") is None
+    assert saved(page, "tahdet") == {"0": 3} and saved(page, "kesken2") is None
     page.get_by_text("Seuraavat kaupungit").tap()
     assert page.evaluate("pisteet().length") == 10
     assert not page.errors
@@ -99,6 +116,7 @@ def test_first_practice_shows_each_city_and_asks_it_twice(site, context):
 
 def test_a_miss_teaches_the_place_and_comes_back(site, context):
     page = open_game(site, context, tahdet={"3": 3})
+    menu(page)
     page.get_by_text("Kaikki 15").tap()
     c = asked(page)["c"]
     assert page.locator("#ohje").inner_text() == f"Missä on {c}?"
@@ -118,6 +136,7 @@ def test_a_miss_teaches_the_place_and_comes_back(site, context):
 
 def test_drag_marks_the_nearest_dot_and_empty_places_do_nothing(site, context):
     page = open_game(site, context)
+    menu(page)
     page.get_by_text("Harjoitus 1").tap()
     c = asked(page)["c"]
     box = name(page, c).bounding_box()
@@ -137,13 +156,14 @@ def test_drag_marks_the_nearest_dot_and_empty_places_do_nothing(site, context):
 def test_koe_tells_nothing_before_the_check(site, context, size):
     page = open_game(site, context)
     page.set_viewport_size(size)
+    menu(page)
     page.locator(".rivi").last.tap()
     fill_test(page, swap=("Kemi", "Oulu"))
     assert page.locator(".vaarin, .oikein").count() == 0
     page.get_by_role("button", name="Tarkista", exact=True).tap()
     assert page.locator("#ohje").inner_text().startswith("13 / 15")
     assert sorted(page.locator(".vaarin").evaluate_all("gs => gs.map(g => g.dataset.c)")) == ["Kemi", "Oulu"]
-    assert saved(page, "paras") == 13 and saved(page, "kesken") is None
+    assert saved(page, "paras") == 13 and saved(page, "kesken2") is None
     page.get_by_text("Harjoittele väärät").tap()
     again = finish_practice(page)
     assert sorted(again) == [("Kemi", False), ("Kemi", True), ("Oulu", False), ("Oulu", True)]
@@ -158,24 +178,25 @@ def test_koe_tells_nothing_before_the_check(site, context, size):
 
 def test_koe_names_can_be_moved_and_survive_a_reload_and_a_turn(site, context):
     page = open_game(site, context)
+    menu(page)
     page.locator(".rivi").last.tap()
     name(page, "Kemi").tap()
     tap_dot(page, "Oulu")
     name(page, "Oulu").tap()
     tap_dot(page, "Oulu")   # takes the place, Kemi goes back
-    assert saved(page, "kesken")["paikat"] == {"Oulu": "Oulu"}
+    assert saved(page, "kesken2")["paikat"] == {"Oulu": "Oulu"}
     assert name(page, "Kemi").is_visible() and not name(page, "Oulu").is_visible()
     drag(page, spot(page, "Oulu"), spot(page, "Vaasa"))
-    assert saved(page, "kesken")["paikat"] == {"Vaasa": "Oulu"}
+    assert saved(page, "kesken2")["paikat"] == {"Vaasa": "Oulu"}
     page.reload()
     turn(page, {"width": 740, "height": 360})
     page.wait_for_function("""() => { const { width, height } = $('kartta').getBoundingClientRect();   // measured after the turn
       return height === 360 && width < 500 && Math.abs(2 * mitat.oy + 1175 * mitat.s - height) < 1; }""")
     assert page.locator('[data-c="Vaasa"] text').text_content() == "Oulu"
     drag(page, spot(page, "Vaasa"), (720, 340))   # dropped off the map: back among the names
-    assert saved(page, "kesken")["paikat"] == {}
+    assert saved(page, "kesken2")["paikat"] == {}
     page.locator("#pois").tap()
-    assert page.locator("#valikko").is_visible() and saved(page, "kesken") is None
+    assert page.locator("#valikko").is_visible() and saved(page, "kesken2") is None
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s['width']}x{s['height']}")
@@ -184,6 +205,8 @@ def test_everything_fits(site, context, size):
     page.set_viewport_size(size)
     fits = """sel => [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect();
       return r.width && (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight); }).map(e => e.textContent)"""
+    assert page.evaluate(fits, "h1, .rivi") == []
+    menu(page)
     chip = {"x": 0, "y": 0, "width": 100, "height": 40}
     assert page.evaluate(fits, "h1, .rivi") == []
     top = page.locator("h1").bounding_box()
@@ -200,3 +223,106 @@ def test_everything_fits(site, context, size):
       const gs = [...document.querySelectorAll('#merkit g')], box = e => e.getBoundingClientRect();
       return gs.flatMap(g => gs.filter(h => h !== g && (hit(box(g.querySelector('text')), box(h.querySelector('circle')))
         || hit(box(g.querySelector('text')), box(h.querySelector('text'))))).map(h => g.dataset.c + '/' + h.dataset.c)); }""") == []
+
+
+AREAS = "Object.keys(KARTAT).filter(a => a !== 'suomi').flatMap(a => KARTAT[a].alueet.map((_, i) => [a, i]))"
+
+
+def test_every_country_is_on_one_map_with_its_name_and_flag(site, context):
+    page = open_game(site, context)
+    countries = page.evaluate("Object.values(MAANOSAT).flatMap(m => m.tasot.flatMap(t => t.kohteet))")
+    assert len(countries) == len(set(countries)) == 196   # the UN's 193, the Vatican, Palestine and Kosovo
+    assert set(countries) == set(page.evaluate("MAAT"))
+    assert page.evaluate("Object.values(MAANOSAT).every(m => m.tasot.every(t => t.kohteet.every(c => m.paikat[c] && (m.muodot[c] || m.paikat[c][2]))))")
+    # The flag picture is in the same order as the names: a few flags known by their colours.
+    colours = page.evaluate("""async () => { const i = new Image(); i.src = 'liput.webp'; await i.decode();
+      const k = document.createElement('canvas'); k.width = i.width; k.height = i.height; const x = k.getContext('2d'); x.drawImage(i, 0, 0);
+      const at = (c, a, b) => { const [u, v] = lipunPaikka(c), p = x.getImageData(u * 96 + a * 96, v * 72 + b * 72, 1, 1).data;
+        return p[0] > 200 && p[1] > 200 && p[2] > 200 ? 'white' : p[0] > p[2] + 60 && p[1] < 110 ? 'red' : p[1] > p[0] + 40 && p[1] > p[2] + 40 ? 'green' : p[2] > p[0] + 60 ? 'blue' : 'other'; };
+      return [at('FI', .05, .1), at('FI', .05, .5), at('JP', .5, .5), at('JP', .05, .1), at('IT', .1, .5), at('IT', .9, .5), at('SO', .1, .1), at('TO', .9, .8)]; }""")
+    assert colours == ["white", "blue", "red", "white", "green", "red", "blue", "red"]
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s['width']}x{s['height']}")
+def test_every_country_can_be_hit_and_every_name_fits(site, context, size):
+    page = open_game(site, context)
+    page.set_viewport_size(size)
+    for name_of_map, n in page.evaluate(AREAS):
+        page.evaluate("([a, i]) => { aloita({ kartta: a, koe: true, alue: i, paikat: {}, vaarat: [] }); mittaa(false); }", [name_of_map, n])
+        where = f"{name_of_map} {n}"
+        missed = page.evaluate("""() => { const r = $('kartta').getBoundingClientRect();
+          return pisteet().filter(c => { const [x, y] = ruudulla(c); return x < 0 || y < 0 || x > r.width || y > r.height || lahin(r.left + x, r.top + y) !== c; }); }""")
+        assert missed == [], where
+        assert page.evaluate("""() => [...document.querySelectorAll('.nimi:not(#haamu), #alue')].filter(e => { const b = e.getBoundingClientRect();
+          return b.left < 0 || b.right > innerWidth || b.bottom > innerHeight; }).map(e => e.textContent)""") == [], where
+        page.evaluate("() => { for (const c of pisteet()) { valittu = c; sijoita(c); } tarkista(); mittaa(false); }")
+        assert page.evaluate("""() => { const k = $('kartta').getBoundingClientRect(), box = e => e.getBoundingClientRect();
+          const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const laput = [...document.querySelectorAll('.lappu rect')].map(box), pisteet = [...document.querySelectorAll('#merkit circle')].map(box);
+          return [laput.length, laput.filter((a, i) => a.left < k.left || a.top < k.top || a.right > k.right || a.bottom > k.bottom
+            || laput.some((b, j) => j > i && hit(a, b)) || pisteet.some(b => hit(a, b))).length]; }""") == [page.evaluate("pisteet().length"), 0], where
+    assert not page.errors
+
+
+def test_a_country_never_goes_without_its_flag(site, context):
+    page = open_game(site, context)
+    menu(page, "Eurooppa")
+    page.get_by_text("Länsi-Balkan").tap()
+    c = asked(page)["c"]
+    still(page)
+    assert page.locator("#ohje").inner_text().startswith("Tässä on ")
+    assert name(page, c).locator(".lippu").count() == 1 and page.locator(f'.lappu[data-lappu="{c}"] image').count() == 1
+    box = name(page, c).bounding_box()
+    page.mouse.move(box["x"] + 20, box["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(*spot(page, c), steps=4)
+    assert page.locator("#haamu .lippu").is_visible()
+    assert "kohde" in page.locator(f'#pohja [data-c="{c}"]').get_attribute("class")
+    page.mouse.up()
+    assert page.evaluate("kierros.tehty") == 1
+    finish_practice(page)
+    assert page.locator(".lappu image").count() == 8
+    assert saved(page, "tahdet-eurooppa") == {"4": 3} and saved(page, "tahdet") is None
+
+
+def test_a_missed_country_is_shown_and_the_map_moves_to_each_question(site, context):
+    page = open_game(site, context)
+    start(page, "harjoittele('aasia', 7, [{ c: 'PH' }, { c: 'TR' }, { c: 'IQ' }])")
+    assert page.locator("#ohje").inner_text() == "Missä ovat Filippiinit?"
+    assert page.locator(".lappu").count() == 0
+    tap_dot(page, "ID")
+    assert page.locator("#ohje").inner_text() == "Se oli Indonesia. Filippiinit ovat tässä."
+    tap_dot(page, "PH")
+    page.wait_for_function("!oikein")
+    still(page)
+    assert page.evaluate("alue().nimi") == "Lähi-itä" and page.evaluate("kierros.jono[2].c") == "PH"
+    assert [c for c, _ in finish_practice(page)] == ["TR", "IQ", "PH"]
+    assert "Filippiinit" in page.locator("#ohje").inner_text()
+
+
+def test_the_test_of_a_continent_goes_area_by_area(site, context):
+    page = open_game(site, context, kesken={"koe": True, "paikat": {"Oulu": "Oulu"}}, tahdet={"0": 3, "1": 2})
+    assert "★ 5 / 12" in page.locator(".rivi").first.inner_text()   # v1's stars are still there
+    menu(page, "Etelä-Amerikka")
+    page.locator(".rivi").last.tap()
+    for c in page.evaluate("pisteet()"):
+        name(page, c).tap()
+        tap_dot(page, {"CO": "VE", "VE": "CO"}.get(c, c))
+    assert page.locator(".vaarin, .oikein").count() == 0
+    page.get_by_role("button", name="Tarkista", exact=True).tap()
+    assert page.locator("#ohje").inner_text() == "Pohjoisosa: 4 / 6 oikein. Punaiset väärin."
+    page.reload()   # goes on from the next area, the misses kept
+    for c in page.evaluate("pisteet()"):
+        name(page, c).tap()
+        tap_dot(page, c)
+    page.get_by_role("button", name="Tarkista", exact=True).tap()
+    assert page.locator("#ohje").inner_text() == "Yhteensä 10 / 12 oikein."
+    assert saved(page, "paras-etela-amerikka") == 10 and saved(page, "paras") is None
+    page.get_by_text("Harjoittele väärät").tap()
+    assert sorted({c for c, _ in finish_practice(page)}) == ["CO", "VE"]
+    page.locator("#pois").tap()
+    assert page.locator("h1").inner_text() == "Etelä-Amerikka"
+    page.get_by_text("Kaikki kartat").tap()
+    assert page.locator("h1").inner_text() == "Kartalle!"
+    assert saved(page, "kesken") == {"koe": True, "paikat": {"Oulu": "Oulu"}}   # v1's own round is left alone
+    assert not page.errors

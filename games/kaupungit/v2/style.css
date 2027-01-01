@@ -18,11 +18,12 @@ button.iso { background: #ffc93c; }
 .koe #ohje { min-height: 24px; }
 #nimet { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; min-height: 50px; }
 .koe #nimet { min-height: 162px; align-content: center; }
-.nimi { background: #e8f1f8; border: 2px solid #17324d; border-radius: 8px; padding: 5px 9px; font-weight: 700; font-size: 15px; }
+.nimi { display: flex; align-items: center; gap: 7px; text-align: left; background: #e8f1f8; border: 2px solid #17324d; border-radius: 8px; padding: 5px 9px; font-weight: 700; font-size: 15px; }
 .nimi.valittu { background: #ffc93c; }
-#peli:not(.koe) .nimi { font-size: 20px; padding: 8px 18px; }
+#peli:not(.koe) .nimi { font-size: 20px; line-height: 1.15; padding: 6px 16px; min-height: 42px; }
+.lippu { flex: none; width: 32px; height: 24px; background: url(liput.webp) 0 0 / 448px auto; box-shadow: 0 0 0 1px #0004; }
 .poissa { visibility: hidden; }
-#haamu { position: fixed; top: 0; left: 0; z-index: 3; pointer-events: none; background: #ffc93c; border: 2px solid #17324d; border-radius: 8px; padding: 4px 10px; font-weight: 700; white-space: nowrap; }
+#haamu { position: fixed; top: 0; left: 0; z-index: 3; pointer-events: none; white-space: nowrap; }
 
 #pohja path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .naapurit { fill: #dfe3e0; stroke: #dfe3e0; stroke-width: 2; }
@@ -31,6 +32,17 @@ button.iso { background: #ffc93c; }
 .joet { fill: none; stroke: #6aaed6; stroke-width: 1.2; }
 #merkit text { font-size: 14px; font-weight: 700; fill: #17324d; stroke: #fff; stroke-width: 4; paint-order: stroke; stroke-linejoin: round; }
 #merkit .vesi { font-size: 11px; font-weight: 400; font-style: italic; fill: #4a7593; stroke: none; }
+.muut { fill: #dfe3e0; stroke: #b9c0bc; stroke-width: .7; fill-rule: evenodd; }
+#pohja [data-c] { fill: #dfe3e0; stroke: #b9c0bc; stroke-width: .7; fill-rule: evenodd; }
+#pohja .mukana { fill: #f8f4d8; stroke: #17324d; stroke-width: 1.2; }
+#pohja .oikein { fill: #a5dcb8; }
+#pohja .vaarin { fill: #f2b0a8; }
+#pohja .tassa { fill: #ffb45e; }
+#pohja .kohde { fill: #ffc93c; stroke-width: 3; }
+#merkit { pointer-events: none; }
+#merkit line { stroke: #17324d; stroke-width: 1.5; }
+.lappu rect { fill: #fffffff0; stroke: #17324d; stroke-width: 1; }
+#merkit .lappu text { font-size: 13px; stroke: none; }
 circle { fill: #17324d; stroke: #fff; stroke-width: 2; }
 #merkit .oikein circle { fill: #18864b; }
 #merkit .oikein text { fill: #0f6b39; }
@@ -42,8 +54,17 @@ circle { fill: #17324d; stroke: #fff; stroke-width: 2; }
 
 #valikko { display: grid; align-content: center; gap: 10px; }
 #valikko > * { margin: 0 14px; }
+#valikko .takaisin { position: absolute; margin: 0; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); min-height: 44px; }
+#valikko.ruudukko { grid-template-columns: 1fr 1fr; gap: 10px 0; padding-left: 9px; padding-right: 9px; }
+#valikko.ruudukko > * { margin: 0 5px; }
+#valikko.ruudukko .takaisin { margin: 0; }
+.ruudukko h1, .ruudukko .levea { grid-column: 1 / -1; }
 h1 { font-size: 27px; text-align: center; }
 .rivi { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 10px 14px; }
+#valikko.ruudukko .rivi { grid-template-columns: auto 1fr; padding: 8px 12px; min-height: 72px; line-height: 1.2; align-content: space-between; }
+.ruudukko .rivi b { grid-column: 1 / 3; }
+.ruudukko .rivi small { grid-column: 1; grid-row: 2; }
+.ruudukko .rivi i { text-align: right; font-size: 15px; }
 .rivi i { font-style: normal; color: #a86400; }
 .rivi small { grid-column: 1 / 3; font-weight: 400; font-size: 14px; }
 .rivi.seuraava { background: #ffc93c; }
@@ -56,6 +77,10 @@ h1 { font-size: 27px; text-align: center; }
   #alue { grid-area: 2 / 2; border: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
   #valikko { grid-template-columns: 1fr 1fr; gap: 8px 0; }
   #valikko > * { margin: 0 8px; }
-  h1, .rivi:last-child { grid-column: 1 / 3; }
+  .koe .nimi { font-size: 14px; padding: 2px 7px; }
+  .koe #alue { gap: 4px; padding: 4px 6px; }
+  #valikko:not(.ruudukko) :is(h1, .rivi:last-child) { grid-column: 1 / 3; }
+  #valikko.ruudukko { grid-template-columns: repeat(4, 1fr); }
+  .ruudukko .levea { grid-column: span 2; }
   h1 { font-size: 24px; }
 }

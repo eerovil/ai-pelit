@@ -1,6 +1,6 @@
 {
-  "title": "Kaupungit kartalle",
-  "description": "Opi 15 kaupungin paikat Suomen kartalla: harjoittele viisi kerrallaan ja tee lopuksi koe.",
+  "title": "Kartalle!",
+  "description": "Opi Suomen kaupungit ja maailman 196 valtiota lippuineen: harjoittele alue kerrallaan ja tee lopuksi koe.",
   "category": "rauhalliset",
   "versions": [
     {
@@ -8,6 +8,13 @@
       "date": "2027-01-01",
       "note": "Ensimmäinen versio: kolme harjoitusta, kaikki kaupungit sekaisin ja koe.",
       "request": "Tee peli, jossa harjoitellaan. Nämä kaupungit sijoittamaan kartalle.",
+      "issue": "eerovil/ai-pelit#1137"
+    },
+    {
+      "n": 2,
+      "date": "2027-01-01",
+      "note": "Mukana nyt Euroopan ja muiden maanosien valtiot, nimen vieressä aina lippu.",
+      "request": "Tehdään tähän lisää: euroopan maat. Ja muutkin maanosat. Valtion nimen kanssa aina lippu mukana",
       "issue": "eerovil/ai-pelit#1137"
     }
   ]
