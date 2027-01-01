@@ -29,7 +29,7 @@ function newWorld(scene = 'tyhja') {
 function makeBody(w, type, o = {}) {
   const k = TYPES[type], id = w.next++, m = o.m || k.m;
   return { id, name: k.kind === 'rock' && m < PLANET ? 'Kuu ' + id : NAMES[id % NAMES.length] + (id < NAMES.length ? '' : ' ' + (Math.floor(id / NAMES.length) + 1)), kind: k.kind, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, water: k.water || 0, warm: k.warm || 0, T: 0,
-    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, ...o, m, r: radius(k.kind, o.like || m) };
+    seed: id * 0.618 % 1, hue: id * 0.381 % 1, ring: 0, spin: 0.6 + id * 0.37 % 1, tilt: 0.1 + id * 0.23 % 0.5, pits: [], parent: 0, turn: 0, turns: 0, mild: true, made: false, ...o, m, r: radius(k.kind, o.like || m) * (o.big || 1) };
 }
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const byId = (w, id) => w.bodies.find(b => b.id === id);
@@ -158,7 +158,7 @@ function crash(w, { a, b, back }) {
 function change(w, b) {
   if (b.kind === 'gas' && b.m >= IGNITE) { b.kind = 'star'; b.ring = 0; b.pits = []; w.fx.push({ what: 'ignite', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
   if (b.kind === 'star' && b.m >= COLLAPSE) { b.kind = 'hole'; burst(w, b, 200, 55, 3); w.fx.push({ what: 'collapse', a: b, x: b.x, y: b.y, z: b.z, size: b.r * 2 }); }
-  b.r = radius(b.kind, b.kind === 'star' ? seems(b) : b.m);
+  b.r = b.kind === 'star' ? radius('star', seems(b)) * (b.big || 1) : radius(b.kind, b.m);
 }
 function resize(w, b, m) { if (b.like) b.like *= m / b.m; b.m = m; b.touched = w.touched = true; change(w, b); }
 

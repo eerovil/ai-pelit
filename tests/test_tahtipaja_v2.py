@@ -1,6 +1,7 @@
 """Tähtipaja v2 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
+import math
 import shutil
 
 import pytest
@@ -593,17 +594,69 @@ def test_b3_real_systems_have_their_planets_and_warmth(page):
     for name in ["TRAPPIST-1", "Kepler-90"]:
         assert got[name][1] == sorted(got[name][1], reverse=True)
     assert 0 < got["Kepler-186"][1][4] < 40
-    names = page.evaluate("Array.from({ length: STARS }, (_, n) => starInfo(n).name)")
-    assert len(names) == len(set(names)) == 248
+
+
+def test_b5_the_stars_are_the_real_ones_at_their_places_in_the_sky(page):
+    stars = {s["name"]: s for s in page.evaluate("Array.from({ length: STARS }, (_, n) => starInfo(n))")}
+    assert len(stars) == page.evaluate("STARS") == 296
+    # every star but home comes from the catalogue, and says so when its planets are made up
+    assert page.evaluate("[...Array(STARS).keys()].slice(1).every(n => SKY[n - 1][0] === starInfo(n).name)")
+    for name, own in [("Betelgeuse", True), ("Pollux", False), ("TRAPPIST‑1", False), ("Vega", True), ("Cygnus X‑1", True)]:
+        assert stars[name]["own"] is own, name
+
+    def apart(p, q):
+        u, v = [[stars[n][k] / math.hypot(*(stars[n][j] for j in "xyz")) for k in "xyz"] for n in (p, q)]
+        return math.degrees(math.acos(sum(i * j for i, j in zip(u, v))))
+    for p, q, deg in [("Dubhe", "Merak", 5.4), ("Betelgeuse", "Rigel", 18.6), ("Vega", "Deneb", 23.8), ("Dubhe", "Pohjantähti", 28.7)]:
+        assert abs(apart(p, q) - deg) < 0.3, (p, q)
+    assert stars["Betelgeuse"]["like"] < 1000 < 6000 < stars["Rigel"]["like"]
+
+
+def test_b5_the_sky_is_not_a_mirror_image_and_has_the_constellations(page):
+    hold(page)
+    page.click("#kartta")
+    page.evaluate("frames72(2)")
+    assert page.locator("#kuvio").inner_text() == "Iso karhu (Otava)"
+    for _ in range(9):
+        page.click("#seuraava")
+    page.evaluate("frames72(2)")
+    assert page.locator("#kuvio").inner_text() == "Orion"
+    at = page.evaluate("Object.fromEntries(['Betelgeuse', 'Bellatrix', 'Rigel', 'Saiph'].map(n => { const s = CHART.find(s => s.name === n); return [n, G3D.project(s.x, s.y, s.z)]; }))")
+    # as in the winter sky of Finland: Betelgeuse up on the left, Rigel down on the right
+    assert at["Betelgeuse"][0] < at["Bellatrix"][0] and at["Saiph"][0] < at["Rigel"][0] and at["Betelgeuse"][1] < at["Rigel"][1]
+    shapes = page.evaluate("SHAPES.map(s => [s.name, s.lines.flat().every(n => CHART[n] && n > 0)])")
+    assert len(shapes) == 24 and all(ok for _, ok in shapes)
+    seen = set()
+    for _ in range(24):   # all the way round, each in the middle when its turn comes
+        page.click("#seuraava")
+        page.evaluate("frames72(3)")
+        seen.add(page.locator("#kuvio").inner_text())
+    assert len(seen) == 24
+
+
+def test_b5_the_sky_follows_the_finger(page):
+    hold(page)
+    page.click("#kartta")
+    page.evaluate("frames72(2)")
+    where = lambda: page.evaluate("(() => { const s = CHART.find(s => s.name === 'Megrez'); return G3D.project(s.x, s.y, s.z); })()")
+    x, y, _ = where()
+    touch(page, ("pointerdown", 1, 180, 300), *[("pointermove", 1, 180 + 6 * i, 300 + 4 * i) for i in range(1, 11)], ("pointerup", 1, 240, 340))
+    page.evaluate("frames72(1)")
+    x2, y2, _ = where()
+    assert 35 < x2 - x < 80 and 20 < y2 - y < 60
 
 
 def fly(page, n):
     page.click("#kartta")
     page.evaluate("frames72(1)")
-    page.evaluate("n => { map.look.x = CHART[n].x; map.look.y = CHART[n].y; map.look.z = CHART[n].z; frames72(.1); }", n)
-    x, y, _ = page.evaluate("n => G3D.project(CHART[n].x, CHART[n].y, CHART[n].z)", n)
-    tap(page, x, y)
-    page.click("#lenna")
+    if not n:
+        page.click("#kotiin")
+    else:
+        page.evaluate("n => { const s = CHART[n]; Object.assign(map.to, facing(s.x, s.y, s.z), { fov: 20 }); frames72(2); }", n)
+        x, y, _ = page.evaluate("n => G3D.project(CHART[n].x, CHART[n].y, CHART[n].z)", n)
+        tap(page, x, y)
+        assert page.evaluate("map.picked") == n
+        page.click("#lenna")
     page.evaluate("frames72(3)")
 
 
@@ -645,7 +698,7 @@ def test_b3_fly_away_change_something_come_back_and_reload(page):
     assert page.evaluate("world.bodies.length") == 7
 
 
-def test_b3_pinching_out_opens_the_map_and_pinching_in_closes_it(page):
+def test_b3_pinching_out_opens_the_map_and_pinching_in_looks_closer(page):
     hold(page)
     pinch = lambda a, b: touch(page, ("pointerdown", 1, 180 - a, 300), ("pointerdown", 2, 180 + a, 300), *[(k, f, 180 + d * (a + (b - a) * i / 8), 300) for i in range(1, 9) for k, f, d in [("pointermove", 1, -1), ("pointermove", 2, 1)]], ("pointerup", 1, 180 - b, 300), ("pointerup", 2, 180 + b, 300))
     for _ in range(4):
@@ -654,9 +707,10 @@ def test_b3_pinching_out_opens_the_map_and_pinching_in_closes_it(page):
             page.evaluate("frames72(.5)")
     assert page.evaluate("!!map")
     for _ in range(5):
-        if page.evaluate("!!map"):
-            pinch(20, 150)
-            page.evaluate("frames72(.5)")
+        pinch(20, 150)
+        page.evaluate("frames72(.5)")
+    assert 13 < page.evaluate("map.look.fov") < 16
+    page.click("#takaisin")
     assert page.evaluate("[map, place]") == [None, 0]
 
 

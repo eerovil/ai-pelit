@@ -182,7 +182,7 @@ window.THREE_LIB.then(T => {
   // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
   function place(look) {
     const c = Math.cos(look.pitch); cam.position.set(look.x + Math.sin(look.yaw) * c * look.dist, look.y + Math.sin(look.pitch) * look.dist, look.z + Math.cos(look.yaw) * c * look.dist);
-    cam.near = clamp(look.dist * 0.08, 0.15, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;   // 0.15: a moon is looked at from under half a unit
+    cam.near = clamp(look.dist * 0.08, 0.15, 6); cam.fov = look.fov || (W > H ? 42 : 58); cam.aspect = W / H;   // 0.15: a moon is looked at from under half a unit
     cam.lookAt(look.x, look.y, look.z); cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
@@ -221,7 +221,8 @@ window.THREE_LIB.then(T => {
     flare(dt); rd.render(scene, cam); tune(dt);
   };
   G3D.drawMap = (stars, look, dt) => {
-    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const c = s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like), at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); at.tint.setXYZW(i, ...c.map(v => v * 1.5), s.kind ? 11 : 17); }); }
+    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const c = s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like), at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); at.tint.setXYZW(i, ...c.map(v => v * 1.5), s.n ? clamp(19 - s.mag * 2.6, 8, 22) : 17); }); }
+    const home = chartDots.geometry.attributes.tint, size = look.home ? 17 : 0; if (home.getW(0) !== size) { home.setW(0, size); home.needsUpdate = true; }   // one stands in it, but when flying there
     place(look); chartFar.position.copy(cam.position); rd.render(chart, cam); tune(dt);
   };
   G3D.ready = true;

@@ -7,6 +7,9 @@ button:disabled{opacity:.35}
 p{margin:0}
 .rivi{display:flex;align-items:center;gap:8px}
 #yla{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);display:flex;gap:8px}
+#kuviot{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:min(250px,calc(100% - 110px));display:flex;align-items:center;gap:6px}
+#kuviot b{flex:1;text-align:center;font-size:15px;line-height:1.15}
+#kuviot button{background:rgba(24,34,58,.82);font-size:22px}
 #yla button{background:rgba(24,34,58,.82)}
 #vuosi{position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);left:calc(env(safe-area-inset-left,0px) + 14px);font-size:14px;font-weight:600;color:#aebddb;font-variant-numeric:tabular-nums;pointer-events:none}
 #viesti,#neuvo{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:min(320px,calc(100vw - 40px));text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;line-height:1.3}
