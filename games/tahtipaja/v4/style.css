@@ -24,7 +24,8 @@ p{margin:0}
 #palkki{justify-content:space-between}
 #aika{display:flex;align-items:center;background:rgba(24,34,58,.9);border-radius:10px}
 #aika button{background:none;padding:0;min-width:42px;font-size:19px}
-#nopeus{width:36px;text-align:center;font-weight:700;font-size:15px}
+#nopeus{width:38px;text-align:center;font-weight:700;font-size:15px}
+#nopeus.pitka{font-size:11.5px;line-height:1.1}
 #aika .valittu{background:#5b7fd6;color:#fff}
 #tahtikortti{position:fixed;left:50%;transform:translateX(-50%);box-sizing:border-box;width:calc(100% - 24px);max-width:380px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);padding:12px}
 #tahti{font-size:18px}

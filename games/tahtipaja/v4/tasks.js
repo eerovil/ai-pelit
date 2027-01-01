@@ -1,7 +1,7 @@
 'use strict';
-// Tähtipaja v3: the ten tasks. Each looks at what just happened (f, see w.fx in world.js) or at the world now,
+// Tähtipaja v4: the ten tasks. Each looks at what just happened (f, see w.fx in world.js) or at the world now,
 // and counts only in a world the player has touched.
-const big = b => b.m >= PLANET && (b.kind === 'rock' || b.kind === 'gas'), met = f => f.what === 'hit' || f.what === 'shatter';
+const big = b => !little(b) && (b.kind === 'rock' || b.kind === 'gas'), met = f => f.what === 'hit' || f.what === 'shatter';
 const TASKS = [
   { id: 'kierto', text: 'Lisää planeetta, joka kiertää tähden kokonaan', on: f => f.what === 'turn' && f.a.made && big(f.a) && f.p.kind === 'star' },
   { id: 'kuu', text: 'Anna Maalle toinen kuu', on: (f, w) => f.what === 'turn' && f.p.home && w.bodies.filter(b => b.parent === f.p.id && b.turns > 0).length > 1 },

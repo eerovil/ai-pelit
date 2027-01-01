@@ -23,6 +23,13 @@
       "note": "Liian painava tähti räjähtää supernovana, sulat meret synnyttävät elämää ja kaupunkeja, planeetan voi tönäistä radaltaan, ja kiviplaneetalle voi laskeutua katsomaan taivasta.",
       "request": "Versio 3: supernova, elämä, planeetalla seisominen ja planeetan tönäisy.",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 4,
+      "date": "2027-01-01",
+      "note": "Taivaankappaleet, radat ja vuorokaudet ovat nyt oikeissa mitoissaan ja planeetat oikeita tunnettuja, tähtikartta jatkuu suoraan loitontamalla, planeetalle laskeudutaan lentäen, ja aikaa voi hidastaa reaaliaikaan asti.",
+      "request": "Lisää ainakin animaatio kun laskeutuu. Ja jostain syystä planeetan pinnalla kontrollit on inverted\n\nOn hyvä. Lisätään samalla reaaliaika (eli hidastus).\n\nJa onko mitään tehtävissä sille että aurinko ja kuu näyttää maasta ihan liian suurelta\n\nOnkohan ylipäätään noiden taivaankappaleiden koko vähän liian suuri\n\nPilvet liikkuu reaaliajassa liian nopeasti\n\nPoistetaan keksityt planeetat. Ellei ne ole realistisia arvauksia\n\nJa eikö saataisi jupiterin kaikkia kuita toimimaan\n\nTee 1/16x default. Muuta se olemaan 1x.\n\nWhy not just use realistic size.\n\nLaita vielä etäisyydet realistisesti\n\nMaapallo pyörii ihan väärällä nopeudella\n\nHaluaisin tähtikartan mieluummin niin että keskellä ruutua näkyy aurinko edelleen eli näkymä tavallaan ei muutu. Mutta voi klikata niitä muita tähtiä\n\nBut it's missing capella H though",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }
