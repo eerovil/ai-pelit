@@ -79,6 +79,8 @@ function lashRoot(side, i) { const p = along(upperLid(1), lashT(i)); return [MID
 
 // An opening lid folds up and takes its make-up along: what was painted on the closed lid is squeezed
 // between the crease and the open eye, the part by the lashes (the liner) in its own size.
+// A browser may drop a canvas that lives on the graphics card, and the make-up with it. This keeps one in plain memory.
+const IN_MEMORY = { willReadFrequently: true };
 const LAYER = 3; // the make-up canvases' pixels per face unit
 const LID = { x: -36, y: -50, w: 74, h: 70 };
 const LIDS = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: LID.w * LAYER, height: LID.h * LAYER, key: '' }));
@@ -88,13 +90,14 @@ const LID_T = Array.from({ length: LIDS[0].width / 2 }, (_, i) => {
   for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (along(upperLid(1), m)[0] < LID.x + (i * 2 + 1) / LAYER) a = m; else b = m; }
   return a;
 });
+const lidLine = (c, l) => { c.moveTo(...l.a); c.bezierCurveTo(...l.c1, ...l.c2, ...l.b); };
 function foldLid(ctx, f, skin, side, open) {
   const lid = LIDS[side < 0 ? 0 : 1], key = `${f.id} ${open} ${skin.touched}`;
   if (lid.key !== key) { lid.key = key; fold(lid, f, skin, side, open); }
   ctx.save(); ctx.translate(MID + side * EYE_X, EYE_Y); ctx.scale(side, 1); ctx.drawImage(lid, LID.x, LID.y, LID.w, LID.h); ctx.restore();
 }
 function fold(lid, f, skin, side, open) {
-  const up = upperLid(open), shut = upperLid(0), c = lid.getContext('2d'), eye = (MID + side * EYE_X) * LAYER;
+  const up = upperLid(open), shut = upperLid(0), c = lid.getContext('2d', IN_MEMORY), eye = (MID + side * EYE_X) * LAYER;
   c.clearRect(0, 0, lid.width, lid.height); c.fillStyle = f.skin;
   LID_T.forEach((t, i) => {
     const y = curve => along(curve, t)[1] * LAYER, top = y(CREASE), from = y(shut) + LAYER, to = y(up) + LAYER;
@@ -111,7 +114,7 @@ function drawEye(ctx, f, s, open, look, lashes, joy) {
   ctx.save(); ctx.translate(EYE_X, EYE_Y);
   const up = upperLid(open), low = 22 - 7 * joy;
   const eye = new Path2D();
-  eye.moveTo(...up.a); eye.bezierCurveTo(...up.c1, ...up.c2, ...up.b); eye.bezierCurveTo(24, low - 4, -14, low, ...up.a);
+  lidLine(eye, up); eye.bezierCurveTo(24, low - 4, -14, low, ...up.a);
   if (open > 0.05) {
     ctx.save(); ctx.clip(eye);
     ctx.fillStyle = f.big ? '#fff6d2' : '#fdfbf8'; ctx.fillRect(-45, -45, 90, 90);
@@ -122,13 +125,13 @@ function drawEye(ctx, f, s, open, look, lashes, joy) {
     ctx.globalAlpha = 0.75; ctx.fillStyle = g; ctx.fill(); ctx.globalAlpha = 1;
     ctx.fillStyle = '#120d0c'; ctx.beginPath(); ctx.arc(x, y, 8.5, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + s * 6, y - 7, 4.6, 0, 7); ctx.arc(x - s * 6, y + 6, 2, 0, 7); ctx.fill();
-    line(ctx, 'rgba(40,20,20,.22)', 9, c => { c.moveTo(...up.a); c.bezierCurveTo(...up.c1, ...up.c2, ...up.b); });
+    line(ctx, 'rgba(40,20,20,.22)', 9, c => lidLine(c, up));
     ctx.restore();
     line(ctx, f.shade, 1.4, c => { c.moveTo(...up.b); c.bezierCurveTo(24, low - 4, -14, low, ...up.a); });
   }
-  line(ctx, '#3a231e', 2.6, c => { c.moveTo(...up.a); c.bezierCurveTo(...up.c1, ...up.c2, ...up.b); });
+  line(ctx, '#3a231e', 2.6, c => lidLine(c, up));
   ctx.globalAlpha = 0.55 * open;
-  line(ctx, f.shade, 2, c => { c.moveTo(...CREASE.a); c.bezierCurveTo(...CREASE.c1, ...CREASE.c2, ...CREASE.b); });
+  line(ctx, f.shade, 2, c => lidLine(c, CREASE));
   ctx.globalAlpha = 1;
   lashes.forEach((l, i) => {
     const t = lashT(i), [x, y] = along(up, t), len = 6 + 15 * l.g, lean = (t - 0.42) * 1.5;
@@ -167,7 +170,7 @@ function strands(ctx, f, list, width = 3) {
   ctx.globalAlpha = 1;
 }
 function curls(ctx, f, list) {
-  for (const [x, y, r] of list) { ctx.fillStyle = f.hair; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  for (const [x, y, r] of list) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
   for (const [x, y, r] of list) {
     ctx.globalAlpha = 0.6;
     line(ctx, f.light, 2.5, c => c.arc(x, y, r * 0.62, 3.4, 5.4));
@@ -175,14 +178,14 @@ function curls(ctx, f, list) {
     ctx.globalAlpha = 1;
   }
 }
+// drawFace() sets the hair's colour before each of these.
 const HAIR = {
   long: {
     back(ctx, f) {
-      ctx.fillStyle = f.hair; ctx.fill(mirrored(36, [[120, 32, 168, 120, 166, 230], [166, 330, 190, 420, 172, 508], [150, 530, 60, 530, 0, 530]]));
+      ctx.fill(mirrored(36, [[120, 32, 168, 120, 166, 230], [166, 330, 190, 420, 172, 508], [150, 530, 60, 530, 0, 530]]));
       strands(ctx, f, [-1, 1].flatMap(s => [148, 158, 136].map((x, i) => `M${MID + s * (x - 14)},${170 + i * 20} C${MID + s * x},300 ${MID + s * (x + 20)},400 ${MID + s * x},515`)), 4);
     },
     front(ctx, f) {
-      ctx.fillStyle = f.hair;
       ctx.fill(new Path2D('M232,38 C150,26 66,70 58,210 C54,300 60,360 48,440 C88,400 92,330 88,262 C92,190 150,150 232,92 C268,150 308,180 313,262 C310,330 314,400 352,440 C340,360 346,300 342,210 C334,90 290,40 232,38Z'));
       strands(ctx, f, ['M226,50 C150,60 92,110 76,230', 'M228,64 C170,80 110,120 88,200', 'M222,80 C180,100 130,130 102,178', 'M238,52 C290,70 320,130 327,230', 'M240,76 C270,120 300,150 312,210', 'M70,250 C68,320 72,370 62,410', 'M331,250 C333,320 330,370 339,410']);
     },
@@ -201,29 +204,26 @@ const HAIR = {
     },
   },
   short: {
-    back(ctx, f) { ctx.fillStyle = f.hair; ctx.fill(mirrored(44, [[90, 44, 146, 100, 138, 250], [120, 250, 60, 250, 0, 250]])); },
+    back(ctx, f) { ctx.fill(mirrored(44, [[90, 44, 146, 100, 138, 250], [120, 250, 60, 250, 0, 250]])); },
     front(ctx, f) {
-      ctx.fillStyle = f.hair;
       ctx.fill(new Path2D('M66,244 C50,120 96,46 170,52 C186,24 214,34 208,46 C244,26 268,40 256,54 C322,64 350,130 334,244 C326,214 322,190 306,164 C286,160 270,148 262,130 C244,152 212,156 190,138 C172,160 128,158 104,160 C84,186 76,214 66,244Z'));
       strands(ctx, f, ['M180,62 C130,70 96,100 86,160', 'M196,60 C160,84 140,110 134,148', 'M212,56 C204,90 200,110 206,140', 'M240,60 C262,84 264,104 272,136', 'M262,66 C300,90 314,120 322,176', 'M150,64 C110,80 84,120 78,190']);
     },
   },
   bun: {
     back(ctx, f) {
-      ctx.fillStyle = f.hair; ctx.fill(mirrored(54, [[96, 54, 148, 110, 138, 262], [120, 280, 60, 280, 0, 280]]));
+      ctx.fill(mirrored(54, [[96, 54, 148, 110, 138, 262], [120, 280, 60, 280, 0, 280]]));
       ctx.beginPath(); ctx.arc(MID, 46, 44, 0, 7); ctx.fill();
       strands(ctx, f, ['M166,40 C180,10 224,12 236,40', 'M172,58 C190,28 222,34 230,58', 'M182,70 C194,52 210,54 218,70']);
     },
     front(ctx, f) {
-      ctx.fillStyle = f.hair;
       ctx.fill(mirrored(64, [[90, 60, 150, 110, 134, 262], [122, 222, 116, 176, 76, 142], [50, 124, 20, 122, 0, 134]]));
       strands(ctx, f, [-1, 1].flatMap(s => [`M${MID + s * 8},76 C${MID + s * 70},80 ${MID + s * 120},130 ${MID + s * 128},220`, `M${MID + s * 8},94 C${MID + s * 60},96 ${MID + s * 104},130 ${MID + s * 120},180`, `M${MID + s * 8},112 C${MID + s * 40},110 ${MID + s * 70},120 ${MID + s * 92},146`]));
     },
   },
   beard: {
-    back(ctx, f) { ctx.fillStyle = f.hair; ctx.fill(mirrored(150, [[120, 150, 144, 190, 138, 300], [100, 300, 50, 300, 0, 300]])); },
+    back(ctx, f) { ctx.fill(mirrored(150, [[120, 150, 144, 190, 138, 300], [100, 300, 50, 300, 0, 300]])); },
     front(ctx, f) {
-      ctx.fillStyle = f.hair;
       // The chin and the lips stay free, so there is room for make-up.
       const beard = new Path2D('M68,262 C66,350 84,462 200,476 C316,462 334,350 332,262 C322,310 312,340 292,352 C264,338 226,332 200,342 C174,332 136,338 108,352 C88,340 78,310 68,262Z M200,350 C236,344 268,352 272,374 C268,402 236,410 200,410 C164,410 132,402 128,374 C132,352 164,344 200,350Z');
       ctx.fill(beard, 'evenodd');
@@ -232,11 +232,9 @@ const HAIR = {
   },
   troll: {
     back(ctx, f) {
-      ctx.fillStyle = f.hair;
       ctx.fill(new Path2D('M62,240 L30,170 L62,172 L44,104 L88,116 L90,48 L134,76 L158,10 L192,58 L226,4 L250,64 L304,34 L306,92 L356,86 L336,152 L372,160 L338,240Z'));
     },
     front(ctx, f) {
-      ctx.fillStyle = f.hair;
       ctx.fill(new Path2D('M70,196 C76,120 130,62 200,62 C270,62 324,120 330,196 L296,138 L284,176 L254,120 L232,164 L204,112 L178,160 L152,118 L122,174 L108,136Z'));
       strands(ctx, f, ['M190,56 L176,120', 'M226,54 L232,126', 'M140,82 L128,136', 'M270,80 L280,140', 'M100,112 L88,158', 'M304,112 L316,160', 'M160,30 L168,70', 'M224,24 L220,70']);
     },
@@ -247,7 +245,7 @@ const HAIR = {
 // look: { skin, lips } the make-up's canvases, lashes [left, right], open [left, right], gaze [x, y], joy 0-1.
 function drawFace(ctx, f, look) {
   const face = facePath(f), { joy } = look;
-  HAIR[f.style].back(ctx, f);
+  ctx.fillStyle = f.hair; HAIR[f.style].back(ctx, f);
 
   ctx.fillStyle = f.shirt; ctx.fill(mirrored(470, [[70, 474, 170, 476, 210, 540], [250, 700, 250, 900, 250, 900], [150, 900, 50, 900, 0, 900]]));
   ctx.fillStyle = f.skin; ctx.fill(neckPath()); ctx.fill(earPath(f));
@@ -305,5 +303,5 @@ function drawFace(ctx, f, look) {
     c.fill(new Path2D(`M28,${224 + lift} C50,${208 - f.brow / 2 + lift} 84,${204 - f.brow / 2 + lift} 108,${226 + lift} C84,${211 + f.brow / 2 + lift} 52,${215 + f.brow / 2 + lift} 30,${226 + f.brow * 0.8 + lift}Z`));
     c.globalAlpha = 1;
   });
-  HAIR[f.style].front(ctx, f);
+  ctx.fillStyle = f.hair; HAIR[f.style].front(ctx, f);
 }

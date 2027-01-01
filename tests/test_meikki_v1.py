@@ -263,6 +263,41 @@ def test_a_full_phone_says_the_picture_did_not_fit(page):
     assert "ei mahtunut" in page.inner_text("#ask p") and not page.evaluate("photographed")
 
 
+def test_a_full_phone_keeps_the_unfinished_face_while_the_game_is_open(page):
+    page.evaluate("void (Storage.prototype.setItem = () => { throw new Error('full') })")
+    start(page)
+    drag(page, (110, 320), (130, 320))
+    page.click("#done")
+    page.click("#other")
+    page.click("[data-face=onni]")
+    assert "Aino on vielä kesken" in page.inner_text("#ask p")
+    page.click("#no")
+    start(page)
+    assert ink(page, 120, 320)[3] > 30
+
+
+def test_twelve_pictures_and_a_face_stay_under_the_save_limit(page):
+    """Every phone can write JPEG; an iPhone turns WebP into a PNG ten times the size."""
+    start(page, "samira")
+    drag(page, (110, 320), (130, 320))
+    page.click("#done")
+    page.click("#photo")
+    [picture] = saved(page, "kuvat")
+    assert picture.startswith("data:image/jpeg") and len(picture) * 12 < 180_000
+
+
+def test_undo_waits_for_a_stroke_to_end(page):
+    start(page)
+    drag(page, (110, 320), (130, 320))
+    box = page.locator("#view").bounding_box()
+    page.mouse.move(box["x"] + 150, box["y"] + 150)
+    page.mouse.down()
+    page.evaluate("undoButton.click()")
+    assert page.evaluate("Paint.strokes.length") == 1
+    page.mouse.up()
+    assert page.evaluate("Paint.strokes.length") == 2
+
+
 def test_turning_the_phone_keeps_the_make_up(page):
     start(page)
     pick(page, "maali")

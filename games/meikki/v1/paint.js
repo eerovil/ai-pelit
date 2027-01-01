@@ -15,6 +15,8 @@ const TOOLS = [
 ];
 const toolOf = id => TOOLS.find(t => t.id === id);
 
+// Where the stroke goes across the face: at x, and at its mirror spot too.
+const spotsOf = (s, x) => s.m ? [x, FACE_W - x] : [x];
 const KEPT = 12; // strokes painted again by an undo; the older ones are ready in Paint.base
 const Paint = {
   strokes: [], skin: null, lips: null, lashes: null, glitter: [], base: null,
@@ -23,7 +25,7 @@ const Paint = {
     // drawFace() cuts these to the skin and the lips: clipping every dab took a phone to 6 frames a second.
     const layer = () => {
       const c = document.createElement('canvas'); c.width = FACE_W * LAYER; c.height = FACE_H * LAYER; c.touched = 0;
-      const x = c.getContext('2d'); x.scale(LAYER, LAYER); return x;
+      const x = c.getContext('2d', IN_MEMORY); x.scale(LAYER, LAYER); return x;
     };
     if (!this.skin) { this.skin = layer(); this.lips = layer(); this.base = { n: 0, skin: layer(), lips: layer() }; }
     this.path = skinPath(face);
@@ -74,9 +76,9 @@ const Paint = {
     }
     const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / (r * 0.3)));
     for (let k = 1; k <= n; k++) {
-      const ax = px + (x - px) * k / n, ay = py + (y - py) * k / n;
-      if (t.kind === 'lash' || s.t === 'pyyhi') for (const mx of s.m ? [ax, FACE_W - ax] : [ax]) this.lash(s, mx, ay, r);
-      if (s.t === 'pyyhi') this.glitter = this.glitter.filter(([gx, gy]) => Math.min(Math.hypot(gx - ax, gy - ay), s.m ? Math.hypot(FACE_W - gx - ax, gy - ay) : 1e3) > r * 0.7);
+      const ax = px + (x - px) * k / n, ay = py + (y - py) * k / n, spots = spotsOf(s, ax);
+      if (t.kind === 'lash' || s.t === 'pyyhi') for (const mx of spots) this.lash(s, mx, ay, r);
+      if (s.t === 'pyyhi') this.glitter = this.glitter.filter(([gx, gy]) => spots.every(mx => Math.hypot(gx - mx, gy - ay) > r * 0.7));
       if (t.kind === 'soft') {
         const puff = this.puff(s.c || '#000000');
         this.both(s, layers, c => {
@@ -103,7 +105,7 @@ const Paint = {
   puff(color) {
     if (this.puffs[color]) return this.puffs[color];
     const c = document.createElement('canvas'); c.width = c.height = 96;
-    const x = c.getContext('2d'), g = x.createRadialGradient(48, 48, 0, 48, 48, 48);
+    const x = c.getContext('2d', IN_MEMORY), g = x.createRadialGradient(48, 48, 0, 48, 48, 48);
     g.addColorStop(0, color); g.addColorStop(0.45, color + 'cc'); g.addColorStop(1, color + '00');
     x.fillStyle = g; x.fillRect(0, 0, 96, 96);
     return this.puffs[color] = c;
@@ -122,7 +124,7 @@ const Paint = {
     for (let k = 0; k < 3; k++) {
       const a = rnd() * 6.3, d = Math.sqrt(rnd()) * r, gx = x + Math.cos(a) * d, gy = y + Math.sin(a) * d, size = 0.8 + rnd() * 1.9, white = rnd() < 0.3;
       this.both(s, [this.skin], c => { c.fillStyle = white ? '#ffffff' : s.c; c.translate(gx, gy); c.rotate(a); c.beginPath(); c.moveTo(size * 1.5, 0); c.lineTo(0, size); c.lineTo(-size * 1.5, 0); c.lineTo(0, -size); c.fill(); });
-      for (const mx of s.m ? [gx, FACE_W - gx] : [gx]) if (size > 2 && this.skin.isPointInPath(this.path, mx * LAYER, gy * LAYER)) this.glitter.push([mx, gy]);
+      for (const mx of spotsOf(s, gx)) if (size > 2 && this.skin.isPointInPath(this.path, mx * LAYER, gy * LAYER)) this.glitter.push([mx, gy]);
     }
   },
 };

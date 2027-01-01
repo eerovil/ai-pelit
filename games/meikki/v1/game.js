@@ -132,13 +132,18 @@ function lift(e) {
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', lift);
 
+// A second finger on a button waits until the stroke is finished.
+$('game').addEventListener('click', e => { if (finger) e.stopPropagation(); }, true);
+
 function add(s) { Paint.strokes.push(s); Paint.settle(); changed(); }
 function changed() { photographed = false; saveFace(); buttons(); }
 function saveFace() {
   const from = Paint.strokes.map(s => s.t).lastIndexOf('pese') + 1;
-  store('kesken', { f: face.id, done: photographed, s: Paint.strokes.slice(from).map(s => ({ ...s, p: packPoints(s.p) })) });
+  kept = { f: face.id, done: photographed, s: Paint.strokes.slice(from).map(s => ({ ...s, p: packPoints(s.p) })) };
+  store('kesken', kept);
 }
-const unfinished = () => { const k = load('kesken', null); return k && k.s.length && FACES.some(f => f.id === k.f) ? k : null; };
+let kept = null; // the latest save, also when the phone's storage is full
+const unfinished = () => { const k = kept || load('kesken', null); return k && k.s.length && FACES.some(f => f.id === k.f) ? k : null; };
 const unpack = k => k.s.map(s => ({ ...s, p: unpackPoints(s.p) }));
 
 // --- the make-up table ---
@@ -169,7 +174,7 @@ function buttons() {
   $('colors').replaceChildren();
   for (const c of tool.colors) button($('colors'), c === picked[tool.id] ? 'on' : '', `<i style="background:${c}"></i>`, () => { picked[tool.id] = c; play('valinta', 0.25); buttons(); }).dataset.color = c;
   if (tool.id === 'pyyhi') {
-    const b = button($('colors'), 'pill', 'Pese koko naama', () => { const s = { t: 'pese', p: [0, 0] }; Paint.stroke(s); add(s); play('kupla', 0.5); ask(); });
+    const b = button($('colors'), 'pill', 'Pese koko naama', () => { const s = { t: 'pese' }; Paint.stroke(s); add(s); play('kupla', 0.5); ask(); });
     b.disabled = Paint.bare;
   }
 }
@@ -226,8 +231,8 @@ $('photo').onclick = () => {
   const photos = load('kuvat', []);
   if (photos.length >= MAX_PHOTOS) return confirm(`Galleria on täynnä: ${MAX_PHOTOS} kuvaa. Poista sieltä ensin joku kuva.`, 'Avaa galleria', () => show('gallery'));
   const c = document.createElement('canvas');
-  drawFace(portrait(c, face, 300), face, { ...looks(), open: [0.85, 0.85], gaze: [0, 0], joy: 1 });
-  const src = c.toDataURL('image/webp', 0.7);
+  drawFace(portrait(c, face, 270), face, { ...looks(), open: [0.85, 0.85], gaze: [0, 0], joy: 1 });
+  const src = c.toDataURL('image/jpeg', 0.6);
   if (!store('kuvat', [src, ...photos])) return confirm('Kuva ei mahtunut puhelimen muistiin. Poista galleriasta joku kuva.', 'Avaa galleria', () => show('gallery'));
   photographed = true; saveFace(); photoButton(); play('kamera', 0.5);
   $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
@@ -247,7 +252,7 @@ function gallery() {
   $('count').textContent = photos.length ? `${photos.length}/${MAX_PHOTOS} kuvaa` : 'Täällä ei ole vielä kuvia. Meikkaa jonkun kasvot ja ota kuva!';
   $('photos').replaceChildren();
   photos.forEach((src, i) => {
-    const b = button($('photos'), 'photo', '<img alt="Kuva valmiista meikistä">', () => {
+    const b = button($('photos'), '', '<img alt="Kuva valmiista meikistä">', () => {
       $('big').firstChild.src = src; $('big').classList.add('on');
       $('drop').onclick = () => confirm('Poistetaanko tämä kuva?', 'Poista', () => { photos.splice(i, 1); store('kuvat', photos); $('big').classList.remove('on'); gallery(); });
     });
@@ -262,6 +267,7 @@ function confirm(text, yes, then) {
 }
 $('no').onclick = () => $('ask').classList.remove('on');
 
+canvas.addEventListener('contextrestored', ask);
 new ResizeObserver(() => { cam.s = 0; ask(); }).observe(canvas);
 setInterval(() => { if (document.hidden || finger || !['paint', 'mirror'].includes(screenName())) return; blinkAt = performance.now(); ask(); }, BLINK_EVERY);
 show('menu');

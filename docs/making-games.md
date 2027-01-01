@@ -369,6 +369,10 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
 - **Clip once per picture, not once per dab.** Meikkaus v1 (#1139) cut every dab of a brush to the face's outline and painted at 6
   frames a second on the Huawei; painting freely on its own canvas and cutting that canvas once when it is drawn gave 24. For undo, keep a
   finished copy up to the latest dozen strokes and paint only those again (`Paint.base`).
+- **A canvas on the graphics card can vanish while the game is open** (`contextlost`), and what the player drew with it. Meikkaus v1's
+  own test lost the make-up in 8 of 8 tries on this host. Keep a canvas that holds the player's work in plain memory
+  (`getContext('2d', { willReadFrequently: true })`, as fast on the Huawei) and redraw the visible one on `contextrestored`.
+- **An iPhone probably saves `toDataURL('image/webp')` as a PNG** ten times the size (not tried on one): save pictures as JPEG.
 - **Any picture moving 60 times a second costs a fixed price.** On the test phone Skuutti v5 (#414) cost 30–32 % of the processor at 60 frames a second even with one small canvas and a rectangle, and 19–20 % with nothing changing, whatever the size: drawing less stops helping there, and only fewer frames lower it. Steady 30 cost 28 %.
 - **Per-pixel effects at full sharpness sink a mid-range 3D phone.** `lib/grafiikka-1` (#583) took most 3D games on the Redmi Note 5 to 12–24 frames a second (Kaaosrata v12: 17, 60 without it), while this host's GPU and the headless tests kept 60 (#617). The glow cost most, then noise computed per pixel (sky, ground) and even the tone mapping. Measure a 3D change on the phone with `scripts/phone_perf.py` before calling it cheap; `lib/grafiikka-2` steps itself down.
 - **Far surfaces flicker through each other (z-fighting) on a phone's 24-bit depth.** Eero saw it in many 3D games (#655): roads and tracks a few centimetres above the ground, with the camera's near distance at 0.05–0.1 m. Use `lib/grafiikka-3`'s reversed depth, a near distance of at least 0.3 m where the camera allows, and `gfx.layer` for anything lying on a surface ([3d-games.md](agents/3d-games.md)).
