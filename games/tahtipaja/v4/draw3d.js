@@ -104,7 +104,7 @@ const SHELL_F = `uniform samplerCube uN; uniform float uAge; varying vec3 vL, vW
 const BEAM_F = 'varying vec3 vL, vW, vP, vE; void main() { float e = abs(dot(normalize(vW), normalize(vE))), k = 1.0 - vL.y / 14.0; gl_FragColor = vec4(vec3(0.5, 0.8, 1.4) * k * k * e * 1.6, 1.0);' + END;
 const DUST_V = 'attribute vec4 tint; uniform float uS; varying vec4 vC; void main() { vC = tint; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = clamp(uS * abs(tint.a) / -p.z, uS * 0.0016, uS * 0.014); }';
 const DUST_F = 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * smoothstep(1.0, 0.15, d), 1.0);' + END;
-const DOT_V = 'attribute vec4 tint; uniform float uP; varying vec4 vC; void main() { vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uP * tint.a; }';
+const DOT_V = 'attribute vec4 tint; uniform float uP, uL; varying vec4 vC; void main() { vC = tint * uL; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uP * tint.a; }';
 
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g'); let rd;
@@ -130,8 +130,18 @@ window.THREE_LIB.then(T => {
   const points = (count, mat, to = scene) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3)); g.setAttribute('tint', new T.BufferAttribute(new Float32Array(count * 4), 4)); const p = new T.Points(g, mat); p.frustumCulled = false; to.add(p); return p; };
   const far = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(sky, 3)).setAttribute('color', new T.Float32BufferAttribute(skyC, 3)), new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, depthWrite: false })); far.frustumCulled = false; far.renderOrder = -5; scene.add(far);
   const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(DUST, dustM);
-  const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);
-  // The star map is a picture of its own: every star a dot in its colour, before the same far sky.
+  const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr }, uL: { value: 1 } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);
+  // The real stars (sky.js) among them, each in its direction as seen from home and in its colour; the star map only names them.
+  const chartTint = (at, i, s) => at.setXYZW(i, ...(s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like)).map(v => v * 1.5), clamp(19 - s.mag * 2.6, 8, 22));
+  const skyM = dotM.clone(), real = points(STARS, skyM); real.renderOrder = -4; real.userData.here = -1;
+  function realSky(look, light) {
+    const { position, tint } = real.geometry.attributes;
+    if (real.userData.here < 0) for (const s of charted()) if (s.n) { V.set(s.x, s.y, s.z).setLength(3000); position.setXYZ(s.n, V.x, V.y, V.z); }
+    if (real.userData.here !== look.here) { real.userData.here = look.here; for (const s of charted()) if (s.n) chartTint(tint, s.n, s); tint.setW(look.here || 0, 0); position.needsUpdate = tint.needsUpdate = true; }   // the one is at is in the middle, not in the sky
+    real.position.copy(cam.position); skyM.uniforms.uP.value = pr * (look.sky || 0.5); skyM.uniforms.uL.value = light;
+  }
+  G3D.sky = s => { V.set(s.x, s.y, s.z).setLength(3000).add(cam.position); return G3D.project(V.x, V.y, V.z); };   // where a star of the map is on the screen
+  // The flight to another star is a picture of its own: every star a dot at its place.
   const chart = new T.Scene(), chartFar = far.clone(); chart.background = scene.background; chart.add(chartFar); let chartDots = null;
 
   // ---- One look for each body ----
@@ -241,7 +251,7 @@ window.THREE_LIB.then(T => {
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(seems(s)), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
     uDark.value = (suns.length ? 0 : 0.35) + flashes.reduce((a, f) => Math.max(a, f.size > 20 ? 1.2 * (1 - f.t / f.long) ** 2 : 0), 0); drawShells(w);   // an exploding star lights up every side
-    far.material.color.setScalar(under ? ground.light(under, clock) : 1);
+    const dark = under ? ground.light(under, clock) : 1; far.material.color.setScalar(dark); realSky(look, dark);
     if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
@@ -258,7 +268,7 @@ window.THREE_LIB.then(T => {
     flare(dt); rd.render(scene, cam); if (under) ground.draw(rd); tune(dt);
   };
   G3D.drawMap = (stars, look, dt) => {
-    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const c = s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like), at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); at.tint.setXYZW(i, ...c.map(v => v * 1.5), clamp(19 - s.mag * 2.6, 8, 22)); }); }
+    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); chartTint(at.tint, i, s); }); }
     const home = chartDots.geometry.attributes.tint, size = look.home ? 17 : 0; if (home.getW(0) !== size) { home.setW(0, size); home.needsUpdate = true; }   // one stands in it, but when flying there
     place(look); chartFar.position.copy(cam.position); rd.render(chart, cam); tune(dt);
   };

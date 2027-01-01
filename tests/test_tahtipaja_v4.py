@@ -655,12 +655,12 @@ def test_b5_the_sky_is_not_a_mirror_image_and_has_the_constellations(page):
     hold(page)
     page.click("#kartta")
     page.evaluate("frames72(2)")
-    assert page.locator("#kuvio").inner_text() == "Iso karhu (Otava)"
-    for _ in range(9):
-        page.click("#seuraava")
-    page.evaluate("frames72(2)")
+    for _ in range(24):
+        if page.locator("#kuvio").inner_text() != "Orion":
+            page.click("#seuraava")
+            page.evaluate("frames72(2)")
     assert page.locator("#kuvio").inner_text() == "Orion"
-    at = page.evaluate("Object.fromEntries(['Betelgeuse', 'Bellatrix', 'Rigel', 'Saiph'].map(n => { const s = CHART.find(s => s.name === n); return [n, G3D.project(s.x, s.y, s.z)]; }))")
+    at = page.evaluate("Object.fromEntries(['Betelgeuse', 'Bellatrix', 'Rigel', 'Saiph'].map(n => { const s = CHART.find(s => s.name === n); return [n, G3D.sky(s)]; }))")
     # as in the winter sky of Finland: Betelgeuse up on the left, Rigel down on the right
     assert at["Betelgeuse"][0] < at["Bellatrix"][0] and at["Saiph"][0] < at["Rigel"][0] and at["Betelgeuse"][1] < at["Rigel"][1]
     shapes = page.evaluate("SHAPES.map(s => [s.name, s.lines.flat().every(n => CHART[n] && n > 0)])")
@@ -676,8 +676,8 @@ def test_b5_the_sky_is_not_a_mirror_image_and_has_the_constellations(page):
 def test_b5_the_sky_follows_the_finger(page):
     hold(page)
     page.click("#kartta")
-    page.evaluate("frames72(2)")
-    where = lambda: page.evaluate("(() => { const s = CHART.find(s => s.name === 'Megrez'); return G3D.project(s.x, s.y, s.z); })()")
+    page.evaluate("const s = charted().find(s => s.name === 'Megrez'); Object.assign(look, facing(s.x, s.y, s.z)); frames72(2)")
+    where = lambda: page.evaluate("(() => { const s = CHART.find(s => s.name === 'Megrez'); return G3D.sky(s); })()")
     x, y, _ = where()
     touch(page, ("pointerdown", 1, 180, 300), *[("pointermove", 1, 180 + 6 * i, 300 + 4 * i) for i in range(1, 11)], ("pointerup", 1, 240, 340))
     page.evaluate("frames72(1)")
@@ -691,11 +691,11 @@ def test_b5_a_drag_during_the_glide_to_the_next_constellation_does_not_jump(page
     page.evaluate("frames72(2)")
     for _ in range(9):
         page.click("#seuraava")
-    yaw = page.evaluate("map.look.yaw")
+    yaw = page.evaluate("look.yaw")
     touch(page, ("pointerdown", 1, 180, 300), ("pointermove", 1, 192, 300), ("pointerup", 1, 192, 300))
-    assert 0 < page.evaluate("map.look.yaw") - yaw < 0.2
+    assert 0 < page.evaluate("look.yaw") - yaw < 0.2
     page.evaluate("frames72(1)")
-    assert abs(page.evaluate("map.look.yaw") - yaw) < 0.2
+    assert abs(page.evaluate("look.yaw") - yaw) < 0.2
 
 
 def test_b5_the_flash_of_a_planet_falling_into_a_giant_star_is_on_its_surface(page):
@@ -710,7 +710,7 @@ def fly(page, n):
     if not n:
         page.click("#kotiin")
     else:
-        x, y, _ = page.evaluate("n => { const s = CHART[n]; Object.assign(map.to, facing(s.x, s.y, s.z), { fov: 20 }); frames72(2); return G3D.project(s.x, s.y, s.z); }", n)
+        x, y, _ = page.evaluate("n => { const s = CHART[n]; Object.assign(look, facing(s.x, s.y, s.z)); look.yaw += .12; frames72(.5); return G3D.sky(s); }", n)
         tap(page, x, y)
         assert page.evaluate("map.picked") == n
         page.click("#lenna")
@@ -755,21 +755,36 @@ def test_b3_fly_away_change_something_come_back_and_reload(page):
     assert page.evaluate("world.bodies.length") == 7
 
 
-def test_b3_pinching_out_never_opens_the_map_and_pinching_in_on_it_looks_closer(page):
+def test_b3_pinching_out_goes_on_into_the_map_and_back(page):
+    """The owner: the Sun stays in the middle and the view does not change, but the other stars can be tapped."""
     hold(page)
     pinch = lambda a, b: touch(page, ("pointerdown", 1, 180 - a, 300), ("pointerdown", 2, 180 + a, 300), *[(k, f, 180 + d * (a + (b - a) * i / 8), 300) for i in range(1, 9) for k, f, d in [("pointermove", 1, -1), ("pointermove", 2, 1)]], ("pointerup", 1, 180 - b, 300), ("pointerup", 2, 180 + b, 300))
-    for _ in range(6):   # the view stops at the edge: the map would come by mistake (the owner's words)
-        pinch(150, 20)
-        page.evaluate("frames72(.5)")
-    assert page.evaluate("[map, look.to > farthest() * 0.99]") == [None, True]
-    page.click("#kartta")
-    page.evaluate("frames72(.5)")
-    for _ in range(5):
-        pinch(20, 150)
-        page.evaluate("frames72(.5)")
-    assert 13 < page.evaluate("map.look.fov") < 16
-    page.click("#takaisin")
+    was = page.evaluate("[look.yaw, look.pitch]")
+    sky = "(() => { const s = charted().find(s => s.name === 'Vega'); return G3D.sky(s); })()"
+    for _ in range(8):
+        if not page.evaluate("!!map"):
+            page.evaluate("frames72(1)")
+            before = page.evaluate(sky)
+            pinch(110, 50)
+    assert page.evaluate("!!map")
+    first = page.evaluate("look.dist / farthest()")
+    page.evaluate("frames72(.05)")
+    assert 1.2 < first < 3 and page.evaluate("[look.yaw, look.pitch]") == pytest.approx(was, abs=.08)     # no jump: only what the fingers turned
+    after = page.evaluate(sky)
+    assert (before is None) == (after is None) and (before is None or abs(before[0] - after[0]) < 40)
+    page.evaluate("frames72(2)")
+    x, y, _ = page.evaluate("middle()")
+    assert abs(x - 180) < 3 and 60 < y < page.evaluate("$('tahtikortti').offsetTop")              # the Sun is in the middle
+    touch(page, ("pointerdown", 1, 100, 300), ("pointermove", 1, 160, 360), ("pointermove", 1, 260, 420), ("pointerup", 1, 260, 420))
+    page.evaluate("frames72(1)")
+    assert page.evaluate("middle()")[:2] == pytest.approx([x, y], abs=3)                         # and stays there
+    for _ in range(4):
+        if page.evaluate("!!map"):
+            pinch(20, 150)
+            page.evaluate("frames72(.5)")
     assert page.evaluate("[map, place]") == [None, 0]
+    page.evaluate("frames72(1)")
+    assert page.evaluate("look.pitch") >= .09
 
 
 def test_b3_old_and_broken_saves(site, context):

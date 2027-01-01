@@ -48,16 +48,20 @@ const look = { x: 0, y: 0, z: 0, yaw: 0.5, pitch: 0.62, dist: 190, to: 190, up: 
 // anchor: the body the add panel was opened beside; the eye stays with it, so that it can be given a moon.
 let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(world, anchor) || heaviest(world);
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
-// The outermost planet fits in, and there the pinch stops: the star map opens from its button only (the owner's wish).
+// The outermost planet fits in, and a little past that the star map begins: the same view goes on (the owner's wish), with the stars
+// of the sky named and to be tapped, as far as outermost().
 const farthest = () => { const top = heaviest(world); return clamp(3.5 * world.bodies.reduce((d, b) => b.m < PLANET && b.kind !== 'gas' ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
+const outermost = () => clamp(farthest() * 8, 3000, 20000);
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
   const b = followee() || { id: 0, x: 0, y: 0, z: 0 }, ease = 1 - Math.exp(-dt * 7);
   if (b.id !== followed) { if (!picked && !anchor) look.to = Math.max(look.to, world.view * 0.6); if (followed >= 0) for (const k of ['x', 'y', 'z']) off[k] = look[k] - b[k]; followed = b.id; }
   for (const k of ['x', 'y', 'z']) { off[k] *= (1 - ease) ** 1.7; if (Math.abs(off[k]) < look.dist * 1e-4) off[k] = 0; if (!held) look[k] = b[k] + off[k]; }
   if (look.turn != null) { look.yaw += (look.turn - look.yaw) * ease; if (Math.abs(look.turn - look.yaw) < 0.01) look.turn = null; }
-  look.to = clamp(look.to, nearest(), farthest()); look.dist *= (look.to / look.dist) ** ease;
-  const panel = W > H ? 0 : [$('lisays'), $('kortti')].reduce((s, e) => s + e.offsetHeight, 0) + 60, side = W > H ? $('ala').offsetWidth : 0;
+  look.to = clamp(look.to, nearest(), map ? outermost() : farthest() * 1.25); look.here = place; look.sky = (look.sky || 0.5) + ((map ? 1 : 0.5) - (look.sky || 0.5)) * ease;
+  if (!map && look.pitch < 0.1) look.pitch += (0.3 - look.pitch) * ease;   // the map looks up as well
+  look.dist *= (look.to / look.dist) ** ease;
+  const panel = W > H ? 0 : map ? $('tahtikortti').offsetHeight : [$('lisays'), $('kortti')].reduce((s, e) => s + e.offsetHeight, 0) + 60, side = W > H ? $(map ? 'tahtikortti' : 'ala').offsetWidth : 0;
   look.up += (panel / 2 - look.up) * ease; look.side += (side / 2 - look.side) * ease;
 }
 // Close to a body, on the side the light falls on.
@@ -65,7 +69,10 @@ function closeUp(b) {
   look.to = b.r * (b.kind === 'hole' ? 11 : b.kind === 'neutron' ? 16 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
-function zoom(f) { look.to = clamp(look.to * f, nearest(), farthest()); }
+function zoom(f) {
+  if (map?.fly) return; const to = look.to * f; look.to = clamp(to, nearest(), map ? outermost() : farthest() * 1.25);
+  if (map && f < 1 && to < farthest() * 1.1) closeMap(); else if (!map && f > 1 && to > farthest() * 1.25 && !tool) openMap(to);
+}
 
 // ---- Words about a body ----
 const ICE = -18, BOIL = 100;
@@ -170,7 +177,7 @@ c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
   if (gesture.pinch) {
     const two = [...fingers.values()], wide = () => Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y), was = two.length > 1 ? wide() : 0; f.x = x; f.y = y;
-    if (two.length > 1) { if (was > 8 && wide() > 8) { if (map) mapZoom(was / wide()); else if (land) landZoom(was / wide()); else { zoom(was / wide()); look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
+    if (two.length > 1) { if (was > 8 && wide() > 8) { if (land) landZoom(was / wide()); else { zoom(was / wide()); look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
   }
   f.x = x; f.y = y; gesture.far = Math.max(gesture.far, Math.hypot(x - gesture.x0, y - gesture.y0));
   if (map || land) { if (gesture.far > 10) (map ? mapTurn : landTurn)(dx, dy); return; }
@@ -191,7 +198,7 @@ function lift(e) {
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 // A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world. A push is dropped.
 document.addEventListener('pointerdown', e => { if ((held || aim?.push) && e.target !== c) { if (held) endMove(); else { aim = null; G3D.ahead(world, null); } gesture = null; } }, true);
-c.addEventListener('wheel', e => { (map ? mapZoom : land ? landZoom : zoom)(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
+c.addEventListener('wheel', e => { (land ? landZoom : zoom)(Math.exp(e.deltaY * 0.0012)); awake = 2; e.preventDefault(); }, { passive: false });
 
 // ---- Buttons ----
 let sizing = null;   // 'over': the star exploded under the finger, which does nothing more. the range the drag began with: a gas giant that lights up under the finger must not jump to a star's range
