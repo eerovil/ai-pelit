@@ -397,6 +397,13 @@ def test_a10_an_untouched_world_does_no_task(page):
         assert rules(page, f"const w = startScene('{s}'); go(w, 3 * YEAR); return doneNow(w, []).length;") == 0, s
 
 
+@pytest.mark.parametrize("part", range(4))
+def test_a10_no_star_of_the_map_does_a_task_by_itself(page, part):
+    got = rules(page, f"const out = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const w = startStar(n), did = new Set(); w.touched = true;"
+                " while (w.t < 30 * YEAR) { step(w, 0.08, 0.04); doneNow(w, []).forEach(t => did.add(t.id)); w.fx.length = 0; } if (did.size) out.push([starInfo(n).name, ...did]); } return out;")
+    assert got == []
+
+
 def test_a10_building_something_else_in_a_growing_world_is_no_crash_of_ones_own(page):
     got = rules(page, "const w = startScene('synty'); add(w, 'kuu', 0.01, 300, 0, 0, null); go(w, 2 * YEAR); return [w.fx.some(f => f.what === 'hit'), doneNow(w, []).map(t => t.id)];")
     assert got[0] and "kolari" not in got[1]

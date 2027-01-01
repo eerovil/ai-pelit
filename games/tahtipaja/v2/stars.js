@@ -74,7 +74,7 @@ function startStar(n) {
   else {
     // hz: where the Earth would be as warm as here; the brightness is set to fit it
     const hz = 30 + R() * 40, lum = (hz / AU) ** 2 * (info.like / 2000) ** -1.5, hole = info.kind === 'aukko', twin = info.kind === 'kaksoset', apart = Math.max(10, 1.3 * (radius('star', info.like) + radius('star', info.like * 0.6)));
-    if (hole) { sun({ m: 3000 }, 'aukko'); pair(12, { m: 300, like: 6500, lum }); }
+    if (hole) { sun({ m: 3000 }, 'aukko'); pair(12, { m: 300, like: 6500, lum: lum * (info.like / 6500) ** 1.5 }); }
     else if (twin) { sun({ m: 1400, like: info.like, lum: lum * 0.7 }); pair(apart, { m: 800, like: info.like * 0.6, lum }); }
     else sun({ like: info.like, big: info.big, lum });
     if (info.giant) { put('b', 'kaasu', info.giant, 5, { ring: 0 }); w.view = 150; return start(w); }
