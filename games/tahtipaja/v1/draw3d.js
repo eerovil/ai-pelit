@@ -1,0 +1,219 @@
+'use strict';
+// Tähtipaja v1: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
+window.G3D = { failed: false, ready: false };
+
+// ---- Colours, also used by the page ----
+const mixed = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
+const HEATS = [[160, [1, 0.3, 0.12]], [900, [1, 0.58, 0.28]], [2000, [1, 0.86, 0.58]], [4500, [0.8, 0.88, 1]], [8000, [0.55, 0.7, 1]]];
+function starColour(m) { const i = clamp(HEATS.findIndex(h => h[0] > m), 1, HEATS.length - 1) || HEATS.length - 1, [m0, a] = HEATS[m >= 8000 ? 3 : i - 1], [m1, b] = HEATS[m >= 8000 ? 4 : i]; return mixed(a, b, clamp((m - m0) / (m1 - m0), 0, 1)); }
+const ROCKS = [[[0.3, 0.13, 0.07], [0.78, 0.38, 0.2]], [[0.33, 0.24, 0.15], [0.8, 0.66, 0.44]], [[0.2, 0.2, 0.22], [0.62, 0.6, 0.58]], [[0.22, 0.16, 0.14], [0.6, 0.48, 0.4]], [[0.16, 0.2, 0.2], [0.5, 0.6, 0.56]], [[0.24, 0.17, 0.24], [0.62, 0.5, 0.6]]];
+const GASES = [[[0.55, 0.33, 0.2], [0.93, 0.83, 0.68]], [[0.66, 0.5, 0.3], [0.96, 0.87, 0.66]], [[0.3, 0.5, 0.34], [0.75, 0.88, 0.7]], [[0.34, 0.62, 0.68], [0.74, 0.92, 0.93]], [[0.1, 0.22, 0.62], [0.42, 0.62, 0.97]], [[0.4, 0.2, 0.46], [0.86, 0.66, 0.85]]];
+const shades = b => b.kind === 'gas' ? GASES[Math.floor(b.hue * 6) % 6] : b.m < PLANET && b.hue > 0.15 || b.kind === 'comet' ? ROCKS[2] : ROCKS[Math.floor(b.hue * 6) % 6];
+function colour(b) { return b.kind === 'star' ? starColour(b.m) : b.kind === 'hole' ? [0.75, 0.55, 1] : b.T > 700 ? [1, 0.45, 0.15] : b.kind === 'comet' ? [0.7, 0.9, 1] : b.water > 0.1 ? (b.T < -20 ? [0.8, 0.92, 1] : [0.35, 0.65, 1]) : shades(b)[1]; }
+const css = (c, a = 1) => 'rgba(' + c.map(v => Math.round(clamp(v, 0, 1) ** 0.8 * 255)) + ',' + a + ')';
+
+// ---- Shaders ----
+const NOISE = `
+float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.27, 0.43)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }`;
+// Painted once into a cube picture: every planet reads it turned its own way, which is far cheaper on a phone than noise for every dot.
+// red land, green fine cracks, blue clouds, alpha small grain.
+const BAKE = NOISE + `varying vec3 vL; void main() { vec3 p = normalize(vL) * 1.0 + 11.0;
+  float land = fbm(p * 1.9), crack = 1.0 - abs(fbm(p * 4.0 + 5.0) - 0.5) * 7.0, cloud = fbm(p * 2.4 + 1.6 * vec3(fbm(p * 2.0), fbm(p * 2.0 + 9.0), fbm(p * 2.0 + 17.0)));
+  gl_FragColor = vec4(smoothstep(0.24, 0.74, land), clamp(crack, 0.0, 1.0), smoothstep(0.28, 0.72, cloud), smoothstep(0.25, 0.75, fbm(p * 11.0))); }`;
+const BALL_V = `varying vec3 vL, vW, vP; void main() { vL = position; vW = normalize(mat3(modelMatrix) * position); vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
+const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+const PLANET_F = `
+uniform samplerCube uN; uniform mat3 uM; uniform vec3 uA, uB, uSun, uLp[3], uLc[3]; uniform vec4 uPit[6]; uniform float uHeat[6];
+uniform float uGas, uIce, uWater, uT, uAir, uTime, uDark, uGlow; varying vec3 vL, vW, vP;
+void main() {
+  vec3 n = normalize(vL), N = normalize(vW), V = normalize(cameraPosition - vP), q = uM * n, col, glow = vec3(0.0);
+  vec4 a = textureCube(uN, q);
+  float sea = 0.0, lat = n.y, cloud = 0.0, frost = 0.0;
+  if (uGas > 0.5) {
+    float w = lat * 9.0 + (a.r - 0.5) * 1.1, s = sin(w * 2.1 + uM[0][0] * 5.0) * 0.5 + sin(w * 4.7 + uM[1][1] * 9.0) * 0.3 + (a.g - 0.5) * 0.25;
+    vec3 flow = uM * normalize(vec3(n.x, n.y * 5.0, n.z)); s += (textureCube(uN, flow).b - 0.5) * 0.7;
+    col = mix(uA, uB, smoothstep(-0.55, 0.6, s)); col = mix(col, uB * 1.08, smoothstep(0.75, 1.0, abs(lat)) * 0.4);
+    glow = vec3(1.5, 0.28, 0.05) * uGlow * (0.35 + a.b);
+  } else {
+    float h = a.r * 0.8 + a.a * 0.2, local = uT + 12.0 - lat * lat * 58.0 + (a.a - 0.5) * 16.0;
+    float lift = textureCube(uN, uM * normalize(n + uSun * 0.02)).r - a.r;
+    col = mix(uA, uB, clamp(h * 0.9 + (a.a - 0.5) * 0.35, 0.0, 1.0));
+    float green = smoothstep(0.08, 0.3, uWater) * smoothstep(-2.0, 8.0, local) * smoothstep(62.0, 38.0, local);
+    col = mix(col, mix(vec3(0.07, 0.24, 0.06), vec3(0.3, 0.36, 0.12), a.a), green * smoothstep(0.95, 0.55, h));
+    col *= clamp(1.0 - lift * 7.0, 0.45, 1.6);
+    float level = uWater * 0.84; sea = uWater > 0.015 ? smoothstep(level + 0.012, level - 0.012, h) : 0.0;
+    col = mix(col, mix(vec3(0.01, 0.06, 0.2), vec3(0.03, 0.3, 0.42), smoothstep(level - 0.16, level, h)), sea);
+    frost = smoothstep(-3.0, -11.0, local) * smoothstep(0.0, 0.12, uWater);
+    col = mix(col, vec3(0.82, 0.9, 0.97) * (0.82 + 0.2 * a.a) - vec3(0.25, 0.14, 0.05) * a.g * sea, frost); sea *= 1.0 - frost;
+    col = mix(col, vec3(0.62, 0.78, 0.86) * (0.6 + 0.5 * a.a), uIce);
+    float hot = smoothstep(450.0, 1000.0, uT), melt = smoothstep(900.0, 1900.0, uT);
+    col = mix(col, vec3(0.05, 0.035, 0.03), hot * 0.85);
+    glow = mix(vec3(1.15, 0.2, 0.02), vec3(1.5, 0.62, 0.1), melt * a.g) * max(hot * smoothstep(0.5, 0.95, a.g), melt * smoothstep(0.85, 0.2, h) * (0.35 + 0.65 * a.a));
+    // steam rises when the sea boils, then thins as the water goes
+    float c = cos(uTime), s = sin(uTime), wet = smoothstep(0.0, 0.25, uWater), steam = smoothstep(70.0, 120.0, uT) * wet;
+    float sky = textureCube(uN, uM * vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c)).b;
+    cloud = max(smoothstep(0.66 - 0.5 * steam, 1.0 - 0.4 * steam, sky) * wet * smoothstep(-45.0, 5.0, uT) * 0.9, uAir * (0.75 + 0.25 * sky));
+  }
+  for (int i = 0; i < 6; i++) { if (uPit[i].w <= 0.0) break;
+    float k = distance(n, uPit[i].xyz) / uPit[i].w + (a.a - 0.5) * 0.3; if (k > 1.7) continue;
+    float cold = (1.0 - sea) * (1.0 - frost * 0.6) * (uGas > 0.5 ? uHeat[i] : 1.0);
+    col *= mix(1.0, mix(0.42, 1.0, smoothstep(0.55, 0.95, k)) * (1.0 + 0.55 * smoothstep(0.75, 1.0, k) * smoothstep(1.3, 1.0, k)), cold);
+    glow += mix(vec3(1.0, 0.13, 0.01), vec3(1.7, 0.72, 0.14), uHeat[i] * smoothstep(1.0, 0.0, k)) * sqrt(uHeat[i]) * smoothstep(1.15, 0.3, k) * (0.25 + 0.5 * a.a + 0.7 * a.g); col *= 1.0 - 0.8 * uHeat[i] * smoothstep(1.2, 0.5, k); cloud *= mix(1.0, smoothstep(0.8, 1.6, k), uHeat[i]); }
+  col = mix(col, uAir > 0.5 ? vec3(0.86, 0.68, 0.4) : vec3(0.95), cloud); glow *= 1.0 - cloud * 0.6;
+  vec3 sum = vec3(0.022 + uDark), shine = vec3(0.0); float day = uDark;
+  for (int i = 0; i < 3; i++) { vec3 L = normalize(uLp[i] - vP); float d = dot(N, L), l = smoothstep(-0.07, 0.14, d) * max(d, 0.03); sum += uLc[i] * l; day += l * uLc[i].g; shine += uLc[i] * pow(max(dot(reflect(-L, N), V), 0.0), 46.0) * step(0.0, d); }
+  float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0), air = max(uWater * (1.0 - uIce), max(uAir, uGas * 0.5));
+  col = col * sum + shine * sea * (1.0 - cloud) * 0.55 + (uAir > 0.5 ? vec3(0.9, 0.65, 0.3) : uGas > 0.5 ? uB : vec3(0.25, 0.55, 1.0)) * rim * day * air * 0.8 + glow;
+  gl_FragColor = vec4(col, 1.0);` + END;
+const AIR_F = `uniform vec3 uColor, uLp[3], uLc[3]; varying vec3 vL, vW, vP; void main() {
+  vec3 N = normalize(vW); float edge = pow(clamp(-dot(N, normalize(cameraPosition - vP)) * 2.6, 0.0, 1.0), 2.2), day = 0.0;
+  for (int i = 0; i < 3; i++) day += uLc[i].g * smoothstep(-0.25, 0.6, dot(N, normalize(uLp[i] - vP)));
+  gl_FragColor = vec4(uColor * edge * day * 0.75, 1.0);` + END;
+const STAR_F = `uniform samplerCube uN; uniform mat3 uM; uniform vec3 uColor; uniform float uTime; varying vec3 vL, vW, vP; void main() {
+  vec3 n = normalize(vL); float c = cos(uTime), s = sin(uTime);
+  vec4 a = textureCube(uN, uM * n), b = textureCube(uN, uM * vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z));
+  float boil = a.a * 0.4 + b.g * 0.35 + b.b * 0.4, spot = smoothstep(0.93, 0.99, a.r), edge = max(dot(normalize(vW), normalize(cameraPosition - vP)), 0.0);
+  float heat = smoothstep(0.25, 0.85, boil) * (0.35 + 0.65 * edge); vec3 deep = uColor * uColor * uColor;
+  gl_FragColor = vec4(mix(mix(deep, uColor * uColor, 0.35), mix(uColor * uColor, uColor, heat) * 1.18, 0.15 + 0.85 * heat) * mix(vec3(1.0), vec3(0.5, 0.3, 0.2), spot), 1.0);` + END;
+const FLAT_V = 'varying vec2 vQ; varying vec3 vP; void main() { vQ = position.xy; vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }';
+const DISK_F = `uniform samplerCube uN; uniform float uTime; varying vec2 vQ; varying vec3 vP; void main() {
+  float d = length(vQ), a = atan(vQ.y, vQ.x), turn = a + uTime * 5.0 / (d * sqrt(d));
+  float streak = textureCube(uN, vec3(cos(turn), d * 1.7 - 5.0, sin(turn))).b, fine = textureCube(uN, vec3(cos(turn) * 0.3, d * 4.0 - 10.0, sin(turn) * 0.3)).a;
+  float body = smoothstep(1.5, 1.9, d) * smoothstep(5.0, 2.4, d) * (0.3 + streak * 0.8 + fine * 0.5), side = 1.0 + 0.55 * sin(a);
+  gl_FragColor = vec4(mix(vec3(1.0, 0.28, 0.06), vec3(1.6, 1.25, 0.95), smoothstep(3.8, 1.6, d)) * body * body * side * 0.62, 1.0);` + END;
+const HALO_F = `varying vec2 vQ; varying vec3 vP; void main() { float d = length(vQ); gl_FragColor = vec4(vec3(1.0, 0.62, 0.34) * (smoothstep(1.02, 1.1, d) * smoothstep(1.75, 1.08, d) * 0.75 + smoothstep(1.03, 1.07, d) * smoothstep(1.16, 1.08, d)), 1.0);` + END;
+const RING_F = `uniform samplerCube uN; uniform vec3 uColor, uLp[3], uLc[3], uAt; uniform float uR, uDark; varying vec2 vQ; varying vec3 vP; void main() {
+  float d = length(vQ), band = textureCube(uN, vec3(d * 3.0 - 5.2, 0.4, 0.7)).a, gap = smoothstep(0.015, 0.035, abs(d - 1.95)), lit = uDark * 2.0;
+  for (int i = 0; i < 3; i++) { vec3 L = normalize(uLp[i] - vP), o = vP - uAt; float t = dot(o, L), off = length(o - L * t); lit += uLc[i].g * (t < 0.0 ? smoothstep(uR * 0.94, uR * 1.03, off) : 1.0); }
+  gl_FragColor = vec4(uColor * (0.55 + band * 0.6) * (lit * 0.8 + 0.02), (0.25 + 0.7 * band) * gap * smoothstep(1.3, 1.4, d) * smoothstep(2.35, 2.2, d));` + END;
+const DUST_V = 'attribute vec4 tint; uniform float uS; varying vec4 vC; void main() { vC = tint; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = clamp(uS * abs(tint.a) / -p.z, uS * 0.0016, uS * 0.014); }';
+const DUST_F = 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * smoothstep(1.0, 0.15, d), 1.0);' + END;
+const DOT_V = 'attribute vec4 tint; uniform float uP; varying vec4 vC; void main() { vC = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uP * tint.a; }';
+
+window.THREE_LIB.then(T => {
+  const el = document.getElementById('g'); let rd;
+  try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
+  let pr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1; rd.setPixelRatio(pr); rd.toneMapping = T.NeutralToneMapping;   // also on a phone where the library steps aside
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.3, 5000), add2 = { blending: T.AdditiveBlending, transparent: true, depthWrite: false };
+  scene.background = new T.Color(0x010206);
+  const V = new T.Vector3(), E = new T.Euler(), C = new T.Color();
+
+  // ---- The shared noise, painted on the graphics card ----
+  const cube = new T.WebGLCubeRenderTarget(512, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+  const oven = new T.Scene(), eye = new T.CubeCamera(0.1, 10, cube);
+  oven.add(new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: BAKE + '' })));
+  const bake = () => eye.update(rd, oven); bake();
+  const gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(T, rd, scene, { sky: false, clouds: 0, ground: 0, softShadows: false }) : null;
+  el.addEventListener('webglcontextrestored', () => setTimeout(bake));
+
+  // ---- The far stars, with the Milky Way's band ----
+  const R = rng(5), sky = [], skyC = [];
+  for (let i = 0; i < 4200; i++) { const a = R() * TAU, band = i % 5 > 1, y = band ? (R() + R() + R() - 1.5) * 0.22 : R() * 2 - 1, s = Math.sqrt(1 - y * y), lum = (band ? 0.2 : 0.3) + Math.pow(R(), 7) * 1.3, c = mixed([1, 0.8, 0.62], [0.68, 0.8, 1], R()); V.set(Math.cos(a) * s, y, Math.sin(a) * s).applyEuler(E.set(1.05, 0, 0.4)); sky.push(V.x * 3000, V.y * 3000, V.z * 3000); skyC.push(...c.map(v => v * lum)); }
+  const points = (at, tint, n, mat) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(at, 3)); g.setAttribute('tint', new T.BufferAttribute(tint, n)); const p = new T.Points(g, mat); p.frustumCulled = false; scene.add(p); return p; };
+  const far = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(sky, 3)).setAttribute('color', new T.Float32BufferAttribute(skyC, 3)), new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, depthWrite: false })); far.frustumCulled = false; far.renderOrder = -5; scene.add(far);
+  const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(new Float32Array(DUST * 3), new Float32Array(DUST * 4), 4, dustM);
+  const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(new Float32Array(MAX * 3), new Float32Array(MAX * 4), 4, dotM);
+
+  // ---- One look for each body ----
+  const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BLACK = new T.MeshBasicMaterial({ color: 0 });
+  const glowPic = document.createElement('canvas'); glowPic.width = glowPic.height = 128; { const x = glowPic.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [0.16, 0.62], [0.3, 0.25], [0.55, 0.07], [1, 0]].forEach(([o, a]) => g.addColorStop(o, 'rgba(255,255,255,' + a + ')')); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  const glowTex = new T.CanvasTexture(glowPic), uLp = { value: [0, 1, 2].map(() => new T.Vector3()) }, uLc = { value: [0, 1, 2].map(() => new T.Vector3()) }, uN = { value: cube.texture }, uDark = { value: 0 };
+  const vec = c => new T.Vector3(...c), TRAIL = 110, looks = new Map();
+  const shader = (fragmentShader, uniforms, more = {}, vertexShader = BALL_V) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...more });
+  const sprite = () => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, ...add2 })); scene.add(s); return s; };
+  function dress(b) {
+    const root = new T.Group(), L = { kind: b.kind, ring: b.ring, root, mats: [], tick() {} }, keep = m => (L.mats.push(m), m), part = (geo, mat, scale) => { const m = new T.Mesh(geo, mat); if (scale) m.scale.setScalar(scale); root.add(m); return m; };
+    const uM = { value: new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromEuler(E.set(b.seed * 40, b.seed * 97, b.seed * 61))) };
+    if (b.kind === 'star') {
+      const u = { uN, uM, uColor: { value: vec([1, 1, 1]) }, uTime: { value: 0 } }; L.ball = part(BALL, keep(shader(STAR_F, u))); L.glow = sprite();
+      L.tick = (b, t) => { const c = starColour(b.m); u.uColor.value.set(...c); u.uTime.value = t * 0.05; L.glow.position.copy(root.position); L.glow.scale.setScalar(b.r * 7.5); L.glow.material.color.setRGB(c[0], c[1] * c[1], c[2] * c[2]).multiplyScalar(clamp(cam.position.distanceTo(root.position) / b.r / 30, 0.25, 0.8)); };
+    } else if (b.kind === 'hole') {
+      part(BALL, BLACK); const u = { uN, uTime: { value: 0 } }, disk = part(DISK, keep(shader(DISK_F, u, { ...add2, side: T.DoubleSide }, FLAT_V))), halo = part(PLANE, keep(shader(HALO_F, {}, add2, FLAT_V)));
+      disk.rotation.set(-Math.PI / 2 + 0.22, 0, 0); L.tick = (b, t) => { u.uTime.value = t; halo.quaternion.copy(cam.quaternion); };
+    } else {
+      const [a, c] = shades(b), pits = [0, 1, 2, 3, 4, 5].map(() => new T.Vector4()), heat = [0, 0, 0, 0, 0, 0], sun = new T.Vector3(), gas = b.kind === 'gas';
+      const u = { uN, uM, uLp, uLc, uDark, uA: { value: vec(a) }, uB: { value: vec(c) }, uSun: { value: sun }, uPit: { value: pits }, uHeat: { value: heat }, uGas: { value: +gas }, uIce: { value: b.kind === 'comet' ? 0.8 : 0 }, uWater: { value: 0 }, uT: { value: 0 }, uAir: { value: b.air || 0 }, uTime: { value: 0 }, uGlow: { value: 0 } };
+      L.ball = part(BALL, keep(shader(PLANET_F, u)));
+      const uColor = { value: vec([0, 0, 0]) }, air = part(BALL, keep(shader(AIR_F, { uLp, uLc, uColor }, { ...add2, side: T.BackSide })), 1.09);
+      if (b.ring) { const ru = { uN, uLp, uLc, uDark, uColor: { value: vec(c) }, uAt: { value: root.position }, uR: { value: b.r } }, r = part(RING, keep(shader(RING_F, ru, { transparent: true, side: T.DoubleSide, depthWrite: false }, FLAT_V))); r.rotation.set(-Math.PI / 2, 0, 0); L.ringTick = b => { r.rotation.set(-Math.PI / 2, -b.tilt, 0, 'YXZ'); r.quaternion.setFromEuler(E.set(0, 0, b.tilt)).multiply(FLAT); ru.uR.value = b.r; }; }
+      L.tick = (b, t) => {
+        u.uWater.value = b.kind === 'comet' ? 0 : b.water; u.uT.value = b.T; u.uTime.value = t * 0.12; u.uGlow.value = gas ? clamp((b.m - 30) / 120, 0, 1) : 0;
+        const s = toLocal(b, uLp.value[0].x - b.x, uLp.value[0].y - b.y, uLp.value[0].z - b.z); sun.set(s.x, s.y, s.z).normalize();
+        for (let i = 0; i < 6; i++) { const p = b.pits[i]; if (p) { pits[i].set(p.x, p.y, p.z, p.s); heat[i] = p.h; } else pits[i].w = 0; }
+        const k = gas ? 0.35 : b.air || clamp(b.water * 3, 0, 1) * clamp((b.T + 90) / 60, 0.25, 1) * (b.kind === 'comet' ? 0 : 1); air.visible = k > 0.02; uColor.value.set(...(gas ? c : b.air ? [1, 0.75, 0.4] : [0.3, 0.6, 1])).multiplyScalar(k);
+        L.ringTick?.(b);
+      };
+    }
+    // The path behind, kept as seen from the ruler, so that a moon's path is a ring round its planet.
+    const n = TRAIL + 1, g = new T.BufferGeometry(), shade = new Float32Array(n * 3); L.path = new Float32Array(n * 3); L.n = 0; L.home = -1;
+    g.setAttribute('position', new T.BufferAttribute(L.path, 3)); g.setAttribute('color', new T.BufferAttribute(shade, 3));
+    for (let i = 0; i < n; i++) shade.fill((i / n) ** 1.6, i * 3, i * 3 + 3);
+    L.line = new T.Line(g, new T.LineBasicMaterial({ vertexColors: true, ...add2 })); L.line.frustumCulled = false; scene.add(root, L.line); return L;
+  }
+  const FLAT = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
+  function undress(L) { scene.remove(L.root, L.line); L.mats.forEach(m => m.dispose()); L.line.geometry.dispose(); L.line.material.dispose(); if (L.glow) { scene.remove(L.glow); L.glow.material.dispose(); } }
+  function trail(w, b, L) {
+    const p = b.parent && byId(w, b.parent); L.line.visible = !!p; if (!p) { L.home = -1; return; }
+    const c = centre(w, b, p), x = b.x - c.x, y = b.y - c.y, z = b.z - c.z, P = L.path, e = TRAIL * 3;
+    if (L.home !== p.id) { L.home = p.id; L.n = 0; for (let i = 0; i <= TRAIL; i++) P.set([x, y, z], i * 3); }
+    if (Math.hypot(x - P[e - 3], y - P[e - 2], z - P[e - 1]) > Math.hypot(x, y, z) * 0.05) P.copyWithin(0, 3);
+    P.set([x, y, z], e); L.line.position.set(c.x, c.y, c.z); L.line.geometry.attributes.position.needsUpdate = true;
+    L.line.material.color.setRGB(...colour(b)).multiplyScalar(0.8);
+  }
+
+  // ---- Flashes of crashes and new stars ----
+  const flashes = [];
+  G3D.flash = (x, y, z, size, c, long = 0.9) => { const s = sprite(); s.position.set(x, y, z); flashes.push({ s, size, c, long, t: 0 }); };
+  function flare(dt) { for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / f.long; if (k >= 1) { scene.remove(f.s); f.s.material.dispose(); flashes.splice(i, 1); continue; } f.s.scale.setScalar(f.size * (1 + 5 * Math.sqrt(k))); f.s.material.color.setRGB(...f.c).multiplyScalar(2.6 * (1 - k) ** 2); } }
+
+  // ---- The path ahead, while the player aims ----
+  const ahead = new T.Line(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(150 * 3), 3)), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })); ahead.frustumCulled = false; ahead.visible = false; scene.add(ahead);
+  G3D.ahead = (w, f) => { if (!(ahead.visible = !!f && f.at.length > 3)) return; const p = byId(w, f.home) || { x: 0, y: 0, z: 0 }; ahead.position.set(p.x, p.y, p.z); ahead.geometry.attributes.position.array.set(f.at); ahead.geometry.setDrawRange(0, f.at.length / 3); ahead.geometry.attributes.position.needsUpdate = true; ahead.material.color.set(f.hit ? 0xff7a5a : 0xbfe8ff); };
+
+  // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
+  function place(look) {
+    const c = Math.cos(look.pitch); cam.position.set(look.x + Math.sin(look.yaw) * c * look.dist, look.y + Math.sin(look.pitch) * look.dist, look.z + Math.cos(look.yaw) * c * look.dist);
+    cam.near = clamp(look.dist * 0.08, 0.15, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;   // 0.15: a moon is looked at from under half a unit
+    cam.up.set(0, 1, 0); cam.lookAt(look.x, look.y, look.z); cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
+  G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 0.05) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
+  // Where a finger meets the level y.
+  G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < 3000 ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
+  G3D.resize = (w, h) => { W = w; H = h; rd.setPixelRatio(pr); rd.setSize(w, h, false); dustM.uniforms.uS.value = h * pr; dotM.uniforms.uP.value = pr; };
+  G3D.lost = () => rd.getContext().isContextLost();
+  G3D.looks = looks; G3D.gfx = gfx; G3D.place = place; G3D.camera = cam; G3D.info = () => rd.info.render;
+
+  // A slow phone is short of pixels: fewer of them, step by step.
+  const STEPS = [2, 1.5, 1.15, 0.85]; let times = [], slow = 0;
+  function tune(dt) {
+    if (dt > 0) times.push(dt); if (times.length < 90 && times.reduce((a, b) => a + b, 0) < 2) return;
+    const mid = times.sort((a, b) => a - b)[times.length >> 1]; times = []; if (mid < 1 / 42 || slow >= STEPS.length - 1) return;
+    slow = mid > 1 / 27 ? Math.min(3, slow + 2) : slow + 1; pr = Math.min(devicePixelRatio || 1, STEPS[slow]); G3D.resize(W, H);
+  }
+
+  G3D.draw = (w, look, dt, clock) => {
+    place(look); far.position.copy(cam.position);
+    const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
+    for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(s.m), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
+    uDark.value = suns.length ? 0 : 0.35;
+    for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
+    const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
+    for (const b of w.bodies) {
+      let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); L.seed = b.seed; }
+      L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b, w.t), b.tilt, 'ZYX'); L.tick(b, clock); trail(w, b, L);
+      const p = G3D.project(b.x, b.y, b.z), k = p ? clamp(2.4 - p[2] * b.r, 0, 1) : 0;   // too small to see: a dot instead
+      if (k > 0 && n < MAX) { at.set([b.x, b.y, b.z], n * 3); const c = colour(b), m = k * (b.m < PLANET ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, b.m < PLANET ? 4 : 8], n * 4); n++; }
+    }
+    dots.geometry.setDrawRange(0, n); dots.geometry.attributes.position.needsUpdate = dots.geometry.attributes.tint.needsUpdate = true;
+    const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));
+    for (let i = 0; i < d.n; i++) { const k = d.life[i] === Infinity ? 1 : 1 - d.age[i] / d.life[i], h = d.heat[i], o = i * 4; if (h > 0) { dt4[o] = 1.6 * k; dt4[o + 1] = 0.95 * k * k; dt4[o + 2] = 0.5 * k * k * k; dt4[o + 3] = 0.16; } else if (h < 0) { dt4[o] = 0.16 * k; dt4[o + 1] = 0.3 * k; dt4[o + 2] = 0.42 * k; dt4[o + 3] = 0.35; } else { const b = i % 7 / 7; dt4[o] = 0.6 - b * 0.28; dt4[o + 1] = 0.5; dt4[o + 2] = 0.48 + b * 0.5; dt4[o + 3] = 1.15; } }
+    dust.geometry.setDrawRange(0, d.n); dust.geometry.attributes.position.needsUpdate = dust.geometry.attributes.tint.needsUpdate = true;
+    flare(dt); rd.render(scene, cam); tune(dt);
+  };
+  G3D.ready = true;
+});
