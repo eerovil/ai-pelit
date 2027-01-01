@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Meikkaus</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f4cfd3; color: #4a1f33; font: 600 16px system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; touch-action: manipulation; }
+  .screen { position: fixed; inset: 0; display: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  body[data-screen=menu] #menu, body[data-screen=gallery] #gallery { display: flex; flex-direction: column; align-items: center; }
+  body[data-screen=paint] #game, body[data-screen=mirror] #game { display: flex; flex-direction: column; }
+
+  h1 { margin: 10px 0 2px; font-size: 27px; }
+  p { margin: 0 0 8px; font-weight: 500; }
+  .grid { flex: 1; min-height: 0; width: 100%; max-width: 430px; display: grid; gap: 10px; padding: 0 14px; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  .card { position: relative; min-height: 0; border-radius: 18px; overflow: hidden; background: #fff3ee; box-shadow: 0 3px 0 #d79aa6; display: flex; flex-direction: column; align-items: center; }
+  .card:active, .pill:active, .tool:active { transform: translateY(2px); }
+  .card canvas { flex: 1; min-height: 0; width: 100%; object-fit: cover; object-position: 50% 30%; }
+  .card span { width: 100%; padding: 4px 0 6px; background: #fff3ee; text-align: center; }
+  .card b { position: absolute; top: 6px; right: 6px; padding: 3px 9px; border-radius: 12px; background: #b02d5b; color: #fff; font-size: 13px; }
+  .pill { min-height: 46px; padding: 0 20px; border-radius: 23px; background: #fff3ee; box-shadow: 0 3px 0 #d79aa6; white-space: nowrap; }
+  .pill.main { background: #b02d5b; color: #fff; box-shadow: 0 3px 0 #751b3b; }
+  .row { display: flex; gap: 10px; justify-content: center; padding: 12px; flex-wrap: wrap; }
+
+  #stage { background: linear-gradient(#fbe4dd, #eeb3c0); position: relative; flex: 1; min-width: 0; min-height: 0; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #stage .pill { position: absolute; }
+  #done { top: 10px; right: 10px; }
+  #sides, #whole { min-height: 40px; bottom: 8px; padding: 0 13px; font-size: 14px; background: #fff3eee6; }
+  #sides { left: 8px; } #whole { right: 8px; }
+  #sides::before { content: '○ '; } #sides.on::before { content: '● '; color: #b02d5b; }
+  #panel { background: #fff3ee; box-shadow: 0 -3px 12px #7a2a4a33; padding: 7px 6px 8px; }
+  #colors { display: flex; justify-content: space-around; align-items: center; height: 46px; }
+  #colors button { width: 40px; height: 44px; display: grid; place-items: center; }
+  #colors .pill { width: auto; height: 42px; min-height: 0; display: block; background: #f9dcdc; } #colors .pill:disabled { opacity: .4; }
+  #colors i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #4a1f3333; }
+  #colors .on i { border: 3px solid #fff; box-shadow: 0 0 0 3px #b02d5b; }
+  #tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 5px; }
+  .tool { height: 58px; border-radius: 13px; background: #f9dcdc; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .tool svg { width: 32px; height: 32px; }
+  .tool.on { background: #b02d5b; color: #fff; }
+  .tool:disabled { opacity: .4; }
+
+  body[data-screen=mirror] :is(#panel, #done, #sides, #whole) { display: none; }
+  #after { display: none; }
+  body[data-screen=mirror] #after { display: flex; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash .5s ease-out; }
+  @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+  #fly { position: fixed; display: none; border: 5px solid #fff; border-radius: 6px; box-shadow: 0 4px 14px #0005; pointer-events: none; }
+
+  #photos { flex: 1; min-height: 0; width: 100%; max-width: 760px; overflow-y: auto; touch-action: pan-y; display: grid; gap: 10px; padding: 4px 14px; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); align-content: start; }
+  #photos img, #big img { display: block; width: 100%; border: 5px solid #fff; border-radius: 6px; box-shadow: 0 3px 8px #7a2a4a44; }
+  .over { position: fixed; inset: 0; z-index: 5; display: none; flex-direction: column; align-items: center; justify-content: center; background: #4a1f33cc; }
+  .over.on { display: flex; }
+  #big img { width: auto; max-width: 88%; max-height: calc(100% - 90px); min-height: 50%; }
+  #ask > div { width: min(320px, 88%); padding: 20px 16px 8px; border-radius: 20px; background: #fff3ee; text-align: center; }
+
+  @media (orientation: landscape) {
+    .grid { max-width: 720px; grid-template-columns: repeat(6, 1fr); grid-template-rows: minmax(0, 1fr); }
+    h1 { margin-top: 6px; font-size: 23px; }
+    body[data-screen=paint] #game, body[data-screen=mirror] #game { flex-direction: row; }
+    #panel { width: 300px; display: flex; flex-direction: column; justify-content: center; }
+    #tools { grid-template-columns: repeat(4, 1fr); }
+    #after { flex-direction: column; justify-content: center; width: 220px; }
+  }
+</style>
+</head>
+<body data-screen="menu">
+<div id="menu" class="screen">
+  <h1>Meikkaus</h1>
+  <p>Kenet meikataan?</p>
+  <div id="faces" class="grid"></div>
+  <div class="row"><button id="openGallery" class="pill main">Galleria</button></div>
+</div>
+
+<div id="game" class="screen">
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <button id="done" class="pill main">Valmis</button>
+    <button id="sides" class="pill on">Molemmat puolet</button>
+    <button id="whole" class="pill">Koko kasvot</button>
+  </div>
+  <div id="panel"><div id="colors"></div><div id="tools"></div></div>
+  <div id="after" class="row">
+    <button id="photo" class="pill main">Ota kuva</button>
+    <button id="more" class="pill">Jatka meikkausta</button>
+    <button id="other" class="pill">Uudet kasvot</button>
+  </div>
+</div>
+
+<div id="gallery" class="screen">
+  <h1>Galleria</h1>
+  <p id="count"></p>
+  <div id="photos"></div>
+  <div class="row"><button id="closeGallery" class="pill main">Takaisin</button></div>
+</div>
+
+<div id="big" class="over"><img alt="Kuva valmiista meikistä"><div class="row"><button id="drop" class="pill">Poista</button><button id="closeBig" class="pill main">Sulje</button></div></div>
+<div id="ask" class="over"><div><p></p><div class="row"><button id="no" class="pill">Peruuta</button><button id="yes" class="pill main"></button></div></div></div>
+<img id="fly" alt=""><div id="flash"></div>
+
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="faces.js"></script>
+<script src="paint.js"></script>
+<script src="game.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>
