@@ -157,7 +157,7 @@ c.addEventListener('pointerdown', e => {
   if (!G3D.ready || !W) return; const [x, y] = spot(e); fingers.set(e.pointerId, { x, y }); awake = 2; try { c.setPointerCapture(e.pointerId); } catch (_) { /* a made-up finger of a test */ }
   gesture = { x0: x, y0: y, far: 0, t: e.timeStamp, pinch: fingers.size > 1 };
   if (gesture.pinch) { if (aim) { aim = null; G3D.ahead(world, null); } if (held) endMove(true); return; }
-  if (map || land) return; if (tool || pushing) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); gesture.grab = !!p && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, p[2] * b.r); }
+  if (map || land) return; if (tool || pushing) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); const big = p ? p[2] * b.r : 0; gesture.grab = !!p && big < 60 && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, big); }   // a globe that fills the view is turned, not moved: the view follows it, so one would not see it leave
 });
 c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;

@@ -887,6 +887,17 @@ def test_c4_a_push_with_the_finger(page):
     assert page.evaluate(speed_of) == was
 
 
+def test_close_up_a_drag_on_the_globe_turns_the_view(page):
+    """It used to fling the planet out of its orbit, unseen: the view follows it."""
+    hold(page)
+    page.evaluate("setSpeed(0); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    was = page.evaluate("[byId(world, 4).x, byId(world, 4).z]")
+    yaw = page.evaluate("look.yaw")
+    touch(page, ("pointerdown", 1, 150, 260), ("pointermove", 1, 190, 260), ("pointermove", 1, 250, 260), ("pointerup", 1, 250, 260))
+    assert page.evaluate("[byId(world, 4).x, byId(world, 4).z]") == was
+    assert page.evaluate("[undo.length, held]") == [0, None] and page.evaluate("look.yaw") < yaw - 0.3
+
+
 # ---- C5: on the ground ----
 def test_c5_down_look_around_and_back(page):
     hold(page)
