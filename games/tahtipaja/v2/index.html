@@ -12,6 +12,7 @@
 <canvas id="c"></canvas>
 <div id="yla">
   <button id="tehtavat" aria-label="Tehtävät"></button>
+  <button id="kartta" aria-label="Tähtikartta">🔭</button>
   <button id="maailmat" aria-label="Maailmat">🌌</button>
 </div>
 <p id="vuosi"></p>
@@ -28,10 +29,15 @@
     <label class="rivi">Koko<input id="kokoa" type="range" min="0" max="1000" aria-label="Koko"></label>
   </div>
   <div id="palkki" class="rivi">
-    <div id="aika" role="group" aria-label="Ajan nopeus"><button data-nopeus="0" aria-label="Pysäytä aika">⏸</button><button data-nopeus="0.25">¼×</button><button data-nopeus="1">1×</button><button data-nopeus="4">4×</button></div>
+    <div id="aika" role="group" aria-label="Ajan nopeus"><button id="seis" aria-label="Pysäytä aika">⏸</button><button id="hitaammin" aria-label="Hitaammin">−</button><output id="nopeus"></output><button id="nopeammin" aria-label="Nopeammin">+</button></div>
     <button id="kumoa" aria-label="Kumoa">↶</button>
     <button id="lisaa">＋ Lisää</button>
   </div>
+</div>
+<div id="kuviot" hidden><button id="edellinen" aria-label="Edellinen tähtikuvio">‹</button><b id="kuvio"></b><button id="seuraava" aria-label="Seuraava tähtikuvio">›</button></div>
+<div id="tahtikortti" class="paneeli" hidden>
+  <b id="tahti"></b><p id="tahdesta"></p>
+  <div class="rivi"><button id="takaisin">Takaisin</button><button id="kotiin">🏠 Kotiin</button><button id="lenna">🚀 Lennä</button></div>
 </div>
 <div id="lehti" hidden><div><h2 id="otsikko"></h2><div id="lista"></div><button id="lehtikiinni">Takaisin</button></div></div>
 <p id="vika" hidden>Tämä puhelin ei pysty piirtämään 3D-kuvaa, joten peli ei toimi täällä.</p>
@@ -44,8 +50,11 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 </script>
 <script src="world.js"></script>
 <script src="tasks.js"></script>
+<script src="sky.js"></script>
+<script src="stars.js"></script>
 <script src="draw3d.js"></script>
 <script src="ui.js"></script>
+<script src="map.js"></script>
 <script src="../../../back.js"></script>
 </body>
 </html>

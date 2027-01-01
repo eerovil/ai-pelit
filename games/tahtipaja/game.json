@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: elävä aurinkokunta kolmessa ulottuvuudessa, seitsemän lisättävää kappaletta, viisi aloitusmaailmaa ja kymmenen tehtävää.",
       "request": "3d avaruus simulaattori, samaan tyyliin kuin universe simulator",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 2,
+      "date": "2027-01-01",
+      "note": "Oikea tähtitaivas tähtikuvioineen: lennä tähden luo katsomaan sen planeettoja. Lisäksi aika jopa 64-kertaisena ja kuun lisääminen läheltä planeettaa.",
+      "request": "Versio 2: enemmän nopeutusta että esim planeettojen synty voisi edetä. Ja haluaisin päästä katsomaan muita aurinkokuntia. Ja olis hyvä että esim \"lähellä maata\" näkymässä voisi lisätä kuun. Voisko olla aitoja tähtiä. Eli tähtikuvioiden kautta jotenkin vaikka",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }
