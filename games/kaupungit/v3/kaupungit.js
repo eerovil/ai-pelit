@@ -18,6 +18,16 @@ const KAUPUNGIT = {
   Maarianhamina: { x: 24, y: 1108, puoli: 'alla', vihje: 'Ahvenanmaalla, saarella lounaassa.' },
 };
 const KAIKKI = Object.keys(KAUPUNGIT);
-const TASOT = [KAIKKI.slice(0, 5), KAIKKI.slice(5, 10), KAIKKI.slice(10)];   // one practice each, then all
 // Names of the surroundings, each ending at its point.
 const YMPARISTO = [['Perämeri', 260, 600], ['Pohjanlahti', 112, 930], ['Suomenlahti', 530, 1166], ['Ruotsi', 110, 480], ['Venäjä', 650, 1040]];
+
+// Every map: tasot are its practices, alueet the views it is shown in, each with the places in it.
+const KARTAT = {
+  suomi: {
+    nimi: 'Suomen kaupungit',
+    tasot: [0, 5, 10].map((alku, i) => ({ nimi: `Harjoitus ${i + 1}`, kohteet: KAIKKI.slice(alku, alku + 5) })),
+    alueet: [{ kohteet: KAIKKI }],
+  },
+};
+for (const avain in MAANOSAT) KARTAT[avain] = { ...MAANOSAT[avain], alueet: MAANOSAT[avain].tasot };
+const MONIKOT = ['NL', 'AE', 'PH', 'MV', 'SC', 'KM', 'SB', 'MH', 'US'];   // "Missä ovat Filippiinit?"
