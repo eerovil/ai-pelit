@@ -48,7 +48,7 @@ const look = { x: 0, y: 0, z: 0, yaw: 0.5, pitch: 0.62, dist: 190, to: 190, up: 
 // anchor: the body the add panel was opened beside; the eye stays with it, so that it can be given a moon.
 let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(world, anchor) || heaviest(world);
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
-// The outermost planet fits in; past that the star map opens.
+// The outermost planet fits in, and there the pinch stops: the star map opens from its button only (the owner's wish).
 const farthest = () => { const top = heaviest(world); return clamp(3.5 * world.bodies.reduce((d, b) => b.m < PLANET && b.kind !== 'gas' ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
@@ -65,7 +65,7 @@ function closeUp(b) {
   look.to = b.r * (b.kind === 'hole' ? 11 : b.kind === 'neutron' ? 16 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
-function zoom(f) { if (look.to * f > farthest() && !tool) { openMap(); return; } look.to = clamp(look.to * f, nearest(), farthest()); }
+function zoom(f) { look.to = clamp(look.to * f, nearest(), farthest()); }
 
 // ---- Words about a body ----
 const ICE = -18, BOIL = 100;

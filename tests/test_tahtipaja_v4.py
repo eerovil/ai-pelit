@@ -750,14 +750,15 @@ def test_b3_fly_away_change_something_come_back_and_reload(page):
     assert page.evaluate("world.bodies.length") == 7
 
 
-def test_b3_pinching_out_opens_the_map_and_pinching_in_looks_closer(page):
+def test_b3_pinching_out_never_opens_the_map_and_pinching_in_on_it_looks_closer(page):
     hold(page)
     pinch = lambda a, b: touch(page, ("pointerdown", 1, 180 - a, 300), ("pointerdown", 2, 180 + a, 300), *[(k, f, 180 + d * (a + (b - a) * i / 8), 300) for i in range(1, 9) for k, f, d in [("pointermove", 1, -1), ("pointermove", 2, 1)]], ("pointerup", 1, 180 - b, 300), ("pointerup", 2, 180 + b, 300))
-    for _ in range(4):
-        if not page.evaluate("!!map"):
-            pinch(150, 30)
-            page.evaluate("frames72(.5)")
-    assert page.evaluate("!!map")
+    for _ in range(6):   # the view stops at the edge: the map would come by mistake (the owner's words)
+        pinch(150, 20)
+        page.evaluate("frames72(.5)")
+    assert page.evaluate("[map, look.to > farthest() * 0.99]") == [None, True]
+    page.click("#kartta")
+    page.evaluate("frames72(.5)")
     for _ in range(5):
         pinch(20, 150)
         page.evaluate("frames72(.5)")
