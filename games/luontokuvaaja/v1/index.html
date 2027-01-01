@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Luontokuvaaja</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="g"></canvas>
+<canvas id="c"></canvas>
+<div id="safe"></div>
+<button id="tauko" aria-label="Valikko" hidden>☰</button>
+<div id="ohjaimet" hidden>
+  <button id="kamera" aria-label="Nosta kamera"></button>
+  <input id="zoomi" type="range" min="0" max="100" value="0" aria-label="Zoomi">
+  <button id="laukaisin" aria-label="Ota kuva"></button>
+</div>
+<div id="vedos" hidden><img alt=""><b></b><span></span></div>
+<div id="menu" class="screen" hidden>
+  <div class="head"><h1>Luontokuvaaja</h1><p id="saldo"></p></div>
+  <div class="col">
+    <button id="jatka" class="big" hidden>Jatka retkeä</button>
+    <div id="paikat"></div>
+    <div class="row"><button id="albumiin">📖 Albumi</button><button id="lopeta" hidden>Päätä retki</button></div>
+  </div>
+</div>
+<div id="albumi" class="screen" hidden>
+  <div class="row top"><button id="edellinen" aria-label="Edellinen paikka">‹</button><b id="sivu"></b><button id="seuraava" aria-label="Seuraava paikka">›</button></div>
+  <div id="kuvat"></div>
+  <p id="tieto"></p>
+  <button id="albumista" class="big">Takaisin</button>
+</div>
+<div id="loppu" class="screen" hidden>
+  <div class="head"><h1>Retken kuvat</h1><p id="tulos"></p></div>
+  <div id="saalis"></div>
+  <div class="col"><button id="eteenpain" class="big"></button><div class="row"><button id="uudestaan">Uusi retki tänne</button><button id="valikkoon">Valikko</button></div></div>
+</div>
+<p id="vika" hidden>Tämä puhelin ei pysty piirtämään 3D-kuvaa, joten peli ei toimi täällä.</p>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], { forest: [['../tehosteet-10/forest', 0.2]] });
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="places.js"></script>
+<script src="world.js"></script>
+<script src="animals.js"></script>
+<script src="draw3d.js"></script>
+<script src="ui.js"></script>
+<script src="../../../back.js"></script>
+</body>
+</html>

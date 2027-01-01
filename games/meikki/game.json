@@ -1,0 +1,14 @@
+{
+  "title": "Meikkaus",
+  "description": "Meikkaa kuudet erilaiset kasvot juuri niin kuin haluat: luomiväriä, huulipunaa, kimalletta ja kasvomaalia. Ota valmiista kuva galleriaan.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-01",
+      "note": "Ensimmäinen versio: valitse kasvot, meikkaa ne sormella vapaasti ja tallenna kuva galleriaan.",
+      "request": "Meikauspeli. Make up.",
+      "issue": "eerovil/ai-pelit#1139"
+    }
+  ]
+}

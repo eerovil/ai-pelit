@@ -60,11 +60,16 @@ first place is in [game-design.md](game-design.md); read that before you choose 
   anything else looked up under the finger, such as what a drawn line crosses (Yhteinen paperi v1).
 - **A drawn line comes under the finger.** Yhteinen paperi v3 offered a brush that drew at its tip, 64 px
   above the finger; Eero had it removed the same day ("Ei ole hyvä", v4). Do not offer it again unasked.
+- **What is painted on a part that moves must move with it.** In Meikkaus v1 eye shadow goes on a closed lid, and would have vanished
+  behind the open eye: the lid folds up and takes its paint along (`fold()` in `faces.js`).
 - **A pull-back fits on the screen.** A control the finger drags away from (a sling, a throw
   pulled back) needs its whole range between the start point and the screen's edge, plus the
   finger. Curling v1 put the stone 74 px above the bottom for a 190 px pull, so upright only the
   weakest throws were possible; v2 places it `pull + 30` px above the edge (#293). Test it with a
   drag that stays on the screen, as a finger must: a mouse can run past the edge and hide the fault.
+- **A second finger sends no click.** In Luontokuvaaja v1 (#1138) the camera button did nothing while the other thumb
+  walked: a button used mid-play listens to `pointerdown`. `page.tap` is one finger and cannot see it; test with CDP
+  `Input.dispatchTouchEvent`, where `touchEnd` names the finger that lifts.
 - **Two thumbs, two corners.** Put the buttons a round uses most where thumbs rest: the lower
   corners in landscape, the lower edge in portrait. Leave the top-left for the "‹ Pelit" chip.
 - **Sound follows the game, not the finger.** Piano v5 plays each note when the song reaches it;
@@ -122,6 +127,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   A computer player gets a small, random error and a reaction time, not perfect play.
 - **The field stays playable for a whole game.** Mölkky v1: pins knocked over slid and rolled so far that late in a game every one stood past the longest throw, or off the screen to the sides. Play a whole game of computer throws in a test and check the targets stay within reach and in view (Mölkky v2).
 - **Doing nothing must not score.** Tikanheitto v1–v6: the sight stayed on the 10 and the hand hardly swayed, so tapping alone gave a perfect 300, and the top of the list was full of them. v7's hand shakes, settles and tires, and the sight leaves the target after each dart. Measure a whole game played the laziest way, and read the live high-score list: a list topped by the highest possible score says the game is too easy.
+  Luontokuvaaja v1 (#1138): standing still and photographing whatever came by earned nearly as much as
+  sneaking. Three scripted players over eight rounds each (careful, hurried, standing still) showed it in
+  seconds, because the rules are plain functions without the drawing.
 - **Harder rules start a new list.** When points no longer compare with the old ones (Mäkihyppy v9, Tikanheitto v7), give the new game its own list and its own saved best and keep the old list beside it: a phone that holds a best it can no longer beat would never send a score again.
 - **A script's hit is not a person's.** Kiekkoammunta v1: a scripted drag hit skeet's crossing discs, but only inside about 0.02 s, and Eero found it too hard. For a moving target, work out how much timing a hit forgives and test that a person's 60 ms still hits (v2).
 - **A thing with weight falls as its weight says.** Huojuva torni's first draft added sway points for a crooked floor, and
@@ -208,6 +216,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **A reload is not a lost round.** If the page reloads or the phone turns mid-round, the round
   goes on or comes back (Jään alla saves the submarine's place on each dive; rule 4 in AGENTS.md
   for turning).
+- **Pictures in a save stay tiny.** A joined phone gets the whole save in one piece of at most 200 KB (`siirto.js`), so
+  Luontokuvaaja v1 (#1138) lowers each photo's JPEG quality until it fits 7000 characters, and keeps one photo per animal.
 
 ## Screens and layout
 
@@ -367,6 +377,15 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
 - **Something that moves forever keeps a still game awake.** Marjakori's idle hint wobbles for as long as nobody plays, so drawing only on a change would still have drawn 60 times a second. As a page element with a CSS animation (`#hint` in Marjakori v2) it needs no canvas redraw, but the phone still shows a new frame each time: an untouched level took 25 % of the test phone's processor with the hint, 16 % without it (home screen 17 %, canvas hint 41 %).
 - **A full-screen gradient is the dearest thing to fill every frame.** Skuutti v4 (#414) stayed at 30 frames a second on the test phone, its graphics process busy, until the sky stopped being filled each frame. Turning parts off, one at a time, on the phone found it (the fence, ramp and rider made no difference). Put what never moves on a canvas of its own under the game's and clear the top one each frame (60 frames a second): copying a finished picture over the whole screen each frame reached only 42. Text is the dearest thing for the processor: write a score strip only when it changes.
 - **In three.js every light costs every pixel, however far away it is, and the standard material costs most.** Jään alla v9 (#622) drew 11 frames a second in the sea on the Redmi Note 5 with five far-off lamps (point lights): hiding them gave 27. Keep the lamps on a layer the camera does not see (`layers.set(1)`) and let a fixed number of slot lights copy the nearest lamps in view each frame (a fixed number, so no shader is built again; `lightSlots()` in that version), and draw matte surfaces (rough, not metal) with `MeshLambertMaterial`, which looks the same there: the sea went to 38, the ruins from 15 to 25. Turn parts off one at a time with `scripts/phone_perf.py --after` to find the cost.
+- **The screen can change size under a finger.** Meikkaus v1 set its scale to 0 until the next frame, and a move that came first divided
+  by it and looped for ever. Ignore touches while there is no scale, and test a change of size in mid-stroke.
+- **Clip once per picture, not once per dab.** Meikkaus v1 (#1139) cut every dab of a brush to the face's outline and painted at 6
+  frames a second on the Huawei; painting freely on its own canvas and cutting that canvas once when it is drawn gave 24. For undo, keep a
+  finished copy up to the latest dozen strokes and paint only those again (`Paint.base`).
+- **A canvas on the graphics card can vanish while the game is open** (`contextlost`), and what the player drew with it. Meikkaus v1's
+  own test lost the make-up in 8 of 8 tries on this host. Keep a canvas that holds the player's work in plain memory
+  (`getContext('2d', { willReadFrequently: true })`, as fast on the Huawei) and redraw the visible one on `contextrestored`.
+- **An iPhone probably saves `toDataURL('image/webp')` as a PNG** ten times the size (not tried on one): save pictures as JPEG.
 - **Any picture moving 60 times a second costs a fixed price.** On the test phone Skuutti v5 (#414) cost 30–32 % of the processor at 60 frames a second even with one small canvas and a rectangle, and 19–20 % with nothing changing, whatever the size: drawing less stops helping there, and only fewer frames lower it. Steady 30 cost 28 %.
 - **Per-pixel effects at full sharpness sink a mid-range 3D phone.** `lib/grafiikka-1` (#583) took most 3D games on the Redmi Note 5 to 12–24 frames a second (Kaaosrata v12: 17, 60 without it), while this host's GPU and the headless tests kept 60 (#617). The glow cost most, then noise computed per pixel (sky, ground) and even the tone mapping. Measure a 3D change on the phone with `scripts/phone_perf.py` before calling it cheap; `lib/grafiikka-2` steps itself down.
 - **Far surfaces flicker through each other (z-fighting) on a phone's 24-bit depth.** Eero saw it in many 3D games (#655): roads and tracks a few centimetres above the ground, with the camera's near distance at 0.05–0.1 m. Use `lib/grafiikka-3`'s reversed depth, a near distance of at least 0.3 m where the camera allows, and `gfx.layer` for anything lying on a surface ([3d-games.md](agents/3d-games.md)).
