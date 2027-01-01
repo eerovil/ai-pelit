@@ -16,6 +16,13 @@
       "note": "Mukana nyt Euroopan ja muiden maanosien valtiot, nimen vieressä aina lippu.",
       "request": "Tehdään tähän lisää: euroopan maat. Ja muutkin maanosat. Valtion nimen kanssa aina lippu mukana",
       "issue": "eerovil/ai-pelit#1137"
+    },
+    {
+      "n": 3,
+      "date": "2027-01-01",
+      "note": "Koko kartta näkyy nyt iPhonella, ja nimet ovat ylempänä, kauempana ruudun alareunasta.",
+      "request": "Iphone bugi kartta pelissä. Lisäksi tuo voisi olla tuo muutenkin vähän ylempänä tuo kun tulee herkästi tehtyä swipe ylös alareunasta",
+      "issue": "eerovil/ai-pelit#1144"
     }
   ]
 }

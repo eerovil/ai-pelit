@@ -1,4 +1,4 @@
-"""Kartalle! v2 (#1137): practise placing the school sheet's 15 cities, and every country with its flag, on the map."""
+"""Kartalle! v3 (#1137, #1144): practise placing the school sheet's 15 cities, and every country with its flag, on the map."""
 import json
 import shutil
 
@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/kaupungit/v2/"
+URL = "games/kaupungit/v3/"
 KEY = "ai-pelit:kaupungit:"
 CITIES = {"Rovaniemi", "Kemijärvi", "Kemi", "Oulu", "Kajaani", "Kokkola", "Vaasa", "Lieksa", "Kuopio", "Jyväskylä",
           "Joensuu", "Tampere", "Turku", "Helsinki", "Maarianhamina"}   # the owner's sheet
@@ -336,3 +336,39 @@ def test_the_test_of_a_continent_goes_area_by_area(site, context):
     assert page.locator("h1").inner_text() == "Kartalle!"
     assert saved(page, "kesken") == {"koe": True, "paikat": {"Oulu": "Oulu"}}   # v1's own round is left alone
     assert not page.errors
+
+
+ROUNDS = ["harjoittele('suomi', 3)", "koe('suomi')", "harjoittele('eurooppa', 0)", "koe('eurooppa')"]
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s['width']}x{s['height']}")
+def test_map_ends_at_the_panel_and_names_stay_off_the_bottom_edge(site, context, size):
+    page = open_game(site, context)
+    page.set_viewport_size(size)
+    for start in ROUNDS:
+        page.evaluate(start)
+        kartta, alue = (page.locator(s).bounding_box() for s in ("#kartta", "#alue"))
+        if size["width"] < size["height"]:
+            assert kartta["y"] == 56 and abs(kartta["y"] + kartta["height"] - alue["y"]) < 1, start
+        else:
+            assert kartta["height"] == size["height"] and abs(kartta["width"] - alue["x"]) < 1, start
+        # A drag up from a name must not start the phone's own swipe from the bottom edge.
+        low = max(b["y"] + b["height"] for b in (n.bounding_box() for n in page.locator("#nimet .nimi").all()))
+        assert size["height"] - low >= (28 if start.startswith("koe") else 48), start
+    # Safari sizes an svg that is itself a grid item by the whole grid; Chromium does not, so the cure is pinned.
+    assert page.locator("#kartta").evaluate("e => getComputedStyle(e.parentElement).display") == "block"
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s['width']}x{s['height']}")
+def test_a_tap_on_a_name_never_places_it_on_a_dot_nearby(site, context, size):
+    page = open_game(site, context)
+    page.set_viewport_size(size)
+    page.evaluate("harjoittele('suomi', 3)")
+    for c in CITIES:
+        page.evaluate("c => { kierros.jono = [{ c }]; piirra(); }", c)
+        name(page, c).tap()
+        assert page.evaluate("[kierros.tehty, kierros.vaara]") == [0, None]
+    page.evaluate("koe('suomi')")
+    for c in CITIES:
+        name(page, c).tap()
+        assert page.evaluate("[valittu, kierros.paikat]") == [c, {}]
