@@ -1,0 +1,9 @@
+# Meta's AI crawlers open every game and were counted as players (#1163); server/api.js refuses them too.
+# facebookexternalhit is left alone: it makes the link previews in WhatsApp and Facebook.
+User-agent: meta-webindexer
+User-agent: meta-externalagent
+User-agent: meta-externalfetcher
+Disallow: /
+
+User-agent: *
+Allow: /

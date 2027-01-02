@@ -73,6 +73,8 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Always say where to go or what to do next.** Seittisankari v2 added an arrow to the goal.
   Guidance must also work after a mistake: Raketti v5 kept saying "odota" to a player flying the
   wrong way. "Run to the white circle" needs an arrow to it too (Myrskysaari v13).
+  An arrow needs one line saying what it points at: in Alkulima's preview a bare one stood for over a minute
+  before the thing was picked up.
   The place to work must show before the first move: Lumikola v1's path lay unseen under even snow until
   orange markers stood along its edges.
 

@@ -1710,7 +1710,11 @@ async function paper(request, env, admin) {
   return body ? sheet.fetch(new Request(url.origin + url.pathname, { method: 'POST', body: JSON.stringify(body) })) : fail(400, 'bad body');
 }
 
+// Meta's AI crawlers, refused in public/robots.txt too: they run the games and would count as players (#1163).
+const CRAWLER = /meta-(webindexer|externalagent|externalfetcher)/i;
+
 export async function handle(request, env, ctx) {
+  if (CRAWLER.test(request.headers.get('user-agent') || '')) return fail(403, 'no crawlers');
   const sheet = new URL(request.url).pathname.match(/^\/api\/(admin\/)?paperi$/);
   if (sheet) return paper(request, env, !!sheet[1]);
   if (['/api/taival/town','/api/unohdetut','/api/admin/world-usage','/api/admin/world-chapters'].includes(new URL(request.url).pathname)) return world(request,env,ctx);

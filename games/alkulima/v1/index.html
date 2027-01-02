@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Alkulima</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a3a48;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#fff}
+  #wrap{position:fixed;left:0;top:0;right:0;bottom:0}
+  canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+  #safe{position:fixed;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)}
+  #suihku{position:fixed;right:calc(env(safe-area-inset-right,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 96px);width:78px;height:78px;border-radius:50%;padding:0;font-size:15px;touch-action:none;background:#8fd6e8;color:#0a3040;box-shadow:0 4px 0 #3d8ca3}
+  #suihku.lepaa{opacity:.4}
+  .muokkaa #suihku{display:none}
+  #jatkot,#alut{display:flex;flex-direction:column;gap:12px}
+  .nappi.toinen{background:#2a6f7c;color:#fff;box-shadow:0 4px 0 #17464f}
+  .hidden{display:none !important}
+  #hud{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 76px);width:min(70vw,300px);pointer-events:none;font:700 11px/13px system-ui,sans-serif}
+  .mittari{height:10px;border-radius:5px;background:#0006;overflow:hidden;margin:2px 0 6px}
+  .mittari i{display:block;height:100%;width:0;border-radius:5px;background:#8be05a}
+  #elama{background:#ff7b6b}
+  .nappi{font:800 19px system-ui,sans-serif;padding:13px 22px;border:0;border-radius:16px;background:#ffd95e;color:#3a2a00;box-shadow:0 4px 0 #b08a1c;touch-action:manipulation}
+  #muokkaa{position:fixed;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px);font-size:15px;padding:9px 15px}
+  #muokkaa.uusi{animation:syke .7s infinite alternate}
+  @keyframes syke{to{transform:scale(1.14)}}
+  #valmis{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);min-width:190px}
+  .muokkaa #valmis{display:block}
+  .muokkaa #muokkaa,.muokkaa #hud{display:none}
+  #viesti{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);text-align:center;pointer-events:none}
+  #viesti span{display:inline-block;padding:9px 16px;border-radius:14px;background:#06222fe0;font:700 16px/21px system-ui,sans-serif;max-width:74%}
+  .panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+  .kortti{min-width:200px;max-width:330px;padding:20px;border-radius:22px;background:#06222fe8;text-align:center;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:32px;line-height:36px;color:#a8f07a}
+  p{margin:0;font-size:15px;line-height:21px;color:#d5f6f5}
+  #lihansyoja{background:#ff9a7d;box-shadow:0 4px 0 #b4533a}
+  #levansyoja{background:#9be86a;box-shadow:0 4px 0 #559a2c}
+  @media (orientation:landscape) and (max-height:520px){
+    #hud{top:calc(env(safe-area-inset-top,0px) + 8px);width:min(44vw,300px)}
+    #valmis{left:auto;transform:none;right:calc(env(safe-area-inset-right,0px) + 60px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+    .kortti{max-width:440px;gap:9px;padding:14px 20px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="hud" class="hidden">Kasvu<div class="mittari"><i id="kasvu"></i></div>Elämä<div class="mittari"><i id="elama"></i></div></div>
+<button id="muokkaa" class="nappi hidden">Muokkaa</button>
+<button id="suihku" class="nappi hidden">Suihku</button>
+<div id="safe"></div>
+<button id="valmis" class="nappi">Valmis</button>
+<div id="viesti" class="hidden"><span></span></div>
+<div id="menu" class="panel"><div class="kortti">
+  <h1>Alkulima</h1>
+  <div id="jatkot">
+    <button id="jatkaPeli" class="nappi">Jatka</button>
+    <button id="uusi" class="nappi toinen">Uusi olio</button>
+  </div>
+  <div id="alut">
+    <p>Olet pienen pieni olio vesipisarassa. Syö, kasva ja rakenna kehosi löytämistäsi osista. Mitä syöt?</p>
+    <button id="levansyoja" class="nappi">Vihreää levää</button>
+    <button id="lihansyoja" class="nappi">Lihaa ja muita</button>
+  </div>
+</div></div>
+<div id="loppu" class="panel hidden"><div class="kortti">
+  <h1 id="laji"></h1>
+  <p id="tilasto"></p>
+  <button id="uusiOlio" class="nappi">Uusi olio</button>
+  <button id="jatka" class="nappi toinen">Ui vielä</button>
+</div></div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="olio.js"></script>
+<script src="muokkaus.js"></script>
+<script src="loppu.js"></script>
+<script src="peli.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {});</script>
+<script src="../../../back.js"></script>
+</body>
+</html>

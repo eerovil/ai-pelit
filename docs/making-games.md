@@ -219,6 +219,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   its own key (Pilkkiminen v2 `kisa2`, v3 `kisa3`): a phone that still has an older version
   cached (only the newest is kept since #346, but a phone may open its old copy until the next
   update) must never find a save that version cannot read.
+- **Closing in the middle of an editor must not save a half-made thing.** In Alkulima v1 a creature with its mouth just
+  dragged off was saved, the load refused it, and all progress was gone. Save on opening the editor, and skip the save
+  while what is being built could not be loaded.
 - **Round a saved round to the nearest, never up.** Kotipuuhat v1 saved each square of dirt rounded up, and after a
   reload the bar showed less than nothing done. Test that the share done is the same before and after a reload.
 - **The last piece can end the round inside the finger's own handler.** Read what the handler needs before it acts:

@@ -1,0 +1,14 @@
+{
+  "title": "Alkulima",
+  "description": "Ui pienen pienenä oliona vesipisarassa: syö, kasva ja rakenna kehosi löytämistäsi osista, kunnes entiset pedot ovat sinun ruokaasi.",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-02",
+      "note": "Ensimmäinen versio: syö ja kasva vesipisarassa ja rakenna oma olio löytämistäsi osista.",
+      "request": "Tehään semmonen niinkun spore cell stage",
+      "issue": "eerovil/ai-pelit#1161"
+    }
+  ]
+}
