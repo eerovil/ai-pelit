@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT, turn
 
-URL = "games/alkulima/v1/"
+URL = "games/alkulima/v2/"
 KEY = "ai-pelit:alkulima:olio"
 SAVE = {"koot": 2, "ruoka": 17, "paikat": [{"k": "leuka", "a": 0}, {"k": "siima", "a": 3.14}], "loydetyt": ["leuka", "siima", "piikki"],
         "hue": 222, "tilasto": {"leva": 3, "liha": 90, "kuoriutui": 1, "aika": 200}, "kaynyt": False}
