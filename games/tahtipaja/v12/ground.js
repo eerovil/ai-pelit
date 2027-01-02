@@ -27,7 +27,7 @@ function landOn(b) {
     if (b.ring) { const s = dotted(ax, sun) < 0 ? -1 : 1; n = n.map((v, i) => v * Math.cos(28 * DEG) + ax[i] * s * Math.sin(28 * DEG)); facing = sun.map((v, i) => v - ax[i] * s * 0.9); }   // off the equator, where the ring is an arch and not a line
   }
   const east = crossed(ax, n), south = crossed(east, n);
-  land = { id: b.id, kind: b.kind, there: 0, storm: 0, boom: 0, shake: 0, bolt: [0, 0, 0], star: null, fly: 0, dir: toLocal(world, b, ...n), yaw: Math.atan2(-dotted(facing, east), -dotted(facing, south)) + 0.12, pitch: 0.16, fov: W > H ? 50 : 72, pace: mark?.pace && pace === mark.slow ? mark.pace : pace, k: 1, to: 1, x: 0, z: 0, alt: null, up: 0, went: 0 };
+  unwatch(); land = { id: b.id, kind: b.kind, there: 0, storm: 0, boom: 0, shake: 0, bolt: [0, 0, 0], star: null, fly: 0, dir: toLocal(world, b, ...n), yaw: Math.atan2(-dotted(facing, east), -dotted(facing, south)) + 0.12, pitch: 0.16, fov: W > H ? 50 : 72, pace: mark?.pace && pace === mark.slow ? mark.pace : pace, k: 1, to: 1, x: 0, z: 0, alt: null, up: 0, went: 0 };
   G3D.draw(world, look, 0, clock, land); land.k = 0; mark = null;   // the ground is made now, before anything moves
   setPush(false); document.body.className = b.kind === 'gas' ? 'maassa pilvissa' : 'maassa'; $('kavele').textContent = b.kind === 'gas' ? 'Lennä' : 'Kävele'; gesture = null; pace = Math.min(land.pace, 4, calmest(b, 20)); setSpeed(speed ? pace : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
 }
@@ -37,7 +37,7 @@ function landOn(b) {
 function markSpot(b, x, y) {
   const at = G3D.project(...(b ? [b.x, b.y, b.z] : [0, 0, 0])), d = b && b.id === picked && landable(b) && at && at[2] * b.r > 45 && G3D.touch(b, x, y); if (!d) return false;
   const l = toLocal(world, b, ...d); if (Math.abs(l.y) > 0.9995) l.x += 0.03;   // at the very pole there would be no east
-  const was = mark ? mark.pace : pace; pace = Math.min(pace, calmest(b, 60)); mark = { id: b.id, dir: l, pace: was, slow: pace }; setSpeed(speed ? pace : 0); sfx('valinta', 0.25); card(); awake = 2; return true;
+  unwatch(); const was = mark ? mark.pace : pace; pace = Math.min(pace, calmest(b, 60)); mark = { id: b.id, dir: l, pace: was, slow: pace }; setSpeed(speed ? pace : 0); sfx('valinta', 0.25); card(); awake = 2; return true;
 }
 function dropMark() { const m = mark; mark = null; if (m.pace && pace === m.slow) { pace = m.pace; setSpeed(speed ? pace : 0); } }
 function drawMark() {

@@ -2638,3 +2638,36 @@ def test_l1_the_player_can_go_on_at_once(page, does, left):
     assert page.evaluate("[speed, watched]") == [left, None]
     page.evaluate("frames72(2)")
     assert page.evaluate("speed") == left
+
+
+TORN = "begin(startScene('repeama')); setSpeed(1); for (let i = 0; i < 20 && !watched; i++) frames72(1);"
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_l1_landing_while_a_star_is_torn_gives_the_speed_back(page, marked):
+    hold(page)
+    page.evaluate(TORN)
+    if marked:
+        page.evaluate("const b = world.bodies.find(b => b.kind === 'rock'); pick(b.id); closeUp(b); look.dist = look.to; frames72(1.5)")
+        assert page.evaluate("markSpot(byId(world, picked), ...G3D.project(...(b => [b.x, b.y, b.z])(byId(world, picked))).slice(0, 2))")
+    page.evaluate("landOn(world.bodies.find(b => b.kind === 'rock')); frames72(4); takeOff(); frames72(4)")
+    assert page.evaluate("[land, speed, pace, watched]") == [None, 1, 1, None]
+
+
+def test_l1_a_pause_and_undo_while_a_star_is_torn_gives_the_speed_back(page):
+    hold(page)
+    page.evaluate("begin(startScene('aurinko'));" + TORN + "setSpeed(0); document.getElementById('kumoa').click(); frames72(.2)")
+    assert page.evaluate("[world.scene, speed, pace, watched]") == ["aurinko", 0, 1, None]
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_l1_the_eye_goes_back_to_what_was_looked_at(page, marked):
+    hold(page)
+    page.evaluate("begin(startScene('repeama')); setSpeed(1); const b = world.bodies.find(b => b.kind === 'rock'); window.me72 = b.id; pick(b.id); closeUp(b); look.dist = look.to; window.to72 = look.to; frames72(1.5)")
+    if marked:
+        assert page.evaluate("markSpot(byId(world, picked), ...G3D.project(...(b => [b.x, b.y, b.z])(byId(world, picked))).slice(0, 2))")
+    page.evaluate("for (let i = 0; i < 9000 && !world.torn.length; i++) step(world, .0006, STEP); events(); frames72(3)")
+    assert page.evaluate("[picked, speed]") == [0, 1 / 64]
+    page.evaluate("frames72(19)")
+    assert page.evaluate("[picked === me72, Math.abs(look.to / to72 - 1) < .01, speed]") == [True, True, 1]
+    assert page.locator("#kortti").is_visible()

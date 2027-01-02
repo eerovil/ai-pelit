@@ -244,7 +244,7 @@ function events() {
   for (const t of doneNow(world, done)) { done.push(t.id); store('tehtavat', JSON.stringify(done)); stars(); tell('⭐ ' + t.text, true); sfx('onnistui', 0.3); }
   for (const f of world.fx) {
     const s = f.size || 0.01, heavy = s / TRUE[(f.b || f.a || { kind: 'rock' }).kind], loud = clamp(0.12 + heavy * 0.12, 0.1, 0.4);
-    if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - heavy * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); if (land?.id === f.now.id && f.now.kind === land.kind) struck(f); }
+    if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - heavy * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); if (land?.id === f.now.id && f.now.kind === land.kind && byId(world, land.id)) struck(f); }
     if (f.what === 'shatter') { G3D.flash(f.x, f.y, f.z, s * 2.6, [1, 0.75, 0.45], 1.3); sfx('rajahdys', 0.3, 0.8); tell(f.a.name + ' ja ' + f.b.name + ' hajosivat'); }
     if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (f.torn && f.b.kind === 'star') { tell(f.b.name + ' tuli liian lähelle mustaa aukkoa ja repesi kaasuksi'); watchTear(f.now); } else if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
     if (f.what === 'ignite') { G3D.flash(f.x, f.y, f.z, s * 3, [1, 0.5, 0.2], 1.6); sfx('nousu', 0.25, 0.7); tell(f.a.name + ' syttyi tähdeksi!'); }
@@ -304,15 +304,18 @@ function frame(now) {
   tickFrame(dt);
 }
 // A star is torn in a blink, in a place too small to see: time slows and the eye goes there, and both come back after a while or when
-// the player takes the speed in hand. watched: null, or { w (the world), pace, to (what to go back to), near, left (seconds) }.
+// the player takes the speed in hand. watched: null, or { w (the world), pace, to, me, at (what to go back to: speed, distance, the picked body, the anchor), near, left (seconds) }.
 const SHOW = 20; let watched = null;
 function watchTear(hole) {
   const q = world.torn.findLast(q => q.id === hole.id); if (!q || land || map || beside || !speed) return; const near = Math.hypot(...q.at) * 9;
-  watched = { w: world, pace: watched ? watched.pace : pace, to: watched ? watched.to : look.to, near, left: SHOW }; pick(0); anchor = hole.id; look.to = near; look.tilt = 0.8; setSpeed(Math.min(pace, SPEEDS[1])); q.t = world.t + speed * PACE * 1.2;   // it waits until the eye is there
+  const me = watched ? watched.me : picked, at = watched ? watched.at : anchor; pick(0);   // it also gives back the speed a marked spot had slowed
+  watched = { w: world, pace: watched ? watched.pace : pace, to: watched ? watched.to : look.to, me, at, near, left: SHOW }; anchor = hole.id; look.to = near; look.tilt = 0.8; setSpeed(Math.min(pace, SPEEDS[1])); q.t = world.t + speed * PACE * 1.2;   // it waits until the eye is there
 }
+const unwatch = () => { if (watched) { pace = watched.pace; watched = null; } };   // the player goes on to something that sets the speed itself
 function watchOn(dt) {
-  const o = watched; if (!o) return; if (o.w !== world || land || map || speed && speed !== SPEEDS[1]) { watched = null; if (o.w !== world && pace === SPEEDS[1]) setSpeed(speed ? o.pace : 0); return; }
-  if (!speed || (o.left -= dt) > 0) return; watched = null; setSpeed(o.pace); if (Math.abs(look.to / o.near - 1) < 0.01) look.to = o.to;
+  const o = watched; if (!o) return; if (o.w !== world || land || map || speed && speed !== SPEEDS[1]) { watched = null; if (o.w !== world && pace === SPEEDS[1]) { pace = o.pace; setSpeed(speed ? pace : 0); } return; }
+  if (!speed || (o.left -= dt) > 0) return; watched = null; setSpeed(o.pace); if (Math.abs(look.to / o.near - 1) > 0.01 || picked) return;
+  if (byId(world, o.me)) pick(o.me); else if (!o.me) anchor = o.at; look.to = o.to;
 }
 let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner's wish), still when it stands
 function tickFrame(dt) {
