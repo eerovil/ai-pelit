@@ -204,14 +204,15 @@ window.THREE_LIB.then(T => {
   // Moves the points of the snow that changed, and gives the sheets the parts in sight.
   const PART = 40;
   function drift(g) {
-    const boxes = [g.dirty, g.sunk].filter(Boolean), n = yard.sheets.length, from = clamp(Math.floor((eye.z - 62) / CELL / PART), 0, yard.all - n); g.dirty = g.sunk = null;
+    const boxes = [g.dirty, g.sunk].filter(Boolean), n = yard.sheets.length, from = clamp(Math.floor((eye.z - 62) / CELL / PART), 0, yard.all - n); g.dirty = g.sunk = null; let late = true;
     for (const m of yard.sheets) for (const A of Object.values(m.geometry.attributes)) A.clearUpdateRanges();
     for (let p = from; p < from + n; p++) {
       const m = yard.sheets[p % n], old = m.userData.part === p, j0 = p * PART; if (yard.far) {   // far off, every other point will do, and only the columns in sight are drawn
         const c = (j0 + PART) * CELL < eye.z - 22 ? 2 : 1, wide = Math.hypot(cam.position.z - j0 * CELL, cam.position.y) * Math.tan(cam.fov * Math.PI / 360) * cam.aspect + 4, col = x => clamp(Math.floor(x / CELL / c), 0, g.nx / c), a = col(cam.position.x - wide), of = PART / c * 6;
         m.geometry.setIndex(c > 1 ? yard.far : yard.index); m.geometry.setDrawRange(a * of, (col(cam.position.x + wide) + 1 - a) * of);
       }
-      if (!old) { m.userData.part = p; m.geometry.boundingSphere.center.set(g.nx * CELL / 2, 0, (j0 + PART / 2) * CELL); redraw(g, m, j0, 0, g.nx, j0, j0 + PART); continue; }
+      const fell = old && late && snowed(g) - m.userData.snow > 1e-5; if (fell) late = false;   // new snow all over: one sheet a frame
+      if (!old || fell) { m.userData.part = p; m.userData.snow = snowed(g); m.geometry.boundingSphere.center.set(g.nx * CELL / 2, 0, (j0 + PART / 2) * CELL); redraw(g, m, j0, 0, g.nx, j0, j0 + PART); continue; }
       for (const d of boxes) redraw(g, m, j0, Math.floor(d[0] / CELL) - 1, Math.ceil(d[2] / CELL) + 1, Math.floor(d[1] / CELL) - 1, Math.ceil(d[3] / CELL) + 1);
     }
   }

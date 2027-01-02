@@ -924,6 +924,13 @@ def test_roads_end_without_turning_circles_and_the_truck_still_gets_back(open_ga
     assert len(out) > 30 and all(o["wide"] < 1.3 and o["out"] < 8 and o["turned"] < 10 for o in out), out
 
 
+def test_side_roads_are_long(open_game):
+    """O8, Eero on the fourth try: the side roads "vähän pidempiä"; they were 46 m from end to end, now twice that."""
+    page = open_game()
+    out = rules(page, """return YARDS.slice(PIHAT).flatMap(Y => Y.crossings.map((c, k) => { const [a, b] = Y.ends.slice(k * 2 + 2, k * 2 + 4); return Math.hypot(a[0] - b[0], a[1] - b[1]); }));""")
+    assert len(out) == 16 and min(out) > 92, out
+
+
 @pytest.mark.parametrize("y", range(12, 17))
 def test_there_is_traffic_on_every_road(open_game, y):
     """O5, Eero: "Missä liikenne?" Cars come close enough to see, and no two are ever in the same place."""
