@@ -1,4 +1,4 @@
-"""Tähtipaja v5 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
+"""Tähtipaja v6 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
 import math
@@ -9,7 +9,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/tahtipaja/v5/"
+URL = "games/tahtipaja/v6/"
 KEY = "ai-pelit:tahtipaja:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -882,7 +882,7 @@ def test_c1_the_slider_does_nothing_more_until_the_finger_is_lifted(page):
       to(900); to(950); to(1000); to(1000); e.dispatchEvent(new Event('change')); frames72(.1); out.push(+e.value, undo.length); to(1000); takeBack(); takeBack(); out.push(byId(world, 1).m, world.blasts.length); return out; }""")
     assert got[0][0] == "star" and got[1] == got[2] == got[3] and got[1][0] == "neutron"
     assert 500 < got[4] < 1000 and got[5] == 1 and got[6][0] == "hole" and got[7:] == [2000, 0]
-    assert page.locator("#kortti button").all_inner_texts() == ["Lähelle", "🗑", "✕", "Tönäise", "Laskeudu"]   # no button that explodes
+    assert page.locator("#kortti button").all_inner_texts() == ["Lähelle", "🗑", "✕", "Tönäise", "Laskeudu", "Vertaa Aurinkoon"]   # no button that explodes
 
 
 # ---- C2: its shell ----
@@ -1362,3 +1362,106 @@ def test_e5_a_changed_world_is_kept_when_one_flies_into_another(page):
     assert page.evaluate("place") == 1
     page.evaluate("openMap(); frames72(.5); fly(0); frames72(8)")
     assert page.evaluate("[place, world.bodies.length, world.touched]") == [0, 16, True]
+
+
+# ---- F: a star beside the Sun, and the special stars ----
+GO = "n => { enter(CHART.findIndex(s => s.name === n)); pick(0); look.to = look.dist = world.view; frames72(.3); }"
+
+
+def beside_the_sun(page, name):
+    page.evaluate("charted()")
+    page.evaluate(GO, name)
+    page.evaluate("pick(world.bodies.find(b => b.kind === 'star').id); frames72(.1)")
+    page.click("#vertaa")
+    page.evaluate("frames72(8)")
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+@pytest.mark.parametrize("name,times", [("Betelgeuse", 760), ("Proxima Centauri", 1 / 6.5), ("Altair", 2)])
+def test_f1_a_star_and_the_sun_in_their_true_sizes(page, size, name, times):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.wait_for_function("w => W === w", arg=size[0])
+    hold(page)
+    beside_the_sun(page, name)
+    wide, spots, free = page.evaluate("""() => { const B = beside.w.bodies, panel = $('vertailu').getBoundingClientRect();
+      return [B[0].r / B[1].r, B.map(b => { const p = G3D.project(b.x, b.y, b.z); return [p[0], p[1], p[2] * b.r]; }), W > H ? [panel.left, H] : [W, panel.top]]; }""")
+    assert wide == pytest.approx(times, rel=.03)
+    for x, y, r in spots:                                            # both are seen whole, and neither is behind the other or the panel
+        assert r - 1 < x < free[0] - r + 1 and r < y < free[1] - r
+    assert abs(spots[0][0] - spots[1][0]) > spots[0][2] + spots[1][2]
+    said = page.locator("#kumpi").inner_text()
+    assert said == {"Betelgeuse": "Betelgeuse on 760 kertaa Auringon levyinen", "Proxima Centauri": "Aurinko on 6,5 kertaa niin leveä kuin Proxima Centauri", "Altair": "Altair on 2 kertaa Auringon levyinen"}[name]
+
+
+def test_f1_the_world_is_not_touched(page):
+    hold(page)
+    page.evaluate("charted()")
+    page.evaluate(GO, "Betelgeuse")
+    was = page.evaluate("pick(world.bodies[0].id); frames72(.5); window.w72 = pack(world); [look.dist, look.yaw]")
+    page.evaluate("window.w72 = pack(world)")
+    page.click("#vertaa")
+    page.evaluate("frames72(5)")
+    touch(page, ("pointerdown", 1, 150, 300), ("pointermove", 1, 220, 320), ("pointerup", 1, 220, 320))
+    touch(page, ("pointerdown", 1, 150, 300), ("pointerdown", 2, 210, 300), ("pointermove", 2, 300, 300), ("pointerup", 2, 300, 300), ("pointerup", 1, 150, 300))
+    tap(page, 180, 300)
+    page.evaluate("frames72(1); save()")
+    assert page.evaluate("pack(world) === w72 && !!beside") and not page.locator("#palkki").is_visible()
+    page.click("#vertailukiinni")
+    assert page.evaluate("[look.dist, look.yaw]") == pytest.approx(was) and page.evaluate("beside") is None
+    assert page.locator("#kortti").is_visible() and page.locator("#palkki").is_visible()
+
+
+def test_f1_only_stars_are_compared_and_not_the_sun_with_itself(page):
+    hold(page)
+    page.evaluate("pick(world.bodies.find(b => b.name === 'Aurinko').id)")
+    assert page.locator("#vertaa").is_disabled() and not page.locator("#laskeudu").is_visible()
+    page.evaluate("resize(world, world.bodies.find(b => b.name === 'Aurinko'), 4000); card()")
+    page.click("#vertaa")
+    assert page.locator("#kumpi").inner_text().startswith("Oma Aurinkosi on 1,")
+    page.click("#vertailukiinni")
+    page.evaluate("pick(world.bodies.find(b => b.name === 'Maa').id)")
+    assert not page.locator("#vertaa").is_visible() and page.locator("#laskeudu").is_enabled()
+
+
+def test_f2_every_special_star_is_in_the_sky(page):
+    got = page.evaluate("SPECIAL.map(([n, why, see]) => [n, !!charted().find(s => s.name === n)?.known, why.length, see.length])")
+    assert len(got) == 16 and all(known and 10 < a < 70 and 20 < b < 110 for _, known, a, b in got)
+    assert page.evaluate("charted().filter(s => s.name === 'η Carinae').map(s => [s.away, Math.round(long(s))])") == [["7 500 valovuotta".replace(" ", "\u00a0", 1), 7500]]
+
+
+def test_f2_the_list_takes_one_to_see_them(page):
+    hold(page)
+    page.click("#kartta")
+    page.evaluate("frames72(1)")
+    page.click("#erikoiset")
+    assert page.locator("#otsikko").inner_text() == "Erikoiset tähdet 0/16" and page.locator("#lista button").count() == 16
+    page.click("#lista button:has-text('Cygnus X‑1')")
+    assert page.evaluate("!!map.fly") and not page.locator("#lehti").is_visible()
+    page.evaluate("frames72(9)")
+    assert page.evaluate("[map, CHART[place].name]") == [None, "Cygnus X‑1"] and page.locator("#neuvo").inner_text() == "Napauta mustaa aukkoa ja mene lähelle."
+    page.evaluate("pick(world.bodies[0].id); frames72(.5); pick(0); frames72(.1)")
+    assert page.evaluate("guide") == ""
+    page.click("#kartta")
+    page.evaluate("frames72(1)")
+    page.click("#erikoiset")
+    assert page.locator("#otsikko").inner_text() == "Erikoiset tähdet 1/16" and page.locator("#lista .nahty").count() == 1
+    page.click("#lista button:has-text('Cygnus X‑1')")               # one is there already
+    page.evaluate("frames72(.5)")
+    assert page.evaluate("map") is None and page.locator("#neuvo").inner_text() == "Napauta mustaa aukkoa ja mene lähelle."
+    assert page.evaluate("localStorage.getItem('ai-pelit:tahtipaja:erikoiset')") == '["Cygnus X‑1"]'
+
+
+def test_f2_a_broken_list_of_seen_stars(site, context):
+    page = open_game(site, context, erikoiset='{"a":1}')
+    assert page.evaluate("seen") == [] and page.errors == []
+
+
+def test_f3_a_fast_star_is_flat(page):
+    hold(page)
+    page.evaluate("charted()")
+    page.evaluate(GO, "Altair")
+    assert page.evaluate("unpack(pack(world)).bodies[0].flat") == .8
+
+
+def test_f1_numbers_as_one_says_them(page):
+    assert [t.replace("\u00a0", " ") for t in page.evaluate("[2.04, 12.3, 1730, 999000, 4.4e8, 1e9, 2.3e9].map(times)")] == ["2", "12", "2 000", "miljoona", "440 miljoonaa", "miljardi", "2,3 miljardia"]

@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v5: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v6: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -257,9 +257,9 @@ window.THREE_LIB.then(T => {
     if (!here) { for (const L of looks.values()) L.root.visible = L.line.visible = false; dots.geometry.setDrawRange(0, 0); drawShells({ t: 0, blasts: [] }); flare(dt); rd.render(scene, cam); tune(dt); return; }
     for (const body of w.bodies) {
       const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
-      L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
+      L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
       const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
-      if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
+      if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, w.bare ? 2 : little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
     }
     dots.geometry.setDrawRange(0, n); dots.geometry.attributes.position.needsUpdate = dots.geometry.attributes.tint.needsUpdate = true;
     const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));

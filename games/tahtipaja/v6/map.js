@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v5: the star map, which is the system one is in seen from farther and farther off: first the night sky round its star, then
+// Tähtipaja v6: the star map, which is the system one is in seen from farther and farther off: first the night sky round its star, then
 // the stars at their true distances, the Milky Way and the other galaxies (cosmos.js). Also the flight to another star or galaxy.
 // map: null, or { to: null | { yaw, pitch } the eye (look, see ui.js) eases towards, back (how far one was), picked (a star's number),
 // galaxy: null | the galaxy picked, con (constellation in the middle), fly: null | the flight, at: null | the galaxy one has flown to }.
@@ -19,7 +19,7 @@ function openMap(to) {   // to: how far off, when one came by pinching
     for (const n of new Set(lines.flat())) { const s = CHART[n], r = Math.hypot(s.x, s.y, s.z); for (const k in mid) mid[k] += s[k] / r; }
     const r = Math.hypot(mid.x, mid.y, mid.z) / 50; for (const k in mid) mid[k] /= r; return { name, lines, ...mid };
   });
-  const edge = farthest(); map = { to: null, back: Math.min(look.to, edge * 0.9), con: 0, galaxy: null, fly: null, at: null }; look.to = to || edge * 3; look.turn = null;
+  const edge = farthest(); guide = ''; map = { to: null, back: Math.min(look.to, edge * 0.9), con: 0, galaxy: null, fly: null, at: null }; look.to = to || edge * 3; look.turn = null;
   document.body.className = 'kartalla'; $('tahtikortti').hidden = $('kuviot').hidden = false; controls(); choosestar(place); sfx('suhahdus', 0.2, 0.7);
 }
 function closeMap() { map = null; look.eye = look.goal = null; document.body.className = ''; $('tahtikortti').hidden = $('kuviot').hidden = true; awake = 2; }
@@ -65,7 +65,7 @@ function flyOn(dt) {
 }
 function arrive(n, off) {
   const fresh = n !== place; if (fresh) enter(n); pick(0); followed = -1; for (const k of ['x', 'y', 'z']) off2(k);
-  look.dist = Math.max(off * LY, 1); look.to = world.view; closeMap(); if (!speed) setSpeed(1);
+  look.dist = Math.max(off * LY, 1); look.to = world.view; closeMap(); guideTo(n); if (!speed) setSpeed(1);
   tell(n ? 'Perillä: ' + CHART[n].name : 'Kotona taas'); sfx('nousu', 0.2);
 }
 const off2 = k => { off[k] = 0; };
