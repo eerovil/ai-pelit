@@ -1,0 +1,251 @@
+'use strict';
+// The rules of Lumisota: plain numbers and functions, no drawing, so a test can play a whole war in Node.
+// The field is 20 × 32 steps. Side 0 (the player) has its fort at the bottom, side 1 at the top,
+// and everything on the field is the same seen from either fort.
+const FIELD = { w: 20, h: 32 };
+const DINNER = 480, WARN = 420;          // seconds: Mum calls everyone in, and the warning before it
+const CAP = { start: 10, hut: 8, collectors: 12 }   // troops, more for each cocoa hut; collectors have a limit of their own
+const QUEUE = 5;
+const START = { snow: 100, collectors: 4 }, DRIFT = 0.5, REGROW = 0.4;   // snow a second that falls into the yard, and onto each pile
+const LOAD = 8, LOADING = 2.5;           // one snowball rolled home, and the time it takes to roll
+const SIGHT = 7.5;
+
+const KIDS = {
+  keraaja:    { hp: 30, speed: 2.6, cost: 30, time: 6, from: 'linna' },
+  heittaja:   { hp: 50, speed: 2.5, cost: 40, time: 7, from: 'paja', dmg: 7, every: 1.1, reach: 5.5, beats: 'pulkkailija', bonus: 2.2, wall: 0.6 },
+  kilpi:      { hp: 105, speed: 2.1, cost: 45, time: 8, from: 'paja', dmg: 9, every: 1, reach: 0.9, beats: 'heittaja', bonus: 1.3, wall: 1.3, shield: 0.5 },
+  pulkkailija:{ hp: 65, speed: 4.6, cost: 50, time: 8, from: 'maki', dmg: 9, every: 0.9, reach: 0.9, beats: 'kilpi', bonus: 2.4, wall: 0.7 },
+};
+const HOUSES = {
+  linna:  { hp: 2400, r: 1.9, dmg: 11, every: 0.55, reach: 6.5 },
+  paja:   { hp: 420, r: 1.2, cost: 50, time: 10 },
+  maki:   { hp: 420, r: 1.2, cost: 70, time: 12 },
+  kaakao: { hp: 360, r: 1.2, cost: 45, time: 10, heals: 3, reach: 5 },
+  ukko:   { hp: 400, r: 1.0, cost: 55, time: 10, dmg: 9, every: 1, reach: 6.5 },
+};
+const TROOPS = ['heittaja', 'kilpi', 'pulkkailija'];
+// Places for side 0; side 1 has the same ones turned half a circle.
+const PLACES = { fort: [10, 28.5], plots: [[3.6, 28.4], [16.4, 28.4], [6, 24.2], [14, 24.2], [10, 21.4]], rally: [10, 23.6] };
+const PILES = [[1.9, 22.6, 500], [18.1, 22.6, 500]], MIDDLE = [[3, 16, 600], [17, 16, 600]];
+const TREES = [[10, 16, 1.3], [6.4, 18.8, 0.6], [13.6, 13.2, 0.6], [0.9, 19.3, 0.6], [19.1, 12.7, 0.6]];
+
+const turned = (side, [x, y]) => side ? [FIELD.w - x, FIELD.h - y] : [x, y];
+const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function newWar(seed = 1) {
+  const S = { t: 0, seed, id: 1, sides: [], kids: [], houses: [], piles: [], balls: [], events: [], over: null };
+  for (const side of [0, 1]) {
+    S.sides.push({ snow: START.snow, gathered: START.snow, trained: 0, sent: 0, plots: PLACES.plots.map(p => { const [x, y] = turned(side, p); return { x, y }; }) });
+    const [x, y] = turned(side, PLACES.fort);
+    addHouse(S, side, 'linna', x, y, true);
+    for (const p of PILES) { const [px, py] = turned(side, p); S.piles.push({ x: px, y: py, left: p[2], full: p[2], r: 1 }); }
+    for (let i = 0; i < START.collectors; i++) addKid(S, side, 'keraaja', x + (i - 1.5) * 1.1, y + (side ? 2.5 : -2.5));
+  }
+  for (const [x, y, left] of MIDDLE) S.piles.push({ x, y, left, full: left, r: 1.3 });
+  return S;
+}
+function addHouse(S, side, kind, x, y, ready) {
+  const k = HOUSES[kind], h = { id: S.id++, side, kind, x, y, r: k.r, hp: ready ? k.hp : k.hp * 0.3, max: k.hp, left: ready ? 0 : k.time, queue: [], wait: 0 };
+  S.houses.push(h);
+  return h;
+}
+function addKid(S, side, kind, x, y) {
+  const k = KIDS[kind], u = { id: S.id++, side, kind, x, y, r: 0.38, hp: k.hp, max: k.hp, wait: 0, load: 0, roll: 0, order: null, dir: side ? 1.57 : -1.57, moving: false };
+  S.kids.push(u);
+  return u;
+}
+function random(S) { S.seed = (S.seed * 1664525 + 1013904223) >>> 0; return S.seed / 4294967296; }
+
+// ---- What a side may do. Each returns '' when it happened, or why it did not. ----
+const ready = (S, side, kind) => S.houses.filter(h => h.side === side && h.kind === kind && !h.left);
+const cap = (S, side) => CAP.start + CAP.hut * ready(S, side, 'kaakao').length;
+const queued = (S, side, kind) => S.houses.reduce((n, h) => n + (h.side === side ? h.queue.filter(q => !kind || q.kind === kind).length : 0), 0);
+const count = (S, side, kind) => S.kids.filter(u => u.side === side && u.kind === kind).length + queued(S, side, kind);
+const army = (S, side) => TROOPS.reduce((n, k) => n + count(S, side, k), 0);
+
+function whyNotTrain(S, side, kind) {
+  const houses = ready(S, side, KIDS[kind].from);
+  return !houses.length ? 'talo' : (kind === 'keraaja' ? count(S, side, kind) >= CAP.collectors : army(S, side) >= cap(S, side)) ? 'katto'
+    : S.sides[side].snow < KIDS[kind].cost ? 'lumi' : houses.every(h => h.queue.length >= QUEUE) ? 'jono' : '';
+}
+function train(S, side, kind) {
+  const why = S.over ? 'ohi' : whyNotTrain(S, side, kind);
+  if (why) return why;
+  S.sides[side].snow -= KIDS[kind].cost;
+  ready(S, side, KIDS[kind].from).sort((a, b) => a.queue.length - b.queue.length)[0].queue.push({ kind, left: KIDS[kind].time });
+  return '';
+}
+function build(S, side, plot, kind) {
+  const p = S.sides[side].plots[plot];
+  if (S.over) return 'ohi';
+  if (houseOn(S, p)) return 'varattu';
+  if (S.sides[side].snow < HOUSES[kind].cost) return 'lumi';
+  S.sides[side].snow -= HOUSES[kind].cost;
+  addHouse(S, side, kind, p.x, p.y);
+  return '';
+}
+const houseOn = (S, p) => S.houses.find(h => h.x === p.x && h.y === p.y);
+
+// Sends troops to a place, or at a target. Backwards means running home: nobody stops to fight.
+function send(S, side, ids, x, y, target = 0, mayRun = true) {
+  const group = S.kids.filter(u => u.side === side && u.kind !== 'keraaja' && ids.includes(u.id));
+  group.forEach((u, i) => {
+    const a = i * 2.4, d = 0.6 * Math.sqrt(i), spot = free(x + Math.cos(a) * d, y + Math.sin(a) * d, S);
+    u.order = { ...spot, target, run: mayRun && !target && (side ? u.y - spot.y : spot.y - u.y) > 1.5, still: 0, best: Infinity };
+  });
+  return group.length;
+}
+function free(x, y, S) {
+  const p = { x: within(x, 0.5, FIELD.w - 0.5), y: within(y, 0.5, FIELD.h - 0.5) };
+  for (const o of solids(S)) pushOut(p, o, 0.45);
+  return p;
+}
+
+// ---- One step of the war ----
+const trees = TREES.map(([x, y, r]) => ({ x, y, r }));
+const solids = S => [...trees, ...S.houses, ...S.piles.filter(p => p.left >= LOAD)];
+function pushOut(p, o, r) {
+  const d = Math.hypot(p.x - o.x, p.y - o.y), min = o.r + r;
+  if (d >= min) return false;
+  const nx = d ? (p.x - o.x) / d : 1, ny = d ? (p.y - o.y) / d : 0;
+  p.x = o.x + nx * min; p.y = o.y + ny * min;
+  return true;
+}
+function walk(u, goal, dt, blocks) {
+  const d = far(u, goal), speed = KIDS[u.kind].speed * (u.load ? 0.85 : 1) * dt;
+  if (d < 0.02) return;
+  const gx = (goal.x - u.x) / d, gy = (goal.y - u.y) / d, go = Math.min(speed, d);
+  u.x += gx * go; u.y += gy * go; u.dir = Math.atan2(gy, gx); u.moving = true;
+  for (const o of blocks) {
+    if (o === goal || !pushOut(u, o, u.r)) continue;
+    // Something is in the way: slide round it on the shorter side (head on, each kid has its own side).
+    const nx = (u.x - o.x) / (o.r + u.r), ny = (u.y - o.y) / (o.r + u.r), turn = gx * -ny + gy * nx;
+    const s = Math.abs(turn) < 0.05 ? (u.id % 2 ? 1 : -1) : Math.sign(turn), into = -(gx * nx + gy * ny);
+    if (into > 0) { u.x += -ny * s * speed * into; u.y += nx * s * speed * into; u.dir = Math.atan2(nx * s, -ny * s); }
+  }
+}
+const edge = (u, o) => far(u, o) - (o.queue ? o.r : 0);   // to a house's wall, to a kid's middle
+function damage(from, to) {
+  const k = KIDS[from.kind] || HOUSES[from.kind];
+  return k.dmg * (to.queue ? k.wall ?? 1 : k.beats === to.kind ? k.bonus : 1) * (k.reach > 2 ? KIDS[to.kind]?.shield ?? 1 : 1);
+}
+function pickTarget(S, u, sight) {
+  let best = null, least = Infinity;
+  for (const o of [...S.kids, ...S.houses]) {
+    if (o.side === u.side || edge(u, o) > sight) continue;
+    const s = edge(u, o) + (o.queue ? (o.kind === 'ukko' ? 1 : 3) : o.kind === 'keraaja' ? 1.5 : 0) - (KIDS[u.kind]?.beats === o.kind ? 1.5 : 0);
+    if (s < least) { least = s; best = o; }
+  }
+  return best;
+}
+function strike(S, u, o) {
+  const k = KIDS[u.kind] || HOUSES[u.kind];
+  u.dir = Math.atan2(o.y - u.y, o.x - u.x);
+  if (u.wait > 0) return;
+  u.wait = k.every * (0.9 + 0.2 * random(S)); u.hit = S.t;
+  if (k.reach > 2) S.balls.push({ x: u.x, y: u.y, fx: u.x, fy: u.y, to: o.id, tx: o.x, ty: o.y, t: 0, time: 0.25 + far(u, o) * 0.06, dmg: damage(u, o), side: u.side });
+  else { o.hurt = (o.hurt || 0) + damage(u, o); S.events.push({ type: 'osuma', x: o.x, y: o.y }); }
+  if (k.reach > 2) S.events.push({ type: 'heitto', x: u.x, y: u.y });
+}
+function collect(S, u, dt, blocks) {
+  const fort = S.houses.find(h => h.side === u.side && h.kind === 'linna');
+  if (!fort) return;
+  if (u.load) {
+    if (edge(u, fort) > u.r + 0.15) return walk(u, fort, dt, blocks);
+    S.sides[u.side].snow += u.load; S.sides[u.side].gathered += u.load; u.load = 0; u.pile = null;
+    if (!u.side) S.events.push({ type: 'lunta', x: u.x, y: u.y, n: LOAD });
+  }
+  if (!u.pile || u.pile.left < LOAD) {
+    u.roll = 0; u.pile = null;
+    let least = Infinity;
+    for (const p of S.piles) {
+      const s = far(p, fort) + 1.2 * S.kids.filter(o => o.side === u.side && o.pile === p).length;
+      if (p.left >= LOAD && s < least) { least = s; u.pile = p; }
+    }
+    if (!u.pile) return;
+  }
+  if (far(u, u.pile) > u.pile.r + u.r + 0.15) return walk(u, u.pile, dt, blocks);
+  u.dir = Math.atan2(u.pile.y - u.y, u.pile.x - u.x);
+  if ((u.roll += dt) < LOADING) return;
+  u.load = LOAD; u.pile.left -= u.load; u.roll = 0;
+}
+function fight(S, u, dt, blocks) {
+  const k = KIDS[u.kind], o = u.order;
+  let foe = null;
+  if (o?.target) {
+    foe = [...S.kids, ...S.houses].find(f => f.id === o.target);
+    if (!foe) u.order = null;
+  }
+  if (!foe && !u.order?.run) foe = pickTarget(S, u, SIGHT);
+  if (foe) {
+    if (edge(u, foe) <= k.reach) strike(S, u, foe); else walk(u, foe, dt, blocks);
+  } else if (u.order) {
+    walk(u, u.order, dt, blocks);
+    const d = far(u, u.order);
+    // A crowded spot: whoever gets no nearer for a while stays where they are.
+    if (d < u.order.best - 0.05) { u.order.best = d; u.order.still = 0; } else u.order.still += dt;
+    if (d < 0.15 || (d < 3 && u.order.still > 1.2)) u.order = null;
+  }
+}
+function work(S, h, dt) {
+  const k = HOUSES[h.kind];
+  if (h.left) {
+    h.hp += k.hp * 0.7 * Math.min(dt, h.left) / k.time;
+    h.left = Math.max(0, h.left - dt);
+    if (!h.left) S.events.push({ type: 'valmis', side: h.side, kind: h.kind, x: h.x, y: h.y });
+    return;
+  }
+  if (k.dmg) { const foe = pickTarget(S, h, k.reach); if (foe) strike(S, h, foe); }
+  if (k.heals) for (const u of S.kids) if (u.side === h.side && far(u, h) < k.reach) u.hp = Math.min(u.max, u.hp + k.heals * dt);
+  const q = h.queue[0];
+  if (q && (q.left -= dt) <= 0) {
+    h.queue.shift();
+    const out = h.side ? 1 : -1, u = addKid(S, h.side, q.kind, h.x + random(S) - 0.5, h.y + out * (h.r + 0.5));
+    S.sides[h.side].trained++;
+    S.events.push({ type: 'uusi', side: h.side, kind: q.kind, x: u.x, y: u.y });
+    if (q.kind !== 'keraaja') { const [x, y] = turned(h.side, PLACES.rally); send(S, h.side, [u.id], x + random(S) * 4 - 2, y - out * random(S) * 1.5); }
+  }
+}
+function step(S, dt) {
+  if (S.over) return;
+  S.t += dt;
+  const blocks = solids(S);
+  for (const s of S.sides) s.snow += DRIFT * dt;
+  for (const p of S.piles) p.left = Math.min(p.full, p.left + REGROW * dt);
+  for (const h of S.houses) { h.wait -= dt; work(S, h, dt); }
+  for (const u of S.kids) {
+    u.wait -= dt; u.moving = false;
+    if (u.kind === 'keraaja') collect(S, u, dt, blocks); else fight(S, u, dt, blocks);
+  }
+  for (let i = 0; i < S.kids.length; i++) for (let j = i + 1; j < S.kids.length; j++) {
+    const a = S.kids[i], b = S.kids[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d >= 0.7 || a.kind === 'keraaja' && b.kind === 'keraaja' && a.side === b.side) continue;   // collectors pass each other
+    const p = (0.7 - d) * 0.25, nx = d ? dx / d : 1, ny = d ? dy / d : 0;
+    a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
+  }
+  for (const u of S.kids) { u.x = within(u.x, 0.4, FIELD.w - 0.4); u.y = within(u.y, 0.4, FIELD.h - 0.4); }
+  for (const b of S.balls) {
+    const o = S.kids.find(f => f.id === b.to) || S.houses.find(f => f.id === b.to);
+    if (o) { b.tx = o.x; b.ty = o.y; }
+    const k = Math.min(1, (b.t += dt) / b.time);
+    b.x = b.fx + (b.tx - b.fx) * k; b.y = b.fy + (b.ty - b.fy) * k;
+    if (k === 1) { if (o) o.hurt = (o.hurt || 0) + b.dmg; S.events.push({ type: 'osuma', x: b.x, y: b.y }); }
+  }
+  S.balls = S.balls.filter(b => b.t < b.time);
+  settle(S);
+}
+// All blows of one step land together, so two forts can fall at once.
+function settle(S) {
+  for (const o of [...S.kids, ...S.houses]) if (o.hurt) { o.hp -= o.hurt; o.hurt = 0; o.hitAt = S.t; }
+  for (const u of S.kids) if (u.hp <= 0) { S.sides[1 - u.side].sent++; S.events.push({ type: 'kotiin', side: u.side, kind: u.kind, x: u.x, y: u.y }); }
+  for (const h of S.houses) if (h.hp <= 0) {
+    for (const q of h.queue) S.sides[h.side].snow += KIDS[q.kind].cost;
+    S.events.push({ type: 'sortui', side: h.side, kind: h.kind, x: h.x, y: h.y });
+  }
+  S.kids = S.kids.filter(u => u.hp > 0); S.houses = S.houses.filter(h => h.hp > 0);
+  const fort = [0, 1].map(s => S.houses.find(h => h.side === s && h.kind === 'linna')?.hp || 0);
+  if (fort[0] && fort[1] && S.t < DINNER) return;
+  S.over = { winner: fort[0] === fort[1] ? -1 : fort[0] > fort[1] ? 0 : 1, why: fort[0] && fort[1] ? 'ruoka' : 'linna', t: S.t };
+  S.events.push({ type: 'loppu' });
+}
