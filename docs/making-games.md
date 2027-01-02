@@ -313,6 +313,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   places in light years, subtract the eye in the shader and draw everything on one shell round the camera, its
   brightness worked out from the true distance. Flights and zooms go by even powers of ten, and a flight that hands
   over to another camera carries its speed on: compare the distance frame by frame in a test, as the eye sees the jump.
+- **Comparing two sizes** (Tähtipaja v6): beside Betelgeuse the Sun is under a pixel. Begin close to the small one and draw
+  back by even powers of ten until both fit, ring and name what is then too small to see, and say the difference in words.
+  Show it in a world of its own with only the two, so that the player's world cannot change meanwhile.
+- **A big free world needs somewhere to go** (Tähtipaja v6): a list of the best places that takes one there, and one line
+  on arrival on what to do. Eero asked for it once there were 8,854 stars.
 - **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
   prototype and found it needless. The flights to a chosen star were enough.
 - **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.
