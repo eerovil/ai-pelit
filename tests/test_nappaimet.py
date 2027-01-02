@@ -97,6 +97,7 @@ CASES = {
         ("KeyF", "p.thr < 0.2", "thrHold.id === null"), ("KeyV", "BTNS[1].down != null", "p.flaps > 0")]),
     "lentopallo": ([GO], "state === 'serve' || state === 'play'", [
         ("KeyA", *held("left")), ("ArrowRight", *held("right")), ("Space", *held("jump")), ("KeyW", *held("jump"))]),
+    "mahdoton-talo": ([click("#jatka")], "mode === 'play'", [RIGHT, UP]),
     "luontokuvaaja": ([click("#paikat button")], "mode === 'play'", [
         RIGHT, UP, ("Space", "up", None, "setCamera(false)"), ("Space", "trip.film < 12", None, "setCamera(true)"),
         ("KeyR", "zoom > 2.4", None, "setCamera(true)"), ("KeyQ", "zoom < 1.5", None), ("KeyE", "!up", None),
@@ -159,7 +160,7 @@ LABELS = {
     "areena": ["WASD", "Väli", "E", "Vaihto"], "crossi": ["A ←", "D →", "W ↑ · Väli", "S ↓", "P"], "hiihto": ["V"], "jaalautta": ["Väli"],
     "jalkapallo": ["WASD", "Väli", "E"], "koiralenkki": ["Väli"], "kaahari": ["A ←", "D →", "Väli", "E · W ↑"],
     "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kanttori": ["Väli", "W · S"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
-    "halkosavotta": [], "kotipuuhat": ["E"], "labyrintti": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
+    "halkosavotta": [], "kotipuuhat": ["E"], "labyrintti": [], "mahdoton-talo": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
     "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "luontokuvaaja": ["Väli · E", "P"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
     "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],
@@ -417,6 +418,7 @@ VIEWS = {
     "koulupako": ("game.yaw", "mode = 'menu'; document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true; mode = 'play'"),
     "labyrintti": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "luontokuvaaja": ("trip.yaw", "pause()", "resume()"),
+    "mahdoton-talo": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "myrskysaari": ("me.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "seittisankari": ("cam.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "vain-ylos": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),

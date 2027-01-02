@@ -177,6 +177,8 @@
     halkosavotta: { when: inPlay, sticks: stick, keys: { Space: { at: '#toimi', click: true }, KeyE: { at: '#nouse', click: true }, Mouse: { pick: function () { return game.at ? null : { at: '#toimi', click: true }; } } }, hint: 'WASD: liiku ja aja · Välilyönti: tee työ · E: nouse tai lopeta · Hiirellä: sahaa, pilko ja pinoa' },
     kotipuuhat: { when: inPlay, sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, Space: { at: '#toimi', click: true } }, hint: 'WASD: liiku · E: vaihda työväline · Välilyönti: tee kotityö' },
     labyrintti: { sticks: stick, hint: 'WASD: liiku' + mouse, look: { on: inPlay, mine: function () { return eye; } } },
+    // With Shift a slow step, for the floor that breaks under quick feet.
+    'mahdoton-talo': { when: inPlay, sticks: [{ at: LEFT, fast: 24 }], hint: 'WASD: liiku · Vaihto: kävele hitaasti' + mouse, look: { on: inPlay, mine: lookFinger } },
     lumikola: { sticks: stick, keys: { KeyE: { at: '#vaihda', click: true }, KeyQ: { pick: function () { return { at: '#suutin', swipe: pipePush(1) }; } }, KeyR: { pick: function () { return { at: '#suutin', swipe: pipePush(-1) }; } } }, hint: 'WASD: liiku · E: vaihda työväline · Q R: käännä lingon putkea' },
     'last-signal': {
       sticks: [{ at: '#stick' }],
