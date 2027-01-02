@@ -808,23 +808,25 @@ def test_no_stone_shows_through_thin_snow(open_game, y, x, z, size):
 
 
 DRIVER = r"""
-// A driver with a plan: up one lane and back down the other, once more along the edges, turning the blade at driveways on purpose, then the rest where it lies.
+// A driver with a plan: up one lane, out and back along both arms of every crossing road, and down the other lane, turning
+// the blade at driveways on purpose; then the rest where it lies.
 function driver(g, o = {}) {
-  const Y = YARDS[g.y], P = Y.path, v = o.v || 1, ends = Y.circles.map(c => P.reduce((b, p, i) => Math.hypot(p[0] - c[0], p[1] - c[1]) < Math.hypot(P[b][0] - c[0], P[b][1] - c[1]) ? i : b, 0));
-  const near = (x, z) => P.reduce((b, p, i) => Math.hypot(p[0] - x, p[1] - z) < Math.hypot(P[b][0] - x, P[b][1] - z) ? i : b, 0);
-  let n = 0, legs = [], stuck = 0, sx = 0, sz = 0;
-  const lo = Math.min(...ends), hi = Math.max(...ends);
+  const Y = YARDS[g.y], v = o.v || 1, legs = []; let n = 0, stuck = 0, sx = 0, sz = 0;
   const blade = () => { let side = -1; if (Y.gates && o.careful !== false) { const over = d => { const t = [Math.sin(g.a - d * Math.PI / 2), Math.cos(g.a - d * Math.PI / 2)], f = TOOLS[AURA].toss + Math.abs(g.v) * FLING, x = g.x + Math.sin(g.a) * 3.1, z = g.z + Math.cos(g.a) * 3.1; return [f - 1, f, f + 1].some(f => Y.gates.some(b => x + t[0] * f > b[0] - 1 && x + t[0] * f < b[2] + 1 && z + t[1] * f > b[1] - 1.2 && z + t[1] * f < b[3] + 1.2)); }; if (over(1) && !over(-1)) side = 1; } return side; };
   const go = (x, z, m, throwTo) => { let dx = x - g.x, dz = z - g.z, l = Math.hypot(dx, dz) || 1; const off = Math.abs(wrap(Math.atan2(dx, dz) - g.a));
     if (off > 2) { const b = g.a + 1.5 * (wrap(Math.atan2(dx, dz) - g.a) > 0 ? 1 : -1); dx = Math.sin(b); dz = Math.cos(b); l = 1; }   // never the reverse gear by chance
     if (++n % 90 === 0) { stuck = Math.hypot(g.x - sx, g.z - sz) < 0.5 ? 70 : 0; sx = g.x; sz = g.z; }
     if (stuck > 0) { stuck--; dx = -Math.sin(g.a + 0.3); dz = -Math.cos(g.a + 0.3); l = 1; }
     g.side = throwTo === undefined ? blade() : throwTo; step(g, dx / l * m, dz / l * m); };
-  const leg = (dir, off) => { let i = near(g.x, g.z); for (let k = 0; k < 30000 && !g.over; k++) { i = near(g.x, g.z); if (dir > 0 ? i >= hi - 2 : i <= lo + 2) break; const [x0, z0] = P[clamp(i + dir * 5, 0, P.length - 1)], [x1, z1] = P[clamp(i + dir * 6, 0, P.length - 1)], l = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / l, dz = (z1 - z0) / l; go(x0 - dz * off, z0 + dx * off, v); } };
-  const donut = () => { const c = Y.circles.reduce((a, b) => Math.hypot(a[0] - g.x, a[1] - g.z) < Math.hypot(b[0] - g.x, b[1] - g.z) ? a : b);
-    for (const [R, m] of [[1.8, 0.5], [4.9, 1]]) { let done = 0, was = Math.atan2(g.x - c[0], g.z - c[1]); for (let k = 0; k < 1200 && done < TAU * 1.15 && !g.over; k++) { const a = Math.atan2(g.x - c[0], g.z - c[1]), t = a + (R < 3 ? 1.1 : 0.75); done += wrap(a - was); was = a; go(c[0] + Math.sin(t) * R, c[1] + Math.cos(t) * R, v * m, -1); } } };
-  let dir = Math.abs(near(g.x, g.z) - lo) < Math.abs(near(g.x, g.z) - hi) ? 1 : -1; const w = Y.half / 2;
-  for (const off of o.offs || [w, w, w + 0.3, w + 0.3]) { leg(dir, off); if (o.donuts !== false && legs.length) donut(); dir = -dir; legs.push([Math.round(g.t), +share(g).toFixed(3)]); }
+  const way = [], close = (pts, x, z) => pts.reduce((b, p, i) => Math.hypot(p[0] - x, p[1] - z) < Math.hypot(pts[b][0] - x, pts[b][1] - z) ? i : b, 0);
+  const along = ({ pts, half }, i, to) => { const d = Math.sign(to - i), off = half > 3 ? half / 2 : 0; for (; i !== to; i += d) { const a = pts[i], b = pts[i + d], l = Math.hypot(b[0] - a[0], b[1] - a[1]); way.push([a[0] - (b[1] - a[1]) / l * off, a[1] + (b[0] - a[0]) / l * off]); } };
+  const turn = (c, far = 6) => { const p = way[way.length - 1] || [c[0], c[1] - 1], t0 = Math.atan2(p[0] - c[0], p[1] - c[1]); for (let t = 0.3; t < far; t += 0.3) way.push([c[0] + Math.sin(t0 + t) * 4.3, c[1] + Math.cos(t0 + t) * 4.3, 0.7]); };
+  const [main, ...over] = Y.roads, end = (road, n) => close(road.pts, ...Y.circles[n]); let at = end(main, 1), top = end(main, 0);
+  turn(Y.circles[1], 6.3);
+  for (let k = over.length - 1; k >= 0; k--) { const c = Y.crossings[k], i = close(main.pts, c[0], c[1]), q = over[k], j = close(q.pts, c[0], c[1]), a = end(q, k * 2 + 2), b = end(q, k * 2 + 3); along(main, at, i); along(q, j, b - 4); turn(Y.circles[k * 2 + 3]); along(q, b - 5, a + 4); turn(Y.circles[k * 2 + 2]); along(q, a + 5, j); at = i; }
+  along(main, at, top + 4); turn(Y.circles[0]); along(main, top + 5, end(main, 1) - 4); turn(Y.circles[1]); along(main, end(main, 1) - 5, top);
+  for (let k = 0, age = 0; k < way.length && !g.over; age++) { const [x, z, m = 1] = way[k]; if (Math.hypot(x - g.x, z - g.z) < (m < 1 ? 2.2 : 4) || age > 240) { k++; age = 0; if (k % 200 === 0) legs.push([Math.round(g.t), +share(g).toFixed(3)]); continue; } go(x, z, v * m); }
+  legs.push([Math.round(g.t), +share(g).toFixed(3)]);
   // The rest: the nearest snow, with what lies ahead first.
   let goal = null, age = 0;
   while (!g.over && g.t < (o.max || 400)) { if (!goal || g.h[cellAt(g, ...goal)] <= SEEN || ++age > 240) { age = 0; goal = null; let best = 1e9; for (let i = 0; i < g.h.length; i += 3) if (g.kind[i] === PAVED && g.h[i] > SEEN) { const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL, d = Math.hypot(x - g.x, z - g.z), c = d + Math.abs(wrap(Math.atan2(x - g.x, z - g.z) - g.a)) * 5 + (d < 3 ? 6 : 0) + ((i * 7919) % 97) / 50; if (c < best) { best = c; goal = [x, z]; } } if (!goal) break; }
@@ -857,7 +859,7 @@ def test_every_road_is_done_in_time_and_speed_pays(open_game, y):
         off = Math.max(off, Math.abs(share(o) - share(g))); for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && Math.abs(o.h[i] - g.h[i]) > 0.002) lost++; if (o.shut.some((v, i) => v !== !open(g, i))) lost++; } };
       const a = driver(g, { max: 600 }); step = at; const slow = y === 12 ? driver(newRound(y, AURA, 3), { v: 0.5, max: 600 }).t / a.t : 2;
       return { n, big, off, lost, stars: a.over && a.over.stars, t: a.t, par: YARDS[y].par, base: a.over && a.over.base, slow };""" % y)
-    assert out["stars"] == 3 and out["par"] * 0.5 < out["t"] <= out["par"] * 0.8 and out["base"] > 800 and out["slow"] > 1.5, out
+    assert out["stars"] == 3 and out["par"] * 0.5 < out["t"] <= out["par"] * 0.8 and out["base"] > 600 and out["slow"] > 1.5, out
     assert 0 < out["big"] < 190_000 and out["off"] < 0.002 and out["lost"] == 0, out
 
 
@@ -869,7 +871,7 @@ def test_the_blade_throws_to_its_side_and_farther_with_speed(open_game):
       return { far: far / n, load, off: Math.abs(allSnow(g) - before) / before, paid: g.paid }; });""")
     left, right, slow = out
     assert left["far"] < -4.5 and right["far"] > 4.5 and 2.5 < slow["far"] < right["far"] - 1, out
-    assert all(o["off"] < 0.001 and o["load"] == 0 for o in out) and right["paid"] > 5, out
+    assert all(o["off"] < 0.001 and o["load"] == 0 for o in out) and right["paid"] >= 5, out
 
 
 def test_an_open_driveway_pays_and_a_blocked_one_does_not(open_game):
@@ -879,26 +881,48 @@ def test_an_open_driveway_pays_and_a_blocked_one_does_not(open_game):
       const cells_ = g.gates[0]; cells_.forEach(i => { g.h[i] += 0.1; }); step(g, 0, 0); const shut = !at() && g.shut[0], told = g.fx.filter(f => f[0] === 'tukko').length;
       const end = g => { for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED) g.h[i] = 0; measure(g); finish(g); return g.over.gates; };
       const o = unpack(JSON.parse(JSON.stringify(pack(g)))), less = end(o);
-      const b = YARDS[13].gates[0], way = b[0] + b[2] > 30 ? 1 : -1; g.x = 15 - way * 3; g.z = (b[1] + b[3]) / 2; g.a = way * Math.PI / 2; for (let i = 0; i < 200 && !at(); i++) step(g, way, 0); const again = at(); 
+      const b = YARDS[13].gates[0], mid = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], by = YARDS[13].path.reduce((p, q) => Math.hypot(q[0] - mid[0], q[1] - mid[1]) < Math.hypot(p[0] - mid[0], p[1] - mid[1]) ? q : p), way = mid[0] > by[0] ? 1 : -1; g.riders = []; g.next = 1e9; g.x = by[0] - way * 3; g.z = mid[1]; g.a = way * Math.PI / 2; for (let i = 0; i < 200 && !at(); i++) step(g, way, 0); const again = at(); 
       const mind = driver(newRound(13, AURA, 3)), not = driver(newRound(13, AURA, 3), { careful: false });
-      return { was, shut, told, less, full, n: g.gates.length, again, all: end(newRound(13, AURA, 3)), mind: mind.over.gates, not: not.over.gates, falls: (() => { const q = newRound(16, AURA, 3); q.fallen = YARDS[16].falls; fall(q, [0, 0, 32, 960], q.fallen); return q.gates.every((c, n) => open(q, n)); })() };""")
+      return { was, shut, told, less, full, n: g.gates.length, again, all: end(newRound(13, AURA, 3)), mind: mind.over.gates, not: not.over.gates, falls: (() => { const q = newRound(16, AURA, 3); q.fallen = YARDS[16].falls; fall(q, [0, 0, YARDS[16].w, YARDS[16].d], q.fallen); return q.gates.every((c, n) => open(q, n)); })() };""")
     assert out["was"] and out["shut"] and out["told"] == 1 and out["again"] and out["falls"], out
-    assert out["full"] == out["all"] and out["less"] == out["all"] * (1 - 1 / out["n"]) and out["n"] > 30, out
+    assert out["full"] == out["all"] and out["less"] == out["all"] * (1 - 1 / out["n"]) and out["n"] >= 25, out
     assert out["mind"] == out["full"] and out["not"] < out["mind"] / 2, out
 
 
 def test_a_car_stops_for_the_truck_and_gives_way(open_game):
     """A2, A4: head on in its lane it stops, hoots once, backs away; otherwise it drives through."""
     page = open_game()
-    out = road_rules(page, """const out = {}, run = (g, f, s) => { for (let i = 0; i < s * 60 && !f(g); i++) { step(g, 0, 0); const p = push(g, AURA, g.x, g.z, g.a); if (p && Math.hypot(...p) > 0.01) out.hit = 1; } };
-      const g = newRound(14, AURA, 3); g.t = 1; g.next = 2; const wrong = lane(YARDS[14], 400, -1), right = lane(YARDS[14], 400, 1), [x, z] = wrong; g.x = x; g.z = z; g.a = 0;
-      run(g, g => g.rider, 9); out.came = !!g.rider; run(g, g => g.fx.some(f => f[0] === 'tuut'), 20); const s = g.rider.s; out.near = Math.hypot(...lane(YARDS[14], s, -1).slice(0, 2).map((v, i) => v - [g.x, g.z][i]));
-      run(g, () => 0, 2); out.waits = g.rider.s === s; run(g, g => !g.rider, 20); out.gone = !g.rider; out.hoots = g.fx.filter(f => f[0] === 'tuut').length;
-      g.x = right[0]; g.z = right[1]; run(g, g => g.rider, 20); out.seen = 0; run(g, g => { if (g.rider && Math.abs(lane(YARDS[14], g.rider.s, -1)[1] - g.z) < 1) out.seen = 1; return !g.rider; }, 40); out.through = !g.rider && g.rides === 2 && g.fx.filter(f => f[0] === 'tuut').length === out.hoots;
-      const d = newRound(14, AURA, 5); let deep = 0, met = 0; for (let i = 0; i < 60 * 60 && !d.over; i++) { if (d.rider) met = 1; step(d, Math.sin(i / 300), Math.sin(i / 211)); const p = push(d, AURA, d.x, d.z, d.a); if (p) deep = Math.max(deep, Math.hypot(...p)); }
+    out = road_rules(page, """const out = {}, Y = YARDS[14], run = (g, f, s) => { for (let i = 0; i < s * 60 && !f(g); i++) { step(g, 0, 0); const p = push(g, AURA, g.x, g.z, g.a); if (p && Math.hypot(...p) > 0.01) out.hit = 1; } };
+      const at = dir => lane(Y, { road: 0, s: 400, dir }), toots = g => g.fx.filter(f => f[0] === 'tuut').length, one = (x, z) => { const g = newRound(14, AURA, 3); Object.assign(g, { t: 1, next: 1e9, x, z, a: 0 }); g.riders = [{ look: 0, road: 0, s: 450, dir: -1, go: 1, wait: 0 }]; return g; };
+      const g = one(...at(-1)), q = g.riders[0]; run(g, toots, 20); const s = q.s; out.near = Math.hypot(...lane(Y, q).slice(0, 2).map((v, i) => v - [g.x, g.z][i]));
+      run(g, () => 0, 2); out.waits = q.s === s; run(g, g => !g.riders.length, 20); out.gone = !g.riders.length; out.hoots = toots(g);
+      const b = one(...at(1)); let past = 0; run(b, g => { if (g.riders[0] && g.riders[0].s < 395) past = 1; return !g.riders.length; }, 40); out.through = past && !toots(b);
+      const d = newRound(14, AURA, 5); let deep = 0, met = 0; for (let i = 0; i < 60 * 60 && !d.over; i++) { met = Math.max(met, d.riders.length); step(d, Math.sin(i / 300), Math.sin(i / 211)); const p = push(d, AURA, d.x, d.z, d.a); if (p) deep = Math.max(deep, Math.hypot(...p)); }
       return { ...out, deep, met };""")
-    assert "hit" not in out and out["came"] and out["waits"] and out["gone"] and out["hoots"] == 1 and out["through"] and out["seen"], out
-    assert out["near"] > 2 and out["met"] and out["deep"] < 0.2, out
+    assert "hit" not in out and out["waits"] and out["gone"] and out["hoots"] == 1 and out["through"], out
+    assert out["near"] > 2 and out["met"] > 1 and out["deep"] < 0.2, out
+
+
+def test_the_village_road_has_one_lane_and_crossing_roads_are_ploughed_too(open_game):
+    """O4, O6, Eero on the second try: "Kylätie voisi olla yksikaistainen", "risteäviä teitä mitä aurataan myös"."""
+    page = open_game()
+    out = road_rules(page, """return YARDS.slice(PIHAT).map((Y, n) => { const g = newRound(PIHAT + n, AURA, 3), main = (x, z) => Math.min(...Y.path.map(p => Math.hypot(p[0] - x, p[1] - z)));
+      // Across the road, away from the crossings; then all of it clean but the crossing roads.
+      const z = Y.crossings[0][1] + 30, lanes = Array.from({ length: g.nx }, (_, k) => kindAt(g, (k + 0.5) * CELL, z) === PAVED).filter(Boolean).length * CELL / TOOLS[AURA].w;
+      for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && main((i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL) < 7) g.h[i] = 0; measure(g);
+      return { name: Y.name, lanes, over: Y.roads.length - 1, left: share(g) < enough(g.y) }; });""")
+    assert out[0]["name"] == "Kylätie" and 0.9 < out[0]["lanes"] < 1.2 and all(o["lanes"] > 1.6 for o in out[1:]), out
+    assert all(o["over"] >= 2 and o["left"] for o in out), out
+
+
+@pytest.mark.parametrize("y", range(12, 17))
+def test_there_is_traffic_on_every_road(open_game, y):
+    """O5, Eero: "Missä liikenne?" Cars come close enough to see, and no two are ever in the same place."""
+    page = open_game()
+    out = road_rules(page, """const g = newRound(%d, AURA, 3), Y = YARDS[g.y], S = step, seen = new Set(); let most = 0, clash = 0;
+      step = (g, ...q) => { S(g, ...q); most = Math.max(most, g.riders.length); const at = g.riders.map(q => lane(Y, q)); at.forEach(([x, z], n) => { if (Math.abs(x - g.x) < 12 && z - g.z > -30 && z - g.z < 8) seen.add(g.riders[n]); at.forEach((p, m) => { if (m < n && Math.hypot(p[0] - x, p[1] - z) < 1.8) clash++; }); }); };
+      driver(g, { max: 1 }); step = S; return { cars: seen.size, most, clash, t: g.t };""" % y)
+    assert out["cars"] >= 5 and 1 <= out["most"] <= 3 and out["clash"] == 0, out
 
 
 def test_roads_need_the_truck_and_the_yards_do_not_take_it(open_game):

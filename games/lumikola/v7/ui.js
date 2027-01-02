@@ -264,7 +264,7 @@ function overlay(g, dt) {
 
 // ---- The main loop ----
 let prevT = 0;
-const demos = {}, lerp = (a, b, k) => a + (b - a) * k;
+let demo = null; const lerp = (a, b, k) => a + (b - a) * k;
 function tick() {
   const g = game, T = TOOLS[g.tool]; last = { x: g.x, z: g.z, a: g.a }; g.spill = 0; g.land = null;
   if (T.toss && !T.road) turnPipe();
@@ -299,7 +299,7 @@ function frame(now) {
   cx.setTransform(DPR, 0, 0, DPR, 0, 0); cx.clearRect(0, 0, W, H);
   if (!G3D.ready) return;
   // Behind the menu lies the chosen yard, as it is before the work.
-  const menu = mode === 'menu', g = menu && !(game && game.y === yard) ? demos[yard] || (demos[yard] = newRound(yard, tool, 7)) : game, k = last && !menu ? clamp(acc / STEP, 0, 1) : 1, o = menu ? g : last || g;
+  const menu = mode === 'menu', g = menu && !(game && game.y === yard) ? demo && demo.y === yard ? demo : (demo = newRound(yard, tool, 7)) : game, k = last && !menu ? clamp(acc / STEP, 0, 1) : 1, o = menu ? g : last || g;
   G3D.brush = mode === 'play' && g.brush >= 0 && hand ? hand.at : null;
   G3D.draw(g, { x: lerp(o.x, g.x, k), z: lerp(o.z, g.z, k), a: o.a + wrap(g.a - o.a) * k }, t, menu, !!YARDS[g.y].falls && (menu || g.fallen < YARDS[g.y].falls), mode === 'play' ? find : null);
   if (mode === 'play') overlay(g, dt);

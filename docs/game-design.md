@@ -62,9 +62,11 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
   at once, "brush, start again" would have earned more than clearing the yard.
 - **A new machine brings its own way to win, and its own idea of done.** Lumikola v7's plough truck throws snow to one side, farther
   the faster it goes, and clears a whole lane in one pass, as a real one does (Eero's catch: the first blade was narrower than its lane). So big a machine cannot pick at crumbs, so a road is
-  clean at 95 %, a yard at 98.5 %; the last few per cent had taken a test driver five times as long as the rest. A road is long
-  (10 times the first try, on Eero's word): about a kilometre, two to five minutes. Only the rows near the truck are counted and drawn, and
+  clean at 92 %, a yard at 98.5 %; the last few per cent had taken a test driver five times as long as the rest. A road is long
+  (10 times the first try, on Eero's word): about a kilometre, two to six minutes. Only the rows near the truck are counted and drawn, and
   only changed snow is saved, so the length costs the phone nothing (`AROUND`, `drift()` and `write()` in `games/lumikola/v7/`).
+- **A long job needs things that happen on the way.** The same roads, on Eero's second try: crossing roads that count as part of the
+  job (a test holds that none can be finished without them), cars on every road, and one road a single lane wide.
 - **One walking job, and a close-up for each job of the hands.** Kotipuuhat v1: vacuuming and mopping are done by walking,
   while beating a rug, folding, wiping and the dishwasher each open a picture of their own beside the thing, with one
   gesture that looks like the real one. The game stands still meanwhile, so nothing is lost by taking one's time.

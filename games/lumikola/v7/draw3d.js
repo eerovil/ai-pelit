@@ -123,19 +123,22 @@ window.THREE_LIB.then(T => {
     kone: (k, b) => { const z = (b[1] + b[3]) / 2, x0 = b[0] + 0.3, x1 = b[2] - 0.3; k.p('cyl', '#f2f4f6', [(x0 + x1) / 2, 1.15, z], [0.75, x1 - x0 - 1.6, 0.75], [0, 0, Math.PI / 2]); k.p('ball', '#f2f4f6', [x0 + 0.85, 1.15, z], [0.95, 0.75, 0.75]); k.p('cone', '#f2f4f6', [x1 - 0.3, 1.25, z], [0.7, 1.4, 0.7], [0, 0, -Math.PI / 2]); k.b4([x0 + 0.55, z - 0.5, x0 + 1.05, z + 0.5], 1.4, 0.35, '#35465a'); k.b4([x0 + 3, b[1] + 0.1, x0 + 4.7, b[3] - 0.1], 0.95, 0.14, '#c9d2da'); k.b4([x0 + 3.1, b[1] + 0.2, x0 + 4.6, b[3] - 0.2], 1.09, 0.08, SNOW); k.b4([x1 - 1.3, z - 0.07, x1 - 0.2, z + 0.07], 1.5, 1.5, '#d8432f'); k.b4([x1 - 1.2, z - 1.4, x1 - 0.4, z + 1.4], 1.5, 0.1, '#c9d2da'); for (const q of [z - 1.8, z + 1.8]) { k.p('cyl', '#4c5560', [x0 + 3.2, 0.75, q], [0.36, 1.5, 0.36], [0, 0, Math.PI / 2]); } for (const [x, q] of [[x0 + 1.4, z], [x0 + 4.4, z - 0.9], [x0 + 4.4, z + 0.9]]) k.p('cyl', '#22252b', [x, 0.28, q], [0.28, 0.2, 0.28], [Math.PI / 2, 0, 0]); for (let x = x0 + 1.9; x < x1 - 2; x += 0.55) k.b4([x, z + 0.68, x + 0.26, z + 0.77], 1.25, 0.26, '#35465a'); },
     laukut: (k, b) => { k.b4([b[0], b[1], b[2], b[3]], 0.3, 0.1, '#4c5560'); for (let z = b[1] + 0.1, i = 0; z < b[3] - 0.6; z += 0.72, i++) for (let x = b[0] + 0.12; x < b[2] - 0.6; x += 0.9, i++) k.b4([x, z, x + 0.75, z + 0.6], 0.4, 0.4 + (i % 3) * 0.16, ['#a8412f', '#3f79b5', '#6e4a32', '#4e8a5a', '#d9a53a'][i % 5]); for (const x of [b[0] + 0.1, b[2] - 0.1]) for (const z of [b[1] + 0.4, b[3] - 0.4]) k.p('cyl', '#22252b', [x, 0.2, z], [0.2, 0.12, 0.2], [0, 0, Math.PI / 2]); },
   });
-  // A road's flat band between two distances from its middle, out of its points.
-  function band(pts, from, to, y, color, dash) {
+  // A road's flat band between two distances from its middle, out of its points; ok tells which points it is drawn at.
+  function band(pts, from, to, y, color, ok = () => true) {
     const pos = [], edge = pts.map(([x, z], i) => { const [x0, z0] = pts[Math.max(0, i - 1)], [x1, z1] = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = (x0 - x1) / l; return [x + nx * from, y, z + nz * from, x + nx * to, y, z + nz * to]; });
-    for (let i = 0; i < pts.length - 1; i++) if (!dash || i % 6 < 2) { const [a, b] = [edge[i], edge[i + 1]]; pos.push(...a.slice(0, 3), ...b.slice(0, 3), ...a.slice(3), ...a.slice(3), ...b.slice(0, 3), ...b.slice(3)); }
+    for (let i = 0; i < pts.length - 1; i++) if (ok(pts[i], i)) { const [a, b] = [edge[i], edge[i + 1]]; pos.push(...a.slice(0, 3), ...b.slice(0, 3), ...a.slice(3), ...a.slice(3), ...b.slice(0, 3), ...b.slice(3)); }
     const m = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pos, 3)), new T.MeshLambertMaterial({ color, side: T.DoubleSide })); m.geometry.computeVertexNormals(); m.receiveShadow = true; return m;
   }
   function road(G, Y, flat) {
-    const on = ([x, z]) => x >= 0 && z >= 0 && x <= Y.w && z <= Y.d, i0 = Y.path.findIndex(on), i1 = Y.path.length - [...Y.path].reverse().findIndex(on), h = Y.half, mid = Y.path.slice(Math.max(0, i0 - 1), i1 + 1);
     for (const b of Y.gates) flat(b, -0.021, '#8d8474');
-    for (const [x, z, r] of Y.circles) { const m = new T.Mesh(new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#5b5f68' })); m.position.set(x, -0.012, z); m.receiveShadow = true; G.add(m); }
-    G.add(band(mid, -h, h, -0.012, '#5b5f68'), band(mid, -0.07, 0.07, 0, '#e8c95a', true), band(mid, h - 0.35, h - 0.23, 0, '#dfe3e8'), band(mid, 0.23 - h, 0.35 - h, 0, '#dfe3e8'));
-    // Off the map it goes on over the deep snow.
-    for (const out of [Y.path.slice(0, i0 + 1), Y.path.slice(i1 - 1)]) G.add(band(out, -h, h, Y.depth + 0.03, '#5b5f68'));
+    for (const [x, z, r] of Y.circles.concat(Y.crossings)) { const m = new T.Mesh(new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#5b5f68' })); m.position.set(x, -0.012, z); m.receiveShadow = true; G.add(m); }
+    for (const { pts, half: h } of Y.roads) {
+      const on = ([x, z]) => x >= 0 && z >= 0 && x <= Y.w && z <= Y.d, i0 = pts.findIndex(on), i1 = pts.length - [...pts].reverse().findIndex(on), mid = pts.slice(Math.max(0, i0 - 1), i1 + 1), clear = ([x, z]) => Y.crossings.every(c => Math.hypot(c[0] - x, c[1] - z) > c[2] + 1);
+      G.add(band(mid, -h, h, -0.012, '#5b5f68')); for (const q of [h - 0.35, 0.23 - h]) G.add(band(mid, q, q + 0.12, 0, '#dfe3e8', clear));
+      if (h > 3) G.add(band(mid, -0.07, 0.07, 0, '#e8c95a', (p, i) => i % 6 < 2 && clear(p)));
+      // Off the map it goes on over the deep snow.
+      for (const out of [pts.slice(0, i0 + 1), pts.slice(i1 - 1)]) G.add(band(out, -h, h, Y.depth + 0.03, '#5b5f68'));
+    }
   }
   let yard = null;   // { key, group, snow }
   function build(g) {
@@ -153,15 +156,18 @@ window.THREE_LIB.then(T => {
     // The deep snow round the yard.
     b4([-30, -30, 0, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([Y.w, -30, Y.w + 30, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([0, -30, Y.w, 0], -0.3, 0.3 + Y.depth, SNOW);
     for (const [kind, ...b] of Y.solid) { const own = Y.path ? kit() : k; BUILD[kind](own, b, Y); if (Y.path) G.add(model(own.parts)); }   // a long road: each by itself, so those out of sight are not drawn
-    const trees = [], tree = (x, z, s) => { if (!Y.path) spruce(k, x, z, s); else if (verge(Y, x, z) > 1.5 * s) trees.push([x, z, s]); };
-    for (let i = 0; i < (Y.path ? Y.d / 2.6 : 9); i++) { const s = 1.1 + (i * 7 % 5) * 0.18; tree(-2.2 - (i * 5 % 4), 1 + i * 2.6, s); tree(Y.w + 2.2 + (i * 3 % 4), 2 + i * 2.5, s * 1.05); }
+    const trees = [], tree = (x, z, s) => { if (!Y.path) spruce(k, x, z, s); else if (verge(Y, x, z) > 8.5 && !Y.solid.some(b => x > b[1] - 2 && x < b[3] + 2 && z > b[2] - 2 && z < b[4] + 2)) trees.push([x, z, s]); };
+    // Points beside a road, so far from its edge.
+    const beside = (each, far, f) => { for (const { pts, half } of Y.roads) pts.forEach(([x, z], i) => { const q = pts[i + 1]; if (i % each || !q) return; const l = Math.hypot(q[0] - x, q[1] - z); for (const s of [-1, 1]) { const d = (half + far(i + s)) / l * s; f(x + (q[1] - z) * d, z - (q[0] - x) * d, i); } }); };
+    if (Y.path) beside(3, i => 9 + (i * 5 % 4) * 1.6, (x, z, i) => tree(x, z, 1.1 + (i * 7 % 5) * 0.18));
+    else for (let i = 0; i < 9; i++) { const s = 1.1 + (i * 7 % 5) * 0.18; tree(-2.2 - (i * 5 % 4), 1 + i * 2.6, s); tree(Y.w + 2.2 + (i * 3 % 4), 2 + i * 2.5, s * 1.05); }
     for (let i = 0; i < 12; i++) tree(-4 + i * (Y.w + 8) / 11, -5.5 - (i * 5 % 3), 1.5 + (i * 3 % 4) * 0.15);
     // Orange plough markers along the edges tell where the yard is under the snow.
     const poles = [], pole = (k, x, z) => { k.p('cyl', '#ff7a1f', [x, 0.75, z], [0.045, 1.5, 0.045]); k.p('cyl', '#ffffff', [x, 1.25, z], [0.05, 0.16, 0.05]); };
     if (Y.path) {
       const at = (x, z) => { if (verge(Y, x, z) > 0.15 && !Y.gates.some(b => inBox(b, x, z))) poles.push([x, z, 1]); };
-      Y.path.forEach(([x, z], i) => { const q = Y.path[i + 1]; if (i % 3 || !q || z < 0 || z > Y.d) return; const l = Math.hypot(q[0] - x, q[1] - z), h = (Y.half + 0.25) / l; for (const s of [-h, h]) at(x + (q[1] - z) * s, z - (q[0] - x) * s); });
-      for (const [x, z, r] of Y.circles) for (let a = 0; a < TAU; a += TAU / 15) at(x + Math.sin(a) * (r + 0.25), z + Math.cos(a) * (r + 0.25));
+      beside(3, () => 0.25, (x, z) => { if (x > 0 && x < Y.w && z > 0 && z < Y.d) at(x, z); });
+      for (const [x, z, r] of Y.circles.concat(Y.crossings)) for (let a = 0; a < TAU; a += TAU / 15) at(x + Math.sin(a) * (r + 0.25), z + Math.cos(a) * (r + 0.25));
     } else for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0) {
       const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL;
       if (![[CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]].some(([a, c]) => kindAt(g, x + a, z + c) === PAVED) || poles.some(q => Math.hypot(q[0] - x, q[1] - z) < 2.2)) continue;
@@ -172,7 +178,7 @@ window.THREE_LIB.then(T => {
     // The snow: sheets of PART rows of cells each, whose points sit on the corners of the cells. On a long road they are
     // moved along with the camera, so that there are only as many as it sees.
     const nx = g.nx + 1, nz = g.nz + 1, all = Math.ceil(g.nz / PART);
-    const grid = n => { const idx = []; for (let j = 0; j < PART; j += n) for (let i = 0; i < g.nx; i += n) { const a = j * nx + i, b = a + nx * n; idx.push(a, b, a + n, a + n, b, b + n); } return new T.BufferAttribute(new Uint32Array(idx), 1); };
+    const grid = n => { const idx = []; for (let i = 0; i < g.nx; i += n) for (let j = 0; j < PART; j += n) { const a = j * nx + i, b = a + nx * n; idx.push(a, b, a + n, a + n, b, b + n); } return new T.BufferAttribute(new Uint32Array(idx), 1); };
     const index = grid(1), far = Y.path && grid(2), sheets = Array.from({ length: Math.min(all, 9) }, () => {
       const geo = new T.BufferGeometry(); for (const A of ['position', 'normal', 'color']) geo.setAttribute(A, new T.BufferAttribute(new Float32Array(nx * (PART + 1) * 3), 3).setUsage(T.DynamicDrawUsage));
       geo.setIndex(index); geo.boundingSphere = new T.Sphere(new T.Vector3(), Math.hypot(Y.w / 2, PART * CELL / 2) + 2);
@@ -180,13 +186,13 @@ window.THREE_LIB.then(T => {
     });
     // The cars stand in the middle of their own group, their front toward the road; a visitor comes in front first.
     const cars = Y.cars ? Y.cars.map((q, i) => { const c = kit(); car(c, [-1, -2, 1, 2], ['#3f79b5', '#e8c22a'][i % 2]); const m = model(c.parts); m.position.set((q.box[0] + q.box[2]) / 2, 0, 0); if (q.visit) m.rotation.y = Math.PI; G.add(m); return m; }) : [];
-    const r = kit(); car(r, [-1, -2, 1, 2], '#3f79b5'); const rider = model(r.parts); rider.visible = false; G.add(rider);
+    const riders = Y.path ? ['#3f79b5', '#b5483f', '#e8c22a'].map(color => { const r = kit(); car(r, [-1, -2, 1, 2], color); const m = model(r.parts); G.add(m); return m; }) : [];
     const roofs = autos(Y).map(b => { const m = roofSheet(); m.position.set((b[0] + b[2]) / 2, 0, (b[1] + b[3]) / 2); G.add(m); return m; });
-    scene.add(G); yard = { of: g, rider, roofs, group: G, sheets, index, far, all, crowds, nx, nz, cars };
+    scene.add(G); yard = { of: g, riders, roofs, group: G, sheets, index, far, all, crowds, nx, nz, cars };
     g.dirty = g.sunk = null;
   }
   // Many of one thing along a road: only those near the camera are drawn.
-  const CROWD = 160;
+  const CROWD = 240;
   function crowd(shape, list) {
     const k = kit(); shape(k); const m = new T.InstancedMesh(fuse(T, k.parts), paint, CROWD); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData = { list, z: 1e9 }; return m;
   }
@@ -201,7 +207,10 @@ window.THREE_LIB.then(T => {
     const boxes = [g.dirty, g.sunk].filter(Boolean), n = yard.sheets.length, from = clamp(Math.floor((eye.z - 62) / CELL / PART), 0, yard.all - n); g.dirty = g.sunk = null;
     for (const m of yard.sheets) for (const A of Object.values(m.geometry.attributes)) A.clearUpdateRanges();
     for (let p = from; p < from + n; p++) {
-      const m = yard.sheets[p % n], old = m.userData.part === p, j0 = p * PART; if (yard.far) m.geometry.setIndex((j0 + PART) * CELL < eye.z - 22 ? yard.far : yard.index);   // far off, every other point will do
+      const m = yard.sheets[p % n], old = m.userData.part === p, j0 = p * PART; if (yard.far) {   // far off, every other point will do, and only the columns in sight are drawn
+        const c = (j0 + PART) * CELL < eye.z - 22 ? 2 : 1, wide = Math.hypot(cam.position.z - j0 * CELL, cam.position.y) * Math.tan(cam.fov * Math.PI / 360) * cam.aspect + 4, col = x => clamp(Math.floor(x / CELL / c), 0, g.nx / c), a = col(cam.position.x - wide), of = PART / c * 6;
+        m.geometry.setIndex(c > 1 ? yard.far : yard.index); m.geometry.setDrawRange(a * of, (col(cam.position.x + wide) + 1 - a) * of);
+      }
       if (!old) { m.userData.part = p; m.geometry.boundingSphere.center.set(g.nx * CELL / 2, 0, (j0 + PART / 2) * CELL); redraw(g, m, j0, 0, g.nx, j0, j0 + PART); continue; }
       for (const d of boxes) redraw(g, m, j0, Math.floor(d[0] / CELL) - 1, Math.ceil(d[2] / CELL) + 1, Math.floor(d[1] / CELL) - 1, Math.ceil(d[3] / CELL) + 1);
     }
@@ -337,7 +346,7 @@ window.THREE_LIB.then(T => {
     q.position.copy(hero.position); q.rotation.y = v.a;
     if (q.userData.pipe) q.userData.pipe.rotation.y += ((g.side - 1) * Math.PI / 2 - q.userData.pipe.rotation.y) * Math.min(1, dt * 12);
     if (q.userData.blade) q.userData.blade.rotation.y += (g.side * 0.45 - q.userData.blade.rotation.y) * Math.min(1, dt * 12);
-    yard.rider.visible = !!g.rider; if (g.rider) { const [x, z, a] = lane(Y, g.rider.s, g.rider.dir); yard.rider.position.set(x, 0, z); yard.rider.rotation.y = a; }
+    yard.riders.forEach((m, n) => { const q = g.riders.find(q => q.look === n); m.visible = !!q; if (q) { const [x, z, a] = lane(Y, q); m.position.set(x, 0, z); m.rotation.y = a; } });
     yard.cars.forEach((m, n) => { const c = g.cars[n]; m.visible = c.ph > 0 && c.ph < 4; m.position.z = (Y.cars[n].box[1] + Y.cars[n].box[3]) / 2 + c.s; m.position.y = c.ph === 2 && c.t > 0 ? Math.sin(clock * 60) * 0.012 : 0; });
     yard.roofs.forEach((m, n) => { const q = moving(g, n), c = q && yard.cars[n - (yard.roofs.length - yard.cars.length)]; snowCar(m, g.roofs[n]); if (c) { m.visible = c.visible; m.position.y = c.position.y; m.position.z = c.position.z; } });
     broom.visible = !!G3D.brush; if (broom.visible) broom.position.set(G3D.brush[0], carTop(G3D.brush[0] - spot[0], G3D.brush[1] - spot[1]) + 0.12, G3D.brush[1]);

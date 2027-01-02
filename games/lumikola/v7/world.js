@@ -3,7 +3,7 @@
 // what it cannot hold over its two edges, and lets go of the rest off the paved area. Plain functions
 // and numbers, no drawing. x goes right, z toward the camera; angle 0 looks along +z.
 const CELL = 0.25, AREA = CELL * CELL, STEP = 1 / 60, TAU = Math.PI * 2;
-const DONE = 0.9, CLEAN = 0.985, SWEPT = 0.95, SLOPE = 0.22, SEEN = 0.02;
+const DONE = 0.9, CLEAN = 0.985, SWEPT = 0.92, SLOPE = 0.22, SEEN = 0.02;
 // SWEPT: a road is clean at this share, as its truck cannot pick at crumbs.
 // A bank beside the paving: over TALL metres above it for WARN seconds it slides back, down to REST.
 // KEEP: what a tool leaves on the ground when it shoves a bank farther out.
@@ -70,32 +70,40 @@ const YARDS = [
     hard: [[3, 15.5, 35, 18]], wind: [[3, 4, 14, 8], [24, 15, 35, 20], [10, 9, 21, 14]], cars: [{ box: [18, 14, 20, 18], at: 0.6, visit: true }] },
 ];
 // The roads, after the yards in the same list: each is laid out by lay() from these numbers. d: length of the map; swing: how
-// far it bends to both sides, and turn: metres from a bend to the next like it; every: metres between the things beside it, from kinds; homes: they have cleared
-// driveways, which pay on the bill if they are open at the end; lamps: metres between them; half: half the road's width;
+// far it bends to both sides, and turn: metres from a bend to the next like it; every: metres between the things beside it, from
+// kinds; homes: they have cleared driveways, which pay on the bill if they are open at the end; lamps: metres between them; half:
+// half the road's width, under 3 for a single lane; cross: [how many roads cross it, half their width], to be ploughed as well;
 // traffic: seconds between cars; gusts: how many blow over the truck's way; rate: euros for a cubic metre.
 const PIHAT = YARDS.length;
 YARDS.push(
-  { name: 'Kylätie', who: 'Kunta', news: 'Aja lujaa, niin lumi lentää tien yli.', w: 30, d: 780, depth: 0.15, par: 240, swing: 3, turn: 70, every: 26, kinds: ['aitta', 'paalit', 'talo', 'siilo'], half: 4, rate: 1 },
-  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 30, d: 840, depth: 0.15, par: 300, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'aitta', 'talo'], homes: true, half: 4, rate: 1 },
-  { name: 'Maantie', who: 'Tienhoitaja', news: 'Autot ajavat omaa kaistaansa. Anna niille tilaa!', w: 32, d: 1000, depth: 0.19, par: 340, swing: 4.5, turn: 70, every: 34, kinds: ['paalit', 'kontti', 'aitta'], half: 4.2, rate: 1, traffic: 9 },
-  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 42, d: 840, depth: 0.14, par: 400, swing: 12, turn: 58, every: 29, kinds: ['aitta', 'sukset'], half: 4, rate: 1, gusts: 6 },
-  { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 32, d: 960, depth: 0.14, par: 420, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'talo', 'kuusi', 'aitta', 'talo'], homes: true, lamps: 24, half: 4.2, rate: 1, falls: 0.03, night: true, traffic: 14 });
+  { name: 'Kylätie', who: 'Kunta', news: 'Yksi kaista: aja suoraan. Auraa risteävätkin tiet!', w: 64, d: 780, depth: 0.15, par: 200, swing: 3, turn: 70, every: 26, kinds: ['aitta', 'paalit', 'talo', 'siilo'], half: 2.3, cross: [3, 4], rate: 1, traffic: 5 },
+  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 64, d: 840, depth: 0.15, par: 380, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'aitta', 'talo'], homes: true, half: 4, cross: [3, 2.3], rate: 1, traffic: 12 },
+  { name: 'Maantie', who: 'Tienhoitaja', news: 'Vilkas tie! Autot ajavat omaa kaistaansa, anna tilaa.', w: 64, d: 1000, depth: 0.19, par: 430, swing: 4.5, turn: 70, every: 34, kinds: ['paalit', 'kontti', 'aitta'], half: 4.2, cross: [3, 4], rate: 1, traffic: 3 },
+  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 64, d: 840, depth: 0.14, par: 420, swing: 12, turn: 58, every: 29, kinds: ['aitta', 'sukset'], half: 4, cross: [3, 2.3], rate: 1, gusts: 6, traffic: 14 },
+  { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 64, d: 960, depth: 0.14, par: 510, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'talo', 'kuusi', 'aitta', 'talo'], homes: true, lamps: 24, half: 4.2, cross: [4, 4], rate: 1, falls: 0.03, night: true, traffic: 5 });
 const SIZE = { talo: [7, 4], aitta: [6, 4], paalit: [3, 3], siilo: [3, 3], kontti: [5, 2.4], sukset: [4, 0.75], kuusi: [2, 2], kirkko: [6, 5] };
-// way: the middle of the road, bent softly through these points and off the map at both ends; circles: places to turn.
+// roads: the road itself and then those that cross it, each with the points of its middle, which go off the map at both ends;
+// circles: places to turn at the ends of each, and the wider crossings.
 function lay(Y) {
-  const mid = Y.w / 2, turn = []; Y.start = [mid, Y.d - 9]; Y.circles = [[mid, 9, 6.5], [mid, Y.d - 9, 6.5]]; Y.gates = []; Y.solid = [];
+  const mid = Y.w / 2, turn = []; Y.start = [mid, Y.d - 9]; Y.circles = [[mid, 9, 6.5], [mid, Y.d - 9, 6.5]]; Y.gates = []; Y.solid = []; Y.crossings = [];
   for (let z = 30; z < Y.d - 25; z += 10) turn.push([mid + Y.swing * Math.sin(z * TAU / Y.turn) * (0.8 + 0.2 * Math.sin(z * 0.023)), z]);
-  Y.path = bend([[mid, -14], [mid, 9], ...turn, [mid, Y.d - 9], [mid, Y.d + 14]]);
-  const at = Y.circles.map(c => Y.path.findIndex(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1)); Y.discs = Y.path.map((p, i) => [...p, Y.half, i < at[0] === i < at[1]]).concat(Y.circles);
+  Y.path = bend([[mid, -14], [mid, 9], ...turn, [mid, Y.d - 9], [mid, Y.d + 14]]); Y.roads = [{ pts: Y.path, half: Y.half }];
   const roadX = z => Y.path.reduce((m, p) => (Math.abs(p[1] - z) < Math.abs(m[1] - z) ? p : m))[0];
+  for (let n = 1; n <= Y.cross[0]; n++) {   // where the road runs straight up the map: at the far side of a bend
+    const z = (Math.round(Y.d * n / (Y.cross[0] + 1) / Y.turn) + 0.25) * Y.turn, x = roadX(z), half = Y.cross[1];
+    Y.roads.push({ pts: bend([[-14, z + 3], [9, z + 3], [x - 8, z], [x + 8, z], [Y.w - 9, z - 3], [Y.w + 14, z - 3]]), half });
+    Y.circles.push([9, z + 3, 6.5], [Y.w - 9, z - 3, 6.5]); Y.crossings.push([x, z, Math.max(half, Y.half) + 1.5]);
+  }
+  Y.discs = Y.roads.flatMap(({ pts, half }, n) => { const at = Y.circles.slice(n * 2, n * 2 + 2).map(c => pts.findIndex(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1)); return pts.map((p, i) => [...p, half, i < at[0] === i < at[1]]); }).concat(Y.circles, Y.crossings);
+  const quiet = (z, far) => Y.crossings.every(c => Math.abs(c[1] - z) > far);
   for (let z = Y.d - 30, n = 0; z > 18; z -= Y.every, n++) {
-    const kind = Y.night && n === 2 ? 'kirkko' : Y.kinds[n % Y.kinds.length], [w, d] = SIZE[kind];
-    const x = [Y.w - 1 - w, 1, mid].sort((p, q) => (n % 2 ? p - q : q - p)).find(x => [0, 0.5, 1].every(k => [0, 0.5, 1].every(q => verge(Y, x + w * k, z - d * q) > 1.2)));
+    const kind = Y.night && n === 2 ? 'kirkko' : Y.kinds[n % Y.kinds.length], [w, d] = SIZE[kind], c = roadX(z - d / 2), side = Y.half + 3 + n * 5 % 3;
+    const x = [c + side, c - side - w].sort((p, q) => (n % 2 ? p - q : q - p)).find(x => [0, 0.5, 1].every(k => [0, 0.5, 1].every(q => verge(Y, x + w * k, z - d * q) > 1.2)));
     if (x === undefined) continue;
     Y.solid.push([kind, x, z - d, x + w, z]);
-    if (Y.homes && w > 5) { const c = roadX(z + 2.8); Y.gates.push([Math.min(c, x + 2), z + 0.8, Math.max(c, x + w - 2), z + 4.8]); }
+    if (Y.homes && w > 5 && quiet(z + 2.8, 13)) { const c = roadX(z + 2.8); Y.gates.push([Math.min(c, x + 2), z + 0.8, Math.max(c, x + w - 2), z + 4.8]); }
   }
-  for (let z = Y.d - 22, q = 1; Y.lamps && z > 18; z -= Y.lamps, q = -q) { const x = roadX(z) + q * (Y.half + 1.4); Y.solid.push(['valo', x - 0.25, z, x + 0.25, z + 0.5]); }
+  for (let z = Y.d - 22, q = 1; Y.lamps && z > 18; z -= Y.lamps, q = -q) { const x = roadX(z) + q * (Y.half + 1.4); if (quiet(z, 9)) Y.solid.push(['valo', x - 0.25, z, x + 0.25, z + 0.5]); }
 }
 // The road's middle about every metre.
 function bend(way) {
@@ -164,7 +172,7 @@ function newRound(y, tool, seed) {
   const g = { y, tool, seed: seed || 1, nx, nz, h: new Float32Array(nx * nz), kind: new Uint8Array(nx * nz), load: 0, side: Y.path ? -1 : 1,
     x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, snow: 0, over: null,
     fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, gale: null, rows: new Float64Array(nz), sum: 0, fresh: null, text: [], found: 0, extra: 0, slip: new Map(), shove: 0, row: 0,
-    roofs: autos(Y).map(() => new Array(ROOFX * ROOFZ).fill(1)), brush: -1, washed: 0, told: false, rider: null, next: (Y.traffic || 0) / 2, rides: 0 };
+    roofs: autos(Y).map(() => new Array(ROOFX * ROOFZ).fill(1)), brush: -1, washed: 0, told: false, riders: [], next: (Y.traffic || 0) / 2, rides: 0 };
   // Past the turning places the road is somebody else's and clear.
   for (const [x, z, r, far] of Y.discs || []) cells(g, x, z, 0, -r, r, -r, r, i => { if (Math.hypot((i % nx + 0.5) * CELL - x, (Math.floor(i / nx) + 0.5) * CELL - z) < r) g.kind[i] = far && g.kind[i] !== PAVED ? GATE : PAVED; });
   for (const b of Y.paved) cellsIn(g, b, i => { g.kind[i] = PAVED; });
@@ -191,7 +199,7 @@ function solids(g) {
   const Y = YARDS[g.y];
   g.solid = Y.solid.map(s => s.slice(1));
   g.cars.forEach((q, i) => { if (q.ph > 0 && q.ph < 4) { const b = Y.cars[i].box; g.solid.push([b[0], b[1] + q.s, b[2], b[3] + q.s]); } });
-  if (g.rider) { const [x, z, a] = lane(Y, g.rider.s, g.rider.dir), [w, d] = Math.abs(Math.cos(a)) > 0.7 ? [1, 2] : [2, 1]; g.solid.push([x - w, z - d, x + w, z + d]); }
+  for (const q of g.riders) { const [x, z, a] = lane(Y, q), [w, d] = Math.abs(Math.cos(a)) > 0.7 ? [1, 2] : [2, 1]; g.solid.push([x - w, z - d, x + w, z + d]); }
 }
 // Where the finds lie comes from the seed alone: the yard's own thing first, then two coins, or nine along a road.
 function hide(g) {
@@ -338,8 +346,9 @@ function step(g, ix, iz) {
   if (g.grind) want *= 0.6;
   want *= 1 - 0.5 * Math.min(1, g.shove / T.w * 3);   // a bank is heavy to shove
   g.v += clamp(want - g.v, -14 * STEP, (T.drive ? 6 : 11) * STEP);
-  const a = wrap(g.a + turn), x = g.x + s * g.v * STEP, z = g.z + c * g.v * STEP;
+  const a = wrap(g.a + turn); let x = g.x + s * g.v * STEP, z = g.z + c * g.v * STEP;
   // Turned if it fits, else straight on; a place too far off is no place.
+  if (g.fresh && kindAt(g, x, z) !== PAVED && verge(YARDS[g.y], x, z) > Math.max(5, verge(YARDS[g.y], g.x, g.z))) { [x, z] = [g.x, g.z]; g.v = clamp(g.v, -1.2, 1.2); }   // too far from the road: it only turns
   const fit = q => { const at = settle(g, g.tool, x, z, q), d = at ? Math.hypot(at[0] - g.x, at[1] - g.z) : 1; return d < 0.3 ? [...at, q, d] : null; }, to = fit(a) || fit(g.a);
   if (to) { [g.x, g.z, g.a] = to; g.v = clamp(g.v, -to[3] / STEP - 0.6, to[3] / STEP + 0.6); } else g.v = 0;
   dig(g, T);
@@ -459,23 +468,31 @@ function traffic(g, p) {
 const gatePay = y => 8 + (y - PIHAT) * 2;
 // Is a driveway open? A little snow on it does no harm.
 const open = (g, n) => g.gates[n].reduce((s, i) => s + g.h[i], 0) < (0.06 + g.fallen) * g.gates[n].length;
-// The place and heading of a car s metres along the road, on the right side of it. dir: 1 along way, -1 against it.
-function lane(Y, s, dir) {
-  const i = clamp(Math.floor(s), 0, Y.path.length - 2), [x0, z0] = Y.path[i], [x1, z1] = Y.path[i + 1], l = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / l * dir, dz = (z1 - z0) / l * dir;
-  return [x0 + (x1 - x0) * (s - i) - dz * Y.half / 2, z0 + (z1 - z0) * (s - i) + dx * Y.half / 2, Math.atan2(dx, dz)];
+// The place and heading of a car on a road: q.road its number, q.s metres along it, q.dir 1 along its points and -1 against them.
+// It keeps to the right side, or to the middle of a single lane.
+function lane(Y, q, s = q.s) {
+  const { pts, half } = Y.roads[q.road], i = clamp(Math.floor(s), 0, pts.length - 2), [x0, z0] = pts[i], [x1, z1] = pts[i + 1], l = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / l * q.dir, dz = (z1 - z0) / l * q.dir, off = half < 3 ? 0 : half / 2;
+  return [x0 + (x1 - x0) * (s - i) - dz * off, z0 + (z1 - z0) * (s - i) + dx * off, Math.atan2(dx, dz)];
 }
-// One car at a time, from out of sight toward the truck. It stops for the truck and hoots, and when that does not help it backs off (go -1).
+// Cars, three at a time at most: toward the truck from out of sight, and every other one over a crossing that is near. On a
+// single lane they only cross. A car stops for the truck and hoots, and when that does not help it backs off (go -1).
+const RIDERS = 3, free = g => [0, 1, 2].find(n => g.riders.every(q => q.look !== n));   // look: which of the three cars it is
 function ride(g, Y) {
-  const q = g.rider, end = Y.path.length - 1;
-  if (!q) {
-    if (g.t <= g.next) return;
-    const far = p => Math.hypot(p[0] - g.x, p[1] - g.z), i = Y.path.reduce((b, p, n) => (far(p) < far(Y.path[b]) ? n : b), 0), on = Y.path[Math.min(end, i + 1)], dir = (on[0] - g.x) * Math.sin(g.a) + (on[1] - g.z) * Math.cos(g.a) > 0 ? -1 : 1;
-    g.rides++; g.rider = { s: clamp(i - dir * 65, 0, end), dir, go: 1, wait: 0 }; return;
+  if (g.t > g.next && g.riders.length < RIDERS) {
+    const near = Y.crossings.findIndex(c => Math.abs(c[1] - g.z) < 40), over = near >= 0 && (Y.half < 3 || g.rides % 2 === 0); g.next = g.t + (over || Y.half > 3 ? Y.traffic : 0.5);
+    if (over) { const dir = g.rides % 4 < 2 ? 1 : -1; g.riders.push({ look: free(g), road: near + 1, s: dir > 0 ? 0 : Y.roads[near + 1].pts.length - 1, dir, go: 1, wait: 0 }); g.rides++; }
+    else if (Y.half > 3) {
+      const P = Y.path, far = p => Math.hypot(p[0] - g.x, p[1] - g.z), i = P.reduce((b, p, n) => (far(p) < far(P[b]) ? n : b), 0), dir = Math.cos(g.a) > 0 ? -1 : 1, s = i - dir * 65;
+      g.rides++; if (s >= 0 && s < P.length) g.riders.push({ look: free(g), road: 0, s, dir, go: 1, wait: 0 });
+    }
   }
-  const way = q.dir * q.go, [x, z] = lane(Y, clamp(q.s + way * 2.5, 0, end), q.dir);
-  if (points(g.tool, g.x, g.z, g.a).some(p => Math.hypot(p[0] - x, p[1] - z) < 2 + p[2])) { if (!q.wait) g.fx.push(['tuut']); if ((q.wait += STEP) > 3) { q.wait = 0; q.go = -q.go; } return; }
-  q.wait = 0; q.s += way * 7 * STEP;
-  if (q.s < 0 || q.s > end || Math.hypot(x - g.x, z - g.z) > 80) { g.rider = null; g.next = g.t + Y.traffic; }
+  const me = points(g.tool, g.x, g.z, g.a), at = g.riders.map(q => lane(Y, q));
+  g.riders = g.riders.filter((q, n) => {
+    const way = q.dir * q.go, end = Y.roads[q.road].pts.length - 1, [x, z] = lane(Y, q, clamp(q.s + way * 2.5, 0, end));
+    if (me.some(p => Math.hypot(p[0] - x, p[1] - z) < 2 + p[2])) { if (!q.wait) g.fx.push(['tuut']); if ((q.wait += STEP) > 3) { q.wait = 0; q.go = -q.go; } return true; }
+    q.wait = 0; if (at.some((p, m) => m < n && Math.hypot(p[0] - x, p[1] - z) < 3.6)) return true;   // gives way to the car that came first
+    q.s += way * 7 * STEP; return q.s >= 0 && q.s <= end && (q.road || Math.abs(at[n][1] - g.z) < 80);
+  });
   solids(g);
 }
 // Nothing more is on its way: a round never ends under a truck, a sliding roof or bank, a gust or a car.
@@ -529,7 +546,7 @@ function write(g, b) {
   blockCells(g, b, (i, q) => {
     if (q !== i) return;
     const h = g.h[i], mm = Math.round(h * 1000), as = g.kind[i] === SOLID || Math.abs(h - g.fresh[i] - snowed(g)) < 5e-4 ? '!' : mm ? '' : ' ';
-    if (as !== run) { flush(); run = as; }
+    if (as !== run || n === 8000) { flush(); run = as; }
     if (as) n++; else s += g.kind[i] ? two(Math.min(mm, 8099)) : digit(Math.min(89, Math.round(h * 45)));
   });
   flush(); return s;
