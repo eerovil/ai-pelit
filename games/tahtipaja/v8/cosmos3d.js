@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v7: draws the sky and what is beyond it (cosmos.js) round the eye. Everything is put on a far shell round the camera, in its true
+// Tähtipaja v8: draws the sky and what is beyond it (cosmos.js) round the eye. Everything is put on a far shell round the camera, in its true
 // direction and with the brightness and width it has from there: so nothing is ever too far or too near for the card's numbers.
 const SHELL = 'vec4 onto(vec3 way) { return projectionMatrix * vec4(mat3(viewMatrix) * way * 5e5, 1.0); }';
 // Stars: tint.a is the star's own brightness (absolute magnitude). uHere: the star one is at or flies to, uC the exact way there, uNear how far off it still is.
