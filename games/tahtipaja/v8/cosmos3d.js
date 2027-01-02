@@ -4,7 +4,7 @@
 const SHELL = 'vec4 onto(vec3 way) { return projectionMatrix * vec4(mat3(viewMatrix) * way * 5e5, 1.0); }';
 // Stars: tint.a is the star's own brightness (absolute magnitude). uHere: the star one is at or flies to, uC the exact way there, uNear how far off it still is.
 const SKY_V = `attribute vec4 tint; uniform vec3 uE, uC; uniform float uX, uP, uL, uNear; uniform int uHere; varying vec4 vC; ${SHELL} void main() {
-  vec3 r = gl_VertexID == uHere ? uC : position - uE; float d = max(length(r), 1e-9), m = tint.a + 2.1715 * log(d / 32.616) - uX, size = clamp(17.5 - 2.9 * m, 2.6, 21.0) * (gl_VertexID == uHere ? uNear : 1.0);
+  vec3 r = gl_VertexID == uHere ? uC : position - uE; float d = max(length(r), 1e-9), m = tint.a + 2.1715 * log(d / 32.616) - uX, size = clamp(17.5 - 2.9 * m, 2.6, 21.0 + 31.0 * (1.0 - smoothstep(-14.0, -10.0, tint.a))) * (gl_VertexID == uHere ? uNear : 1.0);
   vC = vec4(tint.rgb * 1.5 * uL * (m > 3.6 ? max(pow(10.0, -0.2 * (m - 3.6)), 0.1) : 1.0), 1.0); gl_Position = onto(r / d); gl_PointSize = size * uP; }`;
 // A galaxy near by: its lumps. Too small a lump is drawn larger and as much fainter; one that the eye is in is not drawn.
 const LUMP_V = `attribute vec4 tint; uniform vec3 uAt; uniform mat3 uTurn; uniform float uF, uP, uK, uBig; varying vec4 vC; ${SHELL} void main() {
@@ -24,6 +24,7 @@ const FAR_F = `varying vec4 vA; varying float vK, vKind, vTone; void main() {
   vec3 outer = vKind < 0.5 ? mix(vec3(0.5, 0.65, 1.1), vec3(0.8, 0.8, 1.0), vTone) : vKind < 1.5 ? vec3(1.0, 0.8, 0.58) : vec3(0.7, 0.8, 1.1);
   vec3 col = vec3(1.0, 0.85, 0.62) * core * 1.1 + outer * disc * 1.5; if (vA.w < 7.0) col = mix(outer, vec3(1.0, 0.85, 0.65), 0.35) * smoothstep(1.0, 0.3, r) * 1.3;   // too small for a shape: a dot
   gl_FragColor = vec4(col * vK, 1.0);` + END;
+const inkOf = s => s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like);
 function makeCosmos(T, { scene, cam, add2 }) {
   const sky = new T.Group(); scene.add(sky);
   const shell = (attributes, uniforms, vertexShader, fragmentShader, geometry = new T.BufferGeometry()) => {
@@ -31,7 +32,7 @@ function makeCosmos(T, { scene, cam, add2 }) {
     const m = new T.Points(geometry, new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...add2 })); m.frustumCulled = false; m.renderOrder = -5; m.matrixAutoUpdate = false; sky.add(m); return m;
   };
   const u = v => ({ value: v }), uP = u(1), uF = u(1), uE = u(new T.Vector3()), E = { x: 0, y: 0, z: 0 };
-  const all = charted(), stars = shell({ position: [all.flatMap(s => [s.x, s.y, s.z]), 3], tint: [all.flatMap(s => [...(s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like)), s.abs]), 4] },
+  const all = charted(), stars = shell({ position: [all.flatMap(s => [s.x, s.y, s.z]), 3], tint: [all.flatMap(s => [...inkOf(s), s.abs]), 4] },
     { uP: u(1), uE, uC: u(new T.Vector3()), uX: u(0), uL: u(1), uNear: u(1), uHere: u(0) }, SKY_V, DUST_F);
   // Far from home the sky would be empty, as only the stars seen from the Earth are known by name: fainter ones, made up, come in there.
   const S2 = rng(5), more = shell({ position: [Array.from({ length: 2600 }, () => { const t = S2() * TAU, y = S2() * 2 - 1, s = Math.sqrt(1 - y * y); return [Math.cos(t) * s, y, Math.sin(t) * s]; }).flat(), 3], tint: [Array.from({ length: 2600 }, () => { const l = 0.12 + S2() ** 6 * 0.9; return [...mixed([1, 0.8, 0.62], [0.68, 0.8, 1], S2()).map(v => v * l), 2.4 + S2() ** 5 * 3]; }).flat(), 4] }, { uP, uK: u(0) },
@@ -48,6 +49,7 @@ function makeCosmos(T, { scene, cam, add2 }) {
   put(own, GALAXIES[0]); let close = null;
   return {
     eye: E, sky,
+    tint(n, rgb, abs) { const a = stars.geometry.attributes.tint; a.setXYZW(n, ...rgb, abs); a.needsUpdate = true; },   // a changed star: see light.js
     // here: the number of the star one is at (or flies to), c: the way from the eye to it, near: 0 in its system, 1 when it is a star among the others; size: of the stars' dots
     draw(h, pr, light, size, here, c, near) {
       const far = long(E), S = stars.material.uniforms, G = galaxies.material.uniforms, d = g => Math.hypot(g.x - E.x, g.y - E.y, g.z - E.z); uE.value.copy(E); uP.value = pr; uF.value = h * pr / 2 / Math.tan(cam.fov * Math.PI / 360);

@@ -26,7 +26,7 @@ function closeMap() { map = null; look.eye = look.goal = null; document.body.cla
 function card2(name, about, go, home = !!place) { $('tahti').textContent = name; $('tahdesta').textContent = about; $('lenna').hidden = !go; $('kotiin').hidden = !home; }
 function choosestar(n) {
   const s = CHART[n]; map.picked = n; map.galaxy = null; map.scale = null; if (!n) { scaleCard(); return; }
-  card2(s.name + ' · ' + s.away, (n === place && !map.at ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.worlds ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.'), n !== place);
+  card2(s.name + ' · ' + s.away, (n === place && !map.at ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + oldLight(n) + s.about + (s.worlds ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.'), n !== place);
 }
 function choosegalaxy(g) { if (g === GALAXIES[0] && !map.at) { choosestar(0); return; } map.picked = 0; map.galaxy = g; map.scale = null; card2(g.name + ' · ' + distance(long(g)), (g === map.at ? 'Olet täällä. ' : '') + g.about, g !== map.at); }
 // Nothing picked: the card tells what one sees at this scale.
@@ -65,11 +65,11 @@ function flyOn(dt) {
 }
 function arrive(n, off) {
   const fresh = n !== place; if (fresh) enter(n); pick(0); followed = -1; for (const k of ['x', 'y', 'z']) off2(k);
-  look.dist = Math.max(off * LY, 1); look.to = world.view; closeMap(); guideTo(n); if (!speed) setSpeed(1);
+  look.dist = Math.max(off * LY, 1); look.to = world.view; closeMap(); guideTo(n); look.low = 0.1; if (!n) lookFor(); if (!speed) setSpeed(1);
   tell(n ? 'Perillä: ' + CHART[n].name : 'Kotona taas'); sfx('nousu', 0.2);
 }
 const off2 = k => { off[k] = 0; };
-function enter(n) { if (world.touched) save(); place = n; world = openPlace(n); undo.length = 0; $('kumoa').disabled = true; store('paikka', place); }
+function enter(n) { noteLight(); if (world.touched) save(); place = n; world = openPlace(n); undo.length = 0; $('kumoa').disabled = true; store('paikka', place); }
 // The slider: how far off one looks from.
 let sliding = false; const span = () => [farthest() * 1.12, EDGE_LY * LY];
 function controls() { $('matka').hidden = !!(map.fly || map.at); $('takaisin').hidden = !!map.fly; $('kuviot').style.visibility = map.fly || map.at ? 'hidden' : ''; }

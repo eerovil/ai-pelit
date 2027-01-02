@@ -1,4 +1,4 @@
-"""Tähtipaja v7 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
+"""Tähtipaja v8 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
 import math
@@ -1593,3 +1593,127 @@ def test_g2_the_disk_is_there_again_after_the_card_lost_the_picture(page):
     assert seen(page, [0, 2])[0] > 90
     page.evaluate("""async () => { const x = document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise(r => setTimeout(r, 200)); x.restoreContext(); await new Promise(r => setTimeout(r, 600)); frames72(.1); }""")
     assert seen(page, [0, 2])[0] > 90
+
+
+# ---- H: the light of a changed star takes its time ----
+def star(page, name):
+    return page.evaluate("name => { charted(); return CHART.findIndex(s => s.name === name); }", name)
+
+
+def change_star(page, name, what):
+    """Goes to the star, does `what` to it and comes home, as a flight does."""
+    hold(page)
+    n = star(page, name)
+    page.evaluate("([n, what]) => { setSpeed(0); arrive(n, .1); frames72(.2); const sun = world.bodies[0]; eval(what); frames72(.2); arrive(0, .1); setSpeed(0); frames72(3); }", [n, what])
+    return n
+
+
+REMOVE = "pick(sun.id); document.getElementById('poista').onclick()"
+# How bright it is on the screen (0-255).
+BRIGHT = """async n => { awake = 2; frames72(.05); const g = document.getElementById('g'), c = document.createElement('canvas'); c.width = g.width; c.height = g.height; const x = c.getContext('2d'); x.drawImage(g, 0, 0);
+  const p = G3D.sky(CHART[n]), k = g.width / W; if (!p || p[0] < 9 || p[0] > W - 9 || p[1] < 9 || p[1] > H - 9) return null; const d = x.getImageData(Math.round(p[0] * k) - 3, Math.round(p[1] * k) - 3, 7, 7).data; let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; }"""
+YEARS = "y => { world.t += y * YEAR; lightFrame(0); }"
+
+
+def test_h1_a_removed_star_shines_until_its_last_light_is_here(page):
+    n = change_star(page, "Sirius", REMOVE)
+    far = page.evaluate("n => long(CHART[n])", n)
+    assert far == pytest.approx(8.6, abs=.05)
+    assert page.evaluate(BRIGHT, n) > 150                            # one looks towards it on coming home, and it is there
+    assert page.evaluate("lightHint()") == "Sirius: vanha valo näkyy täällä vielä 8,6 vuotta. Nopeuta aikaa!"
+    page.evaluate(YEARS, far - .2)
+    assert page.evaluate(BRIGHT, n) > 150 and "alle vuoden" in page.evaluate("lightHint()")
+    page.evaluate(YEARS, .3)
+    assert page.evaluate(BRIGHT, n) < 60
+    assert page.locator("#viesti").inner_text() == "Sirius sammui taivaalta" and page.evaluate("lightHint()") == ""
+
+
+def test_h1_exactly_as_many_years_as_light_years(page):
+    n = change_star(page, "Sirius", REMOVE)
+    assert page.evaluate("n => { const q = lights[n][0], d = long(CHART[n]); return [d - 1e-6, d, d + 1e-6].map(a => { q.age = a; return seenAt(n, d).i; }); }", n) == [-1, 0, 0]
+
+
+def test_h1_time_runs_it_out_by_itself(page):
+    n = change_star(page, "Sirius", REMOVE)
+    page.evaluate("setSpeed(1024); frames72(6)")
+    assert page.evaluate("n => seenAt(n, long(CHART[n])).i", n) == 0
+
+
+def test_h1_years_pass_everywhere_at_once(page):
+    n = change_star(page, "Sirius", REMOVE)
+    vega = star(page, "Vega")
+    page.evaluate("v => { arrive(v, .1); frames72(.1); }", vega)
+    page.evaluate(YEARS, 9)
+    page.evaluate("arrive(0, .1)")
+    assert page.evaluate("n => seenAt(n, long(CHART[n])).i", n) == 0
+
+
+def test_h1_flying_off_one_overtakes_the_light(page):
+    n = change_star(page, "Sirius", REMOVE)
+    page.evaluate("n => { lights[n][0].age = 3; }", n)
+    assert page.evaluate("n => [2.9, 3.1, 8.6].map(d => seenAt(n, d).i)", n) == [0, -1, -1]
+
+
+def test_h2_a_star_that_blew_up_flares_and_is_then_a_dark_hole(page):
+    n = change_star(page, "Betelgeuse", "sun.m = 60000; delete sun.like; explode(world, sun); world.touched = true; setSpeed(1); frames72(.1)")
+    assert page.evaluate("n => lights[n].at(-1).nova && lights[n].at(-1).k === 0", n)
+    page.evaluate("n => { const d = long(CHART[n]), a = d - .01 - lights[n].at(-1).age; for (const q of lights[n]) q.age += a; frames72(.1); window.before72 = magnitude(n, CHART[0]); }", n)
+    assert 0 < page.evaluate("before72") < 2
+    page.evaluate(YEARS, .02)
+    assert page.evaluate("n => magnitude(n, CHART[0])", n) < -9 and page.locator("#viesti").inner_text() == "Betelgeuse räjähti taivaalla!"
+    assert page.evaluate(BRIGHT, n) > 200
+    page.evaluate(YEARS, 30)
+    page.evaluate("frames72(8)")
+    assert page.evaluate("n => magnitude(n, CHART[0])", n) > 15 and page.evaluate(BRIGHT, n) < 60
+
+
+def test_h3_taken_back_at_once_nothing_is_ever_seen(page):
+    n = change_star(page, "Sirius", REMOVE + "; frames72(.2); document.getElementById('kumoa').onclick()")
+    assert page.evaluate("n => [lights[n] || null, coming]", n) == [None, None]
+
+
+def test_h3_a_planet_changes_nothing_in_the_sky(page):
+    n = change_star(page, "Sirius", "add(world, 'kivi', 1, 60, 0, 0, null)")
+    assert page.evaluate("n => [world.touched, kept.includes(n), lights[n] || null]", n)[1:] == [True, None]
+
+
+def test_h3_started_again_the_star_comes_back_later(page):
+    n = change_star(page, "Sirius", REMOVE)
+    page.evaluate(YEARS, 20)
+    page.evaluate("n => { arrive(n, .1); begin(startStar(n)); setSpeed(0); frames72(.2); arrive(0, .1); setSpeed(0); frames72(.2); }", n)
+    assert page.evaluate("n => [lights[n].length, seenAt(n, long(CHART[n])).now.k]", n) == [2, 0]
+    page.evaluate(YEARS, 9)
+    page.evaluate("frames72(3)")
+    assert page.evaluate("n => seenAt(n, long(CHART[n])).now.k", n) == pytest.approx(1) and page.evaluate("n => magnitude(n, CHART[0])", n) == pytest.approx(-1.44, abs=.05)
+
+
+def test_h4_the_light_is_kept_over_a_restart(site, context, page):
+    n = change_star(page, "Sirius", REMOVE)
+    page.evaluate(YEARS, 4)
+    page.evaluate("save()")
+    page.reload()
+    page.wait_for_function("window.G3D && G3D.ready && sized")
+    assert page.evaluate("n => long(charted()[n]) - lights[n][0].age", n) == pytest.approx(4.6, abs=.1)
+
+
+def test_h4_a_star_changed_in_version_7_sets_out_now(site, context, page):
+    n = change_star(page, "Sirius", REMOVE)
+    page.evaluate("save(); window.save = () => {}; localStorage.removeItem('ai-pelit:tahtipaja:valot')")
+    page.evaluate("Storage.prototype.setItem = () => {}")
+    page.reload()
+    page.wait_for_function("window.G3D && G3D.ready && sized")
+    assert page.evaluate("n => [lights[n].length, lights[n][0].k, lights[n][0].age < .1]", n) == [1, 0, True]
+
+
+@pytest.mark.parametrize("broken", ['[1]', '"x"', '{"164":[{"age":null}],"99999":[],"5":3}'])
+def test_h4_a_broken_list_of_lights(site, context, broken):
+    page = open_game(site, context, valot=broken)
+    assert page.evaluate("lights") == {} and page.errors == []
+
+
+def test_h5_the_mark_on_the_ground_only_when_the_star_is_up(page):
+    n = change_star(page, "Sirius", REMOVE)
+    page.evaluate("pick(world.bodies.find(b => b.home).id); frames72(.5); document.getElementById('laskeudu').onclick(); frames72(9); telling = 0")
+    up = page.evaluate("""n => { const s = CHART[n], was = text, out = new Set(); window.words72 = []; const said = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { if (t.startsWith('Sirius')) words72.push(t); return said.apply(this, arguments); };
+      for (let i = 0; i < 60; i++) { land.yaw = i * TAU / 60; for (const p of [-.3, .3, .9, 1.4]) { land.pitch = p; words72 = []; awake = 2; tickFrame(1e-4); const q = G3D.sky(s), risen = G3D.risen({ x: s.x * LY, y: s.y * LY, z: s.z * LY }); out.add([!!(q && risen), words72.length > 0].join()); } if (i === 29) { world.bodies.find(b => b.home).way += Math.PI; } } CanvasRenderingContext2D.prototype.fillText = said; return [...out].sort(); }""", n)
+    assert up == ["false,false", "true,true"]
