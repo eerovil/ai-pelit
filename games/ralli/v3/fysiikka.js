@@ -17,7 +17,7 @@ const CAR = {
 const tyre = a => Math.sin(1.45 * Math.atan(11 * a));
 
 function makeCar(stage) {
-  const c = { x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, up: 0, steer: 0, gear: 1, cutT: 0, rpm: CAR.idle, damage: 0,
+  const c = { x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, up: 0, steer: 0, gear: 1, cutT: 0, rpm: CAR.idle, damage: 0, engine: 0, wheels: [0, 0, 0, 0], lost: -1, strain: {}, dents: [], fell: [],
     air: 0, load: 1, pitch: 0, roll: 0, ax: 0, ay: 0, at: null, spin: 0, slide: 0, hit: 0, landed: 0, ground: 'tie', wheel: 0, turnNo: 0, hands: 0 };
   putOnRoad(stage, c, stage.start);
   return c;
@@ -35,6 +35,33 @@ function tilt(stage, c, f) {
   const f0 = y(1.25, 0), b0 = y(-1.25, 0), l = y(0, -0.8), r = y(0, 0.8);
   c.pitch += (clamp((f0 - b0) / 2.5, -0.5, 0.5) - c.pitch) * f; c.roll += (clamp((l - r) / 1.6, -0.45, 0.45) - c.roll) * f;
 }
+
+// ---- Breaking up (#1172). Places are the car's own, as in auto.js: x right, z back ----
+// The loose parts: a hit within `reach` metres strains a part, in m/s, until it hangs and then comes off.
+const PARTS = [
+  { id: 'etupuskuri', x: 0, z: -2.15, reach: 1.7, hang: 4, off: 11 }, { id: 'takapuskuri', x: 0, z: 2.05, reach: 1.7, hang: 4, off: 11 },
+  { id: 'konepelti', x: 0, z: -1.5, reach: 1.7, hang: 7, off: 20 }, { id: 'siipi', x: 0, z: 1.7, reach: 1.5, hang: 6, off: 13 },
+  ...[-1, 1].flatMap(s => [{ id: 'ovi' + s, x: s * 0.88, z: 0, reach: 1.3, hang: 6, off: 14 }, { id: 'peili' + s, x: s * 0.96, z: -0.72, reach: 1.2, hang: 1.5, off: 4 }]),
+];
+// 0 in its place, 1 hanging, 2 gone.
+const partState = (c, p) => { const v = c.strain[p.id] || 0; return v >= p.off ? 2 : v >= p.hang ? 1 : 0; };
+// A hit of `v` m/s at (x, z) that pushes the metal toward (nx, nz). Wheels: front left, front right, rear left, rear right.
+function breakCar(c, v, x, z, nx, nz) {
+  const hard = v - 2; if (hard <= 0) return;
+  c.damage = Math.min(100, c.damage + hard * 2.6);
+  if (z < -1.5) c.engine = Math.min(100, c.engine + hard * 2.6 * clamp(nz, 0, 1));
+  if (c.dents.length < 40) c.dents.push({ v, x, z, nx, nz });
+  for (const p of PARTS) {
+    const was = partState(c, p); c.strain[p.id] = (c.strain[p.id] || 0) + hard * (1 - smooth(p.reach / 2, p.reach, Math.hypot(x - p.x, z - p.z)));
+    if (was < 2 && partState(c, p) === 2) c.fell.push(p.id);
+  }
+  const i = (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0);
+  if (Math.abs(z) < 0.6 || i === c.lost) return;
+  c.wheels[i] = Math.min(c.lost < 0 ? 1 : 0.9, c.wheels[i] + hard * 0.075 * smooth(0.25, 0.7, Math.abs(x)));
+  if (c.wheels[i] >= 1) { c.lost = i; c.fell.push('pyora'); }   // one at most, so the finish can always be reached
+}
+// How much (rad/s at speed) bent wheels turn the car to their own side, a lost one the most.
+const pullOf = c => c.wheels.reduce((sum, w, i) => sum + (i % 2 ? 1 : -1) * (i < 2 ? 1 : 0.5) * (i === c.lost ? 0.16 : Math.max(0, w - 0.25) * 0.14), 0);
 
 // What the car is on: how much of the road's grip is left, and what holds it back (N, N per m/s).
 function groundOf(stage, lat) {
@@ -71,26 +98,26 @@ function tooFast(stage, c) {
 
 // input: { steer: -1..1, gas: 0..1, brake: 0..1, hand: boolean }
 function stepCar(stage, c, input) {
-  const L = CAR.front + CAR.rear, speed = Math.hypot(c.vx, c.vy), hurt = c.damage / 100;
+  const L = CAR.front + CAR.rear, speed = Math.hypot(c.vx, c.vy), hurt = c.engine / 100, lame = c.lost >= 0;
   const [ground, share, hold, holdV] = groundOf(stage, c.at.lat), mu = stage.def.grip * share;
   c.ground = ground;
 
   // ---- Steering ----
   const beta = c.vx > 4 ? Math.atan2(c.vy, c.vx) : 0;
-  const bent = hurt > 0.35 ? (hurt - 0.35) * 0.035 : 0;   // a bent wheel pulls to the right
+  const pull = pullOf(c) * clamp(c.vx / 12, 0, 1);
   let want, aim = null;
   if (input.hand || c.vx < 4) {
     // On the handbrake, or nearly still: the thumb turns the front wheels themselves.
     const most = Math.min(CAR.maxSteer, Math.atan(L * G * mu * 1.05 / Math.max(9, speed * speed)) + 0.13);
-    want = input.steer * most + beta * 0.75;
+    want = input.steer * most + beta * 0.75 + pull * 0.3;
   } else {
     // Else the thumb asks how tightly the car turns, and the wheels take the angle that does it,
     // slides included, as a rally driver's hands would.
-    aim = clamp(input.steer * Math.min(mu * G / speed, speed / 8) + helpRoad(stage, c, beta, speed), -mu * G / speed, mu * G / speed);
+    aim = clamp(input.steer * Math.min(mu * G / speed, speed / 8) + helpRoad(stage, c, beta, speed) + pull, -mu * G / speed, mu * G / speed);
     const share = clamp(aim * speed / (mu * G), -0.97, 0.97), slip = Math.tan(Math.asin(share) / 1.45) / 11;
     want = Math.atan2(c.vy + CAR.front * c.r, c.vx) + slip + (aim - c.r) * HELP.calm;
   }
-  want = clamp(want + bent, -CAR.maxSteer, CAR.maxSteer);
+  want = clamp(want, -CAR.maxSteer, CAR.maxSteer);
   c.steer += clamp(want - c.steer, -5.5 * DT, 5.5 * DT);
   c.hands = clamp(c.hands + (Math.abs(input.steer) > 0.04 ? 3 : -0.5) * DT, 0, 1);
 
@@ -109,7 +136,7 @@ function stepCar(stage, c, input) {
 
   // ---- Tyres ----
   const weight = CAR.mass * G * c.load, move = CAR.mass * c.ax * CAR.cg / L;   // braking leans the weight on the front
-  const Nf = Math.max(0, weight * CAR.rear / L - move), Nr = Math.max(0, weight * CAR.front / L + move);
+  const Nf = Math.max(0, weight * CAR.rear / L - move) * (lame && c.lost < 2 ? 0.7 : 1), Nr = Math.max(0, weight * CAR.front / L + move) * (c.lost > 1 ? 0.7 : 1);
   const slow = Math.max(3, Math.abs(c.vx)), sign = c.vx < -0.3 ? -1 : 1;
   const af = Math.atan2(c.vy + CAR.front * c.r, slow) - c.steer * sign, ar = Math.atan2(c.vy - CAR.rear * c.r, slow);
   
@@ -127,7 +154,8 @@ function stepCar(stage, c, input) {
   c.spin += ((drive > 0 ? clamp(Math.max(useF, useR) - 1, 0, 1) : 0) - c.spin) * DT * 10;
   const cs = Math.cos(c.steer), sn = Math.sin(c.steer);
   const slope = -CAR.mass * G * Math.sin(Math.atan(c.pitch)) * (c.air > 0 ? 0 : 1), side = CAR.mass * G * Math.sin(Math.atan(c.roll)) * (c.air > 0 ? 0 : 1);
-  const held = c.air > 0 ? 0 : hold + holdV * speed + CAR.roll, vs = Math.max(0.4, speed);
+  const held = c.air > 0 ? 0 : hold + holdV * speed + CAR.roll + (lame ? 1400 + 190 * speed : 0),   // the bare hub drags
+     vs = Math.max(0.4, speed);
   const Fx = fxF * cs - fyF * sn + fxR + slope - CAR.drag * c.vx * Math.abs(c.vx) - held * c.vx / vs;
   const Fy = fyF * cs + fxF * sn + fyR + side - held * c.vy / vs;
   let turnF = CAR.front * (fyF * cs + fxF * sn) - CAR.rear * fyR;
@@ -165,7 +193,7 @@ function stepCar(stage, c, input) {
 }
 
 // Trees and stones: the car is three circles in a row. A hit stops the speed into the trunk, turns
-// the car by where it hit, and damages it.
+// the car by where it hit, and breaks it there.
 function bump(stage, c) {
   const sin = Math.sin(c.h), cos = Math.cos(c.h);
   for (const t of stage.around(c.at.i)) {
@@ -179,7 +207,7 @@ function bump(stage, c) {
       if (into >= 0) continue;
       c.vx -= 1.2 * into * nf; c.vy -= 1.2 * into * nr; c.r = clamp(c.r - into * nr * along * 0.45, -2.5, 2.5);
       if (into < -0.8) c.hit = Math.max(c.hit, -into);
-      c.damage = Math.min(100, c.damage + Math.max(0, -into - 2) * 2.6);
+      breakCar(c, -into, -nr * 0.88, nf * 0.88 - along, nr, -nf);
     }
   }
 }

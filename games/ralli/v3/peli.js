@@ -50,7 +50,7 @@ function begin(n, rally) {
 }
 function prepare(n) {
   const stage = stageAt(n), car = makeCar(stage);
-  car.damage = R ? R.damage : 0;
+  car.damage = car.engine = R ? R.damage : 0;   // the service puts the parts back; the engine keeps what it could not mend
   S = { n, stage, car, steps: 0, added: 0, hold: 3.6, lamp: 4, going: false, safe: stage.start, splits: [], stuck: 0, note: '', noteT: 0, seed: R ? R.seed : Math.floor(Math.random() * 1e6) };
   Kartturi.reset();
   if (V && V.stage !== stage) buildWorld(stage); else if (V) { V.eyeY = null; cabFor(stage.def.id); }
@@ -62,6 +62,10 @@ function stepRun() {
   const c = S.car, st = S.stage;
   S.steps++; stepCar(st, c, hands());
   if (c.hit) { play(c.hit > 7 ? 'kolari' : 'puu', clamp(c.hit * 0.05, 0.12, 0.45)); if (c.hit > 3) buzz(); c.hit = 0; }
+  if (c.fell.length) {
+    play('metalli', 0.25, 0.8); if (c.fell.includes('pyora')) say('Pyörä irtosi!<small>Maaliin pääsee hitaammin</small>', 3);
+    c.fell.length = 0;
+  }
   if (c.landed > 1.2) play('tomahdys', clamp(c.landed * 0.08, 0.1, 0.35)); c.landed = 0;
   const off = Math.abs(c.at.lat) - st.def.half;
   if (off < 0) S.safe = Math.max(S.safe, Math.min(c.at.s, st.finish - 1));
@@ -135,7 +139,7 @@ for (const el of [$('alue'), $('kasijarru')]) {
 
 // ---- Sound ----
 const A = window.AiPelitAanet, loops = {};
-if (A) A.load(['moottori', 'rullaus', 'tuuli', 'sade', 'kolari', 'puu', 'tomahdys', 'naksu', 'valinta', 'onnistui', 'hiekka', 'lumi']);
+if (A) A.load(['moottori', 'rullaus', 'tuuli', 'sade', 'kolari', 'puu', 'tomahdys', 'metalli', 'naksu', 'valinta', 'onnistui', 'hiekka', 'lumi']);
 function play(name, vol, rate) { if (A) A.play(name, { vol, rate: rate || 1 }); }
 function buzz() { try { if (navigator.vibrate) navigator.vibrate(50); } catch (e) { /* no motor */ } }
 let gearWas = 1, skid = 0;

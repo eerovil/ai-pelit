@@ -30,8 +30,12 @@ function buildCab() {
   })) });
   const hood = new THREE.PlaneGeometry(1.62, 1.05, 8, 6), hp = hood.attributes.position;
   for (let i = 0; i < hp.count; i++) { const x = hp.getX(i), y = hp.getY(i), t = (y + 0.525) / 1.05; hp.setXYZ(i, x * (1 - 0.12 * t), 0.965 - 0.1 * t * t - 0.09 * (x / 0.81) ** 4 + (Math.abs(x) > 0.3 && Math.abs(x) < 0.62 ? 0.014 : 0), -1.12 - t * 1.05); }
-  hood.computeVertexNormals(); add(hood, paintwork, 0, 0, 0);
-  box(0.3, 0.05, 0.2, 0x3a3e44, 0, 0.965, -1.5);   // the air scoop
+  hood.computeVertexNormals();
+  // The bonnet on its hinge at the windscreen, and the engine bay one sees once it is gone.
+  const lid = new THREE.Group(), bay = new THREE.Group(); lid.position.set(0, 0.965, -1.12); car.add(lid, bay); hood.translate(0, -0.965, 1.12);
+  const skin = add(hood, paintwork, 0, 0, 0, lid); box(0.3, 0.05, 0.2, 0x3a3e44, 0, 0, -0.38, lid);   // the air scoop
+  box(1.5, 0.05, 1, 0x1b1d20, 0, 0.78, -1.62, bay); box(0.6, 0.12, 0.5, 0x8d939a, 0.05, 0.84, -1.6, bay); box(0.26, 0.12, 0.2, 0xf3c623, -0.5, 0.84, -1.4, bay); box(1.5, 0.1, 0.06, 0x1d4fa3, 0, 0.83, -2.14, bay);
+  const mirrors = {}, doors = {};
   across([[-0.7, 0.55], [-0.66, 0.86], [-0.7, 0.925], [-0.8, 0.96], [-1.16, 0.95], [-1.16, 0.55]], 1.5, mat(0x55585e));
   box(0.42, 0.2, 0.05, 0x6a6e75, 0.02, 0.77, -0.655);   // the switch panel in the middle
   [0xd23b2f, 0xe8b923, 0x4bb05a, 0x4a86d8, 0xdddddd, 0xdddddd].forEach((c, i) => box(0.026, 0.026, 0.02, c, -0.12 + (i % 3) * 0.075, 0.81 - Math.floor(i / 3) * 0.07, -0.622));
@@ -40,9 +44,9 @@ function buildCab() {
     bar([s * 0.74, 0.9, -1.1], [s * 0.6, 1.47, -0.42], 0.034, 0x3c4046);          // the windscreen pillar
     bar([s * 0.68, 0.55, -0.98], [s * 0.565, 1.44, -0.36], 0.018, 0xb4b8be);       // the cage beside it
     bar([s * 0.565, 1.44, -0.36], [s * 0.56, 1.44, 0.6], 0.018, 0xb4b8be);
-    box(0.05, 0.42, 1.5, 0x5a5e66, s * 0.79, 0.74, -0.38);                         // the door
+    doors[s] = box(0.05, 0.42, 1.5, 0x5a5e66, s * 0.79, 0.74, -0.38);
     bar([s * 0.74, 0.5, -0.9], [s * 0.74, 0.9, 0.3], 0.018, 0xb4b8be);
-    const m = box(0.19, 0.12, 0.06, 0x1d4fa3, s * 0.98, 1.0, -0.86); m.rotation.y = -s * 0.25;   // the side mirror
+    const m = box(0.19, 0.12, 0.06, 0x1d4fa3, s * 0.98, 1.0, -0.86); m.rotation.y = -s * 0.25; mirrors[s] = m;   // the side mirror
     add(new THREE.PlaneGeometry(0.16, 0.09), mirror, 0, 0, 0.032, m);
   }
   bar([-0.565, 1.44, -0.36], [0.565, 1.44, -0.36], 0.018, 0xb4b8be);
@@ -83,7 +87,7 @@ function buildCab() {
   glass.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); glass.setIndex([0, 1, 2, 0, 2, 3]);
   const pane = add(glass, new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0); pane.renderOrder = 2;
   const wipers = [-0.3, 0.36].map(x => { const g = new THREE.Group(); g.position.set(x, 0.955, -1.085); g.rotation.x = 0.9; car.add(g); bar([0, 0, 0], [0, 0.42, 0], 0.007, 0x0a0a0b, g); return g; });
-  return { scene, camera, car, sky, sun, wheel, hands, lay, screen: { canvas: dc, tex: dt, last: '' }, lever, glass: { canvas: gc, g: gc.getContext('2d'), tex: gt, drops: [], dirt: 0, crack: 0, clock: 0 }, wipers, pos: new THREE.Vector3(), t: 0, wipe: 0 };
+  return { lid, bay, mirrors, doors, skin: bendable(skin, [0, 0.965, -1.12]), hits: null, dented: 0, scene, camera, car, sky, sun, wheel, hands, lay, screen: { canvas: dc, tex: dt, last: '' }, lever, glass: { canvas: gc, g: gc.getContext('2d'), tex: gt, drops: [], dirt: 0, crack: 0, clock: 0 }, wipers, pos: new THREE.Vector3(), t: 0, wipe: 0 };
 }
 
 function cabFor(id) {
@@ -154,6 +158,11 @@ function drawCab(c, dt, input, info) {
   C.lever.rotation.x += ((input.hand ? 0.45 : 0) - C.lever.rotation.x) * Math.min(1, dt * 16);
   C.car.updateMatrixWorld(true);
   for (const h of C.hands) { const p = h.g.getWorldPosition(new THREE.Vector3()).sub(C.car.position); C.lay(h.arm, [EYE.x + h.side * 0.3, 0.74, 0.02], [p.x + h.side * 0.012, p.y - 0.025, p.z + 0.02]); }
+  // What the driver sees broken: the bonnet buckles, lifts a little and goes; the mirrors and doors hang and go.
+  if (C.hits !== c.dents || C.dented !== c.dents.length) { C.hits = c.dents; C.dented = c.dents.length; bend(C.skin, c.dents); }
+  const state = id => partState(c, PARTS.find(p => p.id === id)), shake = Math.sin(c.at.s * 2.1) * clamp(c.vx / 25, 0, 1);
+  C.lid.visible = state('konepelti') < 2; C.bay.visible = !C.lid.visible; C.lid.rotation.x = state('konepelti') ? 0.07 + shake * 0.015 : 0;
+  for (const s of [-1, 1]) { C.mirrors[s].visible = state('peili' + s) < 2; C.mirrors[s].rotation.z = state('peili' + s) ? -s * (0.9 + shake * 0.1) : 0; C.doors[s].visible = state('ovi' + s) < 2; }
   drawGlass(c, dt); drawDisplay(c, info);
   V.renderer.autoClear = false; V.renderer.clearDepth(); V.renderer.render(C.scene, C.camera); V.renderer.autoClear = true;
 }

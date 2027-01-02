@@ -204,7 +204,7 @@ def test_a7_a_tree_stops_and_hurts_the_car_and_the_service_repairs_it(game):
     freeze(page)
     r = page.evaluate("""() => {
       const st = stageAt(0), c = makeCar(st), t = st.solids.find(q => q.r > 0.1), full = { steer: 0, gas: 1, brake: 0, hand: false };
-      const speed = damage => { const k = makeCar(st); k.damage = damage; for (let i = 0; i < 120 * 3; i++) stepCar(st, k, full); return k.vx; };
+      const speed = damage => { const k = makeCar(st); k.engine = damage; for (let i = 0; i < 120 * 3; i++) stepCar(st, k, full); return k.vx; };
       const near = st.pts.reduce((a, p) => Math.hypot(p.x - t.x, p.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? p : a);
       putOnRoad(st, c, near.s); c.x = t.x - Math.sin(c.h) * 6; c.z = t.z + Math.cos(c.h) * 6; c.vx = 18;
       for (let i = 0; i < 80; i++) stepCar(st, c, { ...full, gas: 0 });
