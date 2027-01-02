@@ -16,6 +16,13 @@
       "note": "Auton voi nyt nähdä myös takaapäin: vaihda näkymää kameranapista ajaessa tai valikosta.",
       "request": "Rallipeliin 3rd person näkymä vaihtoehto",
       "issue": "eerovil/ai-pelit#1094"
+    },
+    {
+      "n": 3,
+      "date": "2027-01-02",
+      "note": "Auto hajoaa sieltä, mihin osuu, ja reitin varrella on yleisöä, joka väistää.",
+      "request": "Rallipeliin realistinen auton hajoaminen ja myös yleisö matkan varrelle",
+      "issue": "eerovil/ai-pelit#1172"
     }
   ]
 }

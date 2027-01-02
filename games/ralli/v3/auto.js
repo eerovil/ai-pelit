@@ -7,7 +7,7 @@ const WHEELS = { r: 0.33, x: 0.79, front: -1.27, rear: 1.28 };
 
 // Every separate piece costs a phone, twice with its shadow: the still pieces of one colour in a group
 // become one. Pieces with a picture on them stay as they are.
-function joinPieces(group) {
+function joinPieces(group, max) {
   const byMat = new Map();
   for (const o of group.children) if (o.isMesh && !o.material.map) { if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); }
   for (const [m, list] of byMat) {
@@ -17,7 +17,8 @@ function joinPieces(group) {
       for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v);
       group.remove(o);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    if (max) g = fine(g, max);
     const one = new THREE.Mesh(g, m); one.castShadow = shadow; group.add(one);
   }
 }
@@ -25,7 +26,7 @@ function joinPieces(group) {
 function buildAuto() {
   const root = new THREE.Group(), body = new THREE.Group(); root.rotation.order = 'YXZ'; root.add(body);
   const mat = (color, more) => new THREE.MeshLambertMaterial({ color, ...more });
-  const BLUE = 0x1d4fa3, YELLOW = 0xf3c623, paintwork = mat(BLUE), dark = mat(0x17191c), glass = new THREE.MeshPhongMaterial({ color: 0x141b22, specular: 0x8fa6b8, shininess: 60 }), white = mat(0xf2f2ee), yellow = mat(YELLOW), metal = mat(0x9aa0a6);
+  const BLUE = 0x1d4fa3, YELLOW = 0xf3c623, paintwork = mat(0xffffff), dark = mat(0x17191c), glass = new THREE.MeshPhongMaterial({ specular: 0x8fa6b8, shininess: 60 }), white = mat(0xf2f2ee), yellow = mat(YELLOW), metal = mat(0x9aa0a6);
   const add = (geo, m, x, y, z, to) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (to || body).add(o); return o; };
   const box = (w, h, d, m, x, y, z, to) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, to);
   // Flat faces between corner points, each wound so that it is seen from outside.
@@ -35,6 +36,10 @@ function buildAuto() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     return add(g, m, 0, 0, 0);
   };
+
+  // A part that can come off: a group at its hinge, filled with pieces placed as the rest of the car's.
+  const parts = {}, under = {}, part = (id, x, y, z) => { const o = parts[id] = new THREE.Group(); o.position.set(x, y, z); body.add(o); return o; };
+  const hole = (id, w, h, d, x, y, z) => { const o = box(w, h, d, dark, x, y, z, under[id] || body.add(under[id] = new THREE.Group()) && under[id]); o.castShadow = false; return o; };   // seen where the part was
 
   // ---- The lower body: its side with the wheel arches cut out, pulled across the car ----
   const side = new THREE.Shape(), arch = WHEELS.r + 0.07;
@@ -56,19 +61,23 @@ function buildAuto() {
 
   // ---- The yellow stripe, the wing, the scoop, the bumpers, the doors' numbers ----
   box(0.3, 0.012, 1.67, yellow, 0, y1 + 0.052, 0.45).castShadow = false;
-  const bonnet = box(0.3, 0.012, 0.88, yellow, 0, 0.9, -1.42); bonnet.rotation.x = -0.137; bonnet.position.y = 0.935;
+  const bonnet = part('konepelti', 0, 0.99, -0.98);
+  box(1.5, 0.02, 0.9, paintwork, 0, 0.938, -1.42, bonnet).rotation.x = -0.137; box(0.3, 0.012, 0.88, yellow, 0, 0.953, -1.42, bonnet).rotation.x = -0.137;
+  hole('konepelti', 1.4, 0.02, 0.84, 0, 0.934, -1.42).rotation.x = -0.137; box(0.55, 0.1, 0.4, metal, 0.1, 0.95, -1.45, under.konepelti); box(0.24, 0.1, 0.2, yellow, -0.45, 0.95, -1.3, under.konepelti);
+  const wing = part('siipi', -0.45, 1.27, 1.66);
   box(0.36, 0.09, 0.3, dark, 0, y1 + 0.08, 0.0);
-  box(1.44, 0.035, 0.36, paintwork, 0, 1.5, 1.72).rotation.x = -0.12;
+  box(1.44, 0.035, 0.36, paintwork, 0, 1.5, 1.72, wing).rotation.x = -0.12;
   for (const s of [-1, 1]) {
-    box(0.03, 0.32, 0.4, paintwork, s * 0.71, 1.42, 1.7); box(0.04, 0.42, 0.14, dark, s * 0.45, 1.27, 1.66);
-    box(0.2, 0.12, 0.1, paintwork, s * 0.96, 1.02, -0.72);
+    box(0.03, 0.32, 0.4, paintwork, s * 0.71, 1.42, 1.7, wing); box(0.04, 0.42, 0.14, dark, s * 0.45, 1.27, 1.66, wing);
+    box(0.2, 0.12, 0.1, paintwork, s * 0.96, 1.02, -0.72, part('peili' + s, s * 0.86, 1, -0.72));
+    const door = part('ovi' + s, s * 0.89, 0.63, -0.6); box(0.02, 0.62, 1.2, paintwork, s * 0.895, 0.63, 0.01, door); hole('ovi' + s, 0.006, 0.58, 1.14, s * 0.882, 0.63, 0.01);
     box(0.02, 0.34, 0.03, dark, s * 0.6, 0.2, 1.72); box(0.3, 0.34, 0.02, dark, s * WHEELS.x, 0.27, 1.76);   // the mud flaps
-    const sign = add(new THREE.PlaneGeometry(0.62, 0.42), mat(0xffffff, { map: texture(paint(128, 88, (q, w, k) => { q.fillStyle = '#fff'; q.fillRect(0, 0, w, k); q.fillStyle = '#15181c'; q.font = '900 74px system-ui, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText('7', w / 2, k / 2 + 5); })) }), s * 0.884, 0.66, 0.02);
+    const sign = add(new THREE.PlaneGeometry(0.62, 0.42), mat(0xffffff, { map: texture(paint(128, 88, (q, w, k) => { q.fillStyle = '#fff'; q.fillRect(0, 0, w, k); q.fillStyle = '#15181c'; q.font = '900 74px system-ui, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText('7', w / 2, k / 2 + 5); })) }), s * 0.91, 0.66, 0.02, door);
     sign.rotation.y = s * Math.PI / 2; sign.castShadow = false;
     box(0.36, 0.13, 0.04, white, s * 0.6, 0.72, -2.1);   // the headlamps
   }
-  const bumper = new THREE.Group(); bumper.position.set(0, 0.42, 2.02); body.add(bumper);
-  box(1.7, 0.2, 0.1, dark, 0, 0, 0, bumper); box(0.52, 0.12, 0.02, white, 0, 0.24, 0.02, bumper);
+  box(1.7, 0.2, 0.1, dark, 0, 0.42, 2.02, part('takapuskuri', -0.8, 0.42, 2.02)); box(0.52, 0.12, 0.02, white, 0, 0.66, 2.04); hole('takapuskuri', 1.2, 0.14, 0.02, 0, 0.42, 2.03);
+  const nose = part('etupuskuri', -0.8, 0.42, -2.16); box(1.72, 0.22, 0.12, dark, 0, 0.42, -2.17, nose); box(0.9, 0.07, 0.13, metal, 0, 0.42, -2.175, nose).castShadow = false; hole('etupuskuri', 1.1, 0.16, 0.02, 0, 0.42, -2.135);
   const pipe = add(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 10).rotateX(Math.PI / 2), metal, 0.5, 0.3, 2.04); pipe.castShadow = false;
   box(1.1, 0.05, 0.02, yellow, 0, 0.9, 2.045).castShadow = false;
   // The tail lamps glow at night and light up under the brake.
@@ -84,19 +93,25 @@ function buildAuto() {
     return { post, roll, front: z < 0 };
   });
 
-  for (const g of [body, bumper, ...wheels.map(w => w.roll)]) joinPieces(g);
+  for (const w of wheels) joinPieces(w.roll);
+  const shells = [V.cab.skin];   // the bonnet the driver sees bends with the rest
+  for (const g of [...Object.values(parts), ...Object.values(under), body]) {
+    const { x, y, z } = g.position; g.children.forEach(o => { if (o.isMesh) { o.position.x -= x; o.position.y -= y; o.position.z -= z; } });
+    for (const o of g.children) if (o.isMesh && o.material.map) { o.updateMatrix(); o.geometry = fine(o.geometry.applyMatrix4(o.matrix), 0.3); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); }
+    joinPieces(g, 0.3); for (const o of g.children) if (o.isMesh) shells.push(bendable(o, [x, y, z], ...(o.material === paintwork ? [BLUE] : o.material === glass ? [0x141b22, SHARDS] : [])));
+  }
 
   // A soft patch on the ground for when the sun casts no shadows: without either the car seems to float.
   const patch = texture(paint(64, 64, (q, w) => { const r = q.createRadialGradient(w / 2, w / 2, w * 0.2, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = r; q.fillRect(0, 0, w, w); }));
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false })); blob.position.y = 0.06; root.add(blob);
 
   // ---- What the wheels throw up: soft puffs that stay behind on the road ----
-  const N = 48, geo = new THREE.BufferGeometry();
+  const N = 80, geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage));
   const soft = texture(paint(64, 64, (q, w) => { const r = q.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = r; q.fillRect(0, 0, w, w); }));
   const puffs = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.1, map: soft, vertexColors: true, transparent: true, depthWrite: false })); puffs.frustumCulled = false;
   V.scene.add(root, puffs);
-  return { root, blob, body, wheels, lit: [[paintwork, 0x0b2350], [yellow, 0x4a3a08], [white, 0x55524c], [dark, 0x07080a], [metal, 0x1c1d1f]], lamp, bumper, puffs, dust: Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, life: 0 })), next: 0, due: 0, colour: new THREE.Color(), x: 0, z: 0, y: 0 };
+  return { root, blob, body, wheels, lit: [[paintwork, 0x0b2350], [yellow, 0x4a3a08], [white, 0x55524c], [dark, 0x07080a], [metal, 0x1c1d1f]], lamp, parts, under, shells, loose: [], car: null, dented: 0, bits: makeBits(), puffs, dust: Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, life: 0 })), next: 0, due: 0, fume: 0, colour: new THREE.Color(), smoke: new THREE.Color('#a9adb0'), x: 0, z: 0, y: 0 };
 }
 
 const DUST = { sora: ['#b39f84', 0.42], yo: ['#6d7683', 0.2], lumi: ['#f4f7fc', 0.38] };
@@ -105,29 +120,34 @@ function drawAuto(c, dt, input) {
   A.root.position.set(c.x, V.eyeY, c.z);
   // The ground leans the whole car; on its springs the body also leans out of a bend and dives under the brake.
   A.root.rotation.set(Math.atan(c.pitch), -c.h, -Math.atan(c.roll));
-  A.x += (clamp(c.ax * 0.005, -0.05, 0.05) - A.x) * f; A.z += (clamp(c.ay * 0.007, -0.07, 0.07) - A.z) * f; A.y += (clamp((1 - c.load) * 0.05, -0.05, 0.06) - A.y) * f;
+  // Without a wheel it sinks to that corner.
+  const lost = c.lost >= 0, lx = lost ? (c.lost < 2 ? -0.045 : 0.045) : 0, lz = lost ? (c.lost % 2 ? -0.1 : 0.1) : 0;
+  A.x += (clamp(c.ax * 0.005, -0.05, 0.05) + lx - A.x) * f; A.z += (clamp(c.ay * 0.007, -0.07, 0.07) + lz - A.z) * f; A.y += (clamp((1 - c.load) * 0.05, -0.05, 0.06) - (lost ? 0.05 : 0) - A.y) * f;
   A.body.rotation.set(A.x, 0, A.z); A.body.position.y = A.y;
-  for (const w of A.wheels) { w.post.rotation.y = w.front ? -c.steer : 0; if (w.front || !input.hand) w.roll.rotation.x = -(c.wheel % (2 * Math.PI)); }
+  for (const w of A.wheels) { w.post.rotation.y = w.front ? -c.steer : 0; if (w.roll.parent === w.post && (w.front || !input.hand)) w.roll.rotation.x = -(c.wheel % (2 * Math.PI)); }
   const night = V.look.dark; A.braking = input.brake > 0.05 && c.vx > 0.5;
   A.lamp.color.set(A.braking ? 0xff2a1c : night ? 0xa01510 : 0x7a1512);
-  A.bumper.rotation.z = c.damage > 40 ? -0.16 : 0; A.bumper.position.y = c.damage > 40 ? 0.35 : 0.42;   // a hard-hit car's bumper hangs
+  drawDamage(c, dt);
   A.blob.visible = !V.sun.castShadow && c.air <= 0;
   drawDust(c, dt, A);
 }
 function drawDust(c, dt, A) {
-  const speed = Math.hypot(c.vx, c.vy), [tone, strong] = DUST[V.stage.def.id], sin = Math.sin(c.h), cos = Math.cos(c.h), p = A.puffs.geometry.attributes.position, q = A.puffs.geometry.attributes.color;
+  const speed = Math.hypot(c.vx, c.vy), [tone, strong] = DUST[V.stage.def.id], sin = Math.sin(c.h), cos = Math.cos(c.h), p = A.puffs.geometry.attributes.position, q = A.puffs.geometry.attributes.color, vx = c.vx * sin + c.vy * cos, vz = -c.vx * cos + c.vy * sin;
   A.puffs.visible = V.slow < 3; if (!A.puffs.visible) return;
-  A.colour.set(tone); A.due += dt * (c.air > 0 ? 0 : clamp((speed - 4) * 1.6, 0, 40) + c.slide * 30 + c.spin * 25);
+  A.colour.set(tone); A.due += dt * (c.air > 0 || !V.behind ? 0 : clamp((speed - 4) * 1.6, 0, 40) + c.slide * 30 + c.spin * 25);
   for (; A.due >= 1; A.due--) {
-    const d = A.dust[A.next = (A.next + 1) % A.dust.length], s = A.next % 2 ? 0.75 : -0.75, vx = c.vx * sin + c.vy * cos, vz = -c.vx * cos + c.vy * sin;
+    const d = A.dust[A.next = (A.next + 1) % A.dust.length], s = A.next % 2 ? 0.75 : -0.75;
     // It is dragged along a little, or at full speed it would be out of the picture at once.
-    Object.assign(d, { x: c.x + cos * s - sin * 1.6, y: c.y + 0.25, z: c.z + sin * s + cos * 1.6, vx: vx * 0.7 + Math.random() - 0.5, vz: vz * 0.7 + Math.random() - 0.5, life: 1 });
+    Object.assign(d, { x: c.x + cos * s - sin * 1.6, y: c.y + 0.25, z: c.z + sin * s + cos * 1.6, vx: vx * 0.7 + Math.random() - 0.5, vz: vz * 0.7 + Math.random() - 0.5, life: 1, smoke: false });
   }
+  // A smashed nose smokes, in both views.
+  A.fume += dt * clamp((c.engine - 12) * 0.9, 0, V.behind ? 34 : 14);
+  for (; A.fume >= 1; A.fume--) Object.assign(A.dust[A.next = (A.next + 1) % A.dust.length], { x: c.x + sin * 1.5 + cos * (Math.random() - 0.5), y: c.y + 1, z: c.z - cos * 1.5 + sin * (Math.random() - 0.5), vx: vx * 0.88, vz: vz * 0.88, life: 1, smoke: true });
   A.dust.forEach((d, i) => {
-    d.life = Math.max(0, d.life - dt * 1.7); d.x += d.vx * dt; d.z += d.vz * dt; d.y += dt * 0.7; d.vx *= 1 - Math.min(1, dt); d.vz *= 1 - Math.min(1, dt);
+    d.life = Math.max(0, d.life - dt * (d.smoke ? 1.1 : 1.7)); d.x += d.vx * dt; d.z += d.vz * dt; d.y += dt * (d.smoke ? 2.6 : 0.7); d.vx *= 1 - Math.min(1, dt); d.vz *= 1 - Math.min(1, dt);
     // Thin right before the camera, so it never covers the road.
-    const near = smooth(1.5, 4, Math.hypot(d.x - V.camera.position.x, d.z - V.camera.position.z));
-    p.setXYZ(i, d.x, d.y, d.z); q.setXYZW(i, A.colour.r, A.colour.g, A.colour.b, d.life * strong * near);
+    const near = smooth(V.behind ? 1.5 : 0.8, V.behind ? 4 : 2.5, Math.hypot(d.x - V.camera.position.x, d.z - V.camera.position.z));
+    p.setXYZ(i, d.x, d.y, d.z); const t = d.smoke ? A.smoke : A.colour; q.setXYZW(i, t.r, t.g, t.b, d.life * (d.smoke ? (V.behind ? 0.85 : 0.5) : strong) * near);
   });
   p.needsUpdate = q.needsUpdate = true;
 }
