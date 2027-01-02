@@ -1442,8 +1442,8 @@ def test_f1_only_stars_are_compared_and_not_the_sun_with_itself(page):
 
 
 def test_f2_every_special_star_is_in_the_sky(page):
-    got = page.evaluate("SPECIAL.map(([n, why, see]) => [n, !!charted().find(s => s.name === n)?.known, why.length, see.length])")
-    assert len(got) == 16 and all(known and 10 < a < 70 and 20 < b < 110 for _, known, a, b in got)
+    got = page.evaluate("SPECIAL.map(([n, why, see]) => [n, !!(charted().find(s => s.name === n)?.known || Object.values(HOLE_NAMES).includes(n)), why.length, see.length])")
+    assert len(got) == 18 and all(known and 10 < a < 70 and 20 < b < 110 for _, known, a, b in got)
     assert page.evaluate("charted().filter(s => s.name === 'η Carinae').map(s => [s.away, Math.round(long(s))])") == [["7 500 valovuotta".replace(" ", "\u00a0", 1), 7500]]
 
 
@@ -1461,7 +1461,7 @@ def test_f2_the_list_takes_one_to_see_them(page):
     page.click("#kartta")
     page.evaluate("frames72(1)")
     page.click("#erikoiset")
-    assert page.locator("#otsikko").inner_text() == "Erikoiset tähdet 0/16" and page.locator("#lista button").count() == 16
+    assert page.locator("#otsikko").inner_text() == "Erikoiset tähdet 0/18" and page.locator("#lista button").count() == 18
     page.click("#lista button:has-text('Cygnus X‑1')")
     assert page.evaluate("!!map.fly") and not page.locator("#lehti").is_visible()
     page.evaluate("frames72(9)")
@@ -1471,7 +1471,7 @@ def test_f2_the_list_takes_one_to_see_them(page):
     page.click("#kartta")
     page.evaluate("frames72(1)")
     page.click("#erikoiset")
-    assert page.locator("#otsikko").inner_text() == "Erikoiset tähdet 1/16" and page.locator("#lista .nahty").count() == 1
+    assert page.locator("#otsikko").inner_text() == "Erikoiset tähdet 1/18" and page.locator("#lista .nahty").count() == 1
     page.click("#lista button:has-text('Cygnus X‑1')")               # one is there already
     page.evaluate("frames72(.5)")
     assert page.evaluate("map") is None and page.locator("#neuvo").inner_text() == "Napauta mustaa aukkoa ja mene lähelle."
@@ -1791,7 +1791,7 @@ def test_i2_a_tap_on_a_galaxy_takes_one_to_a_star_in_it(page, size, name):
 
 def test_i2_any_galaxy_has_a_star_under_the_finger(page):
     hold(page)
-    lost = page.evaluate("""() => { openMap(); const out = []; for (const g of GALAXIES.slice(1)) { fly(g); frames72(8); const p = G3D.sky(g); mapTap(p[0] + 3, p[1] + 3); if (typeof map.picked !== 'string' || starAt(map.picked).galaxy !== g) out.push(g.name); } return out; }""")
+    lost = page.evaluate("""() => { openMap(); const out = []; for (const g of GALAXIES.slice(1, 60)) { fly(g); frames72(8); const p = G3D.sky(g); mapTap(p[0] + 3, p[1] + 3); if (typeof map.picked !== 'string' || starAt(map.picked).galaxy !== g) out.push(g.name); } return out; }""")
     assert lost == []
 
 
@@ -1885,9 +1885,9 @@ def test_i7_a_changed_star_is_kept_and_its_old_light_seen_near_by(site, context,
     assert again.errors == []
 
 
-@pytest.mark.parametrize("bad", ['"m3.1.0.0.0.999"', '"m99.1.0.0.0.0"', '"roska"', '{"a":1}'])
+@pytest.mark.parametrize("bad", ['"m3.1.0.0.0.999"', '"m9999.1.0.0.0.0"', '"roska"', '{"a":1}'])
 def test_i8_a_place_that_is_not_there(site, context, bad):
-    p = open_game(site, context, paikka=bad, tahdet='["roska", 5, "m99.1.2.3.4.5", null]', valot='{"roska":[{"age":1,"k":0,"like":5}],"m3.9.1.1.1.1":[]}')
+    p = open_game(site, context, paikka=bad, tahdet='["roska", 5, "m9999.1.2.3.4.5", null]', valot='{"roska":[{"age":1,"k":0,"like":5}],"m3.9.1.1.1.1":[]}')
     assert p.evaluate("[place, kept.length, Object.keys(lights).length, world.bodies[0].name]") == [0, 1, 0, "Aurinko"]
     assert p.errors == []
 
@@ -1931,3 +1931,138 @@ def test_i7_nothing_is_said_at_home_of_a_star_too_dim_to_see(page):
     page.evaluate("$('viesti').textContent = ''")
     page.evaluate("y => { lights[" + str(b) + "] = []; world.t += y * YEAR; lightFrame(0); }", d + 1)
     assert page.locator("#viesti").inner_text() == ""
+
+
+def test_j1_thousands_of_real_galaxies_in_their_places(page):
+    page.evaluate("charted()")
+    assert page.evaluate("GALAXIES.length") == 5040
+    # Known ones, by themselves: right ascension, declination, at least and at most so many millions of light years.
+    for name, ra, dec, least, most in [("M84", 186.27, 12.89, 45, 65), ("NGC 4565", 189.09, 25.99, 38, 42), ("M60", 190.92, 11.55, 45, 65), ("NGC 1316", 50.67, -37.21, 55, 90), ("NGC 7331", 339.27, 34.42, 35, 60)]:
+        off, d = page.evaluate("([n, ra, dec]) => { const g = GALAXIES.find(g => g.name === n), t = toward(ra, dec), l = long(g); return [Math.acos((g.x * t.x + g.y * t.y + g.z * t.z) / l) * 360 / TAU, l / 1e6]; }", [name, ra, dec])
+        assert off < 0.1 and least < d < most, name
+    assert page.evaluate("""[new Set(GALAXIES.map(g => g.name)).size, GALAXIES.every(g => 'sei'.includes(g.kind) && g.wide > 2000 && g.wide < 7e5 && Math.abs(long(g.axis) - 1) < 1e-6 && isFinite(g.x + g.y + g.z + g.tone))]""") == [5040, True]
+
+
+def test_j1_one_flies_into_a_galaxy_of_the_list(page):
+    n = into(page, "NGC 4565")
+    assert n.startswith("m") and page.evaluate("starAt(place).galaxy.name") == "NGC 4565" and page.errors == []
+
+
+def test_j2_the_numbers_in_saves_mean_the_same_galaxies(page):
+    names = page.evaluate("GALAXIES.map(g => g.name)")
+    assert names[:5] == ["Linnunrata", "Suuri Magellanin pilvi", "Pieni Magellanin pilvi", "Andromedan galaksi", "Kolmion galaksi"]
+    assert [names[i] for i in (10, 20, 32, 39, 40, 41, 2000, 5039)] == ["NGC 300", "NGC 891", "M87", "3C 273", "M65", "M98", "UGC 4719", "UGC 10650"]
+
+
+def test_j2_andromeda_leans_as_in_the_sky(page):
+    # It is seen 77 degrees from above, its long side from north-east to south-west.
+    lean, long_side = page.evaluate("""() => { const g = GALAXIES[3], r = toward(10.68, 41.27), n = toward(10.68, 131.27), e = toward(100.68, 0), dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+      return [Math.acos(Math.abs(dot(g.axis, r))) * 360 / TAU, Math.atan2(-dot(g.axis, n), dot(g.axis, e)) * 360 / TAU]; }""")
+    assert 70 < lean < 80 and abs(long_side - 35) < 2
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+def test_j4_the_hole_is_found_from_home_with_a_button(site, context, size):
+    page = open_game(site, context)
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.wait_for_timeout(300)
+    hold(page)
+    page.tap("#kartta")
+    page.evaluate("look.to = look.dist = 1.2e5 * LY; frames72(1)")
+    page.tap("#aukkoon")
+    page.evaluate("frames72(.1)")
+    assert page.locator("#tahti").inner_text() == "Sagittarius A* · Linnunrata"
+    assert "4,3 miljoonaa Aurinkoa" in page.locator("#tahdesta").inner_text() and page.locator("#aukkoon").is_disabled()
+    page.tap("#lenna")
+    page.evaluate("frames72(14)")
+    assert page.evaluate("[place, map, world.bodies[0].name]") == ["m0.c", None, "Sagittarius A*"]
+    # It is seen at once, large and whole.
+    wide = page.evaluate("G3D.project(0, 0, 0)[2] * world.bodies[0].r")
+    assert 20 < wide < min(size) / 2 and page.errors == []
+
+
+@pytest.mark.parametrize("name,hole", [("Andromedan galaksi", "Musta aukko"), ("M87", "M87*"), ("NGC 4565", "Musta aukko")])
+def test_j4_every_galaxy_shows_the_way_to_its_hole(page, name, hole):
+    x, y, _ = to_galaxy(page, name)
+    page.evaluate("frames72(.3)")
+    page.tap("#aukkoon")
+    assert page.locator("#tahti").inner_text() == f"{hole} · {name}"
+    page.evaluate("choosegalaxy(map.at); frames72(1)")
+    x, y, _ = page.evaluate("G3D.sky(map.at)")
+    tap_sky(page, x + 3, y - 4)
+    assert page.evaluate("map.picked.endsWith('.c')")
+    page.tap("#lenna")
+    page.evaluate("frames72(14)")
+    assert page.evaluate("[place.endsWith('.c'), map, world.bodies[0].giant]") == [True, None, True]
+    page.tap("#kartta")
+    page.tap("#kotiin")
+    page.evaluate("frames72(14)")
+    assert page.evaluate("[place, map]") == [0, None] and page.errors == []
+
+
+@pytest.mark.parametrize("name", ["Sagittarius A*", "M87*"])
+def test_j4_the_hole_is_in_the_list_of_special_places(page, name):
+    hold(page)
+    page.tap("#kartta")
+    page.tap("#erikoiset")
+    page.locator("#lista button", has_text=name).tap()
+    page.evaluate("frames72(14)")
+    assert page.evaluate("[world.bodies[0].name, map, seen]") == [name, None, [name]] and page.errors == []
+
+
+def test_j4_the_hole_has_its_name_in_the_sky(page):
+    page.evaluate("openMap()")
+    hold(page)
+    x, y = page.evaluate("(() => { const s = centreOf(GALAXIES[0]), f = facing(s.x, s.y, s.z); look.yaw = f.yaw + .1; look.pitch = f.pitch; frames72(.3); return G3D.sky(s).slice(0, 2); })()")
+    tap_sky(page, x, y)
+    assert page.evaluate("map.picked") == "m0.c"
+
+
+def test_j5_true_masses_and_sizes(page):
+    # In Suns, and how many times the Earth's distance from the Sun its edge is wide.
+    got = page.evaluate("['Linnunrata', 'Andromedan galaksi', 'M87'].map(n => { const g = GALAXIES.find(g => g.name === n), b = startStar(centreOf(g).n).bodies[0]; return [b.m / 2000, b.r / AU]; })")
+    for (suns, wide), (true_suns, true_wide) in zip(got, [(4.3e6, 0.17), (1.4e8, 5.5), (6.5e9, 257)]):
+        assert suns == pytest.approx(true_suns) and wide == pytest.approx(true_wide, rel=0.02)
+    assert page.evaluate("['Kolmion galaksi', 'Suuri Magellanin pilvi', 'NGC 4449'].map(n => centreOf(GALAXIES.find(g => g.name === n)))") == [None] * 3
+    assert page.evaluate("[2, 3, 4, 32, 40].map(i => centreOf(GALAXIES[i])?.about.includes('arviolta') ?? null)")[1:4] == [False, None, False]
+    assert page.evaluate("centreOf(GALAXIES.find(g => g.name === 'NGC 7331')).about.includes('arviolta')")
+    page.evaluate("openMap(); choosegalaxy(GALAXIES[4])")
+    assert "ei ole löydetty" in page.locator("#tahdesta").inner_text()
+
+
+def test_j6_real_stars_on_their_measured_paths(page):
+    near = page.evaluate("""() => { const w = startStar('m0.c'), s = w.bodies.find(b => b.name === 'S2'), out = []; let a = 1e9, b = 1e9; for (let i = 0; i < 4000; i++) { step(w, YEAR / 125, .02); const d = gap(s, w.bodies[0]) / AU; if (b > a && a < d) out.push([2027 + w.t / YEAR, a]); b = a; a = d; } return out; }""")
+    # It was nearest in May 2018, 120 times as far as the Earth is from the Sun, and is again every 16 years.
+    assert len(near) == 2 and near[0][0] == pytest.approx(2034.4, abs=0.2) and near[1][0] - near[0][0] == pytest.approx(16.05, abs=0.16) and all(d == pytest.approx(120, abs=3) for _, d in near)
+
+
+def test_j6_every_hole_has_its_stars_and_keeps_them(page):
+    bad = page.evaluate("""() => { const bad = []; for (let i = 0; i < GALAXIES.length; i += i < 40 ? 1 : 97) { const c = centreOf(GALAXIES[i]); if (!c) continue; const w = startStar(c.n), n = w.bodies.length; for (let k = 0; k < 120; k++) step(w, .1); if (n < 5 || w.bodies.length !== n || w.bodies.some(b => !isFinite(b.x + b.vx))) bad.push(i); } return bad; }""")
+    assert bad == []
+
+
+@pytest.mark.parametrize("n", ["m0.c", "m3.c", "m32.c"])
+def test_j7_a_planet_beside_the_hole_stays(page, n):
+    hold(page)
+    page.evaluate("n => { arrive(n, .1); frames72(2); setSpeed(1); }", n)
+    near, left = page.evaluate("""() => { const h = world.bodies[0], all = [9, 18, 60].map(k => add(world, 'kivi', 1, h.x + k * h.r, h.y, h.z)); for (let i = 0; i < 500; i++) step(world, .02);
+      return [all.map(b => world.bodies.includes(b) && gap(b, world.bodies[0]) / world.bodies[0].r), world.bodies.length]; }""")
+    assert left == 9 if n == "m0.c" else left == 8
+    assert near == [pytest.approx(k, rel=0.05) for k in (9, 18, 60)]
+
+
+def test_j7_a_changed_centre_is_saved(site, context, page):
+    hold(page)
+    page.evaluate("arrive('m3.c', .1); frames72(2); setSpeed(0); window.b72 = add(world, 'kivi', 1, 3000, 0, 0).id; save()")
+    at = page.evaluate("[world.edge, world.bodies.length, world.bodies[0].r]")
+    other = open_game(site, context)
+    assert other.evaluate("[place, world.edge, world.bodies.length, world.bodies[0].giant]") == ["m3.c", pytest.approx(at[0]), at[1], True]
+    assert other.evaluate("world.bodies[0].r") == pytest.approx(at[2], rel=1e-6)
+    other.evaluate("pick(world.bodies[0].id)")
+    assert other.locator("#kokoa").is_disabled() and "140 miljoonaa Aurinkoa" in other.locator("#tila").inner_text() and other.errors == []
+
+
+def test_j8_few_galaxies_are_named_at_a_time(page):
+    hold(page)
+    page.evaluate("openMap(); look.to = look.dist = 4e9 * LY; frames72(1)")
+    assert page.evaluate("[foremost(outside()).length <= 150, foremost(outside()).every(g => !g.listed)]") == [True, True]

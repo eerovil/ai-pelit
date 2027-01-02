@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: what there is outside a star's system, in light years from the Sun, the axes those of sky.js (towards right ascension
+// Tähtipaja v10: what there is outside a star's system, in light years from the Sun, the axes those of sky.js (towards right ascension
 // and declination; no drawing here). The stars are real; real too are the galaxies with a name. The Milky Way's own shape and the
 // farthest galaxies are made up after what is known of them, and the game says so.
 const LY = 63241 * 40, EDGE_LY = 1.3e11;   // LY: a light year in the units of world.js (40 is the Earth's distance). EDGE_LY: as far as one can go
@@ -50,7 +50,20 @@ Hoagin kohde,229.31,21.59,600,120,i,Lähes täydellinen tähtien rengas.
 IC 1101,230.23,5.74,1040,400,e,Yksi suurimmista tunnetuista galakseista.
 3C 273,187.28,2.05,2440,120,e,Kvasaari: mustaan aukkoon putoava kaasu loistaa kirkkaammin kuin koko galaksi.`
   .trim().split('\n').map((l, i) => { const [name, ra, dec, mly, wide, kind, about] = l.split(/(?<!\\),/), R = rng(i + 90), t = R() * TAU, y = R() * 2 - 1, s = Math.sqrt(1 - y * y);
-    return { ...toward(+ra, +dec, mly * 1e6), name, wide: wide * 1e3, kind, about: (about || 'Kierteisgalaksi.').replaceAll('\\', ''), axis: i ? { x: Math.cos(t) * s, y, z: Math.sin(t) * s } : toward(192.86, 27.13), tone: R() }; });
+    return { ...toward(+ra, +dec, mly * 1e6), name, wide: wide * 1e3, kind, about: (about || 'Kierteisgalaksi.').replaceAll('\\', ''), axis: i ? { x: Math.cos(t) * s, y, z: Math.sin(t) * s } : toward(192.86, 27.13), tone: R() }; }), NAMED = GALAXIES.length;
+// The axis of a galaxy whose long side lies pa degrees from north towards east, and which looks q times as wide the other way: a disc seen so much from the side.
+function tilted(ra, dec, pa, q) {
+  const r = toward(ra, dec), n = toward(ra, dec + 90), e = toward(ra + 90, 0), a = pa * TAU / 360, c = Math.sqrt(Math.max(0, (q * q - 0.04) / 0.96)), s = Math.sqrt(1 - c * c), o = {};
+  for (const k of ['x', 'y', 'z']) o[k] = r[k] * c + (e[k] * Math.cos(a) - n[k] * Math.sin(a)) * s; return o;
+}
+for (const t of TILTS.split(' ')) { const [i, pa, q] = t.split(':').map(Number), g = GALAXIES[i], l = long(g); g.axis = tilted(Math.atan2(-g.z, g.x) * 360 / TAU, Math.asin(g.y / l) * 360 / TAU, pa, q); }
+// Those of galaxies2.js.
+{ const B = Uint8Array.from(atob(MANY_GALAXIES), ch => ch.charCodeAt(0)), ABOUT = ['Kierteisgalaksi.', 'Pyöreä galaksi, täynnä vanhoja tähtiä.', 'Muodoton galaksi.', 'Linssigalaksi: kiekko, jossa ei ole haaroja.'];
+  for (let i = 0; i < B.length; i += 12) {
+    const [a, b, c, d, e, f, w, pa, q, n0, n1, what] = B.subarray(i, i + 12), ra = (a + b * 256) / 65536 * 360, dec = (c + d * 256) / 65535 * 180 - 90, n = n0 + n1 * 256 + (what & 3) * 65536, list = what >> 2 & 3, kind = what >> 4;
+    const name = !list && MESSIER[n] ? 'M' + MESSIER[n] : ['NGC ', 'IC ', 'UGC ', 'PGC '][list] + n;
+    GALAXIES.push({ ...toward(ra, dec, 2000 ** ((e + f * 256) / 65535) * 1e6), name, wide: 600 ** (w / 255) * 1e3, kind: 'seie'[kind], about: ABOUT[kind] + ' Oikea galaksi luettelosta. Etäisyys on arvio.', axis: tilted(ra, dec, pa / 255 * 180, q / 255), tone: (i * 0.618 + 0.3) % 1, listed: true });
+  } }
 // The Milky Way's shape: soft lumps of light, [x, y, z, width, r, g, b] each, its middle at 0, its disc flat in z; the Sun is at x = -26000.
 // Four arms trail behind as it turns, a bar in the middle. The same shape serves as every spiral galaxy that one comes near; the round (e)
 // and the shapeless (i) have one each. Where the stars themselves are, see crowd in galaxy.js: it follows the same shapes.
@@ -75,10 +88,11 @@ function lumps(count, kind) {
 }
 // The farthest galaxies: threads between knots, as in the real web of them; one ball of them for each scale, so that there are some about wherever one is.
 function webs(count) {
+  // Nearer than that the real ones of galaxies2.js are there.
   const R = rng(46), out = [], ball = r => { for (;;) { const p = [0, 0, 0].map(() => R() * 2 - 1); if (Math.hypot(...p) < 1) return p.map(v => v * r); } };
-  for (const r of [6e7, 2.2e8, 8e8, 3e9, 1.15e10, 4.6e10]) {
+  for (const r of [8e8, 3e9, 1.15e10, 4.6e10]) {
     const knots = Array.from({ length: 70 }, () => ball(r)), threads = []; for (const a of knots) for (const b of [...knots].sort((p, q) => Math.hypot(...a.map((v, i) => v - p[i])) - Math.hypot(...a.map((v, i) => v - q[i]))).slice(1, 4)) threads.push([a, b]);
-    for (let i = 0; i < count / 6; i++) { const [a, b] = threads[Math.floor(R() * threads.length)], k = R() + (R() < 0.5 ? 0 : Math.round(R()) - R()), s = r * 0.035; const p = a.map((v, j) => v + (b[j] - v) * clamp(k, 0, 1) + (R() + R() - 1) * s); if (Math.hypot(...p) < r) out.push([...p, r]); }
+    for (let i = 0; i < count / 4; i++) { const [a, b] = threads[Math.floor(R() * threads.length)], k = R() + (R() < 0.5 ? 0 : Math.round(R()) - R()), s = r * 0.035; const p = a.map((v, j) => v + (b[j] - v) * clamp(k, 0, 1) + (R() + R() - 1) * s); if (Math.hypot(...p) < r && Math.hypot(...p) > 2e8) out.push([...p, r]); }
   }
   return out;
 }
@@ -88,7 +102,7 @@ const SCALES = [
   [2e4, 'Auringon naapurusto', 'Kaikki silmin näkyvät tähdet oikeilla etäisyyksillään. Tähtikuviot hajoavat, sillä niiden tähdet ovat eri etäisyyksillä.'],
   [4e5, 'Linnunrata', 'Kotigalaksimme ja sen sadat miljardit tähdet, piirrettynä tunnetun muodon mukaan. Napauta mitä kohtaa tahansa: siellä on tähti, jonne voit lentää.'],
   [3e7, 'Naapurigalaksit', 'Nimetyt galaksit ovat oikeilla paikoillaan. Napauta galaksia, lennä sen luo ja siitä sisään, mihin tahansa tähteen.'],
-  [1.2e10, 'Galaksien verkko', 'Galaksit ovat rihmoina ja ryppäinä tyhjän ympärillä. Nimettömät on arvottu oikean näköisesti.'],
+  [1.2e10, 'Galaksien verkko', 'Galaksit ovat rihmoina ja ryppäinä tyhjän ympärillä. 5 000 lähintä ja suurinta ovat oikeita, kauimmaiset on arvottu oikean näköisesti.'],
   [Infinity, 'Näkyvä maailmankaikkeus', 'Kauempaa valo ei ole ehtinyt tänne: reunalle on 46 miljardia valovuotta. Mitä sen takana on, sitä ei tiedä kukaan.'],
 ];
 function distance(ly) {   // in words

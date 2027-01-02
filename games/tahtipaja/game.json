@@ -65,6 +65,13 @@
       "note": "Lennä galaksien sisään: napauta mitä kohtaa tahansa, niin siellä on tähti planeettoineen. Galaksit ovat oikeita, tähdet arvottuja.",
       "request": "Olisiko pahaa tehdä semmonen, että noin sinänsi proceduraalisesti generoitu... Ne galaksit ja kaikki, joita ei tunneta. Että sä voisit mennä niiden galaksien sisälle ja mihin vaan tähteen. N. Niitä ei tarvitsisi etukäteen meidän nyt kirjoittaa, vaan ne proseduraalisesti. Tulis. Se tavallaan olisi realistinen. Kuitenkin, että ne olisi oikeasti olemassa olevia galaksajia. Mutta ne tähdet vois olla generoituja.",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 10,
+      "date": "2027-01-02",
+      "note": "Viisituhatta uutta oikeaa galaksia, ja galaksien keskeltä löytyy jättimäinen musta aukko. Linnunradan aukkoa kiertävät oikeat tähdet.",
+      "request": "Maybe do that next yes. And make sure we can find the supermassive black hole in galaxy center",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }
