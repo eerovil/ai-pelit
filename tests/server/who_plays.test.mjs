@@ -1,6 +1,7 @@
 // Who plays, for the admin only (#1065): server/api.js on SQLite with the migrations.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { handle, phoneKind, pidOf, VISIT_DAYS } from '../../server/api.js';
 import { makeD1 } from './d1.mjs';
 
@@ -133,6 +134,20 @@ test('A9: test names and headless browsers are not shown, and a deleted test nam
   env.DB.raw.prepare('UPDATE players SET created_at = ?').run(new Date(Date.now() - 2 * 864e5).toISOString());
   await call('GET', '/api/admin/players', undefined, ADMIN);
   assert.equal(env.DB.raw.prepare('SELECT (SELECT COUNT(*) FROM phones) + (SELECT COUNT(*) FROM phone_plays) AS n').get().n, 0);
+});
+
+test('Meta\'s AI crawlers are refused and counted nowhere, in robots.txt too (#1163)', async () => {
+  const { call, open, who } = setup();
+  const robots = readFileSync(new URL('../../public/robots.txt', import.meta.url), 'utf8');
+  for (const name of ['meta-webindexer', 'meta-externalagent', 'meta-externalfetcher']) {
+    const ua = { 'user-agent': `${ANDROID} (compatible; ${name}/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))` };
+    assert.equal((await call('POST', '/api/plays', { game: 'hiihto', version: 1, player: A }, ua)).status, 403);
+    assert.equal((await call('POST', '/api/playing', { id: 'sivu00000', game: 'hiihto', player: A }, ua)).status, 403);
+    assert.match(robots, new RegExp(`^User-agent: ${name}$`, 'm'));
+  }
+  assert.deepEqual(await who(), { now: [], players: [] });
+  assert.deepEqual((await call('GET', '/api/plays')).body, { games: {}, recent: {} });
+  await open(B, 'hiihto', { 'user-agent': 'facebookexternalhit/1.1' }); // link previews stay allowed
 });
 
 test('the phone type is read from the browser, and an unknown one says so', () => {
