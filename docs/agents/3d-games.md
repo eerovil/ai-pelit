@@ -83,7 +83,7 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   what stands before the door with `discard` only in the rooms behind doors: in every material it took the Huawei from
   44 to 33 frames a second at pixel ratio 2. Such a game leaves `lib/grafiikka-3` out, as its passes would run per room.
   Test it by stepping through every door and comparing the picture just before and after: that found a shut hatch.
-- Upright at 360 wide one sees only about 40 degrees: a sign or door on a side wall is not seen from the way in. Put
+- Upright at 360 wide one sees only about 45 degrees across: a sign or door on a side wall is not seen from the way in. Put
   what the player must read over the far door, and look from each room's first step at 360 × 640 (Mahdoton talo v1).
 - Thin flat blades (grass, feathers) go grey when seen from behind: give every blade both faces and normals that point
   up, so they take the ground's light. A figure put together from parts is looked at in every pose, one picture per pose on
