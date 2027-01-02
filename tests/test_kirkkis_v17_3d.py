@@ -245,15 +245,11 @@ WHYS = {"no webgl": (NO_GL, "Puhelin ei antanut 3D-grafiikkaa"), "no library": (
 
 def broken(page, why, times=99):
     """The 3D picture does not start on the page's first `times` loads (1 or all)."""
-    script, left = WHYS[why][0], [times]
+    script = WHYS[why][0]
     if script:
         page.add_init_script(ONCE % script if times == 1 else script)
-        return
-
-    def cut(route):
-        left[0] -= 1
-        route.abort() if left[0] >= 0 else route.continue_()
-    page.route("**/three.module.js", cut)
+    else:
+        page.route("**/three.module.js", lambda route: route.abort(), times=times)
 
 
 @pytest.mark.parametrize("why", WHYS)
@@ -297,7 +293,7 @@ def test_a_phone_whose_3d_fails_on_the_room_page_stays_in_the_room(site, browser
         page = ctx.new_page()
         relay.attach(page)
         if i == who:
-            page.add_init_script("if (window.top !== window) { " + ONCE % NO_GL + " }")
+            page.add_init_script("if (window.top !== window && location.pathname.includes('/games/')) { " + ONCE % NO_GL + " }")
         page.goto(site.url + URL + (f"?huone={code}" if i else ""))
         if not i:
             page.wait_for_function("G3D.ok", timeout=20000)
