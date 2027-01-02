@@ -1,0 +1,14 @@
+{
+  "title": "Dumplingjahti",
+  "description": "Hinku äidiltä dumplingeja kaupassa, avaa rasiat kotona ja kerää harvinaiset puristeltavat nyytit.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-02",
+      "note": "Ensimmäinen versio: hinkumista kaupassa, rasioiden avaamista kotona ja 24 puristeltavaa dumplingia.",
+      "request": "Peli jossa ollaan kaupassa ja hingutaan äidiltä dumplingseja. Sitten kotona avataan ja yritetään kerätä harvinaisia dumplingseja (squishy)",
+      "issue": "eerovil/ai-pelit#1181"
+    }
+  ]
+}

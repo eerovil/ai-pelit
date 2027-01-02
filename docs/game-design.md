@@ -60,6 +60,9 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **A tool never does another tool's job, not even in two passes.** Kotipuuhat v2: the mop turned crumbs into stains and
   then took the stains, so Eero never needed the vacuum. A small cost (a star, a warning shown once) does not close such
   a way round. Test each tool alone over everything, twice, and see that the other tool's work is still there.
+- **A hold that is worth more the longer it lasts needs a thing that ends it.** Dumplingjahti v1: a long whine beats many
+  short ones, and Mum's nerves or a cross turn (shown by "!" first) lose it whole. Simulated, holding all the time and quick
+  tapping both win nothing. Keep the sign that says "let go" clear of what the hold itself draws: the whine's bubble hid Mum's phone.
 - **Give a control its full range.** Minigolf v3: a really soft putt could not be hit at all.
 
 ## The first 30 seconds

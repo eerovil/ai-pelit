@@ -1,0 +1,53 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#fdf0da;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#3b2418}
+:root{--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px)}
+[hidden]{display:none !important}
+#wrap{position:fixed;inset:0}
+canvas{display:block}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+button{font-family:inherit;color:inherit;border:0;touch-action:manipulation}
+.big{font-weight:800;font-size:20px;line-height:24px;padding:13px 30px;border-radius:17px;background:#ff5c8a;color:#fff;box-shadow:0 4px 0 #c0305c}
+.mid{font-weight:800;font-size:16px;line-height:20px;padding:11px 20px;border-radius:14px;background:#ffe08a;box-shadow:0 3px 0 #d3a52f}
+.big:active,.mid:active{transform:translateY(3px);box-shadow:none}
+button:disabled{opacity:.5}
+#hud{position:fixed;top:calc(var(--t) + 8px);right:calc(var(--r) + 10px);width:min(230px,58vw);padding:5px 9px 7px;box-sizing:border-box;border-radius:13px;background:#fffffff0;pointer-events:none}
+#rivi{display:flex;justify-content:space-between;font-weight:800;font-size:13px;line-height:18px}
+#eit{color:#d8342c;letter-spacing:1px}
+#mittari{position:relative;height:20px;border-radius:10px;background:#f2dfe5;overflow:hidden}
+#mittari i{position:absolute;inset:0;width:0;background:linear-gradient(#ff8fb0,#ff5c8a)}
+#mittari b{position:absolute;inset:0;text-align:center;font-size:12px;line-height:20px}
+#hinku{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--b) + 16px);width:min(300px,86vw);height:78px;border-radius:26px;background:#ff5c8a;color:#fff;box-shadow:0 6px 0 #c0305c;touch-action:none}
+#hinku b{display:block;font-size:28px;line-height:32px;font-weight:900}
+#hinku small{font-size:13px;font-weight:700}
+#hinku.pohjassa{transform:translateX(-50%) translateY(5px);box-shadow:0 1px 0 #c0305c;background:#e83f72}
+#hinku.hiljaa{background:#a99ba0;box-shadow:0 6px 0 #7f7378}
+#vihje{position:fixed;left:0;right:0;bottom:calc(var(--b) + 84px);text-align:center;font-weight:800;font-size:19px;pointer-events:none}
+#nimi{position:fixed;left:0;right:0;top:calc(var(--t) + 58px);text-align:center;pointer-events:none}
+#nimi b{display:block;font-size:31px;line-height:38px;font-weight:900}
+#nimi span{display:inline-block;padding:4px 14px;border-radius:12px;color:#fff;font-weight:800;font-size:15px}
+#hyllyyn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--b) + 22px);white-space:nowrap}
+#hyllyyn:active{transform:translateX(-50%) translateY(3px)}
+.panel{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none;box-sizing:border-box;padding:calc(var(--t) + 12px) calc(var(--r) + 16px) calc(var(--b) + 22px) calc(var(--l) + 16px)}
+.kortti{pointer-events:auto;width:100%;max-width:340px;box-sizing:border-box;padding:16px 18px 20px;border-radius:24px;background:#fffffff2;display:flex;flex-direction:column;align-items:center;gap:11px;text-align:center}
+h1{margin:0;font-size:30px;line-height:35px;font-weight:900;color:#c0265a}
+.kortti p{margin:0;font-size:16px;line-height:22px}
+#kokoelma{position:fixed;inset:0;display:flex;flex-direction:column;gap:8px;background:#fbe3ea;padding:calc(var(--t) + 10px) calc(var(--r) + 10px) calc(var(--b) + 14px) calc(var(--l) + 10px);box-sizing:border-box}
+#kokoelma h2{margin:0;height:34px;line-height:34px;font-size:19px;text-align:right;padding-right:6px}
+#ruudukko{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(6,1fr);gap:6px}
+#ruudukko button{position:relative;min-width:0;min-height:0;padding:0;border-radius:13px;background:#fff;box-shadow:inset 0 0 0 2.5px var(--vari);overflow:hidden}
+#ruudukko button:disabled{opacity:1;background:#f3ccd8}
+#ruudukko canvas{position:absolute;inset:0;width:100%;height:100%}
+#ruudukko small{position:absolute;right:5px;bottom:3px;font-size:11px;font-weight:800}
+#ruudukko em{position:absolute;left:4px;top:3px;padding:0 5px;border-radius:7px;background:#ff5c8a;color:#fff;font:800 10px/15px system-ui,sans-serif}
+.alas{display:flex;gap:10px;justify-content:center;align-items:stretch}
+.alas .mid{flex:1;max-width:230px;font-size:14px;line-height:17px;padding:8px 10px}
+@media (orientation:landscape){
+  #hinku{left:auto;right:calc(var(--r) + 14px);transform:none;width:190px;height:88px;bottom:calc(var(--b) + 14px)}
+  #hinku.pohjassa{transform:translateY(5px)}
+  .panel{align-items:center;justify-content:flex-end}
+  .kortti{max-width:310px}
+  #ruudukko{grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(3,1fr)}
+  #nimi{left:auto;right:calc(var(--r) + 16px);width:230px;top:22%}
+  #hyllyyn{left:auto;right:calc(var(--r) + 20px);transform:none}
+  #hyllyyn:active{transform:translateY(3px)}
+  #vihje{bottom:calc(var(--b) + 14px)}
+}

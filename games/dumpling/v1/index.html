@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Dumplingjahti</title>
+<link rel="stylesheet" href="tyyli.css">
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="hud" hidden>
+  <div id="rivi"><span id="matka"></span><span id="eit"></span></div>
+  <div id="mittari"><i></i><b></b></div>
+</div>
+<button id="hinku" hidden><b>Äitiii!</b><small>pidä pohjassa, päästä ajoissa</small></button>
+<div id="vihje" hidden></div>
+<div id="nimi" hidden><b></b><span></span></div>
+<button id="hyllyyn" class="big" hidden></button>
+<div id="menu" class="panel" hidden>
+  <div class="kortti">
+    <h1>Dumplingjahti</h1>
+    <p id="menuTxt"></p>
+    <button id="avaa" class="big" hidden></button>
+    <button id="kauppaan" class="big">Kauppaan!</button>
+    <button id="kokoelmaan" class="mid"></button>
+  </div>
+</div>
+<div id="lasku" class="panel" hidden>
+  <div class="kortti">
+    <h1 id="laskuOts"></h1>
+    <p id="laskuTxt"></p>
+    <button id="laskuOk" class="big"></button>
+  </div>
+</div>
+<div id="kokoelma" hidden>
+  <h2></h2>
+  <div id="ruudukko"></div>
+  <div class="alas"><button id="vaihda" class="mid"></button><button id="takaisin" class="big">Valmis</button></div>
+</div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="nyytit.js"></script>
+<script src="kauppa.js"></script>
+<script src="peli.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>window.AiPelitTausta?.select(['../musiikki-7/loikka', 0.5], {});</script>
+<script src="../../../back.js"></script>
+</body>
+</html>
