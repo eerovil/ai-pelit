@@ -1492,3 +1492,81 @@ def test_f3_a_fast_star_is_flat(page):
 
 def test_f1_numbers_as_one_says_them(page):
     assert [t.replace("\u00a0", " ") for t in page.evaluate("[2.04, 12.3, 1730, 999000, 4.4e8, 1e9, 2.3e9].map(times)")] == ["2", "12", "2 000", "miljoona", "440 miljoonaa", "miljardi", "2,3 miljardia"]
+
+
+# ---- G: a black hole bends light ----
+# The brightness (0-255) at a place on the screen, given in the hole's drawn radii from its middle: right, up.
+SEEN = """(async ([list]) => { awake = 2; frames72(.05); const g = document.getElementById('g'), c = document.createElement('canvas'); c.width = g.width; c.height = g.height; const x = c.getContext('2d'); x.drawImage(g, 0, 0);
+  const h = hole72, p = G3D.project(h.x, h.y, h.z), k = g.width / W; return list.map(([a, b]) => { const d = x.getImageData(Math.round((p[0] + a * p[2] * h.r) * k) - 1, Math.round((p[1] - b * p[2] * h.r) * k) - 1, 3, 3).data; let s = 0; for (let i = 0; i < 36; i += 4) s += Math.max(d[i], d[i + 1], d[i + 2]); return s / 9; }); })"""
+
+
+def a_hole(page, more="", dist=30, pitch=0, yaw=0):
+    hold(page)
+    page.evaluate("""([more, dist, pitch, yaw]) => { const w = newWorld('tyhja'); begin(w); setSpeed(0); window.hole72 = add(world, 'aukko', 3000, 0, 0, 0, null); eval(more); pick(0);
+      Object.assign(look, { x: 0, y: 0, z: 0, pitch, yaw, dist: hole72.r * dist, to: hole72.r * dist, turn: null }); frames72(2); }""", [more, dist, pitch, yaw])
+
+
+def seen(page, *places):
+    return page.evaluate(SEEN, [list(places)])
+
+
+def test_g1_rays_bend_as_einstein_says(page):
+    bend = page.evaluate("[2.3, 2.7, 10, 1000].map(b => ray(b))")
+    assert bend[0] > 10                                              # nearer than 2.6 radii it falls in
+    assert bend[1] > 2.5
+    assert bend[2] == pytest.approx(.2361, abs=.001)                 # 2/b + 2.945/b² + 5.33/b³ ...
+    assert bend[3] == pytest.approx(2 / 1000, rel=.01)
+
+
+def test_g1_the_hole_is_black_and_the_disk_shows_over_and_under_it(page):
+    a_hole(page, dist=14, pitch=.05, yaw=math.pi / 2)
+    middle_up, middle_down, over, under, *ends = seen(page, [0, .9], [0, -.9], [0, 2], [0, -2], [3.5, .75], [-3.5, .75], [3.5, -.75], [-3.5, -.75])
+    assert middle_up < 60 and middle_down < 60
+    assert over > 90 and under > 90                                  # the disk lies level: without bending nothing would be there
+    assert max(ends) > 90
+
+
+def test_g1_a_star_right_behind_is_a_ring(page):
+    a_hole(page, "add(world, 'tahti', 1000, 0, 0, -10, null)", dist=40, pitch=.3)
+    page.evaluate("Object.assign(world.bodies[1], { y: -10 * Math.sin(look.pitch), z: -10 * Math.cos(look.pitch), vx: 0, vy: 0, vz: 0 })")
+    at = [[math.cos(a) * 6, math.sin(a) * 6] for a in (.6, 1.2, 1.9, 2.5, 3.8, 4.4, 5.1, 5.7)]
+    with_hole = [max(c) for c in zip(*[seen(page, *[[x * k, y * k] for x, y in at]) for k in (.45, .5, .55, .6, .65, .7, .75, .8, .85, .9, .95, 1)])]
+    assert min(with_hole) > 120, with_hole
+    page.evaluate("world.bodies = world.bodies.filter(b => b !== hole72)")
+    assert max(seen(page, *at)) < 120                                # the star itself is small, and hid behind it
+
+
+def test_g2_what_is_in_front_is_not_bent(page):
+    a_hole(page, "window.star72 = add(world, 'tahti', 1000, 0, 0, 1, null)", dist=40)
+    before = page.evaluate("G3D.project(star72.x, star72.y, star72.z)")
+    assert page.evaluate("world.bodies.length") == 2 and before
+    assert seen(page, [0, 0])[0] > 150
+
+
+@pytest.mark.parametrize("size", [(360, 740), (740, 360)])
+def test_g2_many_holes_and_none_draw_without_errors(page, size):
+    turn(page, {"width": size[0], "height": size[1]})
+    page.wait_for_function("w => W === w", arg=size[0])
+    a_hole(page, "for (let i = 0; i < 5; i++) add(world, 'aukko', 1000 + i * 3000, i - 2, 0, -i, null)", dist=60)
+    gl = "document.getElementById('g').getContext('webgl2').getError()"
+    assert page.evaluate(gl) == 0 and page.evaluate("world.bodies.length") >= 2
+    page.evaluate("begin(startScene('aurinko')); frames72(.2)")
+    assert page.evaluate(gl) == 0 and not page.evaluate("G3D.lost()")
+
+
+def test_g2_nothing_is_drawn_twice_without_a_hole(page):
+    count = """() => { const g = document.getElementById('g').getContext('webgl2'), d = g.drawArrays; let n = 0; awake = 2; g.drawArrays = function (m, f, k) { if (k > 8000) n++; return d.apply(this, arguments); }; tickFrame(1 / 30); delete g.drawArrays; return n; }"""
+    a_hole(page, dist=60)
+    twice = page.evaluate(count)
+    page.evaluate("look.to = look.dist = hole72.r * 8; frames72(.1)")
+    covered = page.evaluate(count)                                   # the hole's glass fills the screen: the sky once
+    page.evaluate("begin(startScene('aurinko')); frames72(.2)")
+    once = page.evaluate(count)
+    assert once > 0 and twice == 2 * once and covered == once
+
+
+def test_g2_the_disk_is_there_again_after_the_card_lost_the_picture(page):
+    a_hole(page, dist=14, pitch=.05)
+    assert seen(page, [0, 2])[0] > 90
+    page.evaluate("""async () => { const x = document.getElementById('g').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise(r => setTimeout(r, 200)); x.restoreContext(); await new Promise(r => setTimeout(r, 600)); frames72(.1); }""")
+    assert seen(page, [0, 2])[0] > 90

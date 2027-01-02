@@ -25,9 +25,10 @@ const FAR_F = `varying vec4 vA; varying float vK, vKind, vTone; void main() {
   vec3 col = vec3(1.0, 0.85, 0.62) * core * 1.1 + outer * disc * 1.5; if (vA.w < 7.0) col = mix(outer, vec3(1.0, 0.85, 0.65), 0.35) * smoothstep(1.0, 0.3, r) * 1.3;   // too small for a shape: a dot
   gl_FragColor = vec4(col * vK, 1.0);` + END;
 function makeCosmos(T, { scene, cam, add2 }) {
+  const sky = new T.Group(); scene.add(sky);
   const shell = (attributes, uniforms, vertexShader, fragmentShader, geometry = new T.BufferGeometry()) => {
     for (const k in attributes) geometry.setAttribute(k, new T.Float32BufferAttribute(attributes[k][0], attributes[k][1]));
-    const m = new T.Points(geometry, new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...add2 })); m.frustumCulled = false; m.renderOrder = -5; m.matrixAutoUpdate = false; scene.add(m); return m;
+    const m = new T.Points(geometry, new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, ...add2 })); m.frustumCulled = false; m.renderOrder = -5; m.matrixAutoUpdate = false; sky.add(m); return m;
   };
   const u = v => ({ value: v }), uP = u(1), uF = u(1), uE = u(new T.Vector3()), E = { x: 0, y: 0, z: 0 };
   const all = charted(), stars = shell({ position: [all.flatMap(s => [s.x, s.y, s.z]), 3], tint: [all.flatMap(s => [...(s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like)), s.abs]), 4] },
@@ -46,7 +47,7 @@ function makeCosmos(T, { scene, cam, add2 }) {
   }
   put(own, GALAXIES[0]); let close = null;
   return {
-    eye: E,
+    eye: E, sky,
     // here: the number of the star one is at (or flies to), c: the way from the eye to it, near: 0 in its system, 1 when it is a star among the others; size: of the stars' dots
     draw(h, pr, light, size, here, c, near) {
       const far = long(E), S = stars.material.uniforms, G = galaxies.material.uniforms, d = g => Math.hypot(g.x - E.x, g.y - E.y, g.z - E.z); uE.value.copy(E); uP.value = pr; uF.value = h * pr / 2 / Math.tan(cam.fov * Math.PI / 360);
