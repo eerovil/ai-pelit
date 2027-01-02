@@ -85,9 +85,15 @@ room('silta', 'Silta', 6, 13, {
   items: planks(), signs: [over('Katso, mihin astut.', 13)],
   tick: bridge,
 });
-// A plank is there only while some of it is seen.
+// A plank is there only while some of it is seen. It holds at once, and is seen and heard rising into place.
 function bridge(g) {
-  for (const it of ROOMS[g.room].items) if (it.kind === 'gone') it.s = [it.z0, (it.z0 + it.z1) / 2, it.z1].some(z => sees(g, 0, 0, z)) ? 0 : 1;
+  let click = false;
+  for (const it of ROOMS[g.room].items) if (it.kind === 'gone') {
+    const seen = [it.z0, (it.z0 + it.z1) / 2, it.z1].some(z => sees(g, 0, 0, z));
+    if (seen && it.s === 1 && Math.abs(g.z - it.z1) < 3) click = true;
+    it.s = seen ? Math.max(0, it.s - 4 * STEP) : 1;
+  }
+  if (click) g.fx.push('plank');
 }
 // Three rooms alike but for the bridge. A frame shows the next one, and walking through it is how one gets there.
 ['', 'L', 'R'].forEach((side, n) => {

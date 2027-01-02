@@ -128,7 +128,7 @@ window.THREE_LIB.then(T => {
   }
   function pose(g, { it, m }, t) {
     m.visible = it.kind === 'show' ? it.show(g) : it.s < (it.kind === 'fall' ? 2 : 1);
-    m.position.y = it.kind === 'sink' ? -it.s * (it.y1 - it.y0) : it.kind === 'fall' ? (it.s < 1 ? -0.05 * it.s : -9 * (it.s - 1) ** 2 * 1.6) : it.spin ? Math.sin(t * 2) * 0.05 : 0;
+    m.position.y = it.kind === 'sink' ? -it.s * (it.y1 - it.y0) : it.kind === 'fall' ? (it.s < 1 ? -0.05 * it.s : -9 * (it.s - 1) ** 2 * 1.6) : it.spin ? Math.sin(t * 2) * 0.05 : it.kind === 'gone' ? -0.7 * it.s ** 2 : 0;
     if (it.spin) m.rotation.y = t;
   }
 

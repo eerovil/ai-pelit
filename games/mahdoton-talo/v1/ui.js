@@ -15,7 +15,7 @@ addEventListener('pagehide', () => { if (begun()) keep(); });
 const S = window.AiPelitAanet;
 if (S) S.load(['askel', 'askel2', 'naksu', 'valinta', 'onnistui', 'nousu', 'putoaminen', 'tomahdys', 'metalli', 'narina', 'puu', 'voitto']);
 const sfx = (name, vol, rate) => { if (S) S.play(name, { vol, rate: rate || 1 }); };
-const FX = { shut: ['puu', 0.25, 0.8], open: ['narina', 0.14, 1.3], found: ['naksu', 0.25], crack: ['naksu', 0.3, 0.6], drop: ['tomahdys', 0.3, 0.8], fell: ['putoaminen', 0.22], land: ['tomahdys', 0.25], lamp: ['nousu', 0.25], solved: ['onnistui', 0.28], won: ['voitto', 0.28] };
+const FX = { shut: ['puu', 0.25, 0.8], open: ['narina', 0.14, 1.3], found: ['naksu', 0.25], crack: ['naksu', 0.3, 0.6], plank: ['naksu', 0.12, 1.4], drop: ['tomahdys', 0.3, 0.8], fell: ['putoaminen', 0.22], land: ['tomahdys', 0.25], lamp: ['nousu', 0.25], solved: ['onnistui', 0.28], won: ['voitto', 0.28] };
 
 // ---- The thumbs: the left half walks, the right half looks, and a second finger looks anywhere ----
 const STICK = 50, LOOK = 0.0062;
@@ -45,7 +45,7 @@ c.addEventListener('pointermove', e => {
   } else if (look && e.pointerId === look.id) {
     const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
     game.yaw = wrap(game.yaw - dx * LOOK); game.pitch = clamp(game.pitch - dy * LOOK, -1.4, 1.2);
-    if (hint === 1 && (looked += Math.abs(dx)) > 120) nextHint();
+    if ((looked += Math.abs(dx)) > 120 && hint === 1) nextHint();
   }
 });
 function lift(e) { if (stick && e.pointerId === stick.id) stick = null; if (look && e.pointerId === look.id) look = null; drawStick(); }
@@ -60,7 +60,7 @@ function push() {
 // ---- Two hints at the start of a new game: walking, then looking ----
 const HINTS = ['Kävele: vedä vasemmalla peukalolla', 'Katso ympärillesi: vedä oikealla peukalolla'];
 let hint = 2, walked = 0, looked = 0;
-function nextHint() { hint++; showHint(); }
+function nextHint() { hint += hint === 0 && looked > 120 ? 2 : 1; showHint(); }   // no telling how to look to one who has looked
 function showHint() { const t = HINTS[hint]; $('neuvo').classList.toggle('on', !!t && mode === 'play'); if (t) $('neuvo').firstChild.textContent = t; }
 let sayT = 0;
 function say(t, secs) { $('huone').firstChild.textContent = t; $('huone').classList.add('on'); sayT = secs || 2.4; }

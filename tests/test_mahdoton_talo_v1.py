@@ -115,6 +115,20 @@ def test_m3_the_bridge_holds_only_for_one_who_looks_at_it(site, context, size):
     assert rules(page, "return [go(at('silta'), 0, -14), go(at('silta'), 0, -14, { pitch: DOWN })];") == ["kellari", "kehys0"]
 
 
+def test_m3_a_plank_rises_into_place_when_looked_at(page):
+    got = rules(page, """
+      const g = at('silta'); go(g, 0, -2.7); wait(g, 1); const s = () => ROOMS.silta.items[0].s, out = [s()];
+      g.fx.length = 0; g.pitch = DOWN; step(g, 0, 0); out.push(s() > 0.5 && s() < 1, g.fx.includes('plank')); wait(g, 0.5); out.push(s());
+      g.pitch = 0; step(g, 0, 0); out.push(s()); return out;""")
+    assert got == [1, True, True, 0, 1]
+
+
+def test_m15_one_who_has_looked_around_is_not_told_how(site, context):
+    page = open_game(site, context)
+    page.click("#jatka")
+    assert page.evaluate("looked = 200; nextHint(); [hint, $('neuvo').classList.contains('on')]") == [2, False]
+
+
 def test_m4_the_frames(page):
     assert rules(page, """
       const over = (x0, x) => { const g = at('kehys0'); go(g, x0, -2); go(g, x, -4.6); const r = g.room; go(g, x, -11.5); return [r, g.room]; };
