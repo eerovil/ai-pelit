@@ -1,0 +1,95 @@
+// Taksikuski v1: the player's taxi and the judge who watches how it is driven.
+// The car: x, z, h heading, v metres a second forward, turn = how far the wheels are turned.
+'use strict';
+
+const TOP = 72 / 3.6, AXLES = 2.7;
+
+// stick: x -1..1 to the right, y -1..1 up. Up asks for a speed, and the car goes to it and keeps it;
+// let go and it rolls to a stop, down brakes, and held down at a standstill it backs up.
+function makeTaxi(town, leg, s) { return { ...legPose(leg.n, leg.d, s), v: 0, turn: 0, yaw: 0, acc: 0, back: 0, brake: false, hit: 0, at: null, plan: leg.d }; }
+function stepTaxi(town, c, stick, dt) {
+  const up = clamp((stick.y - 0.1) / 0.85, 0, 1), down = clamp((-stick.y - 0.15) / 0.75, 0, 1), was = c.v;
+  c.back = down > 0.3 && c.v < 0.1 ? c.back + dt : down > 0.3 && c.v < 0 ? 1 : 0;
+  if (down) c.v = c.back > 0.35 ? Math.max(-2.5, c.v - 2 * dt) : c.v > 0 ? Math.max(0, c.v - (3 + 6 * down) * dt) : Math.min(0, c.v + 4 * dt);
+  else if (c.v < 0) c.v = Math.min(0, c.v + 5 * dt);
+  else { const want = TOP * up; c.v = want > c.v ? Math.min(want, c.v + 4.2 * (1 - c.v / 34) * dt) : Math.max(want, c.v - (up ? 2.6 : 3.2) * dt); }
+  c.brake = down > 0 && c.back <= 0.35 || (!up && c.v > 0.1);
+  // The faster it goes the less the wheels turn: 6 m/s2 to the side at most.
+  const most = Math.min(0.62, Math.atan(AXLES * 6 / Math.max(1, c.v * c.v))), x = clamp(stick.x / 0.75, -1, 1);
+  c.turn += clamp(Math.sign(x) * Math.abs(x) ** 1.4 * most - c.turn, -3.2 * dt, 3.2 * dt);
+  c.yaw = c.v / AXLES * Math.tan(c.turn);
+  const at = c.at;
+  // With the thumb in the middle the car settles straight along its lane.
+  if (Math.abs(stick.x) < 0.12 && at && at.road && c.v > 1) {
+    const off = at.lat > -0.4 ? clamp((LANE - at.lat) * 0.09, -0.12, 0.12) : 0, d = wrap(at.d * Math.PI / 2 + off - c.h);
+    if (Math.abs(d) < 0.5) c.yaw += clamp(d * 2.2, -0.5, 0.5);
+  }
+  c.h = wrap(c.h + c.yaw * dt); c.x += Math.sin(c.h) * c.v * dt; c.z -= Math.cos(c.h) * c.v * dt;
+  if (keepOut(town, c) > 0.005) { const into = Math.abs(Math.sin(2 * c.h)); if (Math.abs(c.v) > 3 && into > 0.3) c.hit = Math.abs(c.v) * into; c.v *= 1 - Math.min(1, dt * (1 + 6 * into)); }
+  c.acc = (c.v - was) / dt; c.at = locate(town, c.x, c.z, c.h);
+}
+
+// ---- The judge ----
+// Every breach has its name, its fine in euros, and three serious ones take the licence.
+const RULES = {
+  puna: ['Ajoit päin punaista', 100, true], ihminen: ['Osuit jalankulkijaan', 200, true], hurja: ['Törkeä ylinopeus', 100, true],
+  nopeus: ['Ylinopeus', 30], suojatie: ['Et antanut jalankulkijan mennä', 50], vaisto: ['Et väistänyt', 50], stop: ['Et pysähtynyt STOP-merkille', 40],
+  puoli: ['Ajoit väärällä puolella', 30], yksi: ['Ajoit kiellettyyn suuntaan', 50], kavely: ['Ajoit jalkakäytävällä', 30], kolari: ['Kolari', 60],
+};
+const OVER = 5, FAR_OVER = 20;   // km/h over the limit before it is noticed, and before it is serious
+const makeJudge = () => ({ last: null, entry: null, limit: 40, stood: false, fast: 0, hurja: 0, wrong: 0, kerb: 0, calm: 0, zebra: 9 });
+
+// Looks at the last step and returns the breaches in it, in the order they happened.
+function judge(J, T, c, dt) {
+  const found = [], at = c.at, was = J.last, kmh = Math.abs(c.v) * 3.6, t = T.t;
+  // Going into a crossing: the car's nose passes the line.
+  if (at.road) {
+    J.limit = at.road.limit;
+    const nose = LEG - at.s - NOSE;
+    if (nose < 7 && nose > -1 && c.v < 0.5) J.stood = true;
+    if (nose > 8) { J.stood = false; J.entry = null; }
+    if (nose <= 0 && c.v > 0 && !J.entry && at.lat > -HALF) {
+      const n = at.to, l = lightOf(n, at.d, t);
+      J.entry = { n, d: at.d, others: comers(T, n).filter(o => o.d !== at.d && o.v > 1.5 && o.far < o.v * 2 && !(n.kind === 'valot' && lightOf(n, o.d, t) !== 'vihrea')).map(o => ({ d: o.d, e: o.e })) };
+      if (n.kind === 'valot' && (l === 'puna' || l === 'punakelta')) found.push('puna');
+      if (n.kind === 'karki' && n.stop && at.d % 2 !== n.main && !J.stood) found.push('stop');
+    }
+  }
+  // Coming out of it tells which way the car went, and so whom it should have let go first.
+  if (at.road && J.entry && at.n === J.entry.n && at.s > 0.5 && at.s < 9 && !(was && was.road)) {
+    const { n, d, others } = J.entry, e = at.d; J.entry = null;
+    if (e !== (d + 2) % 4 && others.some(o => mustYield(n, d, e, o.d, o.e) && touches(d, e, o.d, o.e))) found.push('vaisto');
+  }
+  // A pedestrian crossing: whoever is on it or has waited a moment goes first.
+  const gap = at.road && at.road.zebra ? ZEBRA - 1.5 - at.s - NOSE : 99;
+  if (gap <= 0 && J.zebra > 0 && J.zebra < 3 && c.v > 1 && T.people.some(p => walkerAhead(p, at.road, at.d) && !(p.state === 'odottaa' && p.t > -2))) found.push('suojatie');
+  J.zebra = gap;
+  for (const p of T.people) if (p.state !== 'poissa' && !p.hurt) {
+    const q = walkerPose(p), dx = q.x - c.x, dz = q.z - c.z, f = dx * Math.sin(c.h) - dz * Math.cos(c.h), r = dx * Math.cos(c.h) + dz * Math.sin(c.h);
+    if (Math.abs(f) < NOSE + 0.3 && Math.abs(r) < 1.2) { if (Math.abs(c.v) > 1) { found.push('ihminen'); p.hurt = 2.5; } c.v = 0; }
+  }
+  // Speed: a moment over is forgiven.
+  const over = kmh - J.limit;
+  J.fast = over > OVER ? J.fast + dt : 0; J.hurja = over > FAR_OVER ? J.hurja + dt : 0;
+  if (J.hurja > 0.8 && !J.toldFar) { J.toldFar = J.told = true; found.push('hurja'); } else if (J.fast > 1.5 && !J.told) { J.told = true; found.push('nopeus'); }
+  if (over < 1) J.told = J.toldFar = false;
+  // The side of the street, a one-way street the wrong way, the pavement.
+  const moving = c.v > 1.5, bad = at.road && moving && at.s > 4 && at.s < LEG - 4;
+  J.oneway = bad && !at.legal ? (J.oneway || 0) + dt : 0; if (J.oneway > 0.8) { J.oneway = -6; found.push('yksi'); }
+  J.wrong = bad && at.legal && !at.road.way && at.lat < -0.7 ? J.wrong + dt : 0; if (J.wrong > 1.3) { J.wrong = -5; found.push('puoli'); }
+  J.kerb = bad && Math.abs(at.lat) > HALF + 0.3 ? J.kerb + dt : 0; if (J.kerb > 0.7) { J.kerb = -5; found.push('kavely'); }
+  // Another car.
+  J.calm = Math.max(0, J.calm - dt);
+  for (const o of T.cars) {
+    const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz > 30) continue;
+    for (const a of [-1.2, 1.2]) for (const b of [-1.2, 1.2]) {
+      const x = o.x + Math.sin(o.h) * b - c.x - Math.sin(c.h) * a, z = o.z - Math.cos(o.h) * b - c.z + Math.cos(c.h) * a, far = Math.hypot(x, z) || 1;
+      if (far >= 1.8) continue;
+      const mine = (x * Math.sin(c.h) - z * Math.cos(c.h)) / far * c.v;
+      c.x -= x / far * (1.8 - far); c.z -= z / far * (1.8 - far);
+      if (mine > 1.2 && !J.calm) { found.push('kolari'); c.hit = mine; J.calm = 3; }
+      if (mine > 0) c.v *= 0.3; if (o.v > 1) o.v *= 0.3;
+    }
+  }
+  J.last = at; return found;
+}
