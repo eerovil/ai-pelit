@@ -15,7 +15,7 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 
 function newTrip(lvl = 0) {
   const t = { lvl, time: 0, stop: -1, stopT: 0, mood: 'lukee', moodT: 0, next: null, warnT: 0, nerve: 1, yes: 0, packs: 0, no: 0,
-    hold: 0, holding: false, stun: 0, helped: 0, items: [], want: null, got: false, over: false, events: [] };
+    hold: 0, holding: false, stun: 0, helped: 0, bag: [], items: [], want: null, got: false, over: false, events: [] };
   nextStop(t);
   return t;
 }
@@ -37,22 +37,19 @@ function nextMood(t) {
 }
 function startWhine(t) { if (t.over || t.stun > 0 || t.holding) return false; t.holding = true; t.hold = 0; return true; }
 function letGoWhine(t) {
-  if (!t.holding) return 0;
+  if (!t.holding) return;
   t.holding = false;
-  const w = TUNE.worth(t.hold) * (atTill(t) ? 1.5 : 1); t.hold = 0;
-  let add = w;
+  let add = TUNE.worth(t.hold) * (atTill(t) ? 1.5 : 1); t.hold = 0;
   while (add > 0 && t.packs < TUNE.maxPacks) {
     const left = (1 - t.yes) * TUNE.cost(t.packs);
     if (add < left) { t.yes += add / TUNE.cost(t.packs); break; }
     add -= left; t.yes = 0; t.packs++; t.events.push('pack');
   }
-  return w;
 }
 function fetchItem(t, name) {
-  if (t.over || t.got || !t.want || t.stopT < TUNE.walk || !t.items.includes(name)) return false;
-  if (name !== t.want) { t.nerve = Math.max(0.05, t.nerve - TUNE.wrongNerve); t.events.push('wrong'); return false; }
-  t.got = true; t.helped++; t.nerve = Math.min(1, t.nerve + TUNE.helpNerve); t.events.push('help');
-  return true;
+  if (t.over || t.got || !t.want || t.stopT < TUNE.walk || !t.items.includes(name)) return;
+  if (name !== t.want) { t.nerve = Math.max(0.05, t.nerve - TUNE.wrongNerve); t.events.push('wrong'); return; }
+  t.got = true; t.helped++; t.bag.push(name); t.nerve = Math.min(1, t.nerve + TUNE.helpNerve); t.events.push('help');
 }
 function stepTrip(t, dt) {
   if (t.over) return;
@@ -73,8 +70,8 @@ const tripPacks = t => Array.from({ length: t.packs }, (_, i) => i === t.packs -
 
 // ---- The picture ----
 function shopLayout(W, H) {
-  if (W > H) { const s = Math.min(0.92, H / 400); return { s, floor: H - 24, mum: W * 0.6, kid: W * 0.42, shelf: { x: 12, y: 54, w: Math.min(W * 0.34, 260), cols: 2 }, need: [W * 0.45, 92], wide: true }; }
-  const s = Math.min(1.15, H / 740, W / 330); return { s, floor: H - 128 * Math.min(1, H / 700), mum: W * 0.54, kid: W * 0.17, shelf: { x: 12, y: 72, w: W - 24, cols: 4 }, need: [W * 0.27, 0], wide: false };
+  if (W > H) { const s = Math.min(0.92, H / 400); return { s, floor: H - 24, mum: W * 0.6, kid: W * 0.42, shelf: { x: 12, y: 54, w: Math.min(W * 0.34, 260), cols: 2 }, wide: true }; }
+  const s = Math.min(1.15, H / 740, W / 330); return { s, floor: H - 128 * Math.min(1, H / 700), mum: W * 0.54, kid: W * 0.17, shelf: { x: 12, y: 72, w: W - 24, cols: 4 }, wide: false };
 }
 function shelfCells(W, H) {
   const { shelf: q } = shopLayout(W, H), w = q.w / q.cols, h = q.cols === 4 ? Math.min(92, H * 0.13) : Math.min(92, (H - q.y - 90) / 2);
@@ -160,27 +157,25 @@ function drawKid(g, t, T, walking) {
   g.restore();
 }
 function drawTrolley(g, t) {
-  const inside = [...Array(t.packs).keys()];
-  for (const i of inside) drawKori(g, 22 + (i % 3) * 32, -114 - Math.floor(i / 3) * 26, 0.15, 0, 0, 1);
-  for (let i = 0; i < t.helped; i++) thing(g, TAVARAT[i], 10 + (i % 4) * 24, -88, 0.5);
+  for (let i = 0; i < t.packs; i++) drawKori(g, 22 + (i % 3) * 32, -114 - Math.floor(i / 3) * 26, 0.15, 0, 0, 1);
+  t.bag.forEach((name, i) => thing(g, name, 10 + (i % 4) * 24, -88, 0.5));
   bar(g, '#7d8aa0', 5, [-20, -152], [-4, -146], [8, -66], [92, -66], [104, -124], [-1, -124]);
   for (let i = 1; i < 5; i++) bar(g, '#9aa6b8', 2.5, [1 + i * 20, -124], [7 + i * 17, -66]);
   bar(g, '#9aa6b8', 2.5, [3, -95], [98, -95]); bar(g, '#7d8aa0', 5, [12, -66], [16, -24], [88, -24]); for (const x of [20, 84]) { dot(g, '#39465a', x, -11, 11); dot(g, '#c3ccda', x, -11, 4); }
 }
-const scroll = t => (t.stop + Math.min(1, t.stopT / TUNE.walk)) * 1;
 function drawShop(g, W, H, t, T, say) {
-  const L = shopLayout(W, H), walking = t.stopT < TUNE.walk && !t.over, till = atTill(t) || t.over, off = scroll(t) * 420;
+  const L = shopLayout(W, H), walking = t.stopT < TUNE.walk && !t.over, till = atTill(t) || t.over, off = (t.stop + Math.min(1, t.stopT / TUNE.walk)) * 420, cells = shelfCells(W, H);
   g.fillStyle = '#fdf0da'; g.fillRect(0, 0, W, L.floor - 34 * L.s);
   const tile = 70; g.fillStyle = '#d9c7ae'; g.fillRect(0, L.floor - 34 * L.s, W, H);
   g.fillStyle = '#cdb99d'; for (let x = -(off % (tile * 2)); x < W + tile; x += tile * 2) { g.beginPath(); g.moveTo(x, L.floor - 34 * L.s); g.lineTo(x + tile, L.floor - 34 * L.s); g.lineTo(x + tile - 50, H); g.lineTo(x - 50, H); g.fill(); }
   // Far shelves slide past; only their colours matter.
-  const y0 = L.wide ? 54 : shelfCells(W, H)[0].y + shelfCells(W, H)[0].h + 26, rows = 3, rh = (L.floor - 34 * L.s - y0) / rows;
+  const y0 = L.wide ? 54 : cells[0].y + cells[0].h + 26, rows = 3, rh = (L.floor - 34 * L.s - y0) / rows;
   for (let r = 0; r < rows; r++) {
     for (let i = Math.floor(off * 0.6 / 44) - 1, x; (x = i * 44 - off * 0.6) < W; i++) { const q = ((i * 7 + r * 5) % 11 + 11) % 11; box(g, ['#f0c9b0', '#cfe3d4', '#e9dcb0', '#c9d9ea', '#ead0de', '#dfe5c3'][q % 6], x + 4, y0 + (r + 1) * rh - 10 - rh * (0.42 + (q % 4) * 0.09), 36, rh * (0.42 + (q % 4) * 0.09), 5); }
     box(g, '#d8bd94', 0, y0 + (r + 1) * rh - 10, W, 8, 0);
   }
   // The shelf within reach
-  const cells = shelfCells(W, H), slide = walking ? (1 - t.stopT / TUNE.walk) ** 2 * W : 0;
+  const slide = walking ? (1 - t.stopT / TUNE.walk) ** 2 * W : 0;
   if (!till) {
     const a = cells[0], b = cells[3];
     g.save(); g.translate(slide, 0);
@@ -193,7 +188,7 @@ function drawShop(g, W, H, t, T, say) {
     g.restore();
   } else {
     const c = cells[0], w = L.wide ? cells[1].x + cells[1].w - c.x : W - 24;   // the till, with a pile of steamers beside it
-    box(g, '#e5484d', c.x, c.y, w, 34, 8); g.fillStyle = '#fff'; g.font = '900 20px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KASSA', c.x + w / 2, c.y + 18);
+    box(g, '#e5484d', c.x, c.y, w, 34, 8); label(g, 'KASSA', '#fff', 20, c.x + w / 2, c.y + 18);
     for (let i = 0; i < 5; i++) drawKori(g, c.x + w * (0.14 + i * 0.18), c.y + 82, w / 1300, 0, 0, 0);
   }
   const put = (x, draw, ...a) => { g.save(); g.translate(x, L.floor); g.scale(L.s, L.s); dot(g, '#00000022', 0, 0, 46, 9); draw(g, ...a); g.restore(); };
@@ -204,13 +199,13 @@ function drawShop(g, W, H, t, T, say) {
   const head = L.floor - 268 * L.s;
   // What Mum needs
   if (!till && !walking && !t.got) { const x = L.mum - 92 * L.s, y = head - 34 * L.s; bubble(g, x, y, 76 * L.s, 72 * L.s, L.mum - 36 * L.s, head - 12 * L.s); thing(g, t.want, x, y + 27 * L.s, 0.86 * L.s); }
-  if (t.next === 'hermo' && t.stun <= 0) { g.fillStyle = '#e5322d'; g.font = `900 ${52 * L.s}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', L.mum + 56 * L.s, head - 26 * L.s); }
-  if (say) { g.font = `800 ${17 * Math.min(1, L.s * 1.1)}px system-ui,sans-serif`; const w = g.measureText(say).width + 26, x = Math.max(w / 2 + 8, Math.min(W - w / 2 - (L.wide ? 250 : 8), L.mum)), y = Math.max(24, head - 92 * L.s); bubble(g, x, y, w, 36, L.mum, head - 62 * L.s, t.stun > 0 ? '#ffd9d4' : '#fff'); g.fillStyle = '#3b2418'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(say, x, y + 1); }
+  if (t.next === 'hermo' && t.stun <= 0) label(g, '!', '#e5322d', 52 * L.s, L.mum + 56 * L.s, head - 26 * L.s);
+  if (say) { const px = 17 * Math.min(1, L.s * 1.1); g.font = `800 ${px}px system-ui,sans-serif`; const w = g.measureText(say).width + 26, x = Math.max(w / 2 + 8, Math.min(W - w / 2 - (L.wide ? 250 : 8), L.mum)), y = Math.max(24, head - 92 * L.s); bubble(g, x, y, w, 36, L.mum, head - 62 * L.s, t.stun > 0 ? '#ffd9d4' : '#fff'); label(g, say, '#3b2418', px, x, y + 1, 800); }
   if (t.holding) {
     const text = whineText(t.hold), px = (19 + Math.min(13, t.hold * 4)) * Math.max(0.85, L.s); g.font = `900 ${px}px system-ui,sans-serif`;
     const full = g.measureText(text).width, room = (L.wide ? W * 0.44 : W - 20), k = Math.min(1, (room - 28) / full), w = full * k + 28, y = L.floor - 205 * L.s;
-    const x = Math.max(w / 2 + 8, L.kid + (L.wide ? 0 : 30)); bubble(g, x + Math.sin(T * 30) * t.hold * 0.6, y, w, px + 18, L.kid + 12, L.floor - 166 * L.s, t.nerve < 0.3 ? '#ffc9c2' : '#fff6c9');
-    g.fillStyle = '#c0265a'; g.font = `900 ${px * k}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x + Math.sin(T * 30) * t.hold * 0.6, y + 1);
+    const x = Math.max(w / 2 + 8, L.kid + (L.wide ? 0 : 30)) + Math.sin(T * 30) * t.hold * 0.6; bubble(g, x, y, w, px + 18, L.kid + 12, L.floor - 166 * L.s, t.nerve < 0.3 ? '#ffc9c2' : '#fff6c9');
+    label(g, text, '#c0265a', px * k, x, y + 1);
   }
 }
 const whineText = s => 'Äiti' + 'i'.repeat(Math.floor(s * 5)) + (s > 1.4 ? ' dumpling' : '') + (s > 1.4 ? 'i'.repeat(Math.floor((s - 1.4) * 4)) : '') + (s > 3 ? ' jooko' + 'o'.repeat(Math.floor((s - 3) * 4)) : '') + '!';

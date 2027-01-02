@@ -118,6 +118,38 @@ def test_no_packs_leads_to_a_new_try(site, context):   # B6
     assert page.evaluate("[phase, trip.packs, trip.stop]") == ["shop", 0, 0]
 
 
+def test_a_finger_still_whining_does_not_press_the_bill(site, context):   # B6
+    page = open_game(site, context, size={"width": 360, "height": 740})
+    page.click("#kauppaan")
+    page.evaluate(CALM)
+    cdp = context.new_cdp_session(page)
+    box = page.locator("#hinku").bounding_box()
+    page.evaluate("trip.stop = TUNE.stops; trip.stopT = TUNE.tillTime - 0.3; 0")
+    touch = lambda kind, points: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+    touch("touchStart", [{"x": box["x"] + 150, "y": box["y"] + 40}])
+    page.evaluate(RUN, 0.5)
+    assert page.evaluate("phase") == "bill"
+    page.wait_for_timeout(600)
+    touch("touchEnd", [])
+    page.wait_for_timeout(100)
+    assert page.evaluate("phase") == "bill"
+    page.wait_for_timeout(450)
+    page.click("#laskuOk")
+    assert page.evaluate("phase") != "bill"
+
+
+def test_the_shelf_keeps_its_colours_after_the_glowing_one(site, context):
+    page = open_game(site, context, {"have": {"hehku": 2}, "packs": [], "trips": 1, "last": "hehku"})
+    color = "getComputedStyle(document.querySelector('#kokoelma h2')).color"
+    page.click("#kokoelmaan")
+    before = page.evaluate(color)
+    page.click("#ruudukko button:enabled")
+    page.evaluate("draw()")
+    assert page.evaluate(color) != before
+    page.click("#hyllyyn")
+    assert page.evaluate(color) == before
+
+
 def test_mums_mood_decides_and_crossness_is_announced(site, context):   # B2
     page = open_game(site, context)
     left = page.evaluate("""() => ['tuttu', 'puhelin', 'lukee', 'hermo'].map(m => { const t = newTrip(1); t.mood = m; t.moodT = 99;
@@ -141,6 +173,7 @@ def test_fetching_what_mum_needs_helps(site, context):   # B3
     page.mouse.click(*box(True))
     page.mouse.click(*box(True))   # the second tap finds nothing
     assert page.evaluate("trip.nerve") > 0.55 and page.evaluate("trip.helped") == 1
+    assert page.evaluate("trip.bag[0] === trip.want")   # and the trolley shows that very thing
     assert page.evaluate("[5, 6].map(helped => tripPacks({ packs: 3, helped }))") == [[0, 0, 0], [0, 0, 1]]
     assert page.evaluate("Array.from({ length: 2000 }, () => roll(1).r).includes(0)") is False
 

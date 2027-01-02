@@ -39,7 +39,7 @@ let home = null;   // { step: 'film' | 'lid' | 'show', film, lid, kind, n, isNew
 let fresh = new Set();
 const SCREENS = { menu: ['menu'], shop: ['hud', 'hinku'], bill: ['lasku'], home: [], album: ['kokoelma'], look: [] };
 function go(p) {
-  phase = p; soft.dents = []; soft.squash = soft.vs = 0; fingers.clear();
+  phase = p; document.body.style.color = ''; soft.dents = []; soft.squash = soft.vs = 0; fingers.clear();
   for (const id of ['menu', 'hud', 'hinku', 'lasku', 'kokoelma', 'vihje', 'nimi', 'hyllyyn']) $(id).hidden = !SCREENS[p].includes(id);
   if (p === 'menu') {
     $('menuTxt').textContent = save.trips ? `Löydetty ${found()} / ${NYYTIT.length}. ${found() === NYYTIT.length ? 'Kaikki löytyi!' : 'Mitä seuraavasta rasiasta löytyy?'}` : 'Hinku äidiltä dumplingeja kaupassa. Kotona selviää, mitä rasioissa on.';
@@ -49,7 +49,7 @@ function go(p) {
   if (p === 'album') album();
   ask();
 }
-function tell(text, s = 1.5) { say = text; sayT = s; }
+function tell(text, s) { say = text; sayT = s; }
 
 function startShop() { trip = newTrip(save.trips); bits = []; say = ''; go('shop'); if (!save.trips) tell('Auta vähän, niin katsotaan.', 2.4); }
 const LINES = {
@@ -93,19 +93,19 @@ function hint() {
 function reveal() {
   Object.assign(home, openPack(), { step: 'show', age: 0 });
   if (home.isNew) fresh.add(home.n.id);
-  hint(); showName(home.n, home.isNew ? 'UUSI! ' : '');
-  $('hyllyyn').hidden = false; $('hyllyyn').textContent = save.packs.length ? `Seuraava rasia (${save.packs.length})` : 'Hyllyyn!';
+  hint(); showName(home.n, home.isNew ? 'UUSI! ' : '', save.packs.length ? `Seuraava rasia (${save.packs.length})` : 'Hyllyyn!');
   soft.squash = -0.35; soft.vs = 3;
   const p = spot(); burst(p.x, p.y, 10 + home.n.r * 26);
   play(home.n.r > 1 ? 'mitali' : home.n.r ? 'nousu' : 'pop', home.n.r > 1 ? 0.35 : 0.3);
 }
-function showName(n, pre) {
+function showName(n, pre, next) {   // next: what the button under it says
+  $('hyllyyn').hidden = false; $('hyllyyn').textContent = next;
   $('nimi').hidden = false; $('nimi').querySelector('b').textContent = n.name;
   const s = $('nimi').querySelector('span'); s.textContent = pre + RARITY[n.r].name; s.style.background = RARITY[n.r].color;
 }
 function look(n) {
-  home = { step: 'show', n, age: 9, film: 1, lid: 999, kind: 0 };
-  go('look'); showName(n, ''); $('hyllyyn').hidden = false; $('hyllyyn').textContent = 'Takaisin hyllyyn';
+  home = { step: 'show', n, age: 9 };
+  go('look'); showName(n, '', 'Takaisin hyllyyn');
 }
 function album() {
   $('kokoelma').querySelector('h2').textContent = `Kokoelma ${found()} / ${NYYTIT.length}`;
@@ -113,7 +113,7 @@ function album() {
   const d = Math.min(3, devicePixelRatio || 1), cells = [];
   for (const n of NYYTIT) {
     const b = document.createElement('button'), c = document.createElement('canvas'), count = save.have[n.id] || 0;
-    b.style.setProperty('--vari', RARITY[n.r].color); b.disabled = !count; b.append(c); b.dataset.id = n.id;
+    b.style.setProperty('--vari', RARITY[n.r].color); b.disabled = !count; b.append(c);
     b.setAttribute('aria-label', count ? n.name : 'Löytämättä');
     if (count > 1) b.append(Object.assign(document.createElement('small'), { textContent: '×' + count }));
     if (fresh.has(n.id)) b.append(Object.assign(document.createElement('em'), { textContent: 'UUSI' }));
@@ -124,7 +124,7 @@ function album() {
     const w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d'); c.width = w * d; c.height = h * d; g.scale(d, d);
     const s = Math.min(w / 262, h / 250);
     if (count) drawNyytti(g, n, w / 2, h / 2 + 24 * s, s, 1);
-    else { g.fillStyle = '#d99fb2'; g.font = `900 ${h * 0.5}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', w / 2, h / 2 + 2); }
+    else label(g, '?', '#d99fb2', h * 0.5, w / 2, h / 2 + 2);
   }
   const left = SWAP - spares(), all = found() === NYYTIT.length;
   $('vaihda').hidden = all; $('vaihda').disabled = left > 0;
@@ -147,7 +147,7 @@ $('c').addEventListener('pointerdown', e => {
   const n = inHand(), lx = (x - p.x) / p.s, ly = (y - p.y) / p.s;
   if (n) {
     if (Math.abs(lx) > 128 || ly < -125 || ly > 88) return;
-    fingers.set(e.pointerId, { dent: dentAt(e.pointerId, lx, ly) });
+    fingers.set(e.pointerId, { dent: dentAt(lx, ly) });
     soft.vs += 0.7; play('litsahdus', 0.16, 1.2 + Math.random() * 0.3);
   } else if (phase === 'home') fingers.set(e.pointerId, { x, y, film: home.film, step: home.step });
   try { $('c').setPointerCapture(e.pointerId); } catch {}
@@ -182,7 +182,7 @@ $('hinku').addEventListener('pointerdown', e => {
 function quiet(e) {
   if (whining === null || (e && e.pointerId !== whining)) return;
   whining = null;
-  if (phase !== 'shop') return;
+  if (phase !== 'shop') { billT = performance.now(); return; }   // the trip ended under the finger: its click comes next
   if (e) advance(e.timeStamp);
   letGoWhine(trip); shopEvents();
 }
@@ -235,7 +235,7 @@ function advance(t) {
   acc += Math.max(0, Math.min(0.1, (t - lastT) / 1000)); lastT = Math.max(lastT, t);
   while (acc >= STEP) { acc -= STEP; step(STEP); }
 }
-const moving = () => phase === 'shop' || (phase === 'home' && home.age < 1.5) || (phase === 'home' && home.step !== 'show') || bits.length > 0 || softMoves();
+const moving = () => phase === 'shop' || (phase === 'home' && (home.age < 1.5 || home.step !== 'show')) || bits.length > 0 || softMoves();
 function frame(t) {
   asked = false;
   if (moving()) advance(t); else lastT = t;
