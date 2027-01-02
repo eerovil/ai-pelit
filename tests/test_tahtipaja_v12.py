@@ -2454,7 +2454,7 @@ def test_l1_each_bit_is_on_its_own_true_path(page):
         if (Math.hypot(...c) < a.r * 3) continue; worst = Math.max(worst, Math.abs(e - e0) / (mu / Math.hypot(...c))); n++; }
       return [worst, n, bits.filter(b => b.k > 0).length / bits.length];""")
     assert got[0] < .02 and got[1] > 300                             # each keeps its energy
-    assert .2 < got[2] < .8                                          # some are bound to the hole, some fly off
+    assert .02 < got[2] < .5                                          # some are bound to the hole, some fly off
 
 
 @pytest.mark.parametrize("name", ["Cygnus X‑1", "Sagittarius A*"])

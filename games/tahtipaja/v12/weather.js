@@ -56,16 +56,16 @@ const FALL_F = 'uniform vec3 uTint; uniform float uSeen; varying vec2 vC; varyin
 // The clouds under one who is at a gas planet: heaps whose shape comes from the grain, lit from the side, dark and deep between.
 const DECK = `uniform sampler2D uG; float even(vec2 p) { vec2 u = p * 128.0 + 0.5, i = floor(u), f = fract(u); return texture2D(uG, (i + f * f * (3.0 - 2.0 * f) - 0.5) / 128.0).g; } float heap(vec2 p) { float a = even(p * 0.00011), b = even(p * vec2(0.00032, 0.0005) + 0.3), c = even(p * 0.0013);
   return -190.0 + 260.0 * smoothstep(0.3, 0.72, a * 0.6 + b * 0.4) + 70.0 * sqrt(smoothstep(0.3, 0.75, b)) + 50.0 * sqrt(smoothstep(0.25, 0.8, c)); }`;
-const DECK_V = DECK + 'varying vec3 vP; void main() { vec2 p = position.xz + cameraPosition.xz; vP = vec3(p.x, heap(p) - 190.0, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }';
-const DECK_F = LIGHT + DECK + `uniform vec3 uA, uB, uSky, uHaze, uBolt; uniform float uFog; varying vec3 vP; void main() {
-  float far = length(vP - cameraPosition), e = 14.0 + far * 0.03, h = heap(vP.xz), deep = smoothstep(-190.0, 130.0, h), puff = texture2D(uG, vP.xz * 0.006 + vP.y * 0.004).g * 0.6 + texture2D(uG, vP.xz * 0.017 - vP.y * 0.01).g * 0.4; vec3 n = normalize(vec3(h - heap(vP.xz + vec2(e, 0.0)), e * 1.3, h - heap(vP.xz + vec2(0.0, e))));
+const DECK_V = DECK + 'varying vec3 vP, vN; void main() { vec2 p = position.xz + cameraPosition.xz; float h = heap(p), e = 14.0 + length(position.xz) * 0.03; vP = vec3(p.x, h - 190.0, p.y); vN = vec3(h - heap(p + vec2(e, 0.0)), e * 1.3, h - heap(p + vec2(0.0, e))); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }';
+const DECK_F = LIGHT + `uniform sampler2D uG; uniform vec3 uA, uB, uSky, uHaze, uBolt; uniform float uFog; varying vec3 vP, vN; void main() {
+  float far = length(vP - cameraPosition), h = vP.y + 190.0, deep = smoothstep(-190.0, 130.0, h), puff = texture2D(uG, vP.xz * 0.006 + vP.y * 0.004).g * 0.6 + texture2D(uG, vP.xz * 0.017 - vP.y * 0.01).g * 0.4; vec3 n = normalize(vN);
   vec3 col = mix(uA * 0.55, mix(uB, vec3(1.0), 0.25), deep) * (lit(n, uSky) * 0.55 + uSky * (0.3 + 0.35 * deep)) * (0.78 + 0.4 * puff);
   float d = length(vP.xz - uBolt.xy); col += vec3(0.65, 0.75, 1.3) * uBolt.z * exp(-d * d / 90000.0) * (1.6 - deep);
   col = mix(col, uHaze * 0.72, 0.55 * (1.0 - deep)); gl_FragColor = vec4(mix(col, uHaze, 1.0 - exp(-far / uFog)), 1.0);   // mist in the deep places` + END;
 // What the sky's dome has besides the air: northern lights, a shooting star, the flash of something far off, and an overcast sky.
 const SKY_HEAD = 'uniform sampler2D uG; uniform vec3 uHaze, uStarA, uStarB, uBoomAt; uniform float uAurora, uStarK, uBoom, uCast, uTime;';
 const SKY_MORE = `
-  if (uAurora > 0.0 && d.y > 0.03) for (int i = 0; i < 9; i++) { float k = float(i) / 8.0; vec2 q = d.xz / (d.y + 0.12) * (1.0 + k * 0.45); float w = texture2D(uG, q * 0.035 + vec2(uTime * 0.0016, 0.1)).g, r = texture2D(uG, q * 0.3 + uTime * 0.006).g;
-    more += uAurora * smoothstep(0.045, 0.0, abs(w - 0.5)) * (0.25 + r) * mix(vec3(0.08, 0.5, 0.2), vec3(0.22, 0.06, 0.34), k) * (1.0 - k * 0.6) * 0.34 * smoothstep(0.03, 0.25, d.y); }
+  if (uAurora > 0.0 && d.y > 0.03) for (int i = 0; i < 6; i++) { float k = float(i) / 5.0; vec2 q = d.xz / (d.y + 0.12) * (1.0 + k * 0.45); float w = textureLod(uG, q * 0.035 + vec2(uTime * 0.0016, 0.1), 0.0).g, a = smoothstep(0.05, 0.0, abs(w - 0.5)); if (a == 0.0) continue;
+    more += uAurora * a * (0.25 + textureLod(uG, q * 0.3 + uTime * 0.006, 0.0).g) * mix(vec3(0.08, 0.5, 0.2), vec3(0.22, 0.06, 0.34), k) * (1.0 - k * 0.6) * 0.48 * smoothstep(0.03, 0.25, d.y); }
   if (uStarK > 0.0) { vec3 s = uStarB - uStarA; float k = clamp(dot(d - uStarA, s) / dot(s, s), 0.0, 1.0), e = length(d - uStarA - s * k); more += vec3(1.1, 1.15, 1.3) * uStarK * k * k * smoothstep(0.0035, 0.0008, e); }
   more *= 1.0 - uCast; more += vec3(3.2, 2.4, 1.6) * uBoom * uBoom * (0.25 + 2.2 * pow(max(dot(d, uBoomAt), 0.0), 7.0));`;
