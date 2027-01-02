@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v7: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v8: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -120,6 +120,8 @@ window.THREE_LIB.then(T => {
 
   // ---- The sky (cosmos3d.js), dust, and dots for bodies too small to see ----
   const cosmos = makeCosmos(T, { scene, cam, add2 }), EYE = cosmos.eye; G3D.eye = EYE;
+  // How a star of the sky looks: its brightness, and its colour: null (gone out), its own (0), one of a star of such a mass, or as it is given.
+  G3D.starlight = (s, total, ink) => { const abs = -2.5 * Math.log10(Math.max(total, 1e-12)); cosmos.tint(s.n, !ink ? ink === 0 ? inkOf(s) : [0, 0, 0] : ink.length ? ink : starColour(ink), abs); seenFrom()[s.n * 4 + 3] = 32.616 ** 2 * 10 ** (-0.4 * abs); };
   const points = (count, mat, to = scene) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3)); g.setAttribute('tint', new T.BufferAttribute(new Float32Array(count * 4), 4)); const p = new T.Points(g, mat); p.frustumCulled = false; to.add(p); return p; };
   const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(DUST, dustM);
   const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr }, uL: { value: 1 } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);

@@ -51,6 +51,13 @@
       "note": "Musta aukko vääntää valoa: tähdet sen takana venyvät kaariksi ja hehkuva kiekko näkyy myös aukon yli.",
       "request": "V7 Oisko paha tehdä efekti että musta aukko vääntäisi valonsäteitä",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 8,
+      "date": "2027-01-02",
+      "note": "Tähden valo on matkalla vuosia: poistettu tai mustaksi aukoksi muutettu tähti näkyy Maan taivaalla, kunnes sen viimeinen valo on perillä.",
+      "request": "Voisi katsoa seuraavaksi semmoisen, että kun mä vaikka poistan tähden tai muutan sen mustaksi aukoksi, niin se näkyy edelleen tähtitaivaalla sitten maasta käsiin.",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v7: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
+// Tähtipaja v8: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
 // In metres: x east, y up, z south. Everything is painted from what the planet is now: sea, ice, lava, green, cities.
 const LIGHT = `uniform vec3 uSd[3], uLc[3]; uniform float uDark;
 vec3 lit(vec3 n, vec3 sky) { vec3 s = sky * 0.45 + vec3(0.035, 0.045, 0.07) + uDark; for (int i = 0; i < 3; i++) s += uLc[i] * max(dot(n, uSd[i]), 0.0) * smoothstep(-0.06, 0.08, uSd[i].y); return s; }`;

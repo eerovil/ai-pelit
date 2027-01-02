@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v7: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v8: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -22,11 +22,11 @@ let kept = load('tahdet', []); if (!Array.isArray(kept)) kept = [];
 function keep() {
   if (!place || kept.at(-1) === place) return;
   kept = [...kept.filter(n => n !== place), place];
-  while (kept.length > 40) try { localStorage.removeItem(KEY + placeKey(kept.shift())); } catch (e) { /* private */ }
+  while (kept.length > 40) try { { const n = kept.shift(); delete lights[n]; localStorage.removeItem(KEY + placeKey(n)); } } catch (e) { /* private */ }
   store('tahdet', JSON.stringify(kept));
 }
 function save() {
-  if (aim || held) return; store('paikka', place); if (world.touched) keep(); if (place && !kept.includes(place)) return;
+  if (aim || held) return; store('paikka', place); noteLight(); saveLights(); if (world.touched) keep(); if (place && !kept.includes(place)) return;
   store(placeKey(place), pack(world));
 }
 
@@ -58,8 +58,9 @@ function moveCamera(dt) {
   if (b.id !== followed) { if (!picked && !anchor) look.to = Math.max(look.to, world.view * 0.6); if (followed >= 0) for (const k of ['x', 'y', 'z']) off[k] = look[k] - b[k]; followed = b.id; }
   for (const k of ['x', 'y', 'z']) { off[k] *= (1 - ease) ** 1.7; if (Math.abs(off[k]) < look.dist * 1e-4) off[k] = 0; if (!held) look[k] = b[k] + off[k]; }
   if (look.turn != null) { look.yaw += (look.turn - look.yaw) * ease; if (Math.abs(look.turn - look.yaw) < 0.01) look.turn = null; }
+  if (look.tilt != null) { look.pitch += (look.tilt - look.pitch) * ease; if (Math.abs(look.tilt - look.pitch) < 0.01) look.tilt = null; }
   look.to = clamp(look.to, nearest(), map ? outermost() : farthest() * 1.25); look.here = place; look.sky = (look.sky || 0.5) + ((map ? 1 : 0.5) - (look.sky || 0.5)) * ease;
-  if (!map && look.pitch < 0.1) look.pitch += (0.3 - look.pitch) * ease;   // the map looks up as well
+  if (!map && look.pitch < (look.low ?? 0.1) - 1e-3) look.pitch += (0.3 - look.pitch) * ease;   // the map looks up as well
   let by = Math.log(look.to / look.dist) * ease;
   if (look.calm) { const most = look.calm * dt; if (Math.abs(by) > most) by = Math.sign(by) * most; else look.calm = 0; }   // after a flight: no faster than it was
   look.dist *= Math.exp(by);
@@ -71,7 +72,7 @@ function aside(ease) {   // the middle of the picture is the middle of what the 
 }
 // Close to a body, on the side the light falls on.
 function closeUp(b) {
-  look.to = b.r * (b.kind === 'hole' ? 11 : b.kind === 'neutron' ? 16 : b.ring ? 7 : 5); look.turn = null; const s = brightest(world, b);
+  look.to = b.r * (b.kind === 'hole' ? 11 : b.kind === 'neutron' ? 16 : b.ring ? 7 : 5); look.turn = look.tilt = null; look.low = 0.1; const s = brightest(world, b);
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
 function zoom(f) {
@@ -193,7 +194,7 @@ c.addEventListener('pointermove', e => {
   else if (gesture.far > 10 && gesture.grab) { startMove(byId(world, picked) || {}, gesture.x0, gesture.y0); if (held) moveTo(x, y); else gesture.grab = false; }
   else if (gesture.far > 10 && !tool) { turn(dx, dy); learn(0); }
 });
-function turn(dx, dy) { look.turn = null; look.yaw -= dx * 0.0075; look.pitch = clamp(look.pitch + dy * 0.006, 0.1, 1.5); }
+function turn(dx, dy) { look.turn = look.tilt = null; look.yaw -= dx * 0.0075; look.pitch = clamp(look.pitch + dy * 0.006, look.low ?? 0.1, 1.5); }
 function lift(e) {
   if (!fingers.delete(e.pointerId)) return; const g = gesture; awake = 2; if (!fingers.size) gesture = null;
   if (!g || g.pinch) return;
@@ -244,7 +245,7 @@ function events() {
     if (f.what === 'shatter') { G3D.flash(f.x, f.y, f.z, s * 2.6, [1, 0.75, 0.45], 1.3); sfx('rajahdys', 0.3, 0.8); tell(f.a.name + ' ja ' + f.b.name + ' hajosivat'); }
     if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
     if (f.what === 'ignite') { G3D.flash(f.x, f.y, f.z, s * 3, [1, 0.5, 0.2], 1.6); sfx('nousu', 0.25, 0.7); tell(f.a.name + ' syttyi tähdeksi!'); }
-    if (f.what === 'nova') { G3D.flash(f.x, f.y, f.z, 60, [0.9, 0.95, 1], 4); sfx('rajahdys', 0.4, 0.45); tell(f.a.name + ' räjähti supernovana!'); if (followee() === f.a) look.to = Math.max(look.to, world.view); }
+    if (f.what === 'nova') { noteLight(world, place, true); G3D.flash(f.x, f.y, f.z, 60, [0.9, 0.95, 1], 4); sfx('rajahdys', 0.4, 0.45); tell(f.a.name + ' räjähti supernovana!'); if (followee() === f.a) look.to = Math.max(look.to, world.view); }
     if (f.what === 'gone' && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ' tuhoutui');
     if (f.what in LIVES && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ': ' + LIVES[f.what]);
     if (f.what === 'collapse') { G3D.flash(f.x, f.y, f.z, s * 4, [0.8, 0.85, 1], 2.2); sfx('rajahdys', 0.35, 0.55); tell(f.a.name + ' romahti mustaksi aukoksi!'); }
@@ -274,7 +275,7 @@ function overlay() {
     if (used.some(u => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < 15)) continue;
     used.push([x, y, w]); if (land) text(b.name, x + 1, y + 1, 12, 'rgba(0,0,0,.6)'); text(b.name, x, y, 12, me ? '#ffd45e' : land ? '#fff' : 'rgba(214,226,250,.72)');
   }
-  const b = aim ? aim.b : held && byId(world, held.id); if (!b) return;
+  markLight(); const b = aim ? aim.b : held && byId(world, held.id); if (!b) return;
   const p = G3D.project(b.x, b.y, b.z); if (!p) return;
   const T = warmth(world, b), warm = massive(b) || aim?.push ? '' : state(b, T).split(', ')[0];
   if (aim) {
@@ -302,14 +303,14 @@ function frame(now) {
 let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner's wish), still when it stands
 function tickFrame(dt) {
   clock += dt; drift += dt * (speed && clamp(speed / 4, 0.1, 1)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
-  if (map) { mapFrame(dt); return; }
+  if (!beside) lightFrame(dt); if (map) { mapFrame(dt); return; }
   if (beside) { besideFrame(dt); return; }
   const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 64 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
   moveCamera(dt); flyLand(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
   const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(byId(world, land.id).T) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
-  const hint = !$('kortti').hidden || !$('lisays').hidden || land ? '' : guide || LESSONS[learned] || ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
+  const hint = !$('kortti').hidden || !$('lisays').hidden || land ? '' : lightHint() || guide || LESSONS[learned] || ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
   if ((saveT += dt) > 5) { saveT = 0; save(); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); }); addEventListener('pagehide', save);
