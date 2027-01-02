@@ -39,7 +39,7 @@ function mapTurn(dx, dy) {   // the sky follows the finger
 }
 function mapTap(x, y) {
   if (map.fly) return; let best = null, top = 30; const far = outside(), host = hostNow(), low = W > H ? H : $('tahtikortti').offsetTop, try_ = (p, bonus, what) => { const d = p && p[1] < low ? Math.hypot(p[0] - x, p[1] - y) - bonus : 99; if (d < top) { top = d; best = what; } };
-  if (far < 2e4) for (const s of CHART) if (s.n !== place && (s.n || place)) { const p = G3D.sky(s); if (p && Math.abs(p[0] - x) < 40 && Math.abs(p[1] - y) < 40) try_(p, s.known ? 7 : clamp(7 - 2 * magnitude(s.n), 0, 7), () => choosestar(s.n)); }
+  if (far < 2e4 && long(G3D.eye) < 3e4) for (const s of CHART) if (s.n !== place && (s.n || place)) { const p = G3D.sky(s); if (p && Math.abs(p[0] - x) < 40 && Math.abs(p[1] - y) < 40) try_(p, s.known ? 7 : clamp(7 - 2 * magnitude(s.n), 0, 7), () => choosestar(s.n)); }
   if (far < 2e4) for (const s of G3D.madeStars()) { const p = s.id !== place && G3D.sky(s), m = p && Math.hypot(p[0] - x, p[1] - y) < 37 ? magnitude(s.id) : 99; if (m < 7) try_(p, clamp(7 - 2 * m, 0, 7), () => choosestar(s.id)); }
   if (far > 2e4) for (const g of GALAXIES) if (shown(g, far) && g !== host) try_(G3D.sky(g), apart(host, G3D.eye) < host.wide * 4 ? -14 : 0, () => choosegalaxy(g));
   const p = !look.eye && middle(); if (p && Math.hypot(p[0] - x, p[1] - y) < Math.min(top, 24)) best = () => choosestar(place);
@@ -108,7 +108,7 @@ function mapOverlay(dt) {
   if (place === 0 || stars) { if (at[place] && !(look.eye && !stars)) add(place, at[place], -8); } else if (!look.eye) add(place, at[place], -8);
   if (stars) for (let n = 0; n < STARS; n++) {
     if (n === place) continue; const i = n * 4, near = (A[i] - e.x) ** 2 + (A[i + 1] - e.y) ** 2 + (A[i + 2] - e.z) ** 2 < A[i + 3] * most, me = n === map.picked && (n || map.fly);
-    if (me || near && !/^H[RID]/.test(CHART[n].name) || kept.includes(n) && host === GALAXIES[0] || n < KNOWN && CHART[n].known && far < 300) add(n, n < KNOWN ? at[n] : G3D.sky(CHART[n]), me ? -9 : kept.includes(n) ? -7 : CHART[n].known && far < 300 ? CHART[n].mag / 9 - 4 : magnitude(n));
+    if (me || near && !/^H[RID]/.test(CHART[n].name) || kept.includes(n) && host === GALAXIES[0] || n < KNOWN && CHART[n].known && far < 300 && long(e) < 3e4) add(n, n < KNOWN ? at[n] : G3D.sky(CHART[n]), me ? -9 : kept.includes(n) ? -7 : CHART[n].known && far < 300 ? CHART[n].mag / 9 - 4 : magnitude(n));
   }
   if (map.picked && map.picked !== place || stars) for (const n of new Set([map.picked, map.fly?.s.n, ...stars ? kept : []])) if (typeof n === 'string' && n !== place && apart(starAt(n), e) < 3e5) add(n, G3D.sky(starAt(n)), n === map.picked ? -9 : -7);
   for (const [s, p] of list.sort((a, b) => a[2] - b[2]).slice(0, 60)) {

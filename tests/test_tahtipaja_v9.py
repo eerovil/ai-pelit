@@ -1896,3 +1896,38 @@ def test_i8_the_saves_of_version_8(site, context):
     p = open_game(site, context, paikka="5", tahdet="[7, 5]", valot='{"7":[{"age":1,"k":0,"like":2000,"nova":false}]}')
     assert p.evaluate("[place, kept, lights[7][0].k]") == [5, [7, 5], 0]
     assert p.errors == []
+
+
+def test_i3_no_real_star_is_named_or_tapped_from_another_galaxy(page):
+    into(page, "Andromedan galaksi")
+    got = page.evaluate("""() => { openMap(); frames72(.5); const f = facing(...['x', 'y', 'z'].map(k => GALAXIES[0][k] - G3D.eye[k])); look.yaw = f.yaw + .2; look.pitch = f.pitch + .1; map.to = null; const words = new Set(), said = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (t) { words.add(t); return said.apply(this, arguments); }; frames72(.5); CanvasRenderingContext2D.prototype.fillText = said;
+      const p = G3D.sky(GALAXIES[0]), picks = []; for (let x = -60; x <= 60; x += 10) for (let y = -60; y <= 60; y += 10) { mapTap(p[0] + x, p[1] + y); if (typeof map.picked === 'number' && map.picked) picks.push(map.picked); }
+      return [p[0] > 0 && p[0] < W && p[1] > 0 && p[1] < H, [...words].filter(t => CHART.some(s => s.n && s.name === t)), picks]; }""")
+    assert got == [True, [], []]
+
+
+@pytest.mark.parametrize("way", ["out", "back", "galaxy"])
+def test_i3_the_sky_does_not_jump_as_a_flight_starts_or_ends(page, way):
+    hold(page)
+    top = page.evaluate("""way => {
+      const deneb = CHART_().findIndex(s => s.name === 'Deneb'), near = starsRound(starAt(deneb)).map(o => [o.id, apart(o, starAt(deneb))]).filter(o => o[1] > 10).sort((a, b) => a[1] - b[1])[0][0]; let to = near;
+      if (way === 'galaxy') { openMap(); fly(GALAXIES[3]); frames72(9); const p = G3D.sky(map.at); to = starUnder(map.at, p[0] - 4, p[1] + 10); }
+      else { const [from, goal] = way === 'out' ? [deneb, near] : [near, deneb]; arrive(from, .1); frames72(3); to = goal; openMap(); frames72(1); }
+      let was = exposure(outside()), top = 0; const look2 = () => { const x = exposure(outside()); top = Math.max(top, Math.abs(x - was)); was = x; };
+      fly(to); look2(); for (let i = 0; i < 600 && (map || i < 5); i++) { tickFrame(1 / 30); look2(); } for (let i = 0; i < 10; i++) { tickFrame(1 / 30); look2(); } return [top, place === to]; }""".replace("CHART_()", "charted()"), way)
+    assert top[1] and top[0] < 0.35
+
+
+def test_i7_nothing_is_said_at_home_of_a_star_too_dim_to_see(page):
+    hold(page)
+    n = "m0.1.-1500.20.0.0"
+    page.evaluate("""n => { arrive(n, .1); setSpeed(0); pick(world.bodies[0].id); document.getElementById('poista').onclick(); frames72(.3); arrive(0, .1); setSpeed(0); frames72(3); }""", n)
+    d = page.evaluate("n => long(starAt(n))", n)
+    assert 500 < d < 1000 and page.evaluate("n => [coming, lightHint(), lights[n].length]", n) == [None, "", 1]
+    # Nor does it hide the line of a star that one does see.
+    b = change_star(page, "Betelgeuse", REMOVE)
+    assert page.evaluate("coming.s.n") == b
+    page.evaluate("$('viesti').textContent = ''")
+    page.evaluate("y => { lights[" + str(b) + "] = []; world.t += y * YEAR; lightFrame(0); }", d + 1)
+    assert page.locator("#viesti").inner_text() == ""

@@ -30,11 +30,12 @@ function lightFrame(dt) {
   if (!map) noteLight(); const e = map ? G3D.eye : starAt(place), before = coming; coming = null; telling -= dt;
   for (const n of new Set([...Object.keys(lights), ...Object.keys(looked)])) {
     const s = starAt(/^\d/.test(n) ? +n : n), d = apart(s, e); if (d > 2e4) continue;   // another galaxy: its light takes millions of years
+    const dim = s.made && !place && s.abs - 2.5 * Math.log10(Math.max(1, ...(lights[n] || []).map(q => q.k))) + 5 * Math.log10(d / 32.616) > 6.6;   // never seen from the Earth: nothing is said of it
     const { i, now, left } = seenAt(n, d), old = looked[n] ||= { i, t: 9, key: '' }, k = now ? now.k : 1;
-    if (old.i !== i) { old.t = 0; if (i > old.i && !map && s.n !== place) tell(now.nova ? s.name + ' räjähti taivaalla!' : k < DARK ? s.name + ' sammui taivaalta' : s.name + (k > (lights[n][i - 1]?.k ?? 1) ? ' kirkastui' : ' muuttui') + ' taivaalla'); old.i = i; } old.t += dt;
+    if (old.i !== i) { old.t = 0; if (i > old.i && !map && s.n !== place && (!dim || now.nova)) tell(now.nova ? s.name + ' räjähti taivaalla!' : k < DARK ? s.name + ' sammui taivaalta' : s.name + (k > (lights[n][i - 1]?.k ?? 1) ? ' kirkastui' : ' muuttui') + ' taivaalla'); old.i = i; } old.t += dt;
     const flare = now?.nova ? Math.max(Math.exp((d - now.age) / 0.6), old.t < 6 ? Math.exp(-old.t / 1.2) : 0) : 0, total = k * 10 ** (-0.4 * s.abs) + (flare > 1e-5 ? flare * FLASH : 0), key = [i, flare > 1e-5 ? flare.toFixed(5) : 0].join();   // a supernova fades in a year or so, but not too soon to be seen
     if (key !== old.key) { old.key = key; G3D.starlight(s, total, k < DARK && flare <= 1e-5 ? null : flare > 1e-3 ? [0.85, 0.92, 1] : now ? now.like : 0); }
-    if (left != null && s.n !== place && (!coming || left < coming.left)) coming = { s, left, dark: k < DARK };
+    if (left != null && s.n !== place && !dim && (!coming || left < coming.left)) coming = { s, left, dark: k < DARK };
     if (!lights[n] && !flare) delete looked[n];
   }
   if (coming && coming.s !== before?.s) telling = 15;

@@ -69,8 +69,12 @@ const starAt = n => typeof n === 'string' ? madeStar(n) : charted()[n];
 // ---- Where one is ----
 const galaxyOf = n => starAt(n).galaxy || GALAXIES[0], hostNow = () => map?.at || galaxyOf(place);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-// How far the eye is from the stars one knows: from the Sun, or from the made-up star one is at or flies to. It tells how the sky is drawn.
-function outside(e = G3D.eye) { let d = long(e); for (const s of [starAt(place), map?.fly?.s]) if (s?.made) d = Math.min(d, apart(s, e)); return d; }
+// How far the eye is from the star it belongs to: a made-up one where one is, else the Sun. It tells how the sky is drawn, and so goes evenly,
+// by powers of ten, from the one to the other on a flight.
+function outside(e = G3D.eye) {
+  const f = map?.fly, from = s => s.made ? Math.min(long(e), apart(s, e)) : long(e), a = from(starAt(place)); if (!f || f.s.axis) return a;
+  const k = clamp(f.t, 0, 1); return (1 + a) ** (1 - k) * (1 + from(f.s)) ** k - 1;
+}
 // The stars round a place, as they are drawn: thinner towards the edge, so that no edge is seen.
 function starsRound(s) {
   const g = s.galaxy || GALAXIES[0], gi = GALAXIES.indexOf(g), p = inGalaxy(g, { x: s.x - g.x, y: s.y - g.y, z: s.z - g.z }), out = [];
