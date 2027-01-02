@@ -29,9 +29,11 @@ p{margin:0}
 #aika .valittu{background:#5b7fd6;color:#fff}
 #tahtikortti{position:fixed;left:50%;transform:translateX(-50%);box-sizing:border-box;width:calc(100% - 24px);max-width:380px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);padding:12px}
 #tahti{font-size:18px}
-#tahdesta{text-align:left;min-height:5.2em;line-height:1.3;padding:4px 0 8px}
+#tahdesta{text-align:left;min-height:3.9em;line-height:1.3;padding:4px 0 6px}
 #lenna{flex:1;background:#f2b632;color:#241a02;font-size:17px}
-.kartalla #ala,.kartalla #yla,.kartalla #neuvo,.kartalla #vuosi{display:none}
+.kartalla #ala,.kartalla #yla,.kartalla #neuvo{display:none}
+#matka{padding:0 0 8px}
+#vapaa{white-space:nowrap}
 #kumoa{font-size:20px;background:rgba(24,34,58,.9)}
 #lisaa{flex:1;background:#f2b632;color:#241a02;font-size:17px;white-space:nowrap}
 #lajit{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}

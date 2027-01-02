@@ -40,6 +40,7 @@
 <div id="kuviot" hidden><button id="edellinen" aria-label="Edellinen tähtikuvio">‹</button><b id="kuvio"></b><button id="seuraava" aria-label="Seuraava tähtikuvio">›</button></div>
 <div id="tahtikortti" class="paneeli" hidden>
   <b id="tahti"></b><p id="tahdesta"></p>
+  <div class="rivi" id="matka"><input id="kauko" type="range" min="0" max="1000" value="0" aria-label="Zoomaus"><button id="vapaa">🛸 Ohjaa itse</button></div>
   <div class="rivi"><button id="takaisin">Takaisin</button><button id="kotiin">🏠 Kotiin</button><button id="lenna">🚀 Lennä</button></div>
 </div>
 <div id="lehti" hidden><div><h2 id="otsikko"></h2><div id="lista"></div><button id="lehtikiinni">Takaisin</button></div></div>
@@ -54,8 +55,11 @@ window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
 <script src="world.js"></script>
 <script src="tasks.js"></script>
 <script src="sky.js"></script>
+<script src="stars2.js"></script>
 <script src="stars.js"></script>
+<script src="cosmos.js"></script>
 <script src="draw3d.js"></script>
+<script src="cosmos3d.js"></script>
 <script src="ground3d.js"></script>
 <script src="ui.js"></script>
 <script src="ground.js"></script>

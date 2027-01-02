@@ -61,17 +61,23 @@ const FACTS = {
   'τ Bootis': ['Kaasujätti kiertää tätä tähteä niin lähellä, että vuosi kestää siellä vain kolme päivää.', { giants: [['b', 1.96, 23.8, 1400]], m: 2640 }],
   Minelauva: ['Punainen jättiläinen. Sen seuralainen painaa noin 16 Jupiteria.', { giants: [['b', 53.2, 63.3, 970]], m: 2800 }],
 };
-const STARS = 1 + SKY.length;
-// What a star is, without building its system: where it is as seen from home (the directions are right, the distances
-// squeezed), its name, its colour as that of a star of mass like, and its width R beside the Sun's.
+const NUMBERS = new Intl.NumberFormat('fi'), FAINT = Uint8Array.from(atob(MANY), ch => ch.charCodeAt(0)), STARS = 1 + SKY.length + FAINT.length / 12;
+// A line like those of SKY for a star of stars2.js, and whether its distance is only an estimate.
+function faintStar(i) {
+  const [a, b, c, d, e, f, mag, bv, con, n0, n1, n2] = FAINT.subarray(i * 12, i * 12 + 12), what = n2 >> 4, id = n0 + n1 * 256 + (n2 & 15) * 65536, ly = Math.exp((e + f * 256) / 65535 * Math.log(20000)), of = ' ' + OF[con & 127];
+  const name = what === 0 ? OWN[id] : what === 1 ? 'αβγδεζηθικλμνξοπρστυφχψω'[Math.floor(id / 10)] + ['', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][id % 10] + of : what === 2 ? id + of : ['HR ', 'HIP ', 'HD '][what - 3] + id;
+  return [name, con & 127, (a + b * 256) / 65536 * 360, (c + d * 256) / 65535 * 180 - 90, mag / 25 - 2, ly < 100 ? Math.round(ly * 10) / 10 : Math.round(ly), bv / 85 - 0.5, con > 127];
+}
+// What a star is, without building its system: where it is (light years from home), its brightness as seen from home (mag) and from a set
+// distance (abs), its name, its colour as that of a star of mass like, and its width R beside the Sun's.
 function starInfo(n) {
-  if (!n) return { n, x: 0, y: 0, z: 0, name: 'Koti', like: 2000, mag: -2, about: 'Oma maailmasi.' };
-  const [name, , ra, dec, mag, ly, bv] = SKY[n - 1], real = REAL[n - 1], [about, more] = FACTS[name] || [], a = ra * TAU / 360, d = dec * TAU / 360, far = 16 * Math.log(1 + ly);
+  if (!n) return { n, x: 0, y: 0, z: 0, name: 'Koti', like: 2000, mag: -2, abs: 4.8, about: 'Oma maailmasi.' };
+  const [name, , ra, dec, mag, ly, bv, unsure] = SKY[n - 1] || faintStar(n - 1 - SKY.length), real = REAL[n - 1], [about, more] = FACTS[name] || [];
   const heat = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62)), wide = 10 ** ((4.8 - mag + 5 * Math.log10(ly / 32.6)) / 5) * (5770 / heat) ** 2;
   const size = mag > 8 || more?.kind ? 0 : wide > 60 ? 2 : wide > 7 ? 1 : 0, R = more?.R || wide, tint = heat < 4100 ? 'Punainen' : heat < 5100 ? 'Oranssi' : heat < 6300 ? 'Keltainen' : heat < 9800 ? 'Valkoinen' : 'Sininen';
-  return { n, x: Math.cos(d) * Math.cos(a) * far, y: Math.sin(d) * far, z: -Math.cos(d) * Math.sin(a) * far, name, mag, away: ly.toLocaleString('fi') + ' valovuotta', known: !!(real || about), ...more,
+  return { n, ...toward(ra, dec, ly), name, mag, abs: mag - 5 * Math.log10(ly / 32.616), away: (unsure ? 'noin ' : '') + NUMBERS.format(ly) + ' valovuotta', known: !!(real || about), ...more,
     like: real ? real.star.like : clamp(2000 * (heat / 5600) ** 2, 300, 7000), R, worlds: !!(real || more?.giants || more?.kind === 'synty'),
-    about: real?.about || about || tint + ' ' + ['tähti', 'jättiläistähti', 'ylijättiläinen'][size] + '.' };
+    about: real?.about || about || tint + ' ' + ['tähti', 'jättiläistähti', 'ylijättiläinen'][size] + '.' + (unsure ? ' Etäisyyttä ei ole saatu mitattua: se on arvio kirkkaudesta.' : '') };
 }
 function startStar(n) {
   const info = starInfo(n), real = REAL[n - 1], R = rng(n * 104729 + 3), w = newWorld(info.kind === 'synty' ? 'synty' : 'tahti');
