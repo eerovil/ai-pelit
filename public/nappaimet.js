@@ -129,6 +129,7 @@
   function lookFinger() { return look; }
   var jump = { when: inPlay, sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää' + mouse, look: { on: inPlay, mine: lookFinger } };
   var GAMES = {
+    alkulima: { sticks: stick, keys: { KeyE: { at: '#muokkaa, #valmis', click: true } }, hint: 'WASD: ui · E: muokkaa oliota' },
     areena: { when: inMatch, sticks: [{ at: function () { return padHome(); } }], keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: miekka · E: jousi · Vaihto: väistö' },
     crossi: {
       keys: { Left: '#taakse', Right: '#eteen', Up: '#kaasu', Down: '#jarru', Space: '#kaasu', KeyP: { at: '#tauko, #jatka', click: true },
