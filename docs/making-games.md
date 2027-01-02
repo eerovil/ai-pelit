@@ -309,6 +309,12 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   - Old saved worlds keep the rules they were built under (a mark in the save); only untouched ones get the new figures.
 - **A map reached by zooming out** (Tähtipaja v4) keeps the same view and the same middle; a separate picture that
   jumped in felt like a mistake.
+- **Distances from a garden to the edge of the universe** (Tähtipaja v5): the card's numbers cannot hold them. Keep the
+  places in light years, subtract the eye in the shader and draw everything on one shell round the camera, its
+  brightness worked out from the true distance. Flights and zooms go by even powers of ten, and a flight that hands
+  over to another camera carries its speed on: compare the distance frame by frame in a test, as the eye sees the jump.
+- **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
+  prototype and found it needless. The flights to a chosen star were enough.
 - **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
