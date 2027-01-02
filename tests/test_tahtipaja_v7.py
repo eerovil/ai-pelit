@@ -1567,6 +1567,16 @@ def test_g2_many_holes_and_none_draw_without_errors(page, size):
     assert page.evaluate(gl) == 0 and not page.evaluate("G3D.lost()")
 
 
+def test_g2_another_hole_becomes_the_largest(page):
+    a_hole(page, "window.other72 = add(world, 'aukko', 3000, 0, 0, -hole72.r * 12, null)", dist=14, pitch=.1)
+    gl = "document.getElementById('g').getContext('webgl2').getError()"
+    for _ in range(2):
+        for hole in ("hole72", "other72"):
+            page.evaluate("""([name, yaw]) => { const h = window[name]; Object.assign(look, { x: h.x, y: h.y, z: h.z, yaw, dist: h.r * 14, to: h.r * 14, turn: null }); pick(0); frames72(.2); }""", [hole, 0 if hole == "hole72" else math.pi])
+            assert page.evaluate(gl) == 0
+    assert page.evaluate("world.bodies.length") == 2
+
+
 def test_g2_nothing_is_drawn_twice_without_a_hole(page):
     count = """() => { const g = document.getElementById('g').getContext('webgl2'), d = g.drawArrays; let n = 0; awake = 2; g.drawArrays = function (m, f, k) { if (k > 8000) n++; return d.apply(this, arguments); }; tickFrame(1 / 30); delete g.drawArrays; return n; }"""
     a_hole(page, dist=60)

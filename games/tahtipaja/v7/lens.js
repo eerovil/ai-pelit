@@ -72,6 +72,7 @@ function makeLens(T, { rd, scene, cam, uN }) {
   }
   // What is beside the screen, for the largest hole when it is near: small, and 127 degrees across.
   let sides = null; const all4 = new T.Matrix4(), SIDES = 512;
+  const off = u => { u.uBeside.value = 0; u.uSides.value = null; };   // let go of it as well: the card refuses to paint a picture that a glass in sight still holds
   const beside = () => sides ||= new T.WebGLRenderTarget(SIDES, SIDES, { type: back(0).texture.type });
   const streaks = new T.WebGLRenderTarget(1024, 128, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, wrapS: T.RepeatWrapping, depthBuffer: false }), paint = new T.Scene();
   paint.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { uN }, vertexShader: 'varying vec2 vQ; void main() { vQ = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: STREAKS, depthTest: false, depthWrite: false })));
@@ -100,14 +101,14 @@ function makeLens(T, { rd, scene, cam, uN }) {
         if (big.has(s) || !last) {
           const rt = last = back(n++);
           cam.near = Math.max(s.deep, near); cam.updateProjectionMatrix(); rd.setRenderTarget(rt); rd.render(scene, cam);
-          s.u.uBeside.value = 0;
+          off(s.u);
           if (s === most && s.px > size.y * 0.03) {
             const e = cam.projectionMatrix.elements; e[0] = e[5] = 0.5; e[8] = e[9] = 0; all4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
             s.u.uAll.value.copy(all4); s.u.uSides.value = beside().texture; s.u.uBeside.value = 1; rd.setRenderTarget(sides); sky.visible = false; rd.render(scene, cam); sky.visible = true;   // without the sky's thousands of dots: they cost an old phone more than the rest
           }
           rd.setRenderTarget(null); cam.near = near; cam.updateProjectionMatrix();
         }
-        else s.u.uBeside.value = 0;
+        else off(s.u);
         s.u.uBack.value = last.texture; s.m.visible = true;
       }
       return whole;
