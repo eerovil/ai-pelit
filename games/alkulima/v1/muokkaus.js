@@ -56,6 +56,7 @@ function muokkausSiirra(e) {
 }
 function muokkausYlos(e) {
   if (!veto || veto.id !== e.pointerId) return;
+  if (e.type === 'pointercancel') return paastaIrti();
   if (veto.a !== null) { P.paikat.push({ k: veto.k, a: veto.a }); soi('pop', 0.4, 1.3); }
   veto = null; muutos = 0;
 }

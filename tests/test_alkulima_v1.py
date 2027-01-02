@@ -286,7 +286,7 @@ def test_b7_the_water_stands_still_in_the_editor(site, context):
 HIDDEN = ["document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))", "dispatchEvent(new Event('blur'))"]
 
 
-@pytest.mark.parametrize("lose", HIDDEN)
+@pytest.mark.parametrize("lose", ["dispatchEvent(new PointerEvent('pointercancel', { pointerId: 5 }))", *HIDDEN])
 def test_b8_a_lost_finger_puts_the_part_back(site, context, lose):
     page = open_game(site, context)
     start(page)
