@@ -77,6 +77,14 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   (Luontokuvaaja v1, #1138). `WEBGL_lose_context` tries it in a test.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
+- Rooms joined by doors that do not fit in one space (an endless corridor, a box bigger inside): Mahdoton talo v1 (#1165)
+  gives each room its own coordinates and draws what is behind a door through the stencil buffer
+  (`draw3d.js`, `world.js`'s `through`). Skip doors lying on the plane one looks in through, or it recurses for ever. Cut
+  what stands before the door with `discard` only in the rooms behind doors: in every material it took the Huawei from
+  44 to 33 frames a second at pixel ratio 2. Such a game leaves `lib/grafiikka-3` out, as its passes would run per room.
+  Test it by stepping through every door and comparing the picture just before and after: that found a shut hatch.
+- Upright at 360 wide one sees only about 45 degrees across: a sign or door on a side wall is not seen from the way in. Put
+  what the player must read over the far door, and look from each room's first step at 360 × 640 (Mahdoton talo v1).
 - Thin flat blades (grass, feathers) go grey when seen from behind: give every blade both faces and normals that point
   up, so they take the ground's light. A figure put together from parts is looked at in every pose, one picture per pose on
   one sheet: legs came loose from a dancing bird and antlers floated in Luontokuvaaja v1 (#1138), and only the sheet showed it.
@@ -175,7 +183,7 @@ the median and worst frames per second, the share of frames over 50 ms, the pixe
 library's glow and step. `--gfx '{"bloom":false}'` forces library options (`{"off":true}` hides the
 library: the game's own cost), `--after "<js>"` runs code first, `--swap
 lib/grafiikka-1/grafiikka.js=public/lib/grafiikka-2/grafiikka.js` tries an unpublished file on the live
-game, and a local build is reached with `adb reverse tcp:8000 tcp:8000`. Many games draw their scene
+game, and a local build is reached with `adb reverse tcp:8000 tcp:8000` (again before each run: it was gone after one). Many games draw their scene
 behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
 about ±5 frames a second.
 

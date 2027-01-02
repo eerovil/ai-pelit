@@ -1,0 +1,14 @@
+{
+  "title": "Mahdoton talo",
+  "description": "Pulmapeli talossa, jonka huoneet eivät tottele järkeä: käytävät kiertävät minne sattuu ja ovet ujostelevat. Löydätkö ulos?",
+  "category": "seikkailu",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-02",
+      "note": "Ensimmäinen versio: eteinen, kolme siipeä, kymmenen pulmaa ja tie ulos.",
+      "request": "Semmonen peli vähän kuin antichamber.",
+      "issue": "eerovil/ai-pelit#1165"
+    }
+  ]
+}
