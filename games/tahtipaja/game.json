@@ -1,0 +1,70 @@
+{
+  "title": "Tähtipaja",
+  "description": "Rakenna oma aurinkokunta: heitä planeettoja radoilleen, törmäytä ne, räjäytä tähtiä ja laskeudu katsomaan taivasta.",
+  "category": "rauhalliset",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-01",
+      "note": "Ensimmäinen versio: elävä aurinkokunta kolmessa ulottuvuudessa, seitsemän lisättävää kappaletta, viisi aloitusmaailmaa ja kymmenen tehtävää.",
+      "request": "3d avaruus simulaattori, samaan tyyliin kuin universe simulator",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 2,
+      "date": "2027-01-01",
+      "note": "Oikea tähtitaivas tähtikuvioineen: lennä tähden luo katsomaan sen planeettoja. Lisäksi aika jopa 64-kertaisena ja kuun lisääminen läheltä planeettaa.",
+      "request": "Versio 2: enemmän nopeutusta että esim planeettojen synty voisi edetä. Ja haluaisin päästä katsomaan muita aurinkokuntia. Ja olis hyvä että esim \"lähellä maata\" näkymässä voisi lisätä kuun. Voisko olla aitoja tähtiä. Eli tähtikuvioiden kautta jotenkin vaikka",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 3,
+      "date": "2027-01-01",
+      "note": "Liian painava tähti räjähtää supernovana, sulat meret synnyttävät elämää ja kaupunkeja, planeetan voi tönäistä radaltaan, ja kiviplaneetalle voi laskeutua katsomaan taivasta.",
+      "request": "Versio 3: supernova, elämä, planeetalla seisominen ja planeetan tönäisy.",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 4,
+      "date": "2027-01-01",
+      "note": "Taivaankappaleet, radat ja vuorokaudet ovat nyt oikeissa mitoissaan ja planeetat oikeita tunnettuja, tähtikartta jatkuu suoraan loitontamalla, planeetalle laskeudutaan lentäen, ja aikaa voi hidastaa reaaliaikaan asti.",
+      "request": "Lisää ainakin animaatio kun laskeutuu. Ja jostain syystä planeetan pinnalla kontrollit on inverted\n\nOn hyvä. Lisätään samalla reaaliaika (eli hidastus).\n\nJa onko mitään tehtävissä sille että aurinko ja kuu näyttää maasta ihan liian suurelta\n\nOnkohan ylipäätään noiden taivaankappaleiden koko vähän liian suuri\n\nPilvet liikkuu reaaliajassa liian nopeasti\n\nPoistetaan keksityt planeetat. Ellei ne ole realistisia arvauksia\n\nJa eikö saataisi jupiterin kaikkia kuita toimimaan\n\nTee 1/16x default. Muuta se olemaan 1x.\n\nWhy not just use realistic size.\n\nLaita vielä etäisyydet realistisesti\n\nMaapallo pyörii ihan väärällä nopeudella\n\nHaluaisin tähtikartan mieluummin niin että keskellä ruutua näkyy aurinko edelleen eli näkymä tavallaan ei muutu. Mutta voi klikata niitä muita tähtiä\n\nBut it's missing capella H though",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 5,
+      "date": "2027-01-02",
+      "note": "Tähtikartta on nyt avaruus oikeine etäisyyksineen: kaikki silmin näkyvät tähdet, loitonnus Linnunradan ohi maailmankaikkeuden reunalle ja lennot tähtiin ja muihin galakseihin.",
+      "request": "Kun tuo on julkaistu niin parannellaan tähtikarttaa vielä. Onko tähdet 3d sijoitettu?\n\nYeah id like realistic distances. And could we include all visible stars?\n\nAnd like infinite zoom and maybe free flying",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 6,
+      "date": "2027-01-02",
+      "note": "Tähden voi asettaa Auringon viereen ja nähdä, kumpi on isompi, ja tähtikartan Erikoiset-listalta löytyvät taivaan erikoisimmat tähdet.",
+      "request": "Seuraavaksi vois lisätä just vaikka sen vertailun auringon kanssa. Ja sitten vois olla joku \"erikoiset tähdet\" lista, joka ohjailis kattomaan",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 7,
+      "date": "2027-01-02",
+      "note": "Musta aukko vääntää valoa: tähdet sen takana venyvät kaariksi ja hehkuva kiekko näkyy myös aukon yli.",
+      "request": "V7 Oisko paha tehdä efekti että musta aukko vääntäisi valonsäteitä",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 8,
+      "date": "2027-01-02",
+      "note": "Tähden valo on matkalla vuosia: poistettu tai mustaksi aukoksi muutettu tähti näkyy Maan taivaalla, kunnes sen viimeinen valo on perillä.",
+      "request": "Voisi katsoa seuraavaksi semmoisen, että kun mä vaikka poistan tähden tai muutan sen mustaksi aukoksi, niin se näkyy edelleen tähtitaivaalla sitten maasta käsiin.",
+      "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 9,
+      "date": "2027-01-02",
+      "note": "Lennä galaksien sisään: napauta mitä kohtaa tahansa, niin siellä on tähti planeettoineen. Galaksit ovat oikeita, tähdet arvottuja.",
+      "request": "Olisiko pahaa tehdä semmonen, että noin sinänsi proceduraalisesti generoitu... Ne galaksit ja kaikki, joita ei tunneta. Että sä voisit mennä niiden galaksien sisälle ja mihin vaan tähteen. N. Niitä ei tarvitsisi etukäteen meidän nyt kirjoittaa, vaan ne proseduraalisesti. Tulis. Se tavallaan olisi realistinen. Kuitenkin, että ne olisi oikeasti olemassa olevia galaksajia. Mutta ne tähdet vois olla generoituja.",
+      "issue": "eerovil/ai-pelit#1143"
+    }
+  ]
+}

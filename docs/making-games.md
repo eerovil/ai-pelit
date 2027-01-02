@@ -237,12 +237,16 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   and sideways at 740 × 360, each size and state the request names. Long Finnish words and many
   player names must still fit (Hiihto v6's waiting line). Check full screens, not only empty ones,
   and the fastest state of the game. Open a new page per orientation; resize a live page only to
-  test turning mid-round.
+  test turning mid-round, and a turn after a view has fitted itself to the screen (Tähtipaja v6, #1143).
 - **The end screen says what happened and offers the next step.** The result, the record, and one
   big button to play again; the round's high-score list if the game has one.
 - **Names on a small map need sides of their own.** Kaupungit kartalle v1 (#1137): each city says which side its name
   stands on, so none covers another city's dot sideways on a phone; test every pair of names and dots at every size.
   Its `kartta.js` is a ready map of Finland with lakes, rivers and neighbours (Natural Earth, public domain), 1 unit = 1 km.
+  v2 has every country by continent, with Finnish names and flags, drawn by `scripts/make_maat.py`. A third of the
+  countries are smaller than a fingertip on a continent's map, so it shows one area at a time. Take Natural Earth's
+  `_swe` file: the plain one draws Crimea in Russia. A wide continent in an equal-area projection leans at its edges
+  (Turkey by 35 degrees): use Mercator there. Place the big countries' names first, and let the small ones make way.
 - **Tell players apart.** The player's own character must stand out from the computer's
   (Kaahari: the yellow driver was too like the player's own kart).
 - **One message at a time.** Before adding an on-screen message, check which others fire at the same
@@ -273,6 +277,64 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - Use the shared three.js and [agents/3d-games.md](agents/3d-games.md). Keep the game's rules in plain
   numbers and draw them with three.js, so tests can drive the game without WebGL.
 - A slow phone runs short of pixels, not shapes: step down the pixel ratio, then the shadows.
+- **Planets that pull on each other need a check run, not real figures** (Tähtipaja v1, #1143). Shrunken
+  distances bring bodies too close: run a start scene for 200 years in Node before drawing it. A moon stayed
+  within about 0.4 of its planet's Hill radius, and a second one only when both were light. Nudge the start by a
+  millionth as well: a system that holds in Node can break in the browser when its planets are too close (v2).
+- **A faster clock needs lighter sums, not only a button** (Tähtipaja v2): number arrays for the pull, one pull a
+  step and longer steps took the Huawei from under ten game years a minute to one or more a second.
+- Noise worked out for each pixel is dear on a phone: bake it once into a cube texture and bake it
+  again on `webglcontextrestored`, which empties it (Tähtipaja v1). Two noises for the city lights alone took its
+  close-up from 59 to 39 frames a second; baked, they cost one look-up (v3).
+- **To stand on a tiny planet, draw twice** (Tähtipaja v3): first the world itself from the planet's surface, as the
+  sky, then `clearDepth()` and a ground in metres with a camera that looks the same way. An additive sky dome goes
+  behind the ground by depth, not by `renderOrder`: see-through things are drawn after the solid ones.
+- **A flight between two pictures** (Tähtipaja v4): keep the last picture of the one side (`drawImage` of the WebGL
+  canvas in the same task as its draw) and fade it over the other; end and begin looking straight down, so they match.
+  Make the next side's shaders before the flight starts, and stop the world's time meanwhile.
+- **A straight seam across a noise picture** (Tähtipaja v4): the card rounds `hash(i + 1)` in one cell otherwise than
+  `hash(i)` in the next. `floor(p + 0.5)` first in the hash mends it and keeps the pattern.
+- **Looking around from where one stands** (Tähtipaja v4): the eyes turn the way the finger goes. Eero called the other
+  way, pulling the scenery along, inverted.
+- **A space game in true sizes** (Tähtipaja v4; Eero wanted real figures over ones easy to hit):
+  - Positions far from zero shake on the card: let three.js multiply `modelViewMatrix` on the processor and use that
+    in the shader for the place and the way to the eye, never `modelMatrix` and then `viewMatrix`.
+  - A body smaller than a pixel needs a dot and a finger area of their own, and the camera a way to each by name.
+  - A path kept as past points turns to noise when a moon goes round many times between two of them: draw its ellipse.
+    When the body a path is drawn around changes, shift the old points, or the line gets a kink.
+  - A true day is a blur at high speed: cap the turning per frame, or it flickers and seems to go backwards.
+  - Two heavy bodies that touch only at their true size come so near that one step of time flings them apart. Let them
+    meet from further off, and test with the steps the game takes at each speed, not one fixed step.
+  - Changed masses slip under old limits (`m < PLANET`): look up every use of the limit, sliders and tasks too.
+  - Old saved worlds keep the rules they were built under (a mark in the save); only untouched ones get the new figures.
+- **A map reached by zooming out** (Tähtipaja v4) keeps the same view and the same middle; a separate picture that
+  jumped in felt like a mistake.
+- **Distances from a garden to the edge of the universe** (Tähtipaja v5): the card's numbers cannot hold them. Keep the
+  places in light years, subtract the eye in the shader and draw everything on one shell round the camera, its
+  brightness worked out from the true distance. Flights and zooms go by even powers of ten, and a flight that hands
+  over to another camera carries its speed on: compare the distance frame by frame in a test, as the eye sees the jump.
+- **Comparing two sizes** (Tähtipaja v6): beside Betelgeuse the Sun is under a pixel. Begin close to the small one and draw
+  back by even powers of ten until both fit, ring and name what is then too small to see, and say the difference in words.
+  Show it in a world of its own with only the two, so that the player's world cannot change meanwhile.
+- **A big free world needs somewhere to go** (Tähtipaja v6): a list of the best places that takes one there, and one line
+  on arrival on what to do. Eero asked for it once there were 8,854 stars.
+- **A black hole that bends light** (Tähtipaja v7): draw what is behind it to a picture first, then a round glass at the
+  hole that looks each dot up where the bent ray goes. Work the rays out once into a table. On the old Huawei the
+  glass's own sums cost most, not the sky: paint noise into a flat picture once (39 to 51 frames a second), and do
+  not draw the sky again behind a glass that fills the screen. Test with more holes than there are pictures: the fourth crashed.
+  Light beside the screen counts too: let the companion go a whole round while watching, as its image was cut off in steps
+  until a small, very wide picture (without the starry sky, which cost the most) gave what the screen's own lacks.
+- **Light that takes years** (Tähtipaja v8): keep each change's age in years, not the date it happened on. It is seen from
+  d light years away once the age is over d, which also holds in flight, for every observer, and when a world starts again
+  from year 1. A far star needs help to be noticed: turn the view to it, ring it, say how long is left.
+- **A galaxy of stars that nobody wrote down** (Tähtipaja v9): cut space into cells and seed each cell's stars from the
+  galaxy and the cell's place; a star's number is its cell, so a save needs one short text. Keep a class of stars for each
+  cell size (dwarfs in small cells, giants in large ones): a few thousand near ones then give a whole sky in a few
+  milliseconds. Tell the card's numbers from the star one is at, not from the Sun. Say what is real and what is made up, keep
+  made-up stars out of where the real ones are all known, and draw planets from how often they have really been found.
+- **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
+  prototype and found it needless. The flights to a chosen star were enough.
+- **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.
 - **A first-person view moves only when the player turns it.** Labyrintti's draft (#709) had a step bob, a sway on a hit and a walking thumb that turned the view, and Eero felt sick. No bob, sway or turning the player did not ask for.
 
 ## Build it so it can be tested
@@ -385,6 +447,10 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
 - **A canvas on the graphics card can vanish while the game is open** (`contextlost`), and what the player drew with it. Meikkaus v1's
   own test lost the make-up in 8 of 8 tries on this host. Keep a canvas that holds the player's work in plain memory
   (`getContext('2d', { willReadFrequently: true })`, as fast on the Huawei) and redraw the visible one on `contextrestored`.
+- **Safari makes an `<svg>` with `height: 100%` that is itself a grid item as tall as the whole grid**, not its row
+  (Kartalle! v1, #1144): the map ran on under the name panel, and Chromium showed nothing wrong. Put it in a `<div>` that is
+  the grid item, with the svg `position: absolute` inside. This host runs Safari's engine only in a container:
+  `podman run --network host mcr.microsoft.com/playwright/python:v<X>-noble`, then `pip install playwright==<X>` and `p.webkit`.
 - **An iPhone probably saves `toDataURL('image/webp')` as a PNG** ten times the size (not tried on one): save pictures as JPEG.
 - **Any picture moving 60 times a second costs a fixed price.** On the test phone Skuutti v5 (#414) cost 30–32 % of the processor at 60 frames a second even with one small canvas and a rectangle, and 19–20 % with nothing changing, whatever the size: drawing less stops helping there, and only fewer frames lower it. Steady 30 cost 28 %.
 - **Per-pixel effects at full sharpness sink a mid-range 3D phone.** `lib/grafiikka-1` (#583) took most 3D games on the Redmi Note 5 to 12–24 frames a second (Kaaosrata v12: 17, 60 without it), while this host's GPU and the headless tests kept 60 (#617). The glow cost most, then noise computed per pixel (sky, ground) and even the tone mapping. Measure a 3D change on the phone with `scripts/phone_perf.py` before calling it cheap; `lib/grafiikka-2` steps itself down.
