@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mahdoton talo</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#fbfbfa;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#16181d}
+  #c{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+  .screen{position:fixed;top:0;bottom:0;left:0;right:0;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:14px;background:rgba(251,251,250,.84);
+    padding:calc(env(safe-area-inset-top,0px) + 62px) calc(env(safe-area-inset-right,0px) + 18px) calc(env(safe-area-inset-bottom,0px) + 28px) calc(env(safe-area-inset-left,0px) + 18px)}
+  [hidden]{display:none!important}
+  h1,h2,p{margin:0;text-align:center}
+  h1{font-size:44px;font-weight:900;line-height:1;letter-spacing:-1px}
+  h2{font-size:22px}
+  .head{display:flex;flex-direction:column;gap:12px;align-items:center;max-width:320px;line-height:1.35}
+  .col{display:flex;flex-direction:column;gap:10px;width:100%;max-width:330px}
+  .row{flex-direction:row}.row button{flex:1;padding-left:4px;padding-right:4px;font-size:17px}
+  button{font:700 17px system-ui,sans-serif;color:#16181d;background:#fff;border:2px solid #16181d;border-radius:0;padding:12px 14px;touch-action:manipulation}
+  button.big{background:#16181d;color:#fff;font-size:20px;padding:15px}
+  #tauko{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:46px;height:46px;padding:0;font-size:20px}
+  #huone,#neuvo{position:fixed;left:70px;right:70px;text-align:center;pointer-events:none;font-weight:800;transition:opacity .4s;opacity:0}
+  #huone{top:calc(env(safe-area-inset-top,0px) + 18px);font-size:18px}
+  #huone.on,#neuvo.on{opacity:1}
+  #huone span,#neuvo span{background:rgba(255,255,255,.88);padding:5px 10px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  #neuvo{bottom:calc(env(safe-area-inset-bottom,0px) + 28px);left:20px;right:20px;font-size:15px;line-height:1.9}
+  #tikku,#nuppi{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;box-sizing:border-box}
+  #tikku{width:100px;height:100px;margin:-50px;border:2px solid rgba(22,24,29,.4)}
+  #nuppi{width:42px;height:42px;margin:-21px;background:rgba(22,24,29,.4)}
+  #ruudut{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:400px}
+  #ruudut button{min-height:48px;padding:4px 2px;font-size:13px;min-width:0;border-top-width:8px}
+  #ruudut button:disabled{color:#8b8c8f;border-color:#c9c9c5;background:transparent}
+  #ruudut .koko{grid-column:1/-1}
+  #ruudut .on{background:#16181d;color:#fff}
+  #ruudut button[data-v=blue]:enabled{border-top-color:#2f7bff}#ruudut button[data-v=yellow]:enabled{border-top-color:#ffc400}#ruudut button[data-v=red]:enabled{border-top-color:#ff4a3a}#ruudut button[data-v=green]:enabled{border-top-color:#1fb562}
+  #vika{position:fixed;left:20px;right:20px;top:45%}
+  @media (orientation:landscape){
+    .screen{flex-direction:row;justify-content:space-evenly;padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+    .head{flex:0 1 280px}
+    #ruudut button{min-height:42px}
+    .row{flex-direction:column;max-width:170px}.row button{flex:none}
+    #neuvo{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:200px;right:200px}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tikku" hidden></div><div id="nuppi" hidden></div>
+<div id="huone"><span></span></div>
+<div id="neuvo"><span></span></div>
+<button id="tauko" aria-label="Kartta" hidden>☰</button>
+<div id="menu" class="screen">
+  <div class="head"><h1>Mahdoton talo</h1><p>Talon huoneet eivät tottele järkeä. Kokeile, katsele ja keksi, miten pääset ulos.</p></div>
+  <div class="col"><button id="jatka" class="big"></button><button id="alusta">Aloita alusta</button></div>
+</div>
+<div id="kartta" class="screen" hidden>
+  <div class="head"><h2>Kartta</h2><p id="tila"></p></div>
+  <div id="ruudut"></div>
+  <div class="col row"><button id="takaisin" class="big">Jatka peliä</button><button id="valikkoon">Valikkoon</button></div>
+</div>
+<div id="end" class="screen" hidden>
+  <div class="head"><h1>Ulkona!</h1><p>Koko talo mahtui tuohon pieneen mökkiin.</p><p id="loppuNote"></p></div>
+  <div class="col"><button id="pihalle" class="big">Jää pihalle</button><button id="uudestaan">Pelaa alusta</button></div>
+</div>
+<p id="vika" hidden>Tämä puhelin ei pysty piirtämään 3D-kuvaa, joten peli ei toimi täällä.</p>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="world.js"></script>
+<script>
+window.THREE_LIB = import('../../../lib/three-r187/three.module.js');
+</script>
+<script src="draw3d.js"></script>
+<script src="ui.js"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>
+window.AiPelitTausta?.select(['../musiikki-9/rauha', .745], {});
+</script>
+<script src="../../../back.js"></script>
+</body>
+</html>
