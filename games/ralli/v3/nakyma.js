@@ -197,6 +197,7 @@ function buildWorld(stage) {
     const m = id === 'yo' ? new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaab8cc, transparent: true, opacity: 0.32 })) : new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
     m.frustumCulled = false; world.add(m); V.fall = { mesh: m, at, down: id === 'yo' ? 9 : 1.3, streak: id === 'yo' ? 0.045 : 0.012 };
   }
+  buildCrowd(stage, world, id);
   V.eyeY = null; cabFor(id); autoFor(id);
 }
 
@@ -223,15 +224,15 @@ function fitView() {
 // The picture turns only as the car does: it follows the road's slope softly and never leans,
 // bobs or shakes (#709). Only the car's inside moves a little with the springs.
 function drawView(c, dt, input, info) {
-  fitView(); V.plates.visible = !V.behind; V.auto.root.visible = V.auto.puffs.visible = V.behind;
+  fitView(); V.plates.visible = !V.behind; V.auto.root.visible = V.behind;
   const cam = V.camera, sin = Math.sin(c.h), cos = Math.cos(c.h);
   if (V.eyeY === null || Math.abs(V.eyeY - c.y) > 3) { V.eyeY = c.y; V.tilt = clamp(c.pitch, -0.3, 0.3); V.tail = null; clearDust(); }
   V.eyeY += (c.y - V.eyeY) * Math.min(1, dt * 14); V.tilt += (clamp(c.pitch, -0.3, 0.3) - V.tilt) * Math.min(1, dt * 5);
-  if (V.behind) { followCar(c, dt); drawAuto(c, dt, input); } else {
+  if (V.behind) followCar(c, dt); else {
     cam.position.set(c.x + cos * EYE.x - sin * EYE.z, V.eyeY + EYE.y, c.z + sin * EYE.x + cos * EYE.z);
     cam.rotation.set(Math.atan(V.tilt) - 0.05, -c.h, 0, 'YXZ');
   }
-  clearView(c);
+  clearView(c); drawAuto(c, dt, input); drawCrowd(c, dt);
   const from = V.look.from, at = V.sun.target.position.set(c.x + sin * 22, c.y, c.z - cos * 22);
   V.sun.position.set(at.x + from[0] * 80, at.y + from[1] * 80, at.z + from[2] * 80);
   if (V.beam.intensity) for (const [l, far, up] of [[V.beam, 45, 0.4], [V.flood, 14, 0.1]]) {

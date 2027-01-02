@@ -1,4 +1,4 @@
-"""Ralli v2 (#784, the view from behind the car #1094, B1-B10 on that issue): the view from the driver's seat, the two thumbs, the car, the three stages, the
+"""Ralli v3 (#784, the view from behind the car #1094, B1-B10 on that issue): the view from the driver's seat, the two thumbs, the car, the three stages, the
 co-driver's notes, the rally's times and saves. A1-A14 are the acceptance cases on the issue."""
 
 import json
@@ -10,7 +10,7 @@ from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
 
-URL = "games/ralli/v2/"
+URL = "games/ralli/v3/"
 KEY = "ai-pelit:ralli:"
 SIZES = [(360, 640), (360, 740), (740, 360)]
 STAGES = 3
@@ -204,7 +204,7 @@ def test_a7_a_tree_stops_and_hurts_the_car_and_the_service_repairs_it(game):
     freeze(page)
     r = page.evaluate("""() => {
       const st = stageAt(0), c = makeCar(st), t = st.solids.find(q => q.r > 0.1), full = { steer: 0, gas: 1, brake: 0, hand: false };
-      const speed = damage => { const k = makeCar(st); k.damage = damage; for (let i = 0; i < 120 * 3; i++) stepCar(st, k, full); return k.vx; };
+      const speed = damage => { const k = makeCar(st); k.engine = damage; for (let i = 0; i < 120 * 3; i++) stepCar(st, k, full); return k.vx; };
       const near = st.pts.reduce((a, p) => Math.hypot(p.x - t.x, p.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? p : a);
       putOnRoad(st, c, near.s); c.x = t.x - Math.sin(c.h) * 6; c.z = t.z + Math.cos(c.h) * 6; c.vx = 18;
       for (let i = 0; i < 80; i++) stepCar(st, c, { ...full, gas: 0 });
@@ -212,7 +212,7 @@ def test_a7_a_tree_stops_and_hurts_the_car_and_the_service_repairs_it(game):
     }""")
     assert r["v"] < 9 and r["damage"] > 15, r
     assert r["broken"] < r["whole"] * 0.85, r
-    page.evaluate("() => { newRally = null; R = { seed: 5, times: [], damage: 0 }; prepare(0); show('ajo'); S.car.damage = 90; S.car.at.s = 1e9; const st = S.stage; S.safe = st.finish - 1; putOnRoad(st, S.car, st.finish - 3); S.car.vx = 10; }")
+    page.evaluate("() => { newRally = null; R = { seed: 5, times: [], damage: 0 }; prepare(0); show('ajo'); S.car.damage = S.car.engine = 90; S.car.at.s = 1e9; const st = S.stage; S.safe = st.finish - 1; putOnRoad(st, S.car, st.finish - 3); S.car.vx = 10; }")
     page.evaluate("() => { S.going = true; S.hold = 0; for (let i = 0; i < 200 && mode === 'ajo'; i++) stepRun(); }")
     assert page.evaluate("mode") == "tulos"
     assert 25 < saved(page, "kesken")["damage"] <= 35
