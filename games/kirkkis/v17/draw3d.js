@@ -1,13 +1,14 @@
 'use strict';
 // Kirkkis v15 (#973): the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the
 // game's globals in index.html (MAP, SOLIDS, people, player, seeker, mode…) and never changes them.
-// The map's x is x here and its y (down the old map) is z, both in metres. G3D.failed: this phone
-// cannot draw it. G3D.lost: the phone took the graphics away for now.
+// The map's x is x here and its y (down the old map) is z, both in metres. G3D.failed: it did
+// not start or broke, and G3D.why says how (v17, #1175). G3D.lost: the phone took the graphics away for now.
 (function () {
 const G3D = window.G3D = {
-  failed: false, ready: false, lost: false, get ok() { return this.ready && !this.failed && !this.lost; },
+  failed: false, why: '', ready: false, lost: false, get ok() { return this.ready && !this.failed && !this.lost; },
   draw() {}, resize() {}, project() { return null; },
 };
+const fail = (why, e) => { console.error(e); G3D.failed = true; G3D.why = `${why} (${String(e?.message || e).slice(0, 120)})`; };
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Small seeded random numbers: every phone gets the same scenery.
 const rng = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -45,7 +46,7 @@ function openBack(p, dx, dz) {
 window.THREE_LIB.then(T => {
   const el = document.getElementById('g');
   let rd;
-  try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { G3D.failed = true; return; }
+  try { rd = new T.WebGLRenderer({ canvas: el, antialias: true, reversedDepthBuffer: true }); } catch (e) { return fail('Puhelin ei antanut 3D-grafiikkaa', e); }
   el.addEventListener('webglcontextlost', e => { e.preventDefault(); G3D.lost = true; });
   el.addEventListener('webglcontextrestored', () => { G3D.lost = false; });
   let pr = Math.min(devicePixelRatio || 1, 2);
@@ -359,8 +360,8 @@ window.THREE_LIB.then(T => {
     sun.position.set(player.x - 9, 24, player.y + 8); sun.target.position.set(player.x, 0, player.y);
     rd.render(scene, cam);
   }
-  G3D.draw = (...a) => { if (!G3D.ok) return; try { draw(...a); } catch (e) { console.error(e); G3D.failed = true; } };
+  G3D.draw = (...a) => { if (!G3D.ok) return; try { draw(...a); } catch (e) { fail('Piirto katkesi', e); } };
   G3D.resize(); G3D.cam = cam; G3D.rigs = rigs; G3D.gfx = gfx; rd.info.autoReset = false; G3D.rd = rd;
   G3D.back = () => back; G3D.topOf = topOf; G3D.ready = true;
-}).catch(e => { console.error(e); G3D.failed = true; });
+}, e => fail('3D-osan lataus katkesi', e)).catch(e => fail('Pihan rakennus katkesi', e));
 })();

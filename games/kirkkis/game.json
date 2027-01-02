@@ -114,6 +114,13 @@
       "note": "Kaveri voi katsoa yksinpeliäsi ja tulla mukaan seuraavaan kierrokseen.",
       "request": "Watch solo Kirkkis from the host's view and play the next round together. Let friends watch an ongoing solo round using Liity, then play together from the next full round.",
       "issue": "eerovil/ai-pelit#988"
+    },
+    {
+      "n": 17,
+      "date": "2027-01-02",
+      "note": "Jos 3D-kuva ei käynnisty, peli yrittää itse uudelleen ja kertoo syyn.",
+      "request": "Iphone kirkkis bug",
+      "issue": "eerovil/ai-pelit#1175"
     }
   ]
 }

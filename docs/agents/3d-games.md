@@ -80,6 +80,9 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - A phone or a busy card can take the WebGL picture away mid-game; three.js brings it back by itself. Until then
   `renderer.getContext().isContextLost()` is true: stop the clock and keep no picture drawn meanwhile, as it is black
   (Luontokuvaaja v1, #1138). `WEBGL_lose_context` tries it in a test.
+- One failed start of the 3D picture is not a phone that cannot draw (Kirkkis v17, #1175: an iPhone that had just opened other 3D
+  games). Load the page anew once by itself, as a browser remembers a module that failed to load and a second `import()` fails
+  too; then show the reason in words, so a player's screenshot tells it, and a button (`restart3d()`, `fail()`).
 - `gfx.layer()` changes the material it is given. Road markings need a material of their own: in Taksikuski v1 (#1166) the
   markings shared one with the traffic lights, and every lamp disappeared into its box.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and

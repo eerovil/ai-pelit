@@ -7,12 +7,12 @@ import pytest
 
 from conftest import ROOT
 from moving_view import check_moving_view
-from test_kirkkis_v16_3d import FINGER, MAPS, SPY, frames
+from test_kirkkis_v17_3d import FINGER, MAPS, SPY, frames
 from test_myrskysaari_v13_join import pilot  # noqa: F401
 from test_rooms_lib import close
 
 pytestmark = [pytest.mark.games('kirkkis'), pytest.mark.alone]
-URL = 'games/kirkkis/v16/'
+URL = 'games/kirkkis/v17/'
 MODES = ['kirkkis', 'piilosta', 'hippa']
 ODD = "Object.entries(localStorage).filter(([k]) => k.startsWith('ai-pelit:kirkkis:')).sort()"
 # What a phone shows: the state behind the picture and the words drawn in it.
