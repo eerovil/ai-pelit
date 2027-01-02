@@ -99,7 +99,7 @@ const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400],
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
 function pick(id) { if (mark && mark.id !== id) dropMark(); picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
 function card(fresh) {
-  const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
+  const b = byId(world, picked); if (!b) { picked = 0; if (mark) dropMark(); } $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
   $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); $('kokoa').disabled = !!b.giant; put('laskeudu', mark ? 'Laskeudu tähän' : 'Laskeudu'); put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
   if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
@@ -204,7 +204,7 @@ function lift(e) {
   if (map) { if (e.type === 'pointerup' && g.far <= 10) mapTap(...spot(e)); return; }
   if (land || beside) return;
   if (e.type === 'pointercancel') { aim = null; G3D.ahead(world, null); endMove(true); return; }
-  if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (markSpot(b, ...spot(e))) return; if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
+  if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (markSpot(b, ...spot(e))) return; if (mark) dropMark(); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
 }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 // A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world. A push is dropped.

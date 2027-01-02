@@ -236,9 +236,9 @@ function pull(w, reach = 0) {
   for (let i = 0; i < n; i++) {
     const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
     for (let j = i + 1; j < n; j++) {
-      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], q = Math.max(x * x + y * y + z * z, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j], t = c / (mi + mj);
+      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], d = x * x + y * y + z * z, q = Math.max(d, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j], t = c / (mi + mj);
       ax += x * fj; ay += y * fj; az += z * fj; AX[j] -= x * fi; AY[j] -= y * fi; AZ[j] -= z * fi;
-      if (t < tight) tight = t; if (q < R * R) near = true;
+      if (t < tight) tight = t; if (d < R * R) near = true;
     }
     const b = B[i]; b.ax = ax; b.ay = ay; b.az = az;
   }

@@ -295,6 +295,13 @@ def test_a6_crashes_keep_mass_and_momentum(page, a, ma, b, mb, x, v, what, n):
         assert q == pytest.approx(p, rel=1e-6, abs=1e-6 * max(1, abs(v) * mb))
 
 
+@pytest.mark.parametrize("dt", [1e-5, 1e-4, 1e-3])
+def test_a6_a_crash_is_a_crash_in_slow_time_too(page, dt):
+    got = rules(page, """const w = newWorld('aurinko'); w.bodies.push(makeBody(w, 'tahti', { m: 2000 })); const a = put(w, 'kivi', { m: 2, x: 40 }); orbit(w, a);
+      put(w, 'kivi', { m: .01, x: 40 + a.r * 4, vx: a.vx - 5, vz: a.vz }); for (let t = 0; t < .004; t += %g) step(w, %g); return [w.bodies.length, a.pits.length];""" % (dt, dt))
+    assert got == [2, 1]
+
+
 def test_a6_a_crater_glows_and_cools(page):
     got = rules(page, """const w = lone(), a = put(w, 'kivi', { m: 2, x: 40 }); orbit(w, a); a.T = warmth(w, a); const T0 = a.T; put(w, 'kuu', { m: 0.05, x: 42,  vx: a.vx - 10, vz: a.vz });
       while (!a.pits.length && w.t < 2) step(w, 0.005); const p = a.pits[0], T1 = a.T, h = p.h; go(w, 20); return [T0, T1, a.T, h, a.pits[0].h, a.pits.length, Math.hypot(p.x, p.y, p.z)];""")
@@ -2278,6 +2285,12 @@ def test_k7_a_tap_on_the_globe_chooses_the_spot(page):
     assert page.inner_text("#laskeudu") == "Laskeudu tähän"
     tap(page, x + r + 60, y - r)                                                         # beside it
     assert page.evaluate("mark") is None
+    for off in [8, 15, 24]:                                                              # just beside it too, where a tap still finds the planet
+        page.evaluate("pick(4)")
+        tap(page, x - r * 0.5, y - r * 0.4)
+        assert page.evaluate("!!mark")
+        tap(page, x - r - off, y)
+        assert page.evaluate("[mark, picked]") == [None, 4], off
     page.evaluate("pick(4)")
     assert page.inner_text("#laskeudu") == "Laskeudu"
 
@@ -2302,6 +2315,15 @@ def test_k7_the_speed_comes_back_when_the_spot_is_left(page):
     assert page.evaluate("speed") < 1
     page.evaluate("pick(0)")
     assert page.evaluate("[speed, mark]") == [16, None]
+
+
+def test_k7_the_speed_comes_back_when_the_marked_planet_is_gone(page):
+    hold(page)
+    page.evaluate("setSpeed(16); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    page.evaluate("(() => { const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z); markSpot(b, p[0], p[1]); })()")
+    assert page.evaluate("speed") < 1
+    page.evaluate("world.bodies = world.bodies.filter(b => b.id !== 4); frames72(.2)")
+    assert page.evaluate("[speed, mark, picked]") == [16, None, 0]
 
 
 def test_k9_the_phone_is_turned_while_walking(page):
@@ -2332,6 +2354,43 @@ def test_k8_cold_by_the_pole_and_a_crash_leaves_a_crater(page):
     drop = page.evaluate("""() => { const b = world.bodies.find(b => b.name === 'Kuu'); pick(b.id); const at = a => { mark = { id: b.id, dir: { x: Math.cos(a), y: 0, z: Math.sin(a) } }; landOn(b); let low = 1e9; for (let i = 0; i < 24; i++) low = Math.min(low, G3D.soil.floor(Math.cos(i) * 220, Math.sin(i) * 220)); const h = G3D.soil.floor(0, 0); leaveGround(); return h - low; };
       const before = at(.36); b.pits = [{ x: 1, y: 0, z: 0, s: .4, h: 0 }]; return [before, at(.36)]; }""")
     assert drop[1] > drop[0] + 15
+
+
+IN_PIT = """(pits, water) => { setSpeed(0); const b = byId(world, 4); b.pits = pits.map(a => ({ x: Math.cos(a), y: 0, z: Math.sin(a), s: .4, h: 0 })); b.water = water;
+  pick(4); mark = { id: 4, dir: { x: 1, y: 0, z: 0 } }; landOn(b); frames72(3.5); }"""
+
+
+@pytest.mark.parametrize("pits", [[0], [0.1, -0.1, 0.05, 0, 0.02, -0.05], [0.4]])
+def test_k8_a_crater_on_a_world_with_a_sea_is_dry(page, pits):
+    hold(page)
+    page.evaluate("([p, w]) => (" + IN_PIT + ")(p, w)", [pits, 0.65])
+    assert page.evaluate("G3D.soil.sea()") > -3
+    assert page.evaluate("land.alt - G3D.soil.sea()") > 1
+    if pits == [0.4]:                                                                    # on the crater's edge: the ring of hills is still there
+        assert page.evaluate("land.alt") > 15
+    held(page, "kavele", True)
+    page.evaluate("frames72(8)")
+    assert page.evaluate("land.alt - G3D.soil.sea()") > -0.4
+
+
+def test_k8_the_sea_comes_back_while_one_is_in_a_crater(page):
+    hold(page)
+    page.evaluate("([p, w]) => (" + IN_PIT + ")(p, w)", [[0], 0])
+    assert page.evaluate("land.alt") < -50                                               # a dry world: a deep hole
+    page.evaluate("byId(world, 4).water = .65; frames72(.3)")
+    assert page.evaluate("land.alt - G3D.soil.sea()") > 1
+
+
+def test_k8_a_real_crash_on_the_earth_leaves_dry_ground(page):
+    hold(page)
+    page.evaluate("""() => { const b = byId(world, 4); world.bodies = world.bodies.filter(o => o.name !== 'Kuu'); pick(0);
+      world.bodies.push(makeBody(world, 'kivi', { m: .01, x: b.x + .1, y: b.y, z: b.z, vx: b.vx - 10, vy: b.vy, vz: b.vz })); }""")
+    page.evaluate("for (let i = 0; i < 4000 && !byId(world, 4).pits.length; i++) step(world, .002, STEP)")
+    dir = page.evaluate("(() => { const p = byId(world, 4).pits[0]; return p && { x: p.x, y: p.y, z: p.z }; })()")
+    assert dir
+    page.evaluate("byId(world, 4).water = .65; byId(world, 4).T = 14")                    # it has cooled, as it does in a while
+    page.evaluate("d => { const b = byId(world, 4); setSpeed(0); pick(4); mark = { id: 4, dir: d }; landOn(b); frames72(3.5); }", dir)
+    assert page.evaluate("land.alt > G3D.soil.sea()")
 
 
 def test_k9_the_planet_is_destroyed_under_a_walker(page):
