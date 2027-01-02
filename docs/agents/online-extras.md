@@ -47,6 +47,11 @@ high-score lists (#25), then play counts (#26).
   has nothing to move. The IP address is never stored. Never put any of this on a public route, an
   issue or a pull request. Test names and headless browsers are left out: a live check that must see
   itself there needs an ordinary user agent and no "Testi" name.
+- **Crawlers (#1163, Eero's choice to block them).** Meta's AI crawlers run the games' scripts, so each
+  page looked like a new nameless player in a US town. `public/robots.txt` asks them to stay out and
+  `handle()` answers them 403. The domain's DNS is not on Cloudflare, so there is no firewall to
+  block with. To name a new one, read the live log (the Pages project's `tails` API): it has the
+  network and the full user agent, which the database does not keep.
 
 - **Outfits (#158).** A version whose player has a figure to dress opts in with
   `<script src="../../../outfits.js" data-game="<slug>"></script>` before its own script, calls
