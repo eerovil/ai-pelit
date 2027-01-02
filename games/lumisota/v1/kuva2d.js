@@ -22,7 +22,7 @@ function lookAt(x, y, s = view.s) {
   const keep = (v, whole, seen) => whole + 3 <= seen ? whole / 2 : within(v, seen / 2 - 1.5, whole - seen / 2 + 1.5), [px, py] = place(x, y);
   const qx = keep(px, w, a.w / view.s), qy = keep(py, h, a.h / view.s / TILT);
   [view.x, view.y] = view.turn ? [qy, FIELD.h - qx] : [qx, qy];
-  const c = to(view.turn ? 0 : 0, view.turn ? FIELD.h : 0);   // the field's corner at the top left of the screen
+  const c = to(0, view.turn ? FIELD.h : 0);   // the field's corner at the top left of the screen
   for (const [id, dots] of [['maa', FINE], ['sumu', 1]]) document.getElementById(id).style.transform = `translate(${c.x - EDGE * view.s}px,${c.y - EDGE * TILT * view.s}px) scale(${view.s / dots},${view.s / dots * (id === 'sumu' ? TILT : 1)})`;
 }
 

@@ -8,8 +8,7 @@
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#dbe8f3;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#1d3350}
   #wrap{position:fixed;overflow:hidden;left:0;top:0;right:0;bottom:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}   /* a fixed box, not 100dvh (#181) */
-  canvas.koko{position:absolute;left:0;top:0;width:100%;height:100%}
-  #c{touch-action:none}
+  #c{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none}
   #ilta{position:absolute;inset:0;background:#16305f;opacity:0;pointer-events:none}   /* the evening comes as dinner nears */
   .hidden{display:none !important}
   button{font:inherit;border:0;color:inherit;touch-action:manipulation;cursor:pointer}
@@ -18,7 +17,7 @@
   #tiedot span{display:flex;align-items:center;gap:4px;white-space:nowrap}
   #tiedot canvas{width:28px;height:26px}
   #lumi{font-size:22px;color:#bfe3ff;transform-origin:100% 50%}
-  #palkki{position:fixed;left:0;right:0;bottom:0;height:92px;box-sizing:content-box;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#1d3350;touch-action:none}
+  #palkki{position:fixed;left:0;right:0;bottom:0;height:92px;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#1d3350;touch-action:none}
   #palkki>div{display:flex;gap:5px;height:100%;max-width:470px;margin:0 auto;padding:6px;box-sizing:border-box}
   #palkki button{position:relative;flex:1 1 0;min-width:0;padding:0;border-radius:9px;background:#35557f;color:#fff;font-weight:600;font-size:12px;line-height:14px;white-space:nowrap;overflow:hidden}
   #palkki button:active{background:#44689a}
@@ -81,7 +80,7 @@
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="maa"></canvas><canvas id="sumu"></canvas><canvas id="c" class="koko"></canvas><div id="ilta"></div></div>
+<div id="wrap"><canvas id="maa"></canvas><canvas id="sumu"></canvas><canvas id="c"></canvas><div id="ilta"></div></div>
 <div id="tiedot" class="hidden"><span id="lumi">❄<b></b></span><span id="kerays"><b></b></span><span id="joukot"><b></b></span><span id="aika"></span></div>
 <div id="palkki" class="hidden"><div id="napit"></div></div>
 <canvas id="kartta" class="hidden"></canvas>

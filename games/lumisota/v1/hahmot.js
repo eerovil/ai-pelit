@@ -1,6 +1,6 @@
 'use strict';
 // The drawn kids and houses, standing on (0, 0) with one step of the field as the unit and y up the screen negative.
-// The flat look draws the war with them, and the buttons use them in both looks.
+// Both the war and the buttons are drawn with them.
 const TEAM = ['#2f6fd0', '#d3452f'], DARK = ['#1f4f9c', '#9c2c1c'], LINE = '#24405f';
 const HAT = { keraaja: '#f4f6f8', heittaja: '#ffc93c', kilpi: '#8d9aa8', pulkkailija: '#47b26b' };
 const SKIN = '#f6cfae';

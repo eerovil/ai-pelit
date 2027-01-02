@@ -6,7 +6,7 @@ const LEVELS = {
   normaali:  { name: 'Normaali', every: 4, collectors: 6, first: 8, grow: 3, houses: ['paja', 'kaakao', 'maki', 'ukko'], calm: 170, rest: 50, dares: 0.9 },
   vaikea:    { name: 'Vaikea', every: 0.8, collectors: 11, first: 14, grow: 5, houses: ['paja', 'kaakao', 'maki', 'kaakao', 'ukko'], calm: 120, rest: 20, dares: 1.1, counters: true },
 };
-const newMind = level => ({ ...LEVELS[level], level, next: 3, wave: LEVELS[level].first, away: [] });
+const newMind = level => ({ ...LEVELS[level], next: 3, wave: LEVELS[level].first, away: [] });
 
 function think(S, M, side) {
   if (S.over || S.t < M.next) return;

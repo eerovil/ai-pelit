@@ -37,7 +37,7 @@ const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function newWar(seed = 1) {
   const S = { t: 0, seed, id: 1, sides: [], kids: [], houses: [], piles: [], balls: [], events: [], over: null };
   for (const side of [0, 1]) {
-    S.sides.push({ snow: START.snow, gathered: START.snow, trained: 0, sent: 0, sees: new Uint8Array(FIELD.w * FIELD.h), known: new Uint8Array(FIELD.w * FIELD.h), houses: [] });
+    S.sides.push({ snow: START.snow, gathered: START.snow, sent: 0, sees: new Uint8Array(FIELD.w * FIELD.h), known: new Uint8Array(FIELD.w * FIELD.h), houses: [] });
     const [x, y] = turned(side, FORT);
     addHouse(S, side, 'linna', x, y, true);
     for (const p of PILES) { const [px, py] = turned(side, p); S.piles.push({ x: px, y: py, left: p[2], full: p[2], r: p[2] > 600 ? 1.3 : 1 }); }
@@ -62,7 +62,7 @@ function random(S) { S.seed = (S.seed * 1664525 + 1013904223) >>> 0; return S.se
 // ---- What a side may do. Each returns '' when it happened, or why it did not. ----
 const ready = (S, side, kind) => S.houses.filter(h => h.side === side && h.kind === kind && !h.left);
 const cap = (S, side) => Math.min(CAP.most, CAP.start + CAP.hut * ready(S, side, 'kaakao').length);
-const queued = (S, side, kind) => S.houses.reduce((n, h) => n + (h.side === side ? h.queue.filter(q => !kind || q.kind === kind).length : 0), 0);
+const queued = (S, side, kind) => S.houses.reduce((n, h) => n + (h.side === side ? h.queue.filter(q => q.kind === kind).length : 0), 0);
 const count = (S, side, kind) => S.kids.filter(u => u.side === side && u.kind === kind).length + queued(S, side, kind);
 const army = (S, side) => TROOPS.reduce((n, k) => n + count(S, side, k), 0);
 
@@ -101,7 +101,6 @@ function send(S, side, ids, x, y, target = 0, mayRun = true) {
     const a = i * 2.4, d = 0.6 * Math.sqrt(i), spot = free(x + Math.cos(a) * d, y + Math.sin(a) * d, S);
     u.order = { ...spot, target, run: mayRun && !target && (side ? u.y - spot.y : spot.y - u.y) > 1.5, pace, still: 0, best: Infinity };
   });
-  return group.length;
 }
 function free(x, y, S) {
   const p = { x: within(x, 0.5, FIELD.w - 0.5), y: within(y, 0.5, FIELD.h - 0.5) };
@@ -155,7 +154,6 @@ function steps(goal, blocks) {
   steps.kept.set(key, n);
   return n;
 }
-steps.kept = new Map();
 function inTheWay(u, goal, blocks) {   // does anything but the goal itself touch the straight line there?
   const dx = goal.x - u.x, dy = goal.y - u.y, l = dx * dx + dy * dy;
   return blocks.some(o => { if (o === goal) return false; const k = within(((o.x - u.x) * dx + (o.y - u.y) * dy) / l, 0, 1); return Math.hypot(u.x + dx * k - o.x, u.y + dy * k - o.y) < o.r + u.r - 0.05; });
@@ -207,7 +205,7 @@ function strike(S, u, o) {
   u.dir = Math.atan2(o.y - u.y, o.x - u.x);
   if (u.wait > 0) return;
   u.wait = k.every * (0.9 + 0.2 * random(S)); u.hit = S.t;
-  if (k.reach > 2) S.balls.push({ x: u.x, y: u.y, fx: u.x, fy: u.y, to: o.id, tx: o.x, ty: o.y, t: 0, time: 0.25 + far(u, o) * 0.06, dmg: damage(u, o), side: u.side });
+  if (k.reach > 2) S.balls.push({ x: u.x, y: u.y, fx: u.x, fy: u.y, to: o.id, tx: o.x, ty: o.y, t: 0, time: 0.25 + far(u, o) * 0.06, dmg: damage(u, o) });
   else { o.hurt = (o.hurt || 0) + damage(u, o); S.events.push({ type: 'osuma', x: o.x, y: o.y }); }
   if (k.reach > 2) S.events.push({ type: 'heitto', x: u.x, y: u.y });
 }
@@ -266,8 +264,7 @@ function work(S, h, dt) {
   if (q && (q.left -= dt) <= 0) {
     h.queue.shift();
     const out = h.side ? 1 : -1, u = addKid(S, h.side, q.kind, h.x + random(S) - 0.5, h.y + out * (h.r + 0.5));
-    S.sides[h.side].trained++;
-    S.events.push({ type: 'uusi', side: h.side, kind: q.kind, x: u.x, y: u.y });
+    S.events.push({ type: 'uusi', side: h.side });
     if (q.kind !== 'keraaja') { send(S, h.side, [u.id], h.x + random(S) * 3 - 1.5, h.y + out * (h.r + 2)); }
   }
 }
