@@ -163,19 +163,20 @@ function over() {
   $('endKauppa').style.background = can ? '#2f7d46' : '';
 }
 const nextTool = () => TOOLS.filter(t => !owned.includes(t.id)).sort((a, b) => a.price - b.price)[0];
+const percent = g => Math.min(100, Math.floor(share(g) / enough(g.y) * 100));
 const clock_ = t => Math.floor(t / 60) + '.' + String(Math.floor(t % 60)).padStart(2, '0');
 
 // ---- Menus and the shop ----
 let back = 'menu', shots = null;
 function hideAll() { for (const id of ['menu', 'end', 'kauppa', 'aarteet', 'viesti']) show(id, false); note = 0; }
 const purse = () => { for (const e of document.querySelectorAll('.kukkaro')) put_(e, money + ' €'); };
-let page = null;   // the half of the yards the menu shows; null: the one with the chosen yard
-function showMenu() {
+// at: the page of yards to show; the one with the chosen yard unless told.
+function showMenu(at = Math.floor(yard / 6)) {
   if (game && game.over) game = null;
   if (game) game.brush = -1;
   keep(); mode = 'menu'; letGo(); quiet(); hideAll(); show('menu', true); hud(); purse();
-  show('jatka', !!game); if (game) $('jatka').textContent = 'Jatka: ' + YARDS[game.y].name + ' ' + Math.min(100, Math.floor(share(game) / enough(game.y) * 100)) + ' %';
-  const box = $('pihat'), at = page === null ? Math.floor(yard / 6) : page; box.textContent = '';
+  show('jatka', !!game); if (game) $('jatka').textContent = 'Jatka: ' + YARDS[game.y].name + ' ' + percent(game) + ' %';
+  const box = $('pihat'); box.textContent = '';
   [...$('sivut').children].forEach((b, i) => b.classList.toggle('on', i === at));
   put_($('aarteille'), '🔍 ' + things.length + '/' + FINDS.length);
   YARDS.forEach((Y, i) => {
@@ -196,7 +197,7 @@ function showShop() {
     const b = document.createElement('button'), m = document.createElement('img'), s = document.createElement('span'), d = document.createElement('small'), p = document.createElement('b'), have = owned.includes(t.id);
     m.src = picture(i); m.alt = ''; s.textContent = t.name; d.textContent = t.tell; s.append(d); p.textContent = !have ? t.price + ' €' : t.road ? 'Teille' : i === tool ? 'Käytössä' : 'Ota';
     b.className = i === tool ? 'on' : have ? '' : money >= t.price ? 'voi' : 'kallis'; b.disabled = !have && money < t.price; b.append(m, s, p);
-    b.addEventListener('click', () => { if (!buy(i)) return; sfx(have ? 'valinta' : 'onnistui', 0.3); if (have && t.road) { page = 2; showMenu(); page = null; } else showShopAgain(); }); box.append(b);
+    b.addEventListener('click', () => { if (!buy(i)) return; sfx(have ? 'valinta' : 'onnistui', 0.3); if (have && t.road) showMenu(2); else showShopAgain(); }); box.append(b);
   });
   const next = TOOLS.indexOf(nextTool()); if (next > 0) box.scrollTop = box.children[next].offsetTop - box.offsetTop - box.clientHeight + box.children[next].offsetHeight + 6;
 }
@@ -226,7 +227,7 @@ function change() {
 const tap = (id, f) => $(id).addEventListener('click', () => { sfx('valinta', 0.3); f(); });
 tap('jatka', () => play(false)); tap('aloita', () => play(true)); tap('tauko', showMenu); tap('kauppaan', showShop); tap('endKauppa', showShop);
 tap('aarteille', showThings); tap('aarteista', showMenu);
-[...$('sivut').children].forEach((b, i) => b.addEventListener('click', () => { sfx('valinta', 0.3); page = i; showMenu(); page = null; }));
+[...$('sivut').children].forEach((b, i) => b.addEventListener('click', () => { sfx('valinta', 0.3); showMenu(i); }));
 tap('kaupasta', () => { if (back === 'end') { hideAll(); show('end', true); put_($('lasku').lastChild.lastChild, money + ' €'); $('endKauppa').textContent = '🛒 Kauppa'; $('endKauppa').style.background = ''; } else showMenu(); });
 tap('seuraava', () => play(true)); tap('valikko', showMenu); tap('valmis', () => { if (mode === 'play') { finish(game); events_(); } });
 $('vaihda').addEventListener('click', change);
@@ -240,7 +241,7 @@ function hud() {
   if (!play_) return;
   nozzle.classList.toggle('aura', isRoad(g.y)); nozzle.setAttribute('aria-label', isRoad(g.y) ? 'Käännä auran terä' : 'Käännä lingon putkea');
   if (busy || car >= 0) { const [b, t] = $('harjaa').children; $('harjaa').classList.toggle('kesken', busy); put_(b, busy ? '✕' : '🧹'); put_(t, busy ? 'Lopeta' : 'Harjaa'); }
-  const p = Math.floor(share(g) / enough(g.y) * 100); put_($('raha'), money + ' €'); put_($('osuus'), Math.min(100, p) + ' %'); $('palkki').firstChild.style.width = Math.min(100, p) + '%';
+  const p = percent(g); put_($('raha'), money + ' €'); put_($('osuus'), p + ' %'); $('palkki').firstChild.style.width = p + '%';
   if (face !== g.tool && owned.length > 1) { const src = picture(g.tool); if (src) { $('vaihda').firstChild.src = src; face = g.tool; } }
   if (TOOLS[g.tool].toss) { const deg = (x, z) => Math.round(Math.atan2(x, -z) * 180 / Math.PI), to = deg(...toward(g)), front = deg(Math.sin(g.a), Math.cos(g.a)), at = to + ' ' + front; if (at !== pipeAt) { pipeAt = at; nozzle.firstChild.style.transform = 'rotate(' + to + 'deg) translateY(-30px)'; nozzle.style.setProperty('--eteen', front - 90 + 'deg'); } }
 }

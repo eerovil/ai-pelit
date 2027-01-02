@@ -54,6 +54,9 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
   steplessly while driving. The stick points where the snow flies on the screen, its bright half shows what is allowed.
 - **An optional job pays on the round's bill, not at once.** Lumikola v5: brushing a car takes seconds, so paid
   at once, "brush, start again" would have earned more than clearing the yard.
+- **A new machine brings its own way to win, and its own idea of done.** Lumikola v7's plough truck throws snow to one side, farther
+  the faster it goes: three quick passes clear a road, slow ones leave it there. So big a machine cannot pick at crumbs, so a road is
+  clean at 95 %, a yard at 98.5 %; the last few per cent had taken a test driver five times as long as the rest.
 - **One walking job, and a close-up for each job of the hands.** Kotipuuhat v1: vacuuming and mopping are done by walking,
   while beating a rug, folding, wiping and the dishwasher each open a picture of their own beside the thing, with one
   gesture that looks like the real one. The game stands still meanwhile, so nothing is lost by taking one's time.

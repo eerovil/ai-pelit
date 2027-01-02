@@ -937,6 +937,7 @@ def test_a_reload_on_a_road_goes_on_and_without_the_truck_it_is_dropped(open_gam
     page.wait_for_function("G3D.ready")
     page.evaluate("window.HOLD = 1")
     assert was[1] > 0 and page.evaluate("[game.y, game.paid, money, share(game), game.side, open(game, 0), open(game, 1)]") == pytest.approx(was, abs=0.01)
+    assert page.evaluate("() => { step(game, 0, 0); return game.fx.filter(f => f[0] === 'tukko').length; }") == 0, "the blocked driveway was told before the reload"
     assert page.evaluate("unpack({ ...pack(game), tool: 1 })") is None and page.evaluate("yard") == 13
     round_, money = saved(page, "kesken"), saved(page, "raha")
     page = open_game(raha=money, valineet=["kola"], valine="kola", osattu=True, kesken=round_)
@@ -955,6 +956,9 @@ def test_a_finger_drives_the_truck_and_another_turns_the_blade(open_game, size):
     thumb(page, "pointerup", 0, 0)
     page.wait_for_function("game.side === 1 && game.v > 5 && game.land && game.land[0] < game.x - 3 && stick")
     page.wait_for_function("money > 0")
+    for side in (-1, 1):
+        page.keyboard.press("KeyQ")
+        page.wait_for_function("s => game.side === s", arg=side)
     boxes = page.evaluate("['suutin', 'tauko', 'tila'].map(i => document.getElementById(i).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom])")
     assert all(b[0] >= 0 and b[1] >= 0 and b[2] <= size[0] and b[3] + (18 if i == 0 else 0) <= size[1] for i, b in enumerate(boxes)), boxes
     if SHOTS:

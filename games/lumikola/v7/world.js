@@ -4,6 +4,7 @@
 // and numbers, no drawing. x goes right, z toward the camera; angle 0 looks along +z.
 const CELL = 0.25, AREA = CELL * CELL, STEP = 1 / 60, TAU = Math.PI * 2;
 const DONE = 0.9, CLEAN = 0.985, SWEPT = 0.95, SLOPE = 0.22, SEEN = 0.02;
+// SWEPT: a road is clean at this share, as its truck cannot pick at crumbs.
 // A bank beside the paving: over TALL metres above it for WARN seconds it slides back, down to REST.
 // KEEP: what a tool leaves on the ground when it shoves a bank farther out.
 // TOP: no tool shoves snow higher than this.
@@ -11,7 +12,6 @@ const TALL = 0.95, REST = 0.55, WARN = 0.7, KEEP = 0.3, TOP = 1.8;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// SWEPT: a road is clean at this share, as its truck cannot pick at crumbs.
 // Everything that sets the difficulty and the money is in TOOLS, YARDS and PAY.
 // w: width, cap: how much it holds (m³), speed: m/s, turn: rad/s, weigh: how much a full load slows,
 // reach: from the worker to the blade. toss: a blower holds nothing and throws this far, to where toward() says.
@@ -94,7 +94,7 @@ function bend(way) {
   }
   return out;
 }
-for (const Y of YARDS) { Y.paved = Y.paved || []; if (Y.way) { Y.path = bend(Y.way); const at = Y.circles.map(c => Y.path.findIndex(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1)); Y.discs = Y.path.map((p, i) => [...p, Y.half, i < at[0] === i < at[1]]).concat(Y.circles); } }
+for (const Y of YARDS) { Y.paved = Y.paved || []; Y.gates = Y.gates || []; if (Y.way) { Y.path = bend(Y.way); const at = Y.circles.map(c => Y.path.findIndex(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1)); Y.discs = Y.path.map((p, i) => [...p, Y.half, i < at[0] === i < at[1]]).concat(Y.circles); } }
 const isRoad = y => y >= PIHAT, enough = y => (isRoad(y) ? SWEPT : CLEAN), fits = (tool, y) => !!TOOLS[tool].road === isRoad(y);
 // How far a spot is from the paving of a road; under 0 on it.
 const verge = (Y, x, z) => Math.min(...Y.discs.map(q => Math.hypot(q[0] - x, q[1] - z) - q[2]));
@@ -150,18 +150,18 @@ const SOLID = 1, PAVED = 2, GATE = 3;   // GATE: a driveway beside a road
 function newRound(y, tool, seed) {
   const Y = YARDS[y], nx = Math.round(Y.w / CELL), nz = Math.round(Y.d / CELL);
   const g = { y, tool, seed: seed || 1, nx, nz, h: new Float32Array(nx * nz), kind: new Uint8Array(nx * nz), load: 0, side: Y.path ? -1 : 1,
-    x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, over: null,
+    x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, snow: 0, over: null,
     fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, found: 0, extra: 0, slip: new Map(), shove: 0, row: 0,
     roofs: autos(Y).map(() => new Array(ROOFX * ROOFZ).fill(1)), brush: -1, washed: 0, told: false, rider: null, next: (Y.traffic || 0) / 2, rides: 0 };
   // Past the turning places the road is somebody else's and clear.
   for (const [x, z, r, far] of Y.discs || []) cells(g, x, z, 0, -r, r, -r, r, i => { if (Math.hypot((i % nx + 0.5) * CELL - x, (Math.floor(i / nx) + 0.5) * CELL - z) < r) g.kind[i] = far && g.kind[i] !== PAVED ? GATE : PAVED; });
   for (let j = 0, i = 0; j < nz; j++) for (let k = 0; k < nx; k++, i++) {
     const x = (k + 0.5) * CELL, z = (j + 0.5) * CELL;
-    g.kind[i] = Y.solid.some(s => inBox(s.slice(1), x, z)) ? SOLID : g.kind[i] ? g.kind[i] : Y.paved.some(b => inBox(b, x, z)) ? PAVED : Y.gates && Y.gates.some(b => inBox(b, x, z)) ? GATE : 0;
+    g.kind[i] = Y.solid.some(s => inBox(s.slice(1), x, z)) ? SOLID : g.kind[i] || (Y.paved.some(b => inBox(b, x, z)) ? PAVED : Y.gates.some(b => inBox(b, x, z)) ? GATE : 0);
     if (g.kind[i] !== SOLID && g.kind[i] !== GATE) g.h[i] = Y.depth * (1 + 0.12 * Math.sin(x * 1.7 + seed) * Math.cos(z * 1.3 - seed));
   }
   if (Y.hard) { g.hard = new Float32Array(nx * nz); for (const b of Y.hard) cellsIn(g, b, i => { if (g.kind[i] === PAVED) g.hard[i] = 1; }); }
-  g.gates = (Y.gates || []).map(b => { const all = []; cellsIn(g, b, i => { if (g.kind[i] === GATE) all.push(i); }); return all; }); g.shut = g.gates.map(() => false);
+  g.gates = Y.gates.map(b => { const all = []; cellsIn(g, b, i => { if (g.kind[i] === GATE) all.push(i); }); return all; }); g.shut = g.gates.map(() => false);
   // Cars: ph 0 on its way later, 1 coming, 2 standing, 3 leaving, 4 gone; s: metres from its place; t: the wait left.
   g.cars = (Y.cars || []).map(q => { if (!q.visit) cellsIn(g, q.box, i => { g.h[i] = 0; }); return { ph: q.visit ? 0 : 2, s: q.visit ? Y.d + 6 - q.box[1] : 0, t: -1 }; });
   solids(g); hide(g);
@@ -175,7 +175,7 @@ function solids(g) {
   const Y = YARDS[g.y];
   g.solid = Y.solid.map(s => s.slice(1));
   g.cars.forEach((q, i) => { if (q.ph > 0 && q.ph < 4) { const b = Y.cars[i].box; g.solid.push([b[0], b[1] + q.s, b[2], b[3] + q.s]); } });
-  if (g.rider) { const [x, z, a] = lane(Y, g.rider.s, g.rider.dir), long = Math.abs(Math.cos(a)) > 0.7; g.solid.push([x - (long ? 1 : 2), z - (long ? 2 : 1), x + (long ? 1 : 2), z + (long ? 2 : 1)]); }
+  if (g.rider) { const [x, z, a] = lane(Y, g.rider.s, g.rider.dir), [w, d] = Math.abs(Math.cos(a)) > 0.7 ? [1, 2] : [2, 1]; g.solid.push([x - w, z - d, x + w, z + d]); }
 }
 // Where the finds lie comes from the seed alone: the yard's own thing first, then two coins.
 function hide(g) {
@@ -397,7 +397,7 @@ function fall(g, box, deep) {
 const TRUCK = 5;   // seconds the plough truck takes to pass; the bank lands as it goes by
 function events(g) {
   const Y = YARDS[g.y], p = share(g);
-  if (Y.falls && g.fallen < Y.falls && p < 0.7 && g.t > 0) { const d = Y.falls / 100 * STEP; g.fallen += d; if (!Y.path) fall(g, [0, 0, Y.w, Y.d], d); else if ((g.snow = (g.snow || 0) + d) > d * 30) { fall(g, [0, 0, Y.w, Y.d], g.snow); g.snow = 0; } }   // a long road in bigger bits: it is much to draw
+  if (Y.falls && g.fallen < Y.falls && p < 0.7 && g.t > 0) { const d = Y.falls / 100 * STEP; g.fallen += d; g.snow += d; if (g.snow >= d * (Y.path ? 30 : 1)) { fall(g, [0, 0, Y.w, Y.d], g.snow); g.snow = 0; } }   // a long road in bigger bits: it is much to draw
   if (Y.roof && g.roof < 0 && p > 0.35) { g.roof = 0; g.fx.push(['katto']); }
   if (Y.roof && g.roof >= 0 && g.roof < 3) { g.roof += STEP; if (g.roof >= 3) { fall(g, Y.roof, 0.3); g.fx.push(['kattolumi']); } }
   if (Y.mouth && g.plough < 0 && p > 0.6) { g.plough = 0; g.fx.push(['aura']); }
@@ -432,8 +432,8 @@ function traffic(g, p) {
   });
   solids(g);
 }
-// Is a driveway open? A little snow on it does no harm.
 const gatePay = y => 20 + (y - PIHAT) * 10;
+// Is a driveway open? A little snow on it does no harm.
 const open = (g, n) => g.gates[n].reduce((s, i) => s + g.h[i], 0) < (0.06 + g.fallen) * g.gates[n].length;
 // The place and heading of a car s metres along the road, on the right side of it. dir: 1 along way, -1 against it.
 function lane(Y, s, dir) {
@@ -502,6 +502,7 @@ function unpack(o) {
     if (g.hard) { const d = atob(o.hard); if (d.length !== g.hard.length) return null; for (let i = 0; i < d.length; i++) g.hard[i] = d.charCodeAt(i) / 200; }
     for (let i = 0; i < g.h.length; i++) g.h[i] = g.kind[i] === SOLID ? 0 : (s.charCodeAt(i * 2) * 256 + s.charCodeAt(i * 2 + 1)) / 2000;
     if (push(g, g.tool, g.x, g.z, g.a)) return null;
+    g.shut = g.gates.map((q, n) => !open(g, n));   // told already
     measure(g);
     return g;
   } catch (e) { return null; }

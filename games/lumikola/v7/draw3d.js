@@ -131,7 +131,7 @@ window.THREE_LIB.then(T => {
   }
   function road(G, Y, flat) {
     const on = ([x, z]) => x >= 0 && z >= 0 && x <= Y.w && z <= Y.d, i0 = Y.path.findIndex(on), i1 = Y.path.length - [...Y.path].reverse().findIndex(on), h = Y.half, mid = Y.path.slice(Math.max(0, i0 - 1), i1 + 1);
-    for (const b of Y.gates || []) flat(b, -0.021, '#8d8474');
+    for (const b of Y.gates) flat(b, -0.021, '#8d8474');
     for (const [x, z, r] of Y.circles) { const m = new T.Mesh(new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#5b5f68' })); m.position.set(x, -0.012, z); m.receiveShadow = true; G.add(m); }
     G.add(band(mid, -h, h, -0.012, '#5b5f68'), band(mid, -0.07, 0.07, 0, '#e8c95a', true), band(mid, h - 0.35, h - 0.23, 0, '#dfe3e8'), band(mid, 0.23 - h, 0.35 - h, 0, '#dfe3e8'));
     // Off the map it goes on over the deep snow.
@@ -215,7 +215,7 @@ window.THREE_LIB.then(T => {
     if (t.id === 'kuormaaja') { p('box', '#f0b41a', [0, 1.05, -0.75], [1.3, 0.75, 1.3]); p('box', '#f0b41a', [0, 0.8, 0.55], [0.9, 0.5, 1.2]); p('box', '#22252b', [0, 0.72, -0.3], [0.7, 0.12, 0.5]); for (const x of [-0.5, 0.5]) for (const z of [-0.75, 0.05]) p('cyl', '#22252b', [x, 1.6, z], [0.04, 1, 0.04]); p('box', '#f0b41a', [0, 2.12, -0.35], [1.2, 0.1, 1]); for (const s of [-1, 1]) { for (const z of [-0.85, 0.85]) { p('cyl', '#22252b', [s * 0.78, 0.55, z], [0.55, 0.34, 0.55], [0, 0, Math.PI / 2]); p('cyl', '#f0b41a', [s * 0.82, 0.55, z], [0.24, 0.34, 0.24], [0, 0, Math.PI / 2]); } p('box', '#4c5560', [s * 0.36, 0.78, 1.45], [0.12, 0.16, 1.3], [0.35, 0, 0]); p('box', '#33383f', [s * w / 2, 0.45, r + 0.12], [0.06, 0.8, 0.6]); } p('box', '#33383f', [0, 0.48, r - 0.12], [w, 0.92, 0.08], [0.18, 0, 0]); p('box', '#4c5560', [0, 0.06, r + 0.12], [w, 0.07, 0.6]); }
     if (t.id === 'linkokone') { p('box', '#e8862a', [0, 1.05, -0.4], [1.3, 0.85, 1.9]); p('box', '#22252b', [0, 0.72, -0.35], [0.7, 0.12, 0.5]); for (const x of [-0.5, 0.5]) for (const z of [-0.85, 0.05]) p('cyl', '#22252b', [x, 1.75, z], [0.04, 0.8, 0.04]); p('box', '#e8862a', [0, 2.16, -0.4], [1.2, 0.1, 1.1]); p('box', '#33383f', [0, 0.6, 0.9], [0.9, 0.5, 1]); for (const s of [-1, 1]) { for (const z of [-0.95, 0.75]) { p('cyl', '#22252b', [s * 0.74, 0.5, z], [0.5, 0.32, 0.5], [0, 0, Math.PI / 2]); p('cyl', '#c9d2da', [s * 0.78, 0.5, z], [0.22, 0.32, 0.22], [0, 0, Math.PI / 2]); } p('box', '#d8432f', [s * w / 2, 0.55, r], [0.08, 1.05, 0.75]); } p('box', '#d8432f', [0, 0.95, r - 0.05], [w, 0.24, 0.7]); p('box', '#d8432f', [0, 0.5, r - 0.3], [w, 0.9, 0.08]); p('cyl', '#c9d2da', [0, 0.42, r + 0.05], [0.32, w - 0.15, 0.32], [0, 0, Math.PI / 2]); for (let x = -1.1; x <= 1.1; x += 0.44) p('cyl', '#8d98a2', [x, 0.42, r + 0.05], [0.4, 0.06, 0.4], [0, 0, Math.PI / 2 + 0.25]); }
     if (t.road) {
-      lorry(k); k.p('box', '#c9a66b', [-1.1, 2.2, 0], [3.7, 0.12, 1.8]); k.p('ball', '#d8b67c', [-1, 2.2, 0], [1.5, 0.35, 0.8]); k.p('ball', '#ffb020', [1.6, 2.8, 0], [0.2, 0.2, 0.2]); const body = model(k.parts), c = kit(); body.rotation.y = -Math.PI / 2; body.position.z = -1.1; G.add(body);
+      lorry(k); p('box', '#c9a66b', [-1.1, 2.2, 0], [3.7, 0.12, 1.8]); p('ball', '#d8b67c', [-1, 2.2, 0], [1.5, 0.35, 0.8]); p('ball', '#ffb020', [1.6, 2.8, 0], [0.2, 0.2, 0.2]); const body = model(k.parts), c = kit(); body.rotation.y = -Math.PI / 2; body.position.z = -1.1; G.add(body);
       c.p('box', '#4c5560', [0, 0.4, -0.55], [0.9, 0.25, 1]);
       c.p('box', '#f0b41a', [0, 0.62, 0], [w + 0.15, 1.1, 0.1], [0.22, 0, 0]); c.p('box', '#33383f', [0, 0.08, 0.1], [w + 0.15, 0.16, 0.12]); for (let x = -1.2; x <= 1.2; x += 0.8) c.p('box', '#d8432f', [x, 0.95, 0.03], [0.4, 0.3, 0.1], [0.22, 0, 0]);
       const blade = G.userData.blade = model(c.parts); blade.position.z = r; G.add(blade); G.visible = false; scene.add(G); return G;
@@ -246,7 +246,7 @@ window.THREE_LIB.then(T => {
 
   // ---- The plough truck ----
   const truck = new T.Group();
-  { const { parts, p, b4 } = kit(); lorry({ p, b4 }); p('box', '#d8432f', [3.7, 0.6, -0.1], [0.14, 1.15, 3.1], [0, 0.42, 0.15]); p('box', SNOW, [3.95, 0.35, -0.6], [0.7, 0.6, 1.9], [0, 0.42, 0]); truck.add(model(parts)); }
+  { const k = kit(), { parts, p } = k; lorry(k); p('box', '#d8432f', [3.7, 0.6, -0.1], [0.14, 1.15, 3.1], [0, 0.42, 0.15]); p('box', SNOW, [3.95, 0.35, -0.6], [0.7, 0.6, 1.9], [0, 0.42, 0]); truck.add(model(parts)); }
   const beacon = new T.Mesh(GEO.ball, new T.MeshBasicMaterial({ color: '#ffb020', toneMapped: false })); beacon.scale.set(0.2, 0.2, 0.2); beacon.position.set(1.6, 2.85, 0); truck.add(beacon); scene.add(truck);
 
   // ---- Loose snow in the air, and the snowfall ----
