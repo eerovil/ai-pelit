@@ -203,8 +203,8 @@ window.THREE_LIB.then(T => {
     cam.aspect = a; cam.fov = a > 1 ? 62 : 84; cam.updateProjectionMatrix();
     view.hy = Math.tan(cam.fov * Math.PI / 360); view.hx = view.hy * a; frames = 0;
   };
+  G3D.lost = () => rd.getContext().isContextLost();
   G3D.draw = (g, v, t) => {
-    if (rd.getContext().isContextLost()) return;
     rd.clear(true, true, true); left = MOST;
     drawRoom(g, g.room, v, 0, [-1, -1, 1, 1], [0, 0, 0, 1], t);
     tune(t);

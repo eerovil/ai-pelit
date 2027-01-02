@@ -123,7 +123,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const t = now / 1000, dt = clamp(t - prevT, 0, 0.1); prevT = t;
   if (G3D.failed) { $('vika').hidden = false; $('menu').hidden = true; return; }
-  if (!G3D.ready) return;
+  if (!G3D.ready || G3D.lost()) return;   // the phone can take the picture away for a moment: nobody walks blind
   if (mode === 'play' && !window.HOLD) { acc += dt; while (acc >= STEP && mode === 'play') { acc -= STEP; tick(); } }
   if (sayT > 0 && (sayT -= dt) <= 0) $('huone').classList.remove('on');
   // Behind a menu the picture stands still: ten times a second is enough to follow a turn of the phone.

@@ -69,6 +69,8 @@ room('ujo', 'Ujo ovi', 5, 8, {
   doors: { s: { to: 'eteinen.w', c: COL.blue }, n: { to: 'silta.s', c: COL.blue } },
   items: [sinker(-0.75, -7.99, 0.75, -7.85, 2.45, COL.blue)],
   signs: [over('Tuijottamalla ei mikään aukea.', 8)],
+  // Who comes in through the door finds it open: shut, it would push one straight back out.
+  enter(g, key) { if (key === 'n') ROOMS.ujo.items[0].s = 1; },
   tick: shy,
 });
 // Shut in a blink when seen, open when not. It never shuts on someone standing in the doorway.
@@ -228,6 +230,7 @@ room('loppu', 'Viimeinen huone', 6, 12.2, {
   doors: { s: { to: 'eteinen.talo', k: TINY, c: COL.green }, n: { to: 'piha.ovi', c: COL.green } },
   items: [...planks(), sinker(-0.75, -12.19, 0.75, -12.05, 2.45, COL.green)],
   signs: [over('Tiedät jo, miten.', 12.2)],
+  enter(g, key) { if (key === 'n') ROOMS.loppu.items.find(i => i.kind === 'sink').s = 1; },
   tick(g) { bridge(g); shy(g); },
 });
 // Outside the whole house is a hut. The yard has no walls, only an edge one cannot pass.

@@ -109,6 +109,21 @@ def test_m2_the_shy_door(page):
     assert got == ["ujo", "ujo", "silta"]
 
 
+@pytest.mark.parametrize("saved,far", [("silta", "ujo"), ("piha", "loppu"), ("valo-red", "odotus")])
+def test_m2_m14_back_in_through_a_shut_door_after_a_reload(page, saved, far):
+    """From 40 spots 3 mm apart: one could land inside the shut door and be thrown between the rooms for ever."""
+    got = rules(page, f"""
+      const bad = [];
+      for (let i = 0; i < 40; i++) {{
+        const g = newGame({{ room: '{saved}' }}), p = target(g, ROOMS['{far}'].ports.n), d = 0.5 + i * 0.003; let n = 0;
+        Object.assign(g, {{ x: p.x + Math.sin(p.a) * d, z: p.z + Math.cos(p.a) * d, yaw: p.a }});
+        for (let t = 0; t < 120; t++) {{ step(g, -Math.sin(g.yaw), -Math.cos(g.yaw)); n += g.fx.splice(0).filter(f => f === 'port').length; }}
+        if (n !== 1 || g.room !== '{far}') bad.push([i, n, g.room]);
+      }}
+      return bad;""")
+    assert got == []
+
+
 @pytest.mark.parametrize("size", [(360, 740), (740, 360)])
 def test_m3_the_bridge_holds_only_for_one_who_looks_at_it(site, context, size):
     page = open_game(site, context, *size)
@@ -283,6 +298,17 @@ def test_a_broken_save_starts_a_new_house(site, context, bad):
 
 def test_m14_a_reload_in_the_cellar_goes_on_in_the_room_one_fell_from(page):
     assert rules(page, "const g = at('hauras'); go(g, 0, -12); return [g.room, newGame(packGame(g)).room];") == ["kellari", "hauras"]
+
+
+def test_m16_the_house_waits_while_the_phone_has_taken_the_picture_away(site, context):
+    page = open_game(site, context)
+    page.click("#jatka")
+    page.evaluate("window.gl = c.getContext('webgl2').getExtension('WEBGL_lose_context'); gl.loseContext()")
+    page.wait_for_function("G3D.lost()")
+    still = "new Promise(r => { stick = { id: 77, x0: 0, y0: 0, x: 0, y: -50 }; const z = game.z; setTimeout(() => r(Math.abs(game.z - z)), 500); })"
+    assert page.evaluate(still) == 0
+    page.evaluate("gl.restoreContext()")
+    page.wait_for_function("z => !G3D.lost() && game.z < z - 0.5", arg=page.evaluate("game.z"))
 
 
 def test_m16_a_lost_library_says_so_too(site, context):
