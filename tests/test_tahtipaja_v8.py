@@ -1682,9 +1682,25 @@ def test_h3_started_again_the_star_comes_back_later(page):
     page.evaluate(YEARS, 20)
     page.evaluate("n => { arrive(n, .1); begin(startStar(n)); setSpeed(0); frames72(.2); arrive(0, .1); setSpeed(0); frames72(.2); }", n)
     assert page.evaluate("n => [lights[n].length, seenAt(n, long(CHART[n])).now.k]", n) == [2, 0]
+    assert page.evaluate("lightHint()") == "Sirius: uusi valo matkaa tänne vielä 8,6 vuotta. Nopeuta aikaa!"
+    assert page.evaluate("n => oldLight(n)", n) == "Uusi valo matkaa Maahan vielä 8,6 vuotta. "
     page.evaluate(YEARS, 9)
     page.evaluate("frames72(3)")
     assert page.evaluate("n => seenAt(n, long(CHART[n])).now.k", n) == pytest.approx(1) and page.evaluate("n => magnitude(n, CHART[0])", n) == pytest.approx(-1.44, abs=.05)
+
+
+@pytest.mark.parametrize("scene, left", [("tyhja", 0), ("galaksit", 0), ("aurinko", .04)])
+def test_h3_another_world_in_the_star_s_place(page, scene, left):
+    n = change_star(page, "Sirius", f"begin(startScene('{scene}')); setSpeed(0)")
+    assert page.evaluate("n => lights[n].map(q => q.k)", n) == [pytest.approx(left, abs=.02)]
+    assert "vanha valo" in page.evaluate("lightHint()") and page.evaluate("n => seenAt(n, long(CHART[n])).i", n) == -1
+    page.evaluate(YEARS, 8.7)
+    assert page.evaluate("n => seenAt(n, long(CHART[n])).i", n) == 0
+
+
+def test_h3_the_same_world_from_the_start_changes_nothing(page):
+    n = change_star(page, "Sirius", "begin(startStar(place)); setSpeed(0)")
+    assert page.evaluate("n => [kept.includes(n), lights[n] || null]", n) == [True, None]
 
 
 def test_h4_the_light_is_kept_over_a_restart(site, context, page):
