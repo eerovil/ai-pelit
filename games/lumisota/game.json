@@ -1,0 +1,14 @@
+{
+  "title": "Lumisota",
+  "description": "Kerää lunta, rakenna piha täyteen ja valtaa naapurin lumilinna: reaaliaikainen strategiapeli tietokonetta vastaan.",
+  "category": "talvi",
+  "versions": [
+    {
+      "n": 1,
+      "date": "2027-01-02",
+      "note": "Ensimmäinen versio: kahden pihan lumisota kolmella tasolla.",
+      "request": "Let's make a rts game",
+      "issue": "eerovil/ai-pelit#1183"
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lumisota</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#dbe8f3;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#1d3350}
+  #wrap{position:fixed;left:0;top:0;right:0;bottom:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}   /* a fixed box, not 100dvh (#181) */
+  canvas.koko{position:absolute;left:0;top:0;width:100%;height:100%}
+  #c{touch-action:none}
+  #ilta{position:absolute;inset:0;background:#16305f;opacity:0;pointer-events:none}   /* the evening comes as dinner nears */
+  #koe{position:fixed;left:calc(env(safe-area-inset-left,0px) + 74px);top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9;padding:6px 9px;border-radius:11px;background:#ffd95e;font-weight:800;font-size:14px;box-shadow:0 2px 0 #c49a1c}
+  .hidden{display:none !important}
+  button{font:inherit;border:0;color:inherit;touch-action:manipulation;cursor:pointer}
+  #tiedot{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);display:flex;gap:6px;font-weight:800;font-size:15px;pointer-events:none}
+  #tiedot span{padding:5px 9px;border-radius:10px;background:#fffffff0;font-variant-numeric:tabular-nums}
+  #palkki{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);height:86px;display:flex;justify-content:center;gap:5px;padding:5px 6px;box-sizing:border-box;touch-action:none}
+  #palkki>div{display:flex;gap:5px;width:100%;max-width:430px}
+  #palkki button{position:relative;flex:1 1 0;min-width:0;height:76px;padding:0;border-radius:13px;background:#fff;box-shadow:0 2px 0 #9db4ca;font-weight:800;font-size:11px;line-height:13px;overflow:hidden}
+  #palkki button.ei{background:#d9e3ec;color:#62758a}
+  #palkki button.ei canvas{opacity:.5}
+  #palkki button.valittu{background:#ffd95e}
+  #palkki button canvas{display:block;margin:2px auto 0;width:44px;height:40px}
+  #palkki b{display:block;font-size:12.5px;line-height:15px;letter-spacing:-.2px}
+  #palkki i{position:absolute;left:0;bottom:0;height:4px;width:0;background:#2f6fd0}
+  #palkki u{position:absolute;right:4px;top:3px;min-width:16px;border-radius:8px;background:#2f6fd0;color:#fff;text-decoration:none;font-size:12px;line-height:16px}
+  #palkki u:empty{display:none}
+  #viesti{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 48px);text-align:center;pointer-events:none}
+  #viesti span{display:inline-block;padding:7px 14px;border-radius:12px;background:#1d3350ee;color:#fff;font:700 15px/20px system-ui,sans-serif;max-width:330px;box-sizing:border-box}
+  .panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:16px;background:#1d335066}
+  .kortti{width:100%;max-width:330px;box-sizing:border-box;padding:18px;border-radius:18px;background:#fff;text-align:center;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:32px;line-height:36px;color:#c4392b}
+  p{margin:0;font-size:16px;line-height:22px}
+  .rivi{display:flex;gap:7px}
+  .rivi button{flex:1;padding:10px 2px 8px;border-radius:12px;background:#e5edf5;font-weight:800;font-size:15px}
+  .rivi button small{display:block;font-weight:600;font-size:12px;line-height:16px}
+  .rivi button.valittu{background:#ffd95e}
+  .iso{padding:13px;border-radius:14px;background:#c4392b;color:#fff;font-weight:900;font-size:20px;box-shadow:0 4px 0 #8c2318}
+  .hilja{padding:8px;background:none;font-weight:800;font-size:16px;color:#2f5f9f}
+  @media (orientation:landscape) and (max-height:500px){
+    #palkki{left:auto;top:0;bottom:0;height:auto;width:calc(86px + env(safe-area-inset-right,0px));right:0;padding:5px calc(6px + env(safe-area-inset-right,0px)) 5px 4px}
+    #palkki>div{flex-direction:column}
+    #palkki button{width:100%;height:auto}
+    #palkki button canvas{width:36px;height:33px;margin-top:0}
+    #palkki button b{font-size:12px;line-height:13px}
+    #palkki button{font-size:10px;line-height:11px;white-space:nowrap}
+    #tiedot{right:calc(env(safe-area-inset-right,0px) + 94px)}
+    #viesti{right:100px}
+    .kortti{max-width:470px;padding:12px 18px;gap:8px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="maa" class="koko"></canvas><canvas id="c" class="koko"></canvas><div id="ilta"></div></div>
+<div id="tiedot" class="hidden"><span id="lumi"></span><span id="joukot"></span><span id="aika"></span></div>
+<div id="palkki" class="hidden"><div id="napit"></div><div id="talot" class="hidden"></div></div>
+<div id="viesti" class="hidden"><span></span></div>
+<div id="menu" class="panel">
+  <div class="kortti">
+    <h1>Lumisota</h1>
+    <p>Kerää lunta, rakenna piha ja valtaa naapurin lumilinna ennen kuin äiti huutaa syömään.</p>
+    <div id="tasot" class="rivi"></div>
+    <button id="aloita" class="iso">Ulos!</button>
+  </div>
+</div>
+<div id="loppu" class="panel hidden">
+  <div class="kortti">
+    <h1 id="tulos"></h1>
+    <p id="selitys"></p>
+    <button id="uudestaan" class="iso">Uudestaan</button>
+    <button id="valikkoon" class="hilja">Vaihda taso</button>
+  </div>
+</div>
+<button id="koe">→ 3D</button>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
+<script>window.loadThree = () => import('../../../lib/three-r187/three.module.js');</script>
+<script src="saannot.js"></script>
+<script src="tekoaly.js"></script>
+<script src="hahmot.js"></script>
+<script src="kuva2d.js"></script>
+<script src="kuva3d.js"></script>
+<script src="peli.js"></script>
+<script>   // only for the trial: the same war in both looks
+  $('koe').onclick = async () => { const three = look === Flat; $('koe').textContent = 'Ladataan…'; await setLook(three); $('koe').textContent = look === Flat ? '→ 3D' : '→ 2D'; };
+  // ?mittaa=2d or ?mittaa=3d: a big battle that goes on, for measuring on the phone
+  const koe = new URLSearchParams(location.search).get('mittaa');
+  if (koe) setLook(koe === '3d').then(() => { start(); taught = 9; setInterval(() => { for (const s of [0, 1]) { S.houses.find(h => h.side === s).hp = 2400; while (S.kids.filter(u => u.side === s).length < 28) { const u = addKid(S, s, TROOPS[Math.floor(Math.random() * 3)], 4 + Math.random() * 12, s ? 9 : 23); send(S, s, [u.id], 10, 16); } } }, 200); });
+</script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {});</script>
+<script src="../../../back.js"></script>
+</body>
+</html>

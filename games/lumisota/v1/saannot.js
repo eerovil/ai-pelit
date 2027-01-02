@@ -132,12 +132,17 @@ function damage(from, to) {
 }
 function pickTarget(S, u, sight) {
   let best = null, least = Infinity;
-  for (const o of [...S.kids, ...S.houses]) {
-    if (o.side === u.side || edge(u, o) > sight) continue;
-    const s = edge(u, o) + (o.queue ? (o.kind === 'ukko' ? 1 : 3) : o.kind === 'keraaja' ? 1.5 : 0) - (KIDS[u.kind]?.beats === o.kind ? 1.5 : 0);
+  for (const list of [S.kids, S.houses]) for (const o of list) {
+    if (o.side === u.side) continue;
+    const d = edge(u, o); if (d > sight) continue;
+    const s = d + (o.queue ? (o.kind === 'ukko' ? 1 : 3) : o.kind === 'keraaja' ? 1.5 : 0) - (KIDS[u.kind]?.beats === o.kind ? 1.5 : 0);
     if (s < least) { least = s; best = o; }
   }
   return best;
+}
+function seek(S, u, sight, dt) {   // looks round four times a second, and at once when its foe is gone
+  if ((u.glance = (u.glance ?? 0) - dt) <= 0 || !(u.foe?.hp > 0) && u.foe || u.foe && edge(u, u.foe) > sight) { u.foe = pickTarget(S, u, sight); u.glance = 0.25; }
+  return u.foe;
 }
 function strike(S, u, o) {
   const k = KIDS[u.kind] || HOUSES[u.kind];
@@ -177,7 +182,7 @@ function fight(S, u, dt, blocks) {
     foe = [...S.kids, ...S.houses].find(f => f.id === o.target);
     if (!foe) u.order = null;
   }
-  if (!foe && !u.order?.run) foe = pickTarget(S, u, SIGHT);
+  if (!foe && !u.order?.run) foe = seek(S, u, SIGHT, dt);
   if (foe) {
     if (edge(u, foe) <= k.reach) strike(S, u, foe); else walk(u, foe, dt, blocks);
   } else if (u.order) {
@@ -196,7 +201,7 @@ function work(S, h, dt) {
     if (!h.left) S.events.push({ type: 'valmis', side: h.side, kind: h.kind, x: h.x, y: h.y });
     return;
   }
-  if (k.dmg) { const foe = pickTarget(S, h, k.reach); if (foe) strike(S, h, foe); }
+  if (k.dmg) { const foe = seek(S, h, k.reach, dt); if (foe) strike(S, h, foe); }
   if (k.heals) for (const u of S.kids) if (u.side === h.side && far(u, h) < k.reach) u.hp = Math.min(u.max, u.hp + k.heals * dt);
   const q = h.queue[0];
   if (q && (q.left -= dt) <= 0) {
@@ -210,6 +215,7 @@ function work(S, h, dt) {
 function step(S, dt) {
   if (S.over) return;
   S.t += dt;
+  for (const u of S.kids) { u.px = u.x; u.py = u.y; }   // where it was, for drawing between two steps
   const blocks = solids(S);
   for (const s of S.sides) s.snow += DRIFT * dt;
   for (const p of S.piles) p.left = Math.min(p.full, p.left + REGROW * dt);
