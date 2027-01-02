@@ -19,20 +19,20 @@ const YAW = { n: NORTH, w: WEST, s: SOUTH, e: EAST };
 const ROOMS = {};
 const box = (x0, z0, x1, z1, y0, y1, c, more) => Object.assign({ x0, z0, x1, z1, y0, y1, c }, more);
 // A wall stands from one floor point to another. Its doors: [metres from the start to the door's middle, width, height].
-const wall = (x0, z0, x1, z1, y0, y1, c, doors, accent) => ({ x0, z0, x1, z1, y0, y1, c, doors: doors || [], accent: accent || COL.ink });
+const wall = (x0, z0, x1, z1, y0, y1, c, doors) => ({ x0, z0, x1, z1, y0, y1, c, doors: doors || [] });
 function addPort(R, key, x, z, a, to, o) {
   R.ports[key] = Object.assign({ key, room: R.id, x, y: 0, z, a, w: 1.4, h: 2.4, k: 1, to }, o);
 }
 // A box of a room. doors: { side letter or any key: { side, at, to, w, h, y, k, c } }; `to` is
 // 'room.port' or a function that tells it. k: how much bigger everything is on the other side.
 function room(id, name, w, d, o) {
-  const R = ROOMS[id] = Object.assign({ id, name, w, d, h: 3.6, c: COL.white, floorC: COL.white, walls: [], boxes: [], items: [], signs: [], ports: {}, pit: false, start: [0, -0.9, NORTH] }, o);
+  const R = ROOMS[id] = Object.assign({ id, name, w, d, h: 3.6, c: COL.white, floorC: COL.white, walls: [], boxes: [], items: [], signs: [], ports: {}, start: [0, -0.9, NORTH] }, o);
   const X = w / 2, low = R.pit ? DEEP : 0, sides = { n: [-X, -d, X, -d], s: [-X, 0, X, 0], w: [-X, -d, -X, 0], e: [X, -d, X, 0] };
   for (const s of 'nswe') {
-    const mine = Object.entries(R.doors || {}).filter(([k, q]) => (q.side || k) === s).map(([k, q]) => {
-      const flat = s === 'n' || s === 's', at = q.at === undefined ? (flat ? 0 : -d / 2) : q.at;
-      addPort(R, k, flat ? at : sides[s][0], flat ? sides[s][1] : at, YAW[s], q.to, { y: q.y || 0, w: q.w || 1.4, h: q.h || 2.4, k: q.k || 1 });
-      return { at: flat ? at + X : at + d, w: q.w || 1.4, h: q.h || 2.4, y: q.y || 0, c: q.c };
+    const mine = Object.entries(R.doors || {}).filter(([k, q]) => (q.side || k) === s).map(([key, q]) => {
+      const flat = s === 'n' || s === 's', { at = flat ? 0 : -d / 2, y = 0, w = 1.4, h = 2.4, k = 1 } = q;
+      addPort(R, key, flat ? at : sides[s][0], flat ? sides[s][1] : at, YAW[s], q.to, { y, w, h, k });
+      return { at: flat ? at + X : at + d, w, h, y, c: q.c };
     });
     R.walls.push(wall(...sides[s], low, R.h, R.c, mine));
   }
@@ -41,9 +41,9 @@ function room(id, name, w, d, o) {
   return R;
 }
 // A door that hides in the floor, just inside a port. s: 0 shut ... 1 open.
-const sinker = (id, x0, z0, x1, z1, h, c) => box(x0, z0, x1, z1, 0, h, c, { id, kind: 'sink', s: 0 });
+const sinker = (x0, z0, x1, z1, h, c) => box(x0, z0, x1, z1, 0, h, c, { kind: 'sink', s: 0 });
 const PLANKS = 9, GAP = 3;
-const planks = () => Array.from({ length: PLANKS }, (_, i) => box(-0.7, -GAP - (i + 1) * 0.8, 0.7, -GAP - i * 0.8, -0.12, 0, COL.blue, { id: 'lankku' + i, kind: 'gone', s: 1 }));
+const planks = () => Array.from({ length: PLANKS }, (_, i) => box(-0.7, -GAP - (i + 1) * 0.8, 0.7, -GAP - i * 0.8, -0.12, 0, COL.blue, { kind: 'gone', s: 1 }));
 const sign = (t, x, y, z, a, w) => ({ t, x, y, z, a, w: w || 2.2 });
 const over = (t, d) => sign(t, 0, 3.03, 0.02 - d, NORTH, 3);   // over the door of the far wall, in sight from the start
 
@@ -58,8 +58,8 @@ room('eteinen', 'Eteinen', 11, 11, {
   R.walls.push(wall(-r, z + r, r, z + r, 0, 1, COL.white, [{ at: r, w: 1.4 * TINY, h: 2.4 * TINY, y: 0, c: COL.green }]), wall(-r, z - r, r, z - r, 0, 1, COL.white), wall(-r, z - r, -r, z + r, 0, 1, COL.white), wall(r, z - r, r, z + r, 0, 1, COL.white));
   addPort(R, 'talo', 0, z + r, NORTH, 'loppu.s', { w: 1.4 * TINY, h: 2.4 * TINY, k: 1 / TINY });
   for (let i = 0; i < 4; i++) R.boxes.push(box(-0.95 + i * 0.24, z - 0.95, 0.95 - i * 0.24, z + 0.95, 1 + i * 0.16, 1.16 + i * 0.16, COL.stone));
-  R.items.push(box(-0.16, z + r, 0.16, z + r + 0.02, 0, 0.49, COL.ink, { id: 'luukku', kind: 'sink', s: 0 }));
-  ['blue', 'yellow', 'red'].forEach((k, i) => { for (const on of [false, true]) R.items.push(box(-0.44 + i * 0.34, z + r - 0.05, -0.24 + i * 0.34, z + r + 0.16, 1.17, 1.37, on ? COL[k] : COL.off, { id: 'lamppu-' + k + on, kind: 'show', show: g => !!g.lamps[k] === on })); });
+  R.items.push(box(-0.16, z + r, 0.16, z + r + 0.02, 0, 0.49, COL.ink, { kind: 'sink', s: 0 }));
+  ['blue', 'yellow', 'red'].forEach((k, i) => { for (const on of [false, true]) R.items.push(box(-0.44 + i * 0.34, z + r - 0.05, -0.24 + i * 0.34, z + r + 0.16, 1.17, 1.37, on ? COL[k] : COL.off, { kind: 'show', show: g => !!g.lamps[k] === on })); });
   R.tick = g => { R.items[0].s = clamp(R.items[0].s + (lit(g) === 3 ? STEP : -1), 0, 1); };
 }
 const lit = g => Object.keys(g.lamps).length;
@@ -67,13 +67,13 @@ const lit = g => Object.keys(g.lamps).length;
 // ---- The blue wing: what one looks at ----
 room('ujo', 'Ujo ovi', 5, 8, {
   doors: { s: { to: 'eteinen.w', c: COL.blue }, n: { to: 'silta.s', c: COL.blue } },
-  items: [sinker('ovi', -0.75, -7.99, 0.75, -7.85, 2.45, COL.blue)],
+  items: [sinker(-0.75, -7.99, 0.75, -7.85, 2.45, COL.blue)],
   signs: [over('Tuijottamalla ei mikään aukea.', 8)],
-  tick: g => shy(g, 'ujo'),
+  tick: shy,
 });
 // Shut in a blink when seen, open when not. It never shuts on someone standing in the doorway.
-function shy(g, id) {
-  const it = ROOMS[id].items.find(i => i.id === 'ovi'), seen = [0.1, 0.6, 1.2, EYE, 2.3].some(y => [-0.7, 0, 0.7].some(x => sees(g, x, y, it.z1)));
+function shy(g) {
+  const it = ROOMS[g.room].items.find(i => i.kind === 'sink'), seen = [0.1, 0.6, 1.2, EYE, 2.3].some(y => [-0.7, 0, 0.7].some(x => sees(g, x, y, it.z1)));
   const was = it.s, open = !seen || (was > 0.5 && Math.hypot(g.x, g.z - it.z1) < 0.75);
   it.s = clamp(it.s + (open ? 2.5 : -7) * STEP, 0, 1);
   if (was > 0.5 && it.s <= 0.5) g.fx.push('shut');
@@ -83,11 +83,11 @@ room('silta', 'Silta', 6, 13, {
   pit: [[0, -GAP], [-GAP - PLANKS * 0.8, -13]],
   doors: { s: { to: 'ujo.n', c: COL.blue }, n: { to: 'kehys0.s', c: COL.blue } },
   items: planks(), signs: [over('Katso, mihin astut.', 13)],
-  tick: g => bridge(g, 'silta'),
+  tick: bridge,
 });
 // A plank is there only while some of it is seen.
-function bridge(g, id) {
-  for (const it of ROOMS[id].items) if (it.kind === 'gone') it.s = [it.z0, (it.z0 + it.z1) / 2, it.z1].some(z => sees(g, 0, 0, z)) ? 0 : 1;
+function bridge(g) {
+  for (const it of ROOMS[g.room].items) if (it.kind === 'gone') it.s = [it.z0, (it.z0 + it.z1) / 2, it.z1].some(z => sees(g, 0, 0, z)) ? 0 : 1;
 }
 // Three rooms alike but for the bridge. A frame shows the next one, and walking through it is how one gets there.
 ['', 'L', 'R'].forEach((side, n) => {
@@ -140,7 +140,7 @@ for (let n = 0; n <= 3; n++) {
 for (const n of [0, 1]) {
   room('portaat' + n, 'Portaat', 7, 5, {
     doors: Object.assign({ s: { to: 'laatikko3.e', c: COL.yellow }, ylos: { side: 'n', at: -1.8, to: 'askelmat.s' }, alas: { side: 'n', at: 1.8, to: 'askelmat.n' } }, n ? { e: { to: 'valo-yellow.s', c: COL.yellow } } : {}),
-    signs: [over('Joskus on viisasta kääntyä kesken matkan.', 5)],
+    signs: [sign('Joskus on viisasta kääntyä kesken matkan.', 0, 1.9, -4.98, NORTH, 1.8)],
   });
 }
 const FLIGHT = 14, RISE = 0.2, RUN = 0.34;
@@ -183,7 +183,7 @@ room('hauras', 'Hauras lattia', 7, 14, {
   pit: [[0, -2.8], [-2.8 - 6 * TILE, -14]],
   doors: { s: { to: 'koko.n', k: TINY, c: COL.red }, n: { to: 'odotus.s', c: COL.red } },
   signs: [over('Hiljaa hyvä tulee.', 14)],
-  items: Array.from({ length: 30 }, (_, i) => { const x = -3.5 + i % 5 * TILE, z = -2.8 - Math.floor(i / 5) * TILE; return box(x, z - TILE, x + TILE, z, -0.16, 0, (i + Math.floor(i / 5)) % 2 ? COL.red : COL.white, { id: 'laatta' + i, kind: 'fall', s: 0 }); }),
+  items: Array.from({ length: 30 }, (_, i) => { const x = -3.5 + i % 5 * TILE, z = -2.8 - Math.floor(i / 5) * TILE; return box(x, z - TILE, x + TILE, z, -0.16, 0, (i + Math.floor(i / 5)) % 2 ? COL.red : COL.white, { kind: 'fall', s: 0 }); }),
   // A tile gives way under quick feet: a crack first, then it drops. A slow step lets it settle again.
   tick(g) {
     for (const it of ROOMS.hauras.items) {
@@ -197,7 +197,7 @@ room('hauras', 'Hauras lattia', 7, 14, {
 });
 room('odotus', 'Odotus', 5, 9, {
   doors: { s: { to: 'hauras.n', c: COL.red }, n: { to: 'valo-red.s', c: COL.red } },
-  items: [sinker('seina', -2.5, -5.4, 2.5, -4.8, 3.6, COL.red)],
+  items: [sinker(-2.5, -5.4, 2.5, -4.8, 3.6, COL.red)],
   signs: [sign('Malta hetki.', 0, 2.6, -4.6, NORTH, 1.8)],
   // The wall sinks for someone who stands still, and comes back up for anyone who does not. Once down it stays down.
   tick(g) {
@@ -212,7 +212,7 @@ room('odotus', 'Odotus', 5, 9, {
 for (const [k, from, back] of [['blue', 'kehys0.n', 'eteinen.w'], ['yellow', 'portaat1.e', 'eteinen.n'], ['red', 'odotus.n', 'eteinen.e']]) {
   const R = room('valo-' + k, 'Valo', 5, 6, { c: COL.stone, doors: { s: { to: from, c: COL[k] }, n: { to: back } }, signs: [sign('Eteiseen', 0, 2.75, -5.98, NORTH, 1.2)] });
   R.boxes.push(box(-0.3, -3.3, 0.3, -2.7, 0, 0.8, COL.white));
-  R.items.push(box(-0.2, -3.2, 0.2, -2.8, 0.95, 1.35, COL[k], { id: 'valo', kind: 'show', show: g => !g.lamps[k], spin: true }));
+  R.items.push(box(-0.2, -3.2, 0.2, -2.8, 0.95, 1.35, COL[k], { kind: 'show', show: g => !g.lamps[k], spin: true }));
   R.tick = g => { if (!g.lamps[k] && Math.hypot(g.x, g.z + 3) < 1.15) { g.lamps[k] = 1; g.fx.push('lamp'); } };
 }
 
@@ -220,13 +220,13 @@ for (const [k, from, back] of [['blue', 'kehys0.n', 'eteinen.w'], ['yellow', 'po
 room('loppu', 'Viimeinen huone', 6, 12.2, {
   pit: [[0, -GAP], [-GAP - PLANKS * 0.8, -12.2]],
   doors: { s: { to: 'eteinen.talo', k: TINY, c: COL.green }, n: { to: 'piha.ovi', c: COL.green } },
-  items: [...planks(), sinker('ovi', -0.75, -12.19, 0.75, -12.05, 2.45, COL.green)],
+  items: [...planks(), sinker(-0.75, -12.19, 0.75, -12.05, 2.45, COL.green)],
   signs: [over('Tiedät jo, miten.', 12.2)],
-  tick(g) { bridge(g, 'loppu'); shy(g, 'loppu'); },
+  tick(g) { bridge(g); shy(g); },
 });
 // Outside the whole house is a hut. The yard has no walls, only an edge one cannot pass.
 {
-  const green = '#8fd07a', R = room('piha', 'Piha', 40, 40, { h: 30, c: '#bfe3ff', floorC: green, sky: true, start: [0, -23, NORTH] });
+  const green = '#8fd07a', R = room('piha', 'Piha', 40, 40, { h: 80, c: '#bfe3ff', floorC: green, sky: true, start: [0, -23, NORTH] });
   const z = -25, r = 1.6;
   R.walls.push(wall(-r, z, r, z, 0, 2.8, COL.white, [{ at: r, w: 1.4, h: 2.4, y: 0, c: COL.green }]), wall(-r, z + 2 * r, r, z + 2 * r, 0, 2.8, COL.white), wall(-r, z, -r, z + 2 * r, 0, 2.8, COL.white), wall(r, z, r, z + 2 * r, 0, 2.8, COL.white));
   for (let i = 0; i < 4; i++) R.boxes.push(box(-r - 0.3 + i * 0.45, z - 0.3, r + 0.3 - i * 0.45, z + 2 * r + 0.3, 2.8 + i * 0.35, 3.15 + i * 0.35, COL.red));
@@ -248,8 +248,8 @@ const mapRoom = id => MAP.flat().find(m => m === id || ROOMS[m].name === ROOMS[i
 // ---- The player ----
 const view = { hx: 0.5, hy: 0.77 };   // how wide and high the eye sees: tangents of the half angles
 function newGame(saved) {
-  const g = { room: 'eteinen', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, vy: 0, size: 1, base: 1, ground: true, air: 0, pace: 0, still: 0, lastYaw: 0, lastPitch: 0,
-    lamps: {}, found: {}, fell: null, falls: 0, turn: null, side: 's', won: false, fx: [] };
+  // goTo sets the rest: the room, the place and the speed.
+  const g = { pace: 0, still: 0, lastYaw: 0, lastPitch: 0, lamps: {}, found: {}, fell: null, falls: 0, won: false, fx: [] };
   for (const R of Object.values(ROOMS)) for (const it of R.items) it.s = it.kind === 'gone' ? 1 : 0;
   if (saved && typeof saved === 'object') {
     for (const k of ['blue', 'yellow', 'red']) if (saved.lamps && saved.lamps[k]) g.lamps[k] = 1;
@@ -259,7 +259,7 @@ function newGame(saved) {
   if (lit(g) === 3) ROOMS.eteinen.items[0].s = 1;   // the little house is open already when the last room is where one goes on
   return goTo(g, saved && MAP.flat().includes(saved.room) ? saved.room : 'eteinen');
 }
-const packGame = g => ({ room: mapRoom(g.room) || 'eteinen', lamps: g.lamps, found: g.found, falls: g.falls, won: g.won });
+const packGame = g => ({ room: mapRoom(g.room === 'kellari' ? g.fell : g.room) || 'eteinen', lamps: g.lamps, found: g.found, falls: g.falls, won: g.won });
 // To the start of a room, full size, as from the map.
 function goTo(g, id) {
   const [x, z, a] = ROOMS[id].start;
@@ -289,7 +289,7 @@ function through(p, q, v) {
 const past = (p, x, z) => -(x - p.x) * Math.sin(p.a) - (z - p.z) * Math.cos(p.a);
 const along = (p, x, z) => (x - p.x) * Math.cos(p.a) - (z - p.z) * Math.sin(p.a);
 
-const solid = (it, g) => it.kind === 'sink' ? it.s < 0.85 : it.kind === 'gone' ? it.s < 1 : it.kind === 'fall' ? it.s < 1 : false;
+const solid = (it, g) => it.kind === 'sink' ? it.s < 0.85 : it.kind !== 'show' && it.s < 1;
 function pushOut(g, x0, z0, x1, z1, r) {
   const dx = x1 - x0, dz = z1 - z0, l = dx * dx + dz * dz, t = l ? clamp(((g.x - x0) * dx + (g.z - z0) * dz) / l, 0, 1) : 0;
   const ox = g.x - x0 - dx * t, oz = g.z - z0 - dz * t, d = Math.hypot(ox, oz);
@@ -354,8 +354,7 @@ function step(g, ix, iz) {
     for (const it of R.items) if (it.kind === 'fall') it.s = 0;
     Object.assign(g, { room: 'kellari', x: 0, y: 9, z: -1.6, vx: 0, vz: 0, vy: Math.max(g.vy, -6), yaw: NORTH, pitch: 0, size: 1, ground: false, air: 1 });
     g.fx.push('fell');
-    return g;
+    return;
   }
   if (R.tick) R.tick(g);
-  return g;
 }

@@ -2,7 +2,7 @@
 // Mahdoton talo v1: the picture. A room is drawn, then each port of it that is in sight: its opening is
 // marked in the stencil buffer, wiped clean, and the room behind is drawn there from where the eye
 // would stand in that room, and so on a few rooms deep. Only reads the rules' state.
-window.G3D = { failed: false, ready: false, rooms: 0, draw() {}, resize() {} };
+window.G3D = { failed: false, ready: false, draw() {}, resize() {} };
 const DEEPEST = 5, MOST = 26;   // rooms behind rooms, and rooms in one picture
 const PAINT_V = `
 attribute vec2 aAt; attribute vec4 aEdge, aDoor; attribute vec3 aCol, aTrim;
@@ -89,8 +89,8 @@ window.THREE_LIB.then(T => {
       piece(a, l, w.y0, w.y1, D, t); piece(r, b, w.y0, w.y1, D, t); piece(l, r, w.y0, q.y, D, t); piece(l, r, q.y + q.h, w.y1, D, t);
     });
   }
-  function boxSheet(s, b, x = 0, y = 0, z = 0) {
-    const X0 = b.x0 - x, X1 = b.x1 - x, Y0 = b.y0 - y, Y1 = b.y1 - y, Z0 = b.z0 - z, Z1 = b.z1 - z;
+  function boxSheet(s, b, x = 0, z = 0) {
+    const X0 = b.x0 - x, X1 = b.x1 - x, Y0 = b.y0, Y1 = b.y1, Z0 = b.z0 - z, Z1 = b.z1 - z;
     plainQuad(s, [[X0, Y1, Z1], [X1, Y1, Z1], [X1, Y1, Z0], [X0, Y1, Z0]], b.c, 1);
     plainQuad(s, [[X0, Y0, Z1], [X1, Y0, Z1], [X1, Y0, Z0], [X0, Y0, Z0]], b.c, 0.84);
     for (const Z of [Z0, Z1]) plainQuad(s, [[X0, Y0, Z], [X1, Y0, Z], [X1, Y1, Z], [X0, Y1, Z]], b.c, 0.95);
@@ -98,7 +98,7 @@ window.THREE_LIB.then(T => {
   }
   function signMesh(q) {
     const cv = document.createElement('canvas'), x = cv.getContext('2d'), wide = Math.round(q.w * 232), font = px => `700 ${px}px system-ui,sans-serif`;
-    const lines = []; let line = '', size = q.t.length < 9 ? 110 : 54; x.font = font(size);
+    const lines = []; let line = '', size = q.t.length < 9 ? Math.min(110, wide / q.t.length) : 54; x.font = font(size);
     for (const word of q.t.split(' ')) { if (line && x.measureText(line + ' ' + word).width > wide - 60) { lines.push(line); line = word; } else line = line ? line + ' ' + word : word; }
     lines.push(line);
     cv.width = wide; cv.height = Math.round(lines.length * size * 1.25 + 50);
@@ -121,27 +121,27 @@ window.THREE_LIB.then(T => {
     const still = mesh(s);
     scene.add(still, ...R.signs.map(signMesh));
     const items = R.items.map(it => {
-      const q = sheet(), x = (it.x0 + it.x1) / 2, z = (it.z0 + it.z1) / 2; boxSheet(q, it, x, 0, z);
+      const q = sheet(), x = (it.x0 + it.x1) / 2, z = (it.z0 + it.z1) / 2; boxSheet(q, it, x, z);
       const m = mesh(q); m.position.set(x, 0, z); scene.add(m); return { it, m };
     });
     return built[R.id] = { scene, items, painted: [still, ...items.map(i => i.m)] };
   }
   function pose(g, { it, m }, t) {
-    m.visible = it.kind === 'show' ? it.show(g) : it.kind === 'sink' ? it.s < 1 : it.kind === 'gone' ? it.s < 1 : it.s < 2;
+    m.visible = it.kind === 'show' ? it.show(g) : it.s < (it.kind === 'fall' ? 2 : 1);
     m.position.y = it.kind === 'sink' ? -it.s * (it.y1 - it.y0) : it.kind === 'fall' ? (it.s < 1 ? -0.05 * it.s : -9 * (it.s - 1) ** 2 * 1.6) : it.spin ? Math.sin(t * 2) * 0.05 : 0;
     if (it.spin) m.rotation.y = t;
   }
 
   // ---- A picture ----
-  const cam = new T.PerspectiveCamera(70, 1, 0.1, 100), eye = new T.Vector3();
+  const cam = new T.PerspectiveCamera(70, 1, 0.1, 90), eye = new T.Vector3();
   cam.rotation.order = 'YXZ';
   let left = 0;
   function aim(v) {
     cam.position.set(v.x, v.y, v.z); cam.rotation.set(v.pitch, v.yaw, 0);
-    cam.near = 0.1 * Math.min(1, v.size); cam.far = 90; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.near = 0.1 * Math.min(1, v.size); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   // Where the line between two corners crosses depth w.
-  const cut = (a, b, w) => { const t = (w - a.w) / (b.w - a.w); return new T.Vector4(0, 0, 0, w).set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0, w); };
+  const cut = (a, b, w) => { const t = (w - a.w) / (b.w - a.w); return new T.Vector4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0, w); };
   function keep(poly, w, sign) {
     const out = [];
     poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], ia = (a.w - w) * sign >= 0, ib = (b.w - w) * sign >= 0; if (ia) out.push(a); if (ia !== ib) out.push(cut(a, b, w)); });
@@ -161,10 +161,10 @@ window.THREE_LIB.then(T => {
     for (const q of all) { const x = clamp(q.x / q.w, -1, 1), y = clamp(q.y / q.w, -1, 1); r[0] = Math.min(r[0], x); r[1] = Math.min(r[1], y); r[2] = Math.max(r[2], x); r[3] = Math.max(r[3], y); }
     const seen = [Math.max(r[0], frame[0]), Math.max(r[1], frame[1]), Math.min(r[2], frame[2]), Math.min(r[3], frame[3])];
     if (seen[2] - seen[0] < 0.002 || seen[3] - seen[1] < 0.002) return null;
-    const fans = [keep(all, n, 1), keep(all, n, -1)].map((q, near) => { for (const a of q) a.z = near ? -a.w : (a.w * (f + n) - 2 * f * n) / (f - n); return q.map(a => a.clone()); });
+    const fans = [keep(all, n, 1), keep(all, n, -1)].map((q, near) => q.map(a => new T.Vector4(a.x, a.y, near ? -a.w : (a.w * (f + n) - 2 * f * n) / (f - n), a.w)));
     return { seen, points: fans.flatMap(q => Array.from({ length: 6 }, (_, i) => q.length < 3 ? new T.Vector4(2, 2, 2, 1) : q[Math.min(i, q.length - 1)])) };
   }
-  function cover(mat, points, level) { uP.value = points; mark.uniforms.uP = wipe.uniforms.uP = unmark.uniforms.uP = uP; mat.stencilRef = level; holeMesh.material = mat; rd.render(holes, cam); }
+  function cover(mat, points, level) { uP.value = points; mat.stencilRef = level; holeMesh.material = mat; rd.render(holes, cam); }
   function drawRoom(g, id, v, level, frame, clip, t) {
     left--;
     const R = ROOMS[id], b = built[id] || buildRoom(R);
@@ -176,7 +176,6 @@ window.THREE_LIB.then(T => {
     for (const p of Object.values(R.ports)) {
       // Seen from behind, or on the very plane one looks in through: the walk round the pillar has two there.
       if (past(p, v.x, v.z) > 0 || Math.max(...[-1, 1].map(i => clip[0] * (p.x + i * Math.cos(p.a) * p.w / 2) + clip[2] * (p.z - i * Math.sin(p.a) * p.w / 2) + clip[3])) < 0.01) continue;
-      aim(v);
       const o = opening(p, v, frame);
       if (!o) continue;
       cover(mark, o.points, level); cover(wipe, o.points, level + 1);
@@ -208,9 +207,7 @@ window.THREE_LIB.then(T => {
     if (rd.getContext().isContextLost()) return;
     rd.clear(true, true, true); left = MOST;
     drawRoom(g, g.room, v, 0, [-1, -1, 1, 1], [0, 0, 0, 1], t);
-    G3D.rooms = MOST - left;
     tune(t);
   };
-  G3D.pixels = n => { if (n) { pr = n; tune = () => {}; rd.setPixelRatio(n); G3D.resize(); } return pr; };   // a number holds it there, for measuring
   G3D.resize(); G3D.ready = true;
-});
+}, () => { G3D.failed = true; });

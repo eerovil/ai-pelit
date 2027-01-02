@@ -93,17 +93,17 @@ function showMenu() {
 function showMap() {
   mode = 'kartta'; letGo(); show('kartta'); keep();
   $('tila').textContent = 'Valoja ' + lit(game) + '/3. Napauta huonetta, niin pääset sinne.';
-  const here = mapRoom(game.room), [[hall, ...out], ...wings] = MAP, cell = (id, wing, wide) => {
+  const here = mapRoom(game.room), [[hall, ...out], ...wings] = MAP, cell = (id, wing) => {
     const b = document.createElement('button'), known = !!game.found[id];
-    b.textContent = known ? (wing && id.startsWith('valo') && game.lamps[wing] ? 'Valo ✓' : ROOMS[id].name) : '?'; b.disabled = !known; b.dataset.v = wing || 'green'; b.dataset.id = id;
-    b.className = (wide ? 'koko' : '') + (id === here ? ' on' : '');
+    b.textContent = known ? (id.startsWith('valo') && game.lamps[wing] ? 'Valo ✓' : ROOMS[id].name) : '?'; b.disabled = !known; b.dataset.v = wing || 'green'; b.dataset.id = id;
+    b.className = (wing ? '' : 'koko') + (id === here ? ' on' : '');
     b.addEventListener('click', () => { sfx('valinta', 0.25); goTo(game, id); play(); });
     $('ruudut').appendChild(b);
   };
   $('ruudut').textContent = '';
-  cell(hall, '', true);
+  cell(hall);
   for (let i = 0; i < 4; i++) wings.forEach((w, k) => cell(w[i], ['blue', 'yellow', 'red'][k]));
-  for (const id of out) if (game.found[id]) cell(id, '', true);
+  for (const id of out) if (game.found[id]) cell(id);
 }
 let asked = false;
 function fresh() { game = newGame(); hint = 0; walked = looked = 0; save('talo', null); play(); }

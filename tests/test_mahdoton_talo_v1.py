@@ -29,7 +29,7 @@ function go(g, x, z, o) {
   return g.room;
 }
 const wait = (g, s) => { for (let i = 0; i < s * 60; i++) step(g, 0, 0); return g.room; };
-const at = (id, o) => Object.assign(goTo(newGame(), id), o);
+const at = id => goTo(newGame(), id);
 const DOWN = -1.15;
 function lap(g, way) { for (const [x, z] of [[-3.2, -1.2], [-3.2, -7.7], [3.2, -7.7], [3.2, -1.2]].map(([x, z]) => [x * way, z])) { go(g, x, z); if (x * way > 0 && z < -7) go(g, x, z); } go(g, 0, -1.2); return g.room; }
 const ROUND = [[0, -2.5], [-3.5, -2.5], [-3.5, -5.5], [-3.5, -8.5], [0, -8.5], [3.5, -8.5], [3.5, -5.5], [3.5, -2.5]], WAY = { red: 0, blue: 2, green: 4, yellow: 6 };
@@ -182,9 +182,9 @@ def test_m12_the_last_room(page):
       return [go(at('loppu'), 0, -13), down, go(g, 0, -13, { look: 'back', pitch: DOWN })];""") == ["kellari", "loppu", "piha"]
 
 
-@pytest.mark.parametrize("room, x", [("silta", 0), ("kehys0", 0), ("hauras", 0), ("loppu", 0)])
-def test_m13_a_fall_ends_in_the_cellar_whose_door_leads_back(page, room, x):
-    got = rules(page, f"const g = at('{room}'); go(g, {x}, -12); const r = g.room; wait(g, 3); return [r, g.y, g.falls, go(g, 0, -6)];")
+@pytest.mark.parametrize("room", ["silta", "kehys0", "hauras", "loppu"])
+def test_m13_a_fall_ends_in_the_cellar_whose_door_leads_back(page, room):
+    got = rules(page, f"const g = at('{room}'); go(g, 0, -12); const r = g.room; wait(g, 3); return [r, g.y, g.falls, go(g, 0, -6)];")
     assert got == ["kellari", 0, 1, room]
 
 
@@ -259,14 +259,22 @@ def test_m14_the_save_the_map_and_a_new_start(site, context):
 
 @pytest.mark.parametrize("bad", ["{", "7", '{"room":"x","lamps":5,"found":[1],"falls":"a"}'])
 def test_a_broken_save_starts_a_new_house(site, context, bad):
-    page = context.new_page()
-    page.close()
     page = open_game(site, context)
-    page.evaluate("([k, v]) => { removeEventListener('pagehide', keep); localStorage.setItem(k, v); }", [KEY, bad])
+    page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, bad])
     page.reload()
     page.wait_for_function("G3D.ready")
     assert page.evaluate("[game.room, lit(game), game.falls]") == ["eteinen", 0, 0]
     assert page.errors == []
+
+
+def test_m14_a_reload_in_the_cellar_goes_on_in_the_room_one_fell_from(page):
+    assert rules(page, "const g = at('hauras'); go(g, 0, -12); return [g.room, newGame(packGame(g)).room];") == ["kellari", "hauras"]
+
+
+def test_m16_a_lost_library_says_so_too(site, context):
+    context.route("**/three.module.js", lambda r: r.abort())
+    page = open_game(site, context)
+    page.wait_for_selector("#vika:not([hidden])")
 
 
 def test_m12_the_end_screen_comes_once(page):
@@ -324,7 +332,7 @@ def test_no_picture_jumps_when_one_walks_through_an_opening(page):
 def test_the_picture_shows_the_room_behind_a_door(page):
     """The box's blue way in shows blue walls, and the way round the pillar goes on past the line where the rings meet."""
     page.click("#jatka")
-    shot = """([id, x, z, yaw]) => { HOLD = true; goTo(game, id); Object.assign(game, { x, z, yaw }); last = null;
+    shot = """([id, x, z, yaw]) => { goTo(game, id); Object.assign(game, { x, z, yaw }); last = null;
       G3D.draw(game, { x, y: EYE, z, yaw, pitch: 0, size: 1 }, 0); const gl = c.getContext('webgl2'), p = new Uint8Array(4); gl.readPixels(c.width / 2, c.height / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return [...p]; }"""
     page.evaluate("window.HOLD = true")
     r, g, b, _ = page.evaluate(shot, ["laatikko0", -4, -5.5, -1.4])
