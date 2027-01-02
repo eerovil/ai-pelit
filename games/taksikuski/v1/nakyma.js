@@ -180,8 +180,10 @@ function drawGuide(points, goal, c) {
 // ---- The camera: behind and above, and higher before a crossing so its side streets show ----
 function followTaxi(c, dt, lift) {
   const T = V.tail || (V.tail = { h: c.h, up: 0 }); T.h += clamp(wrap(c.h - T.h) * (1 - Math.exp(-dt * 5)), -2.2 * dt, 2.2 * dt); T.up += (lift - T.up) * (1 - Math.exp(-dt * 2));
-  const back = 8.5 + 3.5 * T.up, up = 4.4 + 4.6 * T.up;
-  V.camera.position.set(c.x - Math.sin(T.h) * back, up, c.z + Math.cos(T.h) * back); V.camera.rotation.set(-0.2 - 0.2 * T.up, -T.h, 0, 'YXZ');
+  // Looking to the side it comes closer and a little higher, and over the car's nose,
+  // so it stays over the street and sees past the corner house from the stop line.
+  const side = Math.sin(Math.min(Math.abs(view), Math.PI / 2)), h = T.h + view, back = (8.5 + 3.5 * T.up) * (1 - side) + 4 * side, up = 4.4 + 4.6 * T.up * (1 - side * 0.6);
+  V.camera.position.set(c.x - Math.sin(h) * back + Math.sin(T.h) * 4 * side, up, c.z + Math.cos(h) * back - Math.cos(T.h) * 4 * side); V.camera.rotation.set((-0.2 - 0.2 * T.up) * (1 - side * 0.4), -h, 0, 'YXZ');
 }
 function fitView() {
   const el = V.renderer.domElement, w = el.clientWidth, h = el.clientHeight; if (!w || !h || (w === V.w && h === V.h)) return;

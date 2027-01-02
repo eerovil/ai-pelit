@@ -105,24 +105,30 @@ function end(why) {
   show('loppu');
 }
 
-// ---- The thumbs: one round stick anywhere, or steering on the left half and pedals on the right ----
-let two = load('ohjaus', 'yksi') === 'kaksi'; const REACH = 58, hold = [null, null];
-const homes = () => { const r = $('peli').getBoundingClientRect(), y = r.height - 104, wide = r.width > r.height; return two ? [[84, y], [r.width - 84, y]] : [[wide ? r.width - 110 : r.width / 2, y]]; };
-function stickNow() {
-  const v = i => { const h = hold[i]; return h ? [clamp((h.x - h.x0) / REACH, -1, 1), clamp((h.y0 - h.y) / REACH, -1, 1)] : [0, 0]; }, a = v(0), b = two ? v(1) : a;
-  return { x: a[0], y: b[1] };
+// ---- The thumbs: the left one drives with a round stick, the right one turns the camera (Eero's choice) ----
+const REACH = 58, LOOK = 130;   // pixels to the stick's edge; pixels for a quarter turn of the camera
+let hold = null, look = null, view = 0, rest = 0;
+const stickHome = () => { const r = $('peli').getBoundingClientRect(); return [96, r.height - 104]; };
+const stickNow = () => hold ? { x: clamp((hold.x - hold.x0) / REACH, -1, 1), y: clamp((hold.y0 - hold.y) / REACH, -1, 1) } : { x: 0, y: 0 };
+function drawStick() {
+  const el = $('tikku'), home = stickHome(), s = stickNow(); el.classList.toggle('on', !!hold); el.style.left = (hold ? hold.x0 : home[0]) + 'px'; el.style.top = (hold ? hold.y0 : home[1]) + 'px';
+  el.firstElementChild.style.transform = `translate(${s.x * REACH}px, ${-s.y * REACH}px)`;
 }
-function sticks() {
-  const home = homes(); $('tikku2').hidden = !two;
-  home.forEach(([x, y], i) => { const el = $('tikku' + (i + 1)), h = hold[i]; el.classList.toggle('on', !!h); el.style.left = (h ? h.x0 : x) + 'px'; el.style.top = (h ? h.y0 : y) + 'px'; const d = h ? [h.x - h.x0, h.y - h.y0] : [0, 0]; el.firstElementChild.style.transform = `translate(${two && i ? 0 : clamp(d[0], -REACH, REACH)}px, ${two && !i ? 0 : clamp(d[1], -REACH, REACH)}px)`; });
-}
-function letGo() { hold[0] = hold[1] = null; sticks(); }
+function letGo() { hold = look = null; view = 0; drawStick(); }
+// The camera comes back behind the car once the thumb has let go, or rests while the car drives.
+function turnView(dt) { rest += dt; if (rest > (look ? 1.5 : 0.5) && (!look || G.taxi.v > 2)) view *= Math.exp(-dt * 5); }
 const area = $('alue');
-area.addEventListener('pointerdown', e => { e.preventDefault(); const i = two && e.clientX > innerWidth / 2 ? 1 : 0; if (hold[i]) return; hold[i] = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; try { area.setPointerCapture(e.pointerId); } catch (err) { /* the finger is gone */ } sticks(); });
-area.addEventListener('pointermove', e => {
-  for (const h of hold) if (h && h.id === e.pointerId) { h.x = e.clientX; h.y = e.clientY; h.x0 = clamp(h.x0, h.x - REACH - 14, h.x + REACH + 14); h.y0 = clamp(h.y0, h.y - REACH - 14, h.y + REACH + 14); sticks(); }   // the middle follows a thumb that slides past the edge
+area.addEventListener('pointerdown', e => {
+  e.preventDefault(); const f = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+  if (e.clientX < innerWidth / 2 ? hold : look) return;
+  if (e.clientX < innerWidth / 2) hold = f; else { look = f; rest = 0; }
+  try { area.setPointerCapture(e.pointerId); } catch (err) { /* the finger is gone */ } drawStick();
 });
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) area.addEventListener(type, e => { hold.forEach((h, i) => { if (h && h.id === e.pointerId) hold[i] = null; }); sticks(); });
+area.addEventListener('pointermove', e => {
+  if (hold && hold.id === e.pointerId) { const h = hold; h.x = e.clientX; h.y = e.clientY; h.x0 = clamp(h.x0, h.x - REACH - 14, h.x + REACH + 14); h.y0 = clamp(h.y0, h.y - REACH - 14, h.y + REACH + 14); drawStick(); }   // the middle follows a thumb that slides past the edge
+  if (look && look.id === e.pointerId && e.clientX !== look.x) { view = clamp(view + (e.clientX - look.x) / LOOK * Math.PI / 2, -2.8, 2.8); look.x = e.clientX; rest = 0; }
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) area.addEventListener(type, e => { if (hold && hold.id === e.pointerId) hold = null; if (look && look.id === e.pointerId) { look = null; rest = 0; } drawStick(); });
 area.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---- Screens ----
@@ -131,11 +137,9 @@ function say(html, kind, sec) { $('viesti').innerHTML = html; $('viesti').classN
 function show(m) {
   mode = m; letGo();
   for (const [id, on] of [['peli', m === 'ajo' || m === 'tauko'], ['valikko', m === 'valikko'], ['taukoruutu', m === 'tauko'], ['loppu', m === 'loppu']]) $(id).hidden = !on;
-  sticks(); ask();
+  ask();
 }
-function controlText() { $('ohjaus').textContent = $('ohjaus2').textContent = 'Ohjaus: ' + (two ? 'kaksi peukaloa' : 'yksi peukalo'); }
-const help = () => say(two ? 'Vasen: ohjaus, oikea ylös: kaasu<small>Alas: jarru</small>' : 'Tikku ylös: kaasu, sivulle: ohjaus<small>Päästä irti: auto pysähtyy · Alas: jarru</small>', '', 6);
-$('ohjaus').onclick = $('ohjaus2').onclick = () => { two = !two; save('ohjaus', two ? 'kaksi' : 'yksi'); controlText(); sticks(); };
+const help = () => say('Vasen peukalo: aja<small>Ylös: kaasu, sivulle: ohjaus, irti: auto pysähtyy, alas: jarru</small>Oikea peukalo: käännä kameraa', '', 7);
 const begin = () => { newShift(); buildTown(G.town); help(); navigate(); show('ajo'); };
 $('aloita').onclick = $('uudestaan').onclick = begin;
 $('jatka').onclick = () => show('ajo'); $('tauko').onclick = () => { if (mode === 'ajo') show('tauko'); };
@@ -143,6 +147,7 @@ $('lopeta').onclick = $('valikkoon').onclick = () => show('valikko');
 
 const ARROWS = { 0: 'M20 36V8M10 18 20 7l10 11', 1: 'M12 36V20q0-6 6-6h14M24 5l9 9-9 9', 3: 'M28 36V20q0-6-6-6H8M16 5l-9 9 9 9', maali: 'M20 36V6h14l-4 6 4 6H20' };
 const put = (id, html) => { const el = $(id); if (el.shown !== html) el.innerHTML = el.shown = html; };
+let mapT = 0;
 function hud(dt) {
   const c = G.taxi, r = G.ride, kmh = Math.round(Math.abs(c.v) * 3.6), turn = G.turn, near = m => (m > 8 ? Math.round(m / 10) * 10 + ' m' : 'nyt');
   const way = !G.goal ? '' : turn ? [ARROWS[turn.e], near(turn.far)] : [ARROWS.maali, near(Math.max(0, G.goal.s - (G.lastLeg || G.goal).s))];
@@ -150,7 +155,7 @@ function hud(dt) {
   put('nopeus', `${kmh}<small>km/h</small>`); $('nopeus').classList.toggle('yli', kmh > G.J.limit + OVER); put('raja', String(G.J.limit));
   put('rahat', euro(G.money)); put('kello', `${Math.floor(G.time / 60)}.${String(Math.floor(G.time % 60)).padStart(2, '0')}`); put('kortti', '<span style="color:#ff6a55">✖</span>'.repeat(G.serious));
   if (sayT > 0 && (sayT -= dt) <= 0) $('viesti').textContent = '';
-  drawMap();
+  if (mapT++ % 3 === 0) drawMap();
 }
 // The round map: the streets, cars and people around, the taxi in the middle and its nose up.
 function drawMap() {
@@ -169,11 +174,11 @@ let raf = 0, last = 0, left = 0;
 function ask() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
 function frame(now) {
   raf = 0; const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
-  if (mode === 'ajo') { left += dt / DT; while (left >= 1 && mode === 'ajo') { left--; stepShift(stickNow()); } if (mode === 'ajo') hud(dt); }
+  if (mode === 'ajo') { left += dt / DT; while (left >= 1 && mode === 'ajo') { left--; stepShift(stickNow()); } if (mode === 'ajo') { turnView(dt); hud(dt); } }
   if (V && G) drawView(G, mode === 'ajo' ? dt : 0);
   if (mode === 'ajo' && !raf) raf = requestAnimationFrame(frame);
 }
-new ResizeObserver(() => { sticks(); ask(); }).observe($('c'));
+new ResizeObserver(() => { drawStick(); ask(); }).observe($('c'));
 addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'ajo') show('tauko'); });
 
@@ -184,4 +189,4 @@ function ready(three) {
   $('aloita').disabled = false; $('aloita').textContent = 'Aloita vuoro'; show('valikko');
 }
 $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); broken('context lost'); });
-controlText(); sticks();
+drawStick();
