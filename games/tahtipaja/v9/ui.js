@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v8: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v9: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -8,7 +8,8 @@ const PACE = YEAR / 320;   // a year in 320 seconds at 1×: the owner found the 
 
 // Where the player was: 0 is home and has version 1's save; the other stars have one each (see map.js).
 const placeKey = n => n ? 'tahti:' + n : 'maailma';
-let place = clamp(Math.floor(+load('paikka', 0)) || 0, 0, STARS - 1), world = openPlace(place), done = load('tehtavat', []), learned = load('opittu', 0), speed = 1;
+const placeOf = p => typeof p === 'string' && isStar(p) ? p : clamp(Math.floor(+p) || 0, 0, STARS - 1);
+let place = placeOf(load('paikka', 0)), world = openPlace(place), done = load('tehtavat', []), learned = load('opittu', 0), speed = 1;
 if (!Array.isArray(done)) done = [];
 // A world of versions 1-3 keeps its distances and pulls if the player has built there; an untouched one starts again with the true ones.
 function openPlace(n) { const w = unpack(rawText(placeKey(n))); return w && (w.touched || !w.heavy || newWorld(w.scene).heavy) ? w : n ? startStar(n) : startScene(w?.scene || 'aurinko'); }
@@ -17,7 +18,7 @@ let W = 0, H = 0, DPR = 1, tool = null, toolM = 1, picked = 0, aim = null, held 
 const undo = [];
 const remember = () => { world.fx = []; undo.push(structuredClone(world)); if (undo.length > 12) undo.shift(); $('kumoa').disabled = false; };
 const takeBack = () => { world = undo.pop(); $('kumoa').disabled = !undo.length; };
-let kept = load('tahdet', []); if (!Array.isArray(kept)) kept = [];
+let kept = load('tahdet', []); kept = Array.isArray(kept) ? kept.filter(isStar) : [];
 // A star's system is saved once the player has changed something there: untouched ones come back from their number.
 function keep() {
   if (!place || kept.at(-1) === place) return;
@@ -26,7 +27,7 @@ function keep() {
   store('tahdet', JSON.stringify(kept));
 }
 function save() {
-  if (aim || held) return; store('paikka', place); noteLight(); saveLights(); if (world.touched) keep(); if (place && !kept.includes(place)) return;
+  if (aim || held) return; store('paikka', JSON.stringify(place)); noteLight(); saveLights(); if (world.touched) keep(); if (place && !kept.includes(place)) return;
   store(placeKey(place), pack(world));
 }
 

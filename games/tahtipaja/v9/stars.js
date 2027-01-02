@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v8: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
+// Tähtipaja v9: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
 // always the same. Number 0 is the player's home, then come the systems of REAL. No planet is invented (the owner's wish): a star
 // has the planets NASA's Exoplanet Archive knew on 2027-01-01, or one that is seriously suspected and told to be so; the rest stand alone.
 // Distances, masses, sizes and light are true, 40 being the Earth's distance (see world.js).
@@ -73,6 +73,7 @@ function faintStar(i) {
 // What a star is, without building its system: where it is (light years from home), its brightness as seen from home (mag) and from a set
 // distance (abs), its name, its colour as that of a star of mass like, and its width R beside the Sun's.
 function starInfo(n) {
+  if (typeof n === 'string') return madeStar(n);
   if (!n) return { n, x: 0, y: 0, z: 0, name: 'Koti', like: 2000, mag: -2, abs: 4.8, about: 'Oma maailmasi.' };
   const [name, , ra, dec, mag, off, bv, guessed] = SKY[n - 1] || faintStar(n - 1 - SKY.length), real = REAL[n - 1], [about, more] = FACTS[name] || [], ly = more?.ly || off, unsure = guessed && !more?.ly;
   const heat = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62)), wide = 10 ** ((4.8 - mag + 5 * Math.log10(ly / 32.6)) / 5) * (5770 / heat) ** 2;
@@ -82,7 +83,7 @@ function starInfo(n) {
     about: real?.about || about || tint + ' ' + ['tähti', 'jättiläistähti', 'ylijättiläinen'][size] + '.' + (unsure ? ' Etäisyyttä ei ole saatu mitattua: se on arvio kirkkaudesta.' : '') };
 }
 function startStar(n) {
-  const info = starInfo(n), real = REAL[n - 1], R = rng(n * 104729 + 3), w = newWorld(info.kind === 'synty' ? 'synty' : 'tahti');
+  const info = starInfo(n), real = REAL[n - 1], R = rng(info.made ? info.seed ^ 77 : n * 104729 + 3), w = newWorld(info.kind === 'synty' ? 'synty' : 'tahti');
   const shine = ({ L, R, ...o }) => ({ ...o, big: R / Math.cbrt(o.like / 2000), lum: L / (o.like / 2000) ** 1.5 }), heat = like => Math.sqrt(like / 2000);   // heat: of the surface, beside the Sun's
   const sun = (o, type = 'tahti') => w.bodies.push(makeBody(w, type, { m: 2000, name: info.name, ...o }));
   const put = (letter, type, a, m, { hot, ...more } = {}) => {
@@ -106,6 +107,7 @@ function startStar(n) {
       moon(w, w.bodies.at(-1), o.apart, 1, { ...l, far: true, name: info.name + ' L' }, 'tahti');
     }
     for (const [letter, a, m, hot] of info.giants || []) put(letter, 'kaasu', a, m, { ring: 0, hot });
+    for (const p of info.planets || []) put(...p);
   }
   return start(w);
 }

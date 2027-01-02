@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v8: a black hole bends light. What is behind the hole is first drawn to a picture of its own; then a round glass
+// Tähtipaja v9: a black hole bends light. What is behind the hole is first drawn to a picture of its own; then a round glass
 // at the hole shows, for each dot, where the light ray that reaches the eye there came from: the sky, the hot disk, or nowhere.
 // Lengths here are in the hole's own radii (Schwarzschild, 1). It is drawn so that b.r is two of them: its shadow is 2.6, the disk 3 to 10.
 const GLASS = 9, DEEPEST = 1.5 * Math.sqrt(3), FARTHEST = 14, RAYS = 256, TURNS = 192, TURN = 3 * Math.PI;   // the glass in b.r; the smallest miss that escapes, the largest worked out; the table's size

@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v8: the list of special stars, which takes one to see them, and a star beside the Sun in their true sizes.
+// Tähtipaja v9: the list of special stars, which takes one to see them, and a star beside the Sun in their true sizes.
 
 // ---- The special stars ----
 // [name as on the chart, what is special, what to do there]. The stars themselves are in stars.js.
@@ -24,7 +24,7 @@ const SPECIAL = [
 ];
 let seen = load('erikoiset', []); if (!Array.isArray(seen)) seen = [];
 function guideTo(n) {
-  const s = SPECIAL.find(s => s[0] === CHART[n].name); guide = s ? s[2] : ''; if (!s || seen.includes(s[0])) return;
+  const s = SPECIAL.find(s => s[0] === starAt(n).name); guide = s ? s[2] : ''; if (!s || seen.includes(s[0])) return;
   seen.push(s[0]); store('erikoiset', JSON.stringify(seen));
 }
 function specialList() {

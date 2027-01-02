@@ -58,6 +58,13 @@
       "note": "Tähden valo on matkalla vuosia: poistettu tai mustaksi aukoksi muutettu tähti näkyy Maan taivaalla, kunnes sen viimeinen valo on perillä.",
       "request": "Voisi katsoa seuraavaksi semmoisen, että kun mä vaikka poistan tähden tai muutan sen mustaksi aukoksi, niin se näkyy edelleen tähtitaivaalla sitten maasta käsiin.",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 9,
+      "date": "2027-01-02",
+      "note": "Lennä galaksien sisään: napauta mitä kohtaa tahansa, niin siellä on tähti planeettoineen. Galaksit ovat oikeita, tähdet arvottuja.",
+      "request": "Olisiko pahaa tehdä semmonen, että noin sinänsi proceduraalisesti generoitu... Ne galaksit ja kaikki, joita ei tunneta. Että sä voisit mennä niiden galaksien sisälle ja mihin vaan tähteen. N. Niitä ei tarvitsisi etukäteen meidän nyt kirjoittaa, vaan ne proseduraalisesti. Tulis. Se tavallaan olisi realistinen. Kuitenkin, että ne olisi oikeasti olemassa olevia galaksajia. Mutta ne tähdet vois olla generoituja.",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }
