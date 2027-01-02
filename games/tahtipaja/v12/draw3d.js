@@ -247,7 +247,7 @@ window.THREE_LIB.then(T => {
   function drawGas(w) {
     const at = gas.geometry.attributes.position.array, tint = gas.geometry.attributes.tint.array; let n = 0;
     for (const q of w.torn) {
-      const a = byId(w, q.id), t = w.t - q.t; if (!a || t < 0) continue; const own = q.like ? starColour(q.like) : [1, 0.6, 0.35], old = 1 / (1 + (t / 1.5) ** 2), start = Math.hypot(...q.at); if (old < 0.01) continue;
+      const a = byId(w, q.id), t = Math.max(w.t - q.t, 0); if (!a) continue; const own = q.like ? starColour(q.like) : [1, 0.6, 0.35], old = 1 / (1 + (t / 1.5) ** 2), start = Math.hypot(...q.at); if (old < 0.01) continue;
       for (const b of bitsOf(q, a.r)) {
         if (t >= b.end) continue; bitAt(q, b, t, spotNow); const d = Math.hypot(...spotNow); if (d < a.r * 0.9 || !(d < 1e5)) continue;
         const hot = clamp(1.6 - d / start, 0, 1), k = old * (0.16 + 0.5 * hot) * clamp(1.3 - d / start / 4, 0.2, 1); at.set([a.x + spotNow[0], a.y + spotNow[1], a.z + spotNow[2]], n * 3);

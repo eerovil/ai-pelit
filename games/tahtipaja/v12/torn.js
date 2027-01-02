@@ -1,7 +1,7 @@
 'use strict';
 // Tähtipaja v12: a black hole tears what comes too near. The gas is not moved step by step: each bit is on a path of its own (Kepler's),
 // so where it is follows from the time alone, whatever the pace, and a save needs only how the star came in.
-// w.torn: [{ id (of the hole), t (when), at, v (the star's place and speed as seen from the hole), R (its size then), M (the hole's pull),
+// w.torn: [{ id (of the hole), t (when), at, v (the star's place and speed as seen from the hole), R (its size then), M (the pull of both: the two fell towards each other),
 // seed, like (the mass of a star of its colour), m, share (how much of it falls in) }].
 const TEAR = 1.5, BITS = 420, GLOWS = YEAR * 0.3, EMBERS = YEAR * 4;
 const soft = b => b.kind !== 'hole' && b.kind !== 'neutron', bulk = (w, b) => hazy(w.scene) ? plump(b) : b.r;
@@ -38,9 +38,9 @@ function bitAt(q, b, t, to) {
 // b came too near to hole a during the last h. What falls in adds to the hole; the rest flies off and is out of the world.
 function tear(w, a, b, h) {
   const at = ['x', 'y', 'z'].map(k => b[k] - a[k]), v = ['x', 'y', 'z'].map(k => b['v' + k] - a['v' + k]), dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], q = dot(v, v), near = dot(at, v), R = reachOf(w, a, b);
-  const ago = b.fresh || !q ? 0 : clamp((near + Math.sqrt(Math.max(near * near - q * (dot(at, at) - R * R), 0))) / q, 0, h); at.forEach((p, i) => { at[i] = p - v[i] * ago; });   // where it was when it came within reach
-  const A = weight(w, a), B = weight(w, b), d = Math.hypot(...at), was = { a: { ...a }, b: { ...b } };
-  const gas = { id: a.id, t: w.t - ago, at, v, R: Math.max(bulk(w, b), Math.min(d / (TEAR * Math.cbrt(A / B)), d * 0.6)), M: A, seed: Math.floor(b.seed * 1e6) + b.id, like: b.kind === 'star' ? seems(b) : 0, m: b.m, share: 1 };
+  const r1 = Math.hypot(...at), ago = b.fresh || !q ? 0 : clamp((near + Math.sqrt(Math.max(near * near - q * (dot(at, at) - R * R), 0))) / q, 0, h); at.forEach((p, i) => { at[i] = p - v[i] * ago; });   // where it was when it came within reach
+  const A = weight(w, a), B = weight(w, b), d = Math.hypot(...at), was = { a: { ...a }, b: { ...b } }, slower = Math.sqrt(Math.max(1 + 2 * G * (A + B) * (1 / d - 1 / r1) / (q || 1), 0.01)); v.forEach((p, i) => { v[i] = p * slower; });   // and as fast as it was there
+  const gas = { id: a.id, t: w.t - ago, at, v, R: Math.max(bulk(w, b), Math.min(d / (TEAR * Math.cbrt(A / B)), d * 0.6)), M: A + B, seed: Math.floor(b.seed * 1e6) + b.id, like: b.kind === 'star' ? seems(b) : 0, m: b.m, share: 1 };
   if (!w.ghost) { gas.share = bitsOf(gas, a.r).filter(k => k.end < Infinity).length / BITS; w.torn = [...w.torn, gas].slice(-4); }
   const more = B * gas.share / (A + B * gas.share); for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz']) a[k] += (b[k] - a[k]) * more;
   a.m /= 1 - more; a.r = girth(a); a.touched = a.touched || b.touched; w.bodies.splice(w.bodies.indexOf(b), 1);
@@ -52,7 +52,7 @@ function tear(w, a, b, h) {
 function shineOf(w, a) {
   let k = a.giant ? (a.name === 'M87*' ? 1 : 0.4) : w.scene === 'galaksit' && !a.made ? 0.7 : 0;
   for (const b of w.bodies) if (b.kind === 'star') k = Math.max(k, clamp((2 - gap(a, b) / tearAt(w, a, b)) / 0.6, 0, 1));
-  for (const q of w.torn) { const t = w.t - q.t; if (q.id === a.id && t >= 0) k += (q.like ? 1.3 : 0.6) * Math.min(1, q.share * 3) * (1 - Math.exp(-t / 0.04)) * (1 + t / GLOWS) ** (-5 / 3); }
+  for (const q of w.torn) { const t = w.t - q.t; if (q.id === a.id && t >= 0) k += (q.like ? 1.3 : 0.6) * Math.min(1, q.share * 3) * (1 - Math.exp(-t / 0.006)) * (1 + t / GLOWS) ** (-5 / 3); }
   return k < 0.02 ? 0 : Math.min(k, 1.4);
 }
 const cool = w => { if (w.torn.length) w.torn = w.torn.filter(q => w.t - q.t < EMBERS && byId(w, q.id)); };

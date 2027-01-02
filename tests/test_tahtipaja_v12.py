@@ -145,8 +145,8 @@ def test_a1_a_light_gas_giant_is_a_planet(page):
 def test_a1_every_starting_scene_opens_and_runs(page):
     page.click("#maailmat")
     names = page.locator("#lista button").all_inner_texts()
-    assert len(names) == 5
-    for i in range(5):
+    assert len(names) == 6
+    for i in range(6):
         if i:
             page.click("#maailmat")
         page.locator("#lista button").nth(i).click()
@@ -2454,7 +2454,7 @@ def test_l1_each_bit_is_on_its_own_true_path(page):
         if (Math.hypot(...c) < a.r * 3) continue; worst = Math.max(worst, Math.abs(e - e0) / (mu / Math.hypot(...c))); n++; }
       return [worst, n, bits.filter(b => b.k > 0).length / bits.length];""")
     assert got[0] < .02 and got[1] > 300                             # each keeps its energy
-    assert .02 < got[2] < .5                                          # some are bound to the hole, some fly off
+    assert .2 < got[2] < .8                                          # some are bound to the hole, some fly off
 
 
 @pytest.mark.parametrize("name", ["Cygnus X‑1", "Sagittarius A*"])
@@ -2613,3 +2613,28 @@ def test_l8_a_gas_planet_that_lights_up_sends_one_back(page):
     assert page.evaluate("[land, document.body.className]") == [None, ""]
     page.evaluate(DOWN, "Maa")
     assert page.evaluate("[document.getElementById('kavele').textContent, document.body.className]") == ["Kävele", "maassa"]
+
+
+def test_l1_time_slows_and_the_eye_goes_to_a_star_that_is_torn(page):
+    hold(page)
+    page.evaluate("begin(startScene('repeama')); setSpeed(1)")
+    took = page.evaluate("(() => { for (let i = 0; i < 20; i++) { frames72(1); if (world.torn.length) return i + 1; } })()")
+    assert took and took <= 15                                       # one does not wait long
+    assert .25 < page.evaluate("world.torn[0].share") < .75          # about half falls in, half streams away
+    page.evaluate("frames72(3)")
+    assert page.evaluate("[speed, look.to < 12, Math.abs(look.dist / look.to - 1) < .05]") == [1 / 64, True, True]
+    wide = page.evaluate("(() => { const a = world.bodies.find(b => b.kind === 'hole'), q = world.torn[0], p = bitsOf(q, a.r).filter(b => world.t - q.t < b.end).map(b => { const to = [0, 0, 0]; bitAt(q, b, world.t - q.t, to); return G3D.project(a.x + to[0], a.y + to[1], a.z + to[2]); }).filter(Boolean); return Math.max(...p.map(v => v[0])) - Math.min(...p.map(v => v[0])); })()")
+    assert wide > 70                                                 # large enough to see on a phone 360 wide
+    page.evaluate("frames72(19)")
+    assert page.evaluate("[speed, look.to, watched]") == [1, 70, None]
+
+
+@pytest.mark.parametrize("does,left", [("setSpeed(4)", 4), ("begin(startScene('aurinko'))", 1)])
+def test_l1_the_player_can_go_on_at_once(page, does, left):
+    hold(page)
+    page.evaluate("begin(startScene('repeama')); setSpeed(1); for (let i = 0; i < 20 && !world.torn.length; i++) frames72(1)")
+    assert page.evaluate("speed") == 1 / 64
+    page.evaluate(does + "; frames72(.2)")
+    assert page.evaluate("[speed, watched]") == [left, None]
+    page.evaluate("frames72(2)")
+    assert page.evaluate("speed") == left

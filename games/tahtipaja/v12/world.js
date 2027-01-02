@@ -357,6 +357,9 @@ const SCENES = {
       for (let i = 0; i < 1300; i++) { const d = 4 + 48 * Math.pow(R(), 1.25), a = Math.floor(R() * 2) * Math.PI + d * 0.09 + (R() - 0.5) * 1.3, v = Math.sqrt(G * m / d), c = Math.cos(lean), s = Math.sin(lean), px = Math.cos(a) * d, pz = Math.sin(a) * d, ux = Math.sin(a) * v, uz = -Math.cos(a) * v, h = (R() - 0.5) * 2; puff(w, x + px * c - h * s, px * s + h * c, z + pz, vx + ux * c, ux * s, vz + uz, Infinity, 0); }
     }
   } },
+  repeama: { name: 'Musta aukko repii tähden', icon: '🕳️', view: 70, make(w) {   // the star comes too near in a few seconds
+    w.bodies.push(makeBody(w, 'aukko', { m: 20000 })); at(w, 'kivi', 48, 2); at(w, 'vesi', 66, 4); w.bodies.push(makeBody(w, 'tahti', { m: 2000, x: 6, z: -30, vz: 60 }));
+  } },
   tyhja: { name: 'Tyhjä avaruus', icon: '✨', view: 120, make() {} },
   tahti: { view: 190 },   // a system of the star map (stars.js); not in the menu
 };
