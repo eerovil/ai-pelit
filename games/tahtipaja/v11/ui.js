@@ -97,7 +97,7 @@ function state(b, T = b.T) {
 }
 const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: b.giant ? [b.m / 2, b.m * 2] : [500, 20000] })[b.kind];
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
-function pick(id) { if (mark && mark.id !== id) mark = null; picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
+function pick(id) { if (mark && mark.id !== id) dropMark(); picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
 function card(fresh) {
   const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };

@@ -2220,6 +2220,14 @@ def test_k4_the_edge_stones_and_the_sea_stop_one(page, name):
     assert got["deep"] < 0.5
 
 
+def test_k4_one_goes_round_a_stone(page):
+    hold(page)
+    page.evaluate(DOWN, "Mars")
+    got = page.evaluate("""() => { const out = []; going = true; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; let o = null; for (let r = 4; r < 60 && !o; r += .2) o = G3D.soil.blocks(Math.cos(a) * r, Math.sin(a) * r, -99); if (!o) continue;
+      const d = Math.hypot(o.x, o.y); land.x = o.x - o.x / d * (o.r + 2); land.z = o.y - o.y / d * (o.r + 2); land.alt = G3D.soil.floor(land.x, land.z); land.yaw = Math.atan2(-o.x, -o.y); const from = [land.x, land.z]; for (let t = 0; t < 180; t++) walk(1 / 30); out.push((land.x - from[0]) * o.x / d + (land.z - from[1]) * o.y / d > 2 * o.r + 3); } going = false; return out; }""")
+    assert len(got) > 8 and sum(got) >= len(got) * 0.9, got
+
+
 def test_k4_ice_carries(page):
     hold(page)
     page.evaluate(DOWN, "Maa")
@@ -2264,10 +2272,49 @@ def test_k7_a_tap_on_the_globe_chooses_the_spot(page):
     assert page.evaluate("frames72(3.5), land.dir") == pytest.approx(was, abs=1e-6)
     page.click("#nouse")
     page.evaluate("frames72(5)")
+    assert page.inner_text("#laskeudu") == "Laskeudu"
+    tap(page, x - r * 0.5, y - r * 0.4)
+    assert page.inner_text("#laskeudu") == "Laskeudu tähän"
     tap(page, x + r + 60, y - r)                                                         # beside it
     assert page.evaluate("mark") is None
     page.evaluate("pick(4)")
     assert page.inner_text("#laskeudu") == "Laskeudu"
+
+
+def test_k7_a_sunny_spot_is_still_sunny_when_one_is_down(page):
+    hold(page)
+    page.evaluate("setSpeed(1); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    up = "(d => { const b = byId(world, 4), s = world.bodies[0], g = gap(s, b), n = outward(b, d); return ((s.x - b.x) * n[0] + (s.y - b.y) * n[1] + (s.z - b.z) * n[2]) / g; })"
+    page.evaluate("() => { const b = byId(world, 4), s = world.bodies[0], g = gap(s, b), was = G3D.touch; G3D.touch = () => [(s.x - b.x) / g, (s.y - b.y) / g, (s.z - b.z) / g]; const p = G3D.project(b.x, b.y, b.z); markSpot(b, p[0], p[1]); G3D.touch = was; }")
+    page.evaluate("frames72(4)")                                                          # one looks for the button a while
+    page.click("#laskeudu")
+    page.evaluate("frames72(3.5)")
+    assert page.evaluate(up + "(land.dir)") > 0.5 and page.evaluate("speed > REALTIME")     # and the day goes on
+    page.click("#nouse")
+    assert page.evaluate("frames72(5), [speed, mark]") == [1, None]                       # and the old speed comes back
+
+
+def test_k7_the_speed_comes_back_when_the_spot_is_left(page):
+    hold(page)
+    page.evaluate("setSpeed(16); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    page.evaluate("(() => { const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z); markSpot(b, p[0], p[1]); })()")
+    assert page.evaluate("speed") < 1
+    page.evaluate("pick(0)")
+    assert page.evaluate("[speed, mark]") == [16, None]
+
+
+def test_k9_the_phone_is_turned_while_walking(page):
+    hold(page)
+    page.evaluate(DOWN, "Mars")
+    held(page, "kavele", True)
+    page.evaluate("frames72(1)")
+    page.set_viewport_size({"width": 740, "height": 360})
+    page.wait_for_function("W === 740")
+    far = page.evaluate("Math.hypot(land.x, land.z)")
+    assert page.evaluate("frames72(1), [!!land, going, Math.hypot(land.x, land.z) > %f + 2]" % far) == [True, True, True]
+    for button in ["#kavele", "#hyppaa", "#nouse"]:
+        b = page.locator(button).bounding_box()
+        assert b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= 740 and b["y"] + b["height"] <= 360
 
 
 @pytest.mark.parametrize("dir", [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]])

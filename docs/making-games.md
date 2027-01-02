@@ -101,11 +101,16 @@ that button, and where Space has no button of its own the mouse is one more fing
 around (`look` in its line), a click gives the game the mouse and moving it turns the camera; the
 pointer comes back for every menu, and after Esc (Eero's choice).
 
-- A new game with a stick, or with two things done at once, gets a line in `GAMES` there and a case
-  in `tests/test_nappaimet.py`. A game played with one finger needs nothing: the mouse is enough.
-  Nothing fails when the line is missing: Luontokuvaaja v1 (#1138) went out with dead keys, and Eero
-  found it. Before Ready, play a new game once at 1280 × 720 with the keys and the mouse. A key pushes
-  the stick all the way: where a gentle push matters (sneaking), give Shift a short push with `fast`.
+- The build refuses a game whose computer controls nobody has settled (#1138: Luontokuvaaja v1 went out with
+  dead keys, and Eero found it). Settle them one of three ways:
+  - A game with a stick, or with two things done at once: a line in `GAMES` there and a case in
+    `tests/test_nappaimet.py`. Before Ready, play it once at 1280 × 720 with the keys and the mouse.
+  - A game that reads the keyboard itself: a line in `OWN` there.
+  - A game played with one finger: a mark in `MOUSE_IS_ENOUGH` in `scripts/build.py` that says what the mouse
+    does. Give it only after playing a whole round with a mouse at 1280 × 720, and write on the pull
+    request how the round went. A mouse has one finger and cannot pinch.
+- A key pushes the stick all the way: where a gentle push matters (sneaking), give Shift a short push
+  with `fast`.
 - A page slider (`<input type="range">`) takes no made-up finger: give its keys `range`, and with
   `look` name it in `wheel`.
 - A new version that moves, renames or adds a control: keep its line right, and run

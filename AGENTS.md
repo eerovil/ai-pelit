@@ -26,7 +26,8 @@ it here only when every task needs it, in a line or two, and take something out 
 
 - "Uusi peli: …" — a new game. Pick a short slug (lowercase, digits, dashes), make
   `games/<slug>/v1/index.html` and `games/<slug>/game.json`. It needs a `category` (or the
-  athletics `group`) and a `thumb.webp`; the build refuses a game without them.
+  athletics `group`) and a `thumb.webp`, and its computer controls settled ("Keys on a computer" in
+  making-games.md); the build refuses a game without them.
 - "<Peli> v<N> (<slug>): …" — a new version. First, in a commit of its own, move the game's one
   version folder (`git mv games/<slug>/v<N-1> games/<slug>/v<N>`) and its tests
   (`tests/test_<slug>_v<N-1>*.py` to `_v<N>`, and every `games/<slug>/v<N-1>` in them), then make

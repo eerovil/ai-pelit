@@ -25,17 +25,19 @@ function landOn(b) {
     const e = crossed(ax, sun), l = Math.hypot(...e) || 1; n = sun.map((v, i) => v * Math.sin(25 * DEG) - e[i] / l * Math.cos(25 * DEG));
   }
   const east = crossed(ax, n), south = crossed(east, n);
-  land = { id: b.id, dir: toLocal(world, b, ...n), yaw: Math.atan2(-dotted(facing, east), -dotted(facing, south)) + 0.12, pitch: 0.16, fov: W > H ? 50 : 72, pace, k: 1, to: 1, x: 0, z: 0, alt: null, up: 0, went: 0 };
-  G3D.draw(world, look, 0, clock, land); land.k = 0;   // the ground is made now, before anything moves
-  setPush(false); document.body.className = 'maassa'; gesture = null; pace = Math.min(pace, 4, calmest(b, 20)); setSpeed(speed ? pace : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
+  land = { id: b.id, dir: toLocal(world, b, ...n), yaw: Math.atan2(-dotted(facing, east), -dotted(facing, south)) + 0.12, pitch: 0.16, fov: W > H ? 50 : 72, pace: mark?.pace && pace === mark.slow ? mark.pace : pace, k: 1, to: 1, x: 0, z: 0, alt: null, up: 0, went: 0 };
+  G3D.draw(world, look, 0, clock, land); land.k = 0; mark = null;   // the ground is made now, before anything moves
+  setPush(false); document.body.className = 'maassa'; gesture = null; pace = Math.min(land.pace, 4, calmest(b, 20)); setSpeed(speed ? pace : 0); sfx('suhahdus', 0.25, 0.7); awake = 2;
 }
 // ---- The landing spot, chosen with a tap on the globe; it goes round with it ----
-// mark: null, or { id, dir }, dir in the body's own directions.
+// mark: null, or { id, dir, pace, slow }: dir in the body's own directions, pace the speed to go back to. Time is slowed while a spot
+// is marked, as the Earth goes round many times a second else, and one would come down by night where it was day.
 function markSpot(b, x, y) {
   const at = G3D.project(...(b ? [b.x, b.y, b.z] : [0, 0, 0])), d = b && b.id === picked && b.kind === 'rock' && at && at[2] * b.r > 45 && G3D.touch(b, x, y); if (!d) return false;
   const l = toLocal(world, b, ...d); if (Math.abs(l.y) > 0.9995) l.x += 0.03;   // at the very pole there would be no east
-  mark = { id: b.id, dir: l }; sfx('valinta', 0.25); card(); awake = 2; return true;
+  const was = mark ? mark.pace : pace; pace = Math.min(pace, calmest(b, 60)); mark = { id: b.id, dir: l, pace: was, slow: pace }; setSpeed(speed ? pace : 0); sfx('valinta', 0.25); card(); awake = 2; return true;
 }
+function dropMark() { const m = mark; mark = null; if (m.pace && pace === m.slow) { pace = m.pace; setSpeed(speed ? pace : 0); } }
 function drawMark() {
   const b = mark && !land && byId(world, mark.id); if (!b) return; const [x, y, z] = outward(b, mark.dir); if (!G3D.faces(b, { x, y, z })) return;
   const p = G3D.project(b.x + x * b.r, b.y + y * b.r, b.z + z * b.r); if (!p) return;
@@ -49,8 +51,9 @@ function walk(dt) {
   const g = G3D.soil, sea = g.sea(), ice = warmAt(b, land.dir) < -13, floor = (x, z) => Math.max(g.floor(x, z), ice ? sea : -Infinity);
   const ok = (x, z) => { const was = Math.hypot(land.x, land.z), r = Math.hypot(x, z); if (r > ROAM && r > was) { if (!edgeTold) tell('Tämän kauemmas ei voi kävellä'); edgeTold = true; return false; } return (ice || g.floor(x, z) > sea - 0.35 || g.floor(x, z) > g.floor(land.x, land.z)) && !g.blocks(x, z, land.alt); };
   if (going) {
-    const x = -Math.sin(land.yaw) * WALK * dt, z = -Math.cos(land.yaw) * WALK * dt, stuck = g.blocks(land.x, land.z, land.alt);   // along the edge of what is in the way
-    for (const [u, v] of [[x, z], [x * 0.5 - z * 0.8, z * 0.5 + x * 0.8], [x * 0.5 + z * 0.8, z * 0.5 - x * 0.8]]) if (stuck || ok(land.x + u, land.z + v)) { land.x += u; land.z += v; land.went += Math.hypot(u, v); break; }
+    const x = -Math.sin(land.yaw) * WALK * dt, z = -Math.cos(land.yaw) * WALK * dt, stuck = g.blocks(land.x, land.z, land.alt), o = g.blocks(land.x + x, land.z + z, land.alt), ways = [[x, z]];
+    if (o) { const a = land.x + x - o.x, c = land.z + z - o.y, l = Math.hypot(a, c) || 1, r = (o.r + 0.36) / l, side = x * c - z * a > 0 ? -1 : 1, k = WALK * dt * 0.7 / l; for (const s of [side, -side]) ways.push([o.x + a * r - c * k * s - land.x, o.y + c * r + a * k * s - land.z]); }   // round a stone
+    for (const [u, v] of [...ways, [x * 0.5 - z * 0.8, z * 0.5 + x * 0.8], [x * 0.5 + z * 0.8, z * 0.5 - x * 0.8]]) if (stuck || ok(land.x + u, land.z + v)) { land.x += u; land.z += v; land.went += Math.hypot(u, v); break; }
     if (!land.air && land.went > 1.9) { land.went = 0; sfx('askel', 0.18, 0.9 + Math.random() * 0.2); } awake = 2;
   }
   const low = floor(land.x, land.z); if (!land.air) { land.alt = low; return; }

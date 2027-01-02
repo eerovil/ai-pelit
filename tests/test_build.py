@@ -156,6 +156,38 @@ def test_a_version_number_is_a_positive_whole_number(tmp_path):
         build.build_catalog(tmp_path)
 
 
+# --- How a game is played on a computer (#1138) ---
+KEYS = "  var GAMES = {\n    keppi: { hint: 'x' },\n    'kaksi-nappia': jump,\n  };\n  var OWN = {\n    nopsa: {},\n  };\n"
+
+
+def test_a_game_with_unsettled_computer_controls_is_refused_and_told_the_ways_out():
+    with pytest.raises(build.GameError) as e:
+        build.check_desktop({"keppi", "uusi"}, KEYS, {})
+    said = str(e.value)
+    assert said.startswith("uusi: ")
+    assert all(way in said for way in ("GAMES", "OWN", "MOUSE_IS_ENOUGH", "only after playing a whole round of it with a mouse"))
+
+
+def test_keys_or_a_mark_with_a_reason_settle_the_computer_controls():
+    build.check_desktop({"keppi", "kaksi-nappia", "nopsa", "hiiri"}, KEYS, {"hiiri": "clicks on the cards"})
+
+
+@pytest.mark.parametrize("mark, message", [
+    ({"hiiri": " "}, "hiiri: its mark .* must say what the mouse does"),
+    ({"hiiri": "clicks", "keppi": "clicks"}, "keppi: has a line"),
+    ({"hiiri": "clicks", "poissa": "clicks"}, "poissa: .* no such game"),
+])
+def test_a_wrong_mouse_mark_is_refused(mark, message):
+    with pytest.raises(build.GameError, match=message):
+        build.check_desktop({"keppi", "hiiri"}, KEYS, mark)
+
+
+def test_the_build_of_the_real_games_checks_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, "check_desktop", lambda slugs, script: (_ for _ in ()).throw(build.GameError(f"{len(slugs)}")))
+    with pytest.raises(build.GameError, match=str(len(list((ROOT / "games").glob("*/game.json"))))):
+        build.build(ROOT / "games", ROOT / "public", tmp_path / "out")
+
+
 def test_the_real_games_build(tmp_path):
     catalog = build.build(ROOT / "games", ROOT / "public", tmp_path / "out")
     assert any(g["slug"] == "sormiskeitti" for g in catalog["games"])
