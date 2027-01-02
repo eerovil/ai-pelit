@@ -914,6 +914,7 @@ function movePlayer(dt) {
 }
 c.addEventListener('pointerdown', e => {
   unlock();
+  if (racing() && G3D.failed && mayRestart()) return restart3d();
   // Alone, a phone that lost its 3D picture goes back to the menu with a tap.
   if (racing() && !inRound() && G3D.ready && !G3D.ok) { R.detachSolo(); return showMenu(); }
   if (!racing()) return;
@@ -1112,7 +1113,25 @@ function overLow(p, up = 1.25) {
   return true;
 }
 const cameraSees = p => !inBush(p) && spotOn(p, 1).a === undefined && overLow(p);
-const NO3D = 'Puhelimesi ei osaa piirtää 3D-kuvaa';
+// v17 (#1175): one failed start of the 3D picture (a cut download, a phone short of memory) is not the end. A browser
+// remembers a module that failed to load, so only a new page tries again: by itself once in ten minutes, else by a tap.
+// A reload goes back to the room, but the host's would take the others' round with it.
+const NO3D = '3D-kuva ei käynnistynyt', RESTARTED = 'ai-pelit:kirkkis:uusi3d';
+const mayRestart = () => !(R.isHost && inRound() && racing()) && (!R.inRoom || R.joined) && !/[?&]huone=/.test(location.search);
+function restartsItself() {
+  try { return mayRestart() && !(Date.now() - sessionStorage.getItem(RESTARTED) < 600000); } catch (e) { return false; }
+}
+function restart3d() {
+  try { sessionStorage.setItem(RESTARTED, Date.now()); sessionStorage.setItem('ai-pelit:_jatkuu', location.pathname); } catch (e) {} // the same play goes on (back.js)
+  location.reload();
+}
+const note3d = () => G3D.failed ? restartsItself() ? 'Käynnistetään 3D-kuva uudelleen…' : NO3D : G3D.lost ? '3D-kuva katkesi. Palautetaan…' : 'Ladataan 3D-maailmaa…';
+function retryButton() {
+  const b = document.createElement('button');
+  b.textContent = 'Yritä uudelleen'; b.onclick = restart3d;
+  b.style.cssText = 'display:block;margin:6px auto 0;font:800 14px system-ui;padding:8px 14px;border:0;border-radius:12px;background:#7a3b8f;color:#fff';
+  return b;
+}
 let menuMap = '', shownNow = null; // shownNow: whose name or sign the last picture had, null before a round's first one
 function draw() {
   x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, W, H);
@@ -1125,8 +1144,8 @@ function draw() {
   }
   menuMap = '';
   if (!G3D.ok) {
-    return drawNotice(G3D.failed ? NO3D : G3D.lost ? '3D-kuva katkesi. Palautetaan…' : 'Ladataan 3D-maailmaa…',
-      inRound() ? 'Muut pelaavat. Pääset pois vasemman yläkulman napista.' : G3D.ready ? 'Napauta: takaisin valikkoon' : '');
+    return drawNotice(note3d(), G3D.failed ? (mayRestart() ? 'Napauta: yritä uudelleen. ' : 'Muut pelaavat. Pääset pois vasemman yläkulman napista. ') + G3D.why
+      : inRound() ? 'Muut pelaavat. Pääset pois vasemman yläkulman napista.' : G3D.ready ? 'Napauta: takaisin valikkoon' : '');
   }
   camSnap = false;
   // Everyone stands in the yard; a name and a sign are for those the player's eyes or the picture find.
@@ -1268,10 +1287,11 @@ function showMenu() {
 // A round starts only once this phone can draw it. frame() looks again until that is settled.
 let told = '';
 function loading() {
-  const now = G3D.failed ? NO3D + '.' : G3D.ok ? '' : 'Ladataan 3D-maailmaa…';
+  const now = G3D.failed ? (restartsItself() ? note3d() : `${NO3D}. ${G3D.why}`) : G3D.ok ? '' : 'Ladataan 3D-maailmaa…';
   if (now === told) return;
   told = now;
   const v = document.getElementById('vika'); v.textContent = now; v.hidden = !now;
+  if (G3D.failed && !restartsItself()) v.append(retryButton());
   for (const id of ['hide', 'seek', 'multi']) document.getElementById(id).disabled = !!now || R.sharing;
   roomControls();
 }
@@ -1534,7 +1554,7 @@ function roomControls() {
   roomEl.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px';
   if (!inRound() || R.watchingSolo) return;
   if (!roomEl.isConnected) R.extra(roomEl); // watching puts its result in this place
-  if (told) { const t = document.createElement('p'); t.style.cssText = 'margin:0;width:100%;font-weight:800'; t.textContent = G3D.failed ? told + ' Joku toinen voi tehdä huoneen.' : told; roomEl.append(t); }
+  if (told) { const t = document.createElement('p'); t.style.cssText = 'margin:0;width:100%;font-weight:800'; t.textContent = told; if (G3D.failed && !restartsItself()) t.append(' Joku toinen voi tehdä huoneen.', retryButton()); roomEl.append(t); }
   if (!R.isHost) { const t = document.createElement('p'); t.style.margin = '0'; t.textContent = 'Huoneen tekijä valitsee pelin ja kentän.'; roomEl.append(t); return; }
   const modesEl = document.createElement('div'), mapsBox = document.createElement('div');
   modesEl.style.cssText = mapsBox.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%';
@@ -1560,12 +1580,14 @@ document.getElementById('multi').addEventListener('click', () => {
   soloView.share(() => { document.getElementById('info').textContent = 'Kaverin kanssa ei päästy alkuun. Voit pelata yksin.'; told = null; return false; });
 });
 
-let last = performance.now();
+let last = performance.now(), failedFor = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   // Once the player is out, the rest of the round plays out faster (alone only: friends still play).
   const out = !inRound() && phase === 'seek' && player.role === 'hider' && !active(player);
   loading();
+  failedFor = G3D.failed ? failedFor + dt : 0;
+  if (failedFor > 1 && restartsItself()) restart3d();
   // Alone, the round waits for the picture. In a room it goes on for the others; but a host whose phone
   // cannot draw at all takes everyone back to the room before the first search begins.
   together();

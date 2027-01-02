@@ -37,6 +37,8 @@ in sight sees is a fan on the ground (the seeker's is red). The camera comes clo
 between it and the player. While the 3D loads the phone says so and nobody walks; if it cannot start or is
 lost, a round alone pauses, and a tap goes back to the menu.
 
+v17 (#1175): a 3D picture that fails to start loads the page anew once by itself (`restart3d()`), then shows the reason and a button.
+
 v16 (#988) lets friends watch a solo round and play from the next one (`watch.js`). The player's phone sends
 what its screen shows, not the round: a hider behind a wall, outside the picture or deep in a bush has no place
 in the message (`pictured()`), nor has anyone while the player counts with eyes shut, and steps heard outside

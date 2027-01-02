@@ -9,6 +9,7 @@ import pytest
 
 from conftest import ROOT, turn
 from test_kirkkis_v17_sulava import phones
+from test_rooms_lib import Relay
 
 pytestmark = pytest.mark.alone
 URL = "games/kirkkis/v17/"
@@ -235,20 +236,109 @@ NO_GL = """const real = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : real.call(this, t, ...a); };"""
 
 
-@pytest.mark.parametrize("why", ["no webgl", "no library"])
-def test_a_phone_that_cannot_draw_says_so(play, why):
-    """A14"""
-    def before(page):
-        if why == "no webgl":
-            page.add_init_script(NO_GL)
-        else:
-            page.route("**/three*.js", lambda route: route.abort())
-    page = play(before=before, ready=False)
-    page.wait_for_function("G3D.failed", timeout=20000)
-    frames(page)
-    assert page.locator("#vika").inner_text() == "Puhelimesi ei osaa piirtää 3D-kuvaa."
+# v17 (#1175): why the 3D picture does not start, as a page script and as the words the phone shows. ONCE: only on the first load.
+ONCE = "if (!sessionStorage.getItem('broke')) { sessionStorage.setItem('broke', 1); %s }"
+NO_GROUND = """const real = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (t, ...a) { return t === '2d' && !this.id ? null : real.call(this, t, ...a); };"""
+WHYS = {"no webgl": (NO_GL, "Puhelin ei antanut 3D-grafiikkaa"), "no library": (None, "3D-osan lataus katkesi"), "no memory": (NO_GROUND, "Piirto katkesi")}
+
+
+def broken(page, why, times=99):
+    """The 3D picture does not start on the page's first `times` loads (1 or all)."""
+    script, left = WHYS[why][0], [times]
+    if script:
+        page.add_init_script(ONCE % script if times == 1 else script)
+        return
+
+    def cut(route):
+        left[0] -= 1
+        route.abort() if left[0] >= 0 else route.continue_()
+    page.route("**/three.module.js", cut)
+
+
+@pytest.mark.parametrize("why", WHYS)
+def test_a_phone_that_cannot_draw_says_why(play, why):
+    """A14, #1175: it has tried once more by itself, tells the reason and offers another try."""
+    page = play(before=lambda p: broken(p, why), ready=False)
+    page.wait_for_function("document.querySelector('#vika button')", timeout=20000)
+    text = page.locator("#vika").inner_text()
+    assert text.startswith("3D-kuva ei käynnistynyt. " + WHYS[why][1]) and "Yritä uudelleen" in text, text
     assert page.locator("#hide").is_disabled() and page.locator("#seek").is_disabled() and page.locator("#multi").is_disabled()
+    page.evaluate("window.same = 1")
+    page.wait_for_timeout(2500)
+    assert page.evaluate("window.same") == 1  # not again by itself
+    with page.expect_navigation():
+        page.tap("#vika button")
     assert page.errors == []
+
+
+@pytest.mark.parametrize("why", WHYS)
+def test_a_3d_picture_that_failed_once_starts_by_itself(play, why):
+    """#1175: one cut download or one refusal is not the end."""
+    page = play(before=lambda p: broken(p, why, 1), ready=False)
+    page.wait_for_function("G3D.failed", timeout=20000)
+    page.wait_for_function("window.G3D?.ok && document.getElementById('vika').hidden", timeout=20000)
+    page.tap("#hide")
+    page.wait_for_function("G3D.ok && phase === 'count'")
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("who", [0, 1])
+def test_a_phone_whose_3d_fails_on_the_room_page_stays_in_the_room(site, browser, who):
+    """#1175, as on the iPhone: the 3D fails on the game's first load inside the room; then a round is played on both."""
+    shutil.copytree(ROOT / "games" / "kirkkis", site.games / "kirkkis", dirs_exist_ok=True)
+    site.build()
+    relay, pages = Relay(), []
+    game = "document.getElementById('game').contentWindow"
+    for i, name in enumerate(("Eero", "Aino")):
+        ctx = browser.new_context(viewport=UP, is_mobile=True, has_touch=True, service_workers="block")
+        ctx.add_init_script("window.__aiPelitHuoneSivu = true;")
+        ctx.add_init_script(f"localStorage.setItem('ai-pelit:_pelaaja:nimi', {json.dumps(json.dumps(name))})")
+        page = ctx.new_page()
+        relay.attach(page)
+        if i == who:
+            page.add_init_script("if (window.top !== window) { " + ONCE % NO_GL + " }")
+        page.goto(site.url + URL + (f"?huone={code}" if i else ""))
+        if not i:
+            page.wait_for_function("G3D.ok", timeout=20000)
+            page.evaluate("AiPelitRooms.create()")
+        page.wait_for_url("**/huone/**")
+        page.wait_for_function(f"{game}.sessionStorage.getItem('ai-pelit:kirkkis:uusi3d') || {i} !== {who}", timeout=20000)
+        page.wait_for_function(f"{game}.G3D?.ok && {game}.AiPelitRooms.joined", timeout=20000)
+        code = page.evaluate(f"{game}.AiPelitRooms.code")
+        pages.append(page)
+    host, aino = pages
+    host.wait_for_function(f"{game}.AiPelitRooms.isHost && {game}.AiPelitRooms.members.filter(m => m.on).length === 2")
+    host.frame_locator("#game").locator("#aipr-start").click()
+    for p in pages:
+        p.wait_for_function(f"{game}.eval('racing() && G3D.ok')", timeout=10000)
+        p.context.close()
+
+
+def test_a_guest_whose_3d_breaks_mid_round_comes_back_to_it(site, browser):
+    """#1175: the page loads anew and the round goes on with the same player."""
+    host, aino = phones(site, browser, seeker=0)
+    aino.wait_for_function("G3D.ok")
+    aino.evaluate("window.old = 1; G3D.failed = true")
+    aino.wait_for_function("!window.old && window.G3D?.ok && racing() && player.name === 'Aino'", timeout=20000)
+    assert host.evaluate("racing() && people.length") == 5
+    for p in (host, aino):
+        p.context.close()
+
+
+def test_a_host_whose_3d_breaks_mid_search_does_not_take_the_round_away(site, browser):
+    """#1175: its reload would end the others' round, so it only tells."""
+    host, aino = phones(site, browser, seeker=1)
+    host.evaluate("timer = 0")
+    host.wait_for_function("phase === 'seek'")
+    host.evaluate(SPY)
+    host.evaluate("window.old = 1; G3D.failed = true; G3D.why = 'Testi'")
+    host.wait_for_timeout(2000)
+    host.evaluate(FINGER, ["pointerdown", 1, 90, 450])
+    assert "3D-kuva ei käynnistynyt" in words(host)
+    assert host.evaluate("window.old && racing()") and aino.evaluate("racing()")
+    for p in (host, aino):
+        p.context.close()
 
 
 def test_a_slow_library_shows_loading_and_then_plays(play):
