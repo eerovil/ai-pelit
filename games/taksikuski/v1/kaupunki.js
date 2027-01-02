@@ -11,7 +11,9 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const turnOf = (d, e) => (e - d + 4) % 4;                     // 0 straight on, 1 right, 2 back, 3 left
 const dice = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-// plan: { cols, rows, missing: ['x,z,d'], lights: ['x,z'], main: { rows: [], cols: [] }, oneway: { 'x,z,d': 1 }, zebras: ['x,z,d'], slow: ['x,z,d'] }
+// plan: { cols, rows } and, when wanted, missing, zebras, slow: streets 'i,j,d' (d 1 east or 2 south of
+// crossing i, j); oneway: { street: 1 that way | -1 the other }; lights, stops: crossings 'i,j' ('kaikki':
+// every one); main: { rows, cols } with the right of way.
 function makeTown(plan) {
   const nodes = [], roads = [], at = (i, j) => i < 0 || j < 0 || i >= plan.cols || j >= plan.rows ? null : nodes[j * plan.cols + i];
   for (let j = 0; j < plan.rows; j++) for (let i = 0; i < plan.cols; i++) nodes.push({ id: nodes.length, i, j, x: i * BLOCK, z: j * BLOCK, arms: [null, null, null, null] });
@@ -25,7 +27,7 @@ function makeTown(plan) {
   }
   for (const n of nodes) {
     const count = n.arms.filter(Boolean).length, ns = [0, 2].some(d => n.arms[d] && n.arms[d].main), ew = [1, 3].some(d => n.arms[d] && n.arms[d].main);
-    n.kind = count < 3 ? 'mutka' : has(plan.lights, `${n.i},${n.j}`) ? 'valot' : ns !== ew ? 'karki' : 'tasa';
+    n.kind = count < 3 ? 'mutka' : plan.lights === 'kaikki' || has(plan.lights, `${n.i},${n.j}`) ? 'valot' : ns !== ew ? 'karki' : 'tasa';
     n.main = ew ? 1 : 0; n.stop = has(plan.stops, `${n.i},${n.j}`);
   }
   return { plan, nodes, roads };

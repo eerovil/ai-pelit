@@ -34,7 +34,7 @@ function comers(T, n, me) {
   return list;
 }
 function mayEnter(T, c, n, far, me) {
-  if (n.kind === 'valot') { const l = lightOf(n, c.d, T.t); if (l !== 'vihrea' && !(l === 'kelta' && far < c.v * c.v / 7)) return false; }
+  if (n.kind === 'valot' && lightOf(n, c.d, T.t) !== 'vihrea') return false;
   if (n.stop && n.kind === 'karki' && c.d % 2 !== n.main && c.wait < 1) return false;
   for (const o of T.cars) {
     if (o === c) continue;
@@ -42,9 +42,13 @@ function mayEnter(T, c, n, far, me) {
     if (!o.in && o.n === n && o.d === c.e && o.s < 9 && o.v < 3) return false;       // no room on the other side
   }
   if (me && me.at && me.at.node === n && !me.at.off) return false;
-  if (c.wait > 5 + c.pace * 3) return true;                                          // everyone waits for everyone: someone goes
-  return !comers(T, n, me).some(o => o.car !== c && mustYield(n, c.d, c.e, o.d, o.e) && touches(c.d, c.e, o.d, o.e) && (o.far < o.v * 3 || o.far < 5) && !(n.kind === 'valot' && lightOf(n, o.d, T.t) === 'puna'));
+  // The player's car close by goes first unless the rules say the opposite: nobody cuts in.
+  const mine = me && comers(T, n, me).find(o => o.car === me); if (mine && mine.far < mine.v * 2.5 && touches(c.d, c.e, mine.d, mine.e) && !mustYield(n, mine.d, mine.e, c.d, c.e) && !(n.kind === 'valot' && lightOf(n, mine.d, T.t) !== 'vihrea')) return false;
+  // Everyone may be waiting for everyone: after a while a car goes before those that stand.
+  return !comers(T, n, me).some(o => o.car !== c && mustYield(n, c.d, c.e, o.d, o.e) && touches(c.d, c.e, o.d, o.e) && (o.far < o.v * 3 || o.far < 5 && c.wait < 5 + c.pace * 3) && !(n.kind === 'valot' && lightOf(n, o.d, T.t) === 'puna'));
 }
+// True once, when the light a car c is coming to turns yellow: then it decides whether it can still stop.
+function amber(T, c, n, d) { const was = c.amber; c.amber = n.kind === 'valot' && lightOf(n, d, T.t) === 'kelta'; return c.amber && !was; }
 // Must someone heading d on the road stop for this walker?
 function walkerAhead(p, road, d) {
   if (p.road !== road || p.state === 'poissa' || p.state === 'tulee' || p.state === 'menee') return false;
@@ -62,6 +66,7 @@ function stepTraffic(T, me, dt) {
     if (c.in) want = Math.min(want, slow);
     else {
       const far = LEG - c.s - NOSE - 0.8, need = c.v * c.v / 5;
+      if (amber(T, c, to, c.d) && far > c.v * c.v / 7) c.go = false;
       if (!c.go && far < need + 5) c.go = mayEnter(T, c, to, far, me);
       if (!c.go) gap = Math.max(0, far); else want = Math.min(want, Math.sqrt(slow * slow + 5 * Math.max(0, far)));
       c.wait = !c.go && c.v < 0.4 && far < 3 ? c.wait + dt : 0;

@@ -32,33 +32,36 @@ function stepTaxi(town, c, stick, dt) {
 // ---- The judge ----
 // Every breach has its name, its fine in euros, and three serious ones take the licence.
 const RULES = {
-  puna: ['Ajoit päin punaista', 100, true], ihminen: ['Osuit jalankulkijaan', 200, true], hurja: ['Törkeä ylinopeus', 100, true],
-  nopeus: ['Ylinopeus', 30], suojatie: ['Et antanut jalankulkijan mennä', 50], vaisto: ['Et väistänyt', 50], stop: ['Et pysähtynyt STOP-merkille', 40],
-  puoli: ['Ajoit väärällä puolella', 30], yksi: ['Ajoit kiellettyyn suuntaan', 50], kavely: ['Ajoit jalkakäytävällä', 30], kolari: ['Kolari', 60],
+  puna: ['Ajoit päin punaista', 40, true], ihminen: ['Osuit jalankulkijaan', 60, true], hurja: ['Törkeä ylinopeus', 40, true],
+  nopeus: ['Ylinopeus', 10], suojatie: ['Et antanut jalankulkijan mennä', 20], oikea: ['Et väistänyt oikealta tulevaa', 20], vastaan: ['Et väistänyt vastaantulijaa', 20], etuajo: ['Et väistänyt etuajo-oikeutettua', 20], stop: ['Et pysähtynyt STOP-merkille', 15],
+  puoli: ['Ajoit väärällä puolella', 10], yksi: ['Ajoit kiellettyyn suuntaan', 20], kavely: ['Ajoit jalkakäytävällä', 10], kolari: ['Kolari', 20],
 };
 const OVER = 5, FAR_OVER = 20;   // km/h over the limit before it is noticed, and before it is serious
-const makeJudge = () => ({ last: null, entry: null, limit: 40, stood: false, fast: 0, hurja: 0, wrong: 0, kerb: 0, calm: 0, zebra: 9 });
+const red = light => light === 'puna' || light === 'punakelta';
+const makeJudge = () => ({ entry: null, limit: 40, stood: false, fast: 0, hurja: 0, told: false, toldFar: false, oneway: 0, wrong: 0, kerb: 0, calm: 0, zebra: 9 });
 
 // Looks at the last step and returns the breaches in it, in the order they happened.
 function judge(J, T, c, dt) {
-  const found = [], at = c.at, was = J.last, kmh = Math.abs(c.v) * 3.6, t = T.t;
+  const found = [], at = c.at, kmh = Math.abs(c.v) * 3.6, t = T.t;
+  // Coming out of a crossing tells which way the car went, and so whom it should have let go first.
+  if (at.road && J.entry && at.n === J.entry.n && at.s > 0.5 && at.s < 9) {
+    const { n, d, others } = J.entry, e = at.d; J.entry = null;
+    const o = e !== (d + 2) % 4 && others.find(o => mustYield(n, d, e, o.d, o.e) && touches(d, e, o.d, o.e));
+    if (o) found.push(n.kind === 'karki' && d % 2 !== o.d % 2 ? 'etuajo' : o.d === (d + 3) % 4 ? 'oikea' : 'vastaan');
+  }
   // Going into a crossing: the car's nose passes the line.
   if (at.road) {
     J.limit = at.road.limit;
     const nose = LEG - at.s - NOSE;
     if (nose < 7 && nose > -1 && c.v < 0.5) J.stood = true;
-    if (nose > 8) { J.stood = false; J.entry = null; }
+    if (nose > 8) J.stood = false; if (nose > 1 && at.s > 0.5) J.entry = null;
     if (nose <= 0 && c.v > 0 && !J.entry && at.lat > -HALF) {
       const n = at.to, l = lightOf(n, at.d, t);
-      J.entry = { n, d: at.d, others: comers(T, n).filter(o => o.d !== at.d && o.v > 1.5 && o.far < o.v * 2 && !(n.kind === 'valot' && lightOf(n, o.d, t) !== 'vihrea')).map(o => ({ d: o.d, e: o.e })) };
-      if (n.kind === 'valot' && (l === 'puna' || l === 'punakelta')) found.push('puna');
+      J.entry = { n, d: at.d, red: n.kind === 'valot' && red(l), others: comers(T, n).filter(o => o.d !== at.d && o.v > 1.5 && o.far < o.v * 1.5 && !(n.kind === 'valot' && lightOf(n, o.d, t) !== 'vihrea')).map(o => ({ d: o.d, e: o.e })) };
       if (n.kind === 'karki' && n.stop && at.d % 2 !== n.main && !J.stood) found.push('stop');
     }
-  }
-  // Coming out of it tells which way the car went, and so whom it should have let go first.
-  if (at.road && J.entry && at.n === J.entry.n && at.s > 0.5 && at.s < 9 && !(was && was.road)) {
-    const { n, d, others } = J.entry, e = at.d; J.entry = null;
-    if (e !== (d + 2) % 4 && others.some(o => mustYield(n, d, e, o.d, o.e) && touches(d, e, o.d, o.e))) found.push('vaisto');
+    // Stopping a little over the line is forgiven.
+    if (J.entry && J.entry.red && nose < -1.2 && red(lightOf(J.entry.n, J.entry.d, t))) { J.entry.red = false; found.push('puna'); }
   }
   // A pedestrian crossing: whoever is on it or has waited a moment goes first.
   const gap = at.road && at.road.zebra ? ZEBRA - 1.5 - at.s - NOSE : 99;
@@ -75,7 +78,7 @@ function judge(J, T, c, dt) {
   if (over < 1) J.told = J.toldFar = false;
   // The side of the street, a one-way street the wrong way, the pavement.
   const moving = c.v > 1.5, bad = at.road && moving && at.s > 4 && at.s < LEG - 4;
-  J.oneway = bad && !at.legal ? (J.oneway || 0) + dt : 0; if (J.oneway > 0.8) { J.oneway = -6; found.push('yksi'); }
+  J.oneway = bad && !at.legal ? J.oneway + dt : 0; if (J.oneway > 0.8) { J.oneway = -6; found.push('yksi'); }
   J.wrong = bad && at.legal && !at.road.way && at.lat < -0.7 ? J.wrong + dt : 0; if (J.wrong > 1.3) { J.wrong = -5; found.push('puoli'); }
   J.kerb = bad && Math.abs(at.lat) > HALF + 0.3 ? J.kerb + dt : 0; if (J.kerb > 0.7) { J.kerb = -5; found.push('kavely'); }
   // Another car.
@@ -91,5 +94,5 @@ function judge(J, T, c, dt) {
       if (mine > 0) c.v *= 0.3; if (o.v > 1) o.v *= 0.3;
     }
   }
-  J.last = at; return found;
+  return found;
 }

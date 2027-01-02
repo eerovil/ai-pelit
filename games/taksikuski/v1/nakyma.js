@@ -83,8 +83,9 @@ function signposts(town, lines, posts, world) {
   for (const n of town.nodes) for (let d = 0; d < 4; d++) {
     const r = n.arms[d]; if (!r) continue;
     const h = d * Math.PI / 2, to = nextNode(n, d), spot = (s, lat) => [n.x + DX[d] * s - DZ[d] * lat, n.z + DZ[d] * s + DX[d] * lat], post = (s, lat, tall = 3) => { const [x, z] = spot(s, lat); posts.at(x, z, h).box(0, 0, 0, 0.1, tall, 0.1, 0x8b9197); return [x, z]; };
-    if (!allowed(n, d)) { for (const lat of [HALF + 0.7, -HALF - 0.7]) sign('kielletty', '', ...post(BOX + 1.5, lat), h, 2.5, 1.3); continue; }
+    if (!allowed(n, d)) { for (const lat of [HALF + 0.7, -HALF - 0.7]) sign('kielletty', '', ...post(BOX + 1.5, lat), h, 2.6, 1.6); continue; }
     sign('nopeus', String(r.limit), ...post(BOX + 7, HALF + 0.7), h);
+    if (r.limit === 30) sign('lapsia', '', ...post(BOX + 7, HALF + 0.7, 4.3), h, 3.85);
     if (r.way) sign('yksi', '', ...post(BOX + 2, HALF + 0.7), h);
     if (r.zebra) for (const lat of [HALF + 0.7, -HALF - 0.7]) sign('suojatie', '', ...post(BLOCK / 2 - 2, lat), h);
     const line = BLOCK - BOX - 0.4, by = [BLOCK - BOX - 1, HALF + 0.8];
@@ -96,7 +97,7 @@ function signposts(town, lines, posts, world) {
         V.lamps.push({ n: to, d, x, z, h });
       }
     } else if (to.kind === 'karki') {
-      const mine = d % 2 === to.main; sign(mine ? 'etuajo' : to.stop ? 'stop' : 'karki', '', ...post(...by), h, 2.5, 1.3);
+      const mine = d % 2 === to.main; sign(mine ? 'etuajo' : to.stop ? 'stop' : 'karki', '', ...post(...by), h, 2.6, 1.6);
       if (!mine) { lines.at(n.x, n.z, h); if (to.stop) lines.flat(0.2, -line, HALF - 0.1, -line + 0.45, 0.012, 0xf6f6f2); else for (let x = 0.3; x < HALF - 0.3; x += 0.9) lines.flat(x, -line, x + 0.55, -line + 0.5, 0.012, 0xf6f6f2); }
     }
   }

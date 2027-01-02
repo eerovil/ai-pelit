@@ -268,7 +268,6 @@
     },
     vuoristorata: { keys: { Space: '#vauhti', Up: '#vauhti', Down: '#jarru' }, hint: 'Välilyönti, W tai klikkaus: vauhtia · S: jarru' },
     taksikuski: {
-      layer: '#alue',
       sticks: [{ at: function () { return mode === 'ajo' ? stickHome() : null; } }],
       keys: { KeyP: { at: '#tauko, #jatka', click: true } }, hint: 'W: kaasu · S: jarru · A D: ohjaa · P: tauko' + mouse,
       look: { on: function () { return mode === 'ajo'; }, mine: lookFinger },
