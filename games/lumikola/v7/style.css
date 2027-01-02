@@ -55,6 +55,9 @@ h1{margin:0;font-size:38px;font-weight:900;text-align:center;line-height:1.05;te
 #suutin[hidden]{display:none}
 #suutin b{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(16,40,72,.5);pointer-events:none}
 #suutin b::before{content:'';position:absolute;inset:9px;background:#d8432f;clip-path:polygon(50% 0,100% 55%,66% 55%,66% 100%,34% 100%,34% 55%,0 55%)}
+/* On a road it is a button that turns the truck's blade to the other side. */
+#suutin.aura{bottom:calc(env(safe-area-inset-bottom,0px) + 28px);right:calc(env(safe-area-inset-right,0px) + 14px);background:rgba(216,67,47,.8)}
+#suutin.aura::after{content:'Käännä aura';position:absolute;left:0;right:0;bottom:-21px;font-size:13px;white-space:nowrap;text-shadow:0 0 4px #10284a,0 0 4px #10284a}
 #harjaa{bottom:calc(env(safe-area-inset-bottom,0px) + 240px);background:#2f7d46}
 body.land #suutin:not([hidden])+#harjaa{right:calc(env(safe-area-inset-right,0px) + 126px);bottom:calc(env(safe-area-inset-bottom,0px) + 28px)}
 #suutin[hidden]+#harjaa{bottom:calc(env(safe-area-inset-bottom,0px) + 122px)}
