@@ -65,7 +65,7 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
   clean at 92 %, a yard at 98.5 %; the last few per cent had taken a test driver five times as long as the rest. A road is long
   (10 times the first try, on Eero's word): about a kilometre, two to six minutes. Only the rows near the truck are counted and drawn, and
   only changed snow is saved, so the length costs the phone nothing (`AROUND`, `drift()` and `write()` in `games/lumikola/v7/`).
-- **A long job needs things that happen on the way.** The same roads, on Eero's second try: crossing roads that count as part of the
+- **A long job needs things that happen on the way.** The same roads, on Eero's second try: two crossing roads (four were too many) that count as part of the
   job (a test holds that none can be finished without them), cars on every road, and one road a single lane wide.
 - **One walking job, and a close-up for each job of the hands.** Kotipuuhat v1: vacuuming and mopping are done by walking,
   while beating a rug, folding, wiping and the dishwasher each open a picture of their own beside the thing, with one

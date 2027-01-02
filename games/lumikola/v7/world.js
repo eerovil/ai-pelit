@@ -76,11 +76,11 @@ const YARDS = [
 // traffic: seconds between cars; gusts: how many blow over the truck's way; rate: euros for a cubic metre.
 const PIHAT = YARDS.length;
 YARDS.push(
-  { name: 'Kylätie', who: 'Kunta', news: 'Yksi kaista: aja suoraan. Auraa risteävätkin tiet!', w: 112, d: 780, depth: 0.15, par: 230, swing: 3, turn: 70, every: 26, kinds: ['aitta', 'paalit', 'talo', 'siilo'], half: 2.3, cross: [3, 4], rate: 1, traffic: 5 },
-  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 112, d: 840, depth: 0.15, par: 370, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'aitta', 'talo'], homes: true, half: 4, cross: [3, 4], rate: 1, traffic: 12 },
-  { name: 'Maantie', who: 'Tienhoitaja', news: 'Vilkas tie! Autot ajavat omaa kaistaansa, anna tilaa.', w: 112, d: 1000, depth: 0.19, par: 500, swing: 4.5, turn: 70, every: 34, kinds: ['paalit', 'kontti', 'aitta'], half: 4.2, cross: [3, 4], rate: 1, traffic: 3 },
-  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 112, d: 840, depth: 0.14, par: 450, swing: 12, turn: 58, every: 29, kinds: ['aitta', 'sukset'], half: 4, cross: [3, 4], rate: 1, gusts: 6, traffic: 14 },
-  { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 112, d: 960, depth: 0.14, par: 550, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'talo', 'kuusi', 'aitta', 'talo'], homes: true, lamps: 24, half: 4.2, cross: [4, 4], rate: 1, falls: 0.03, night: true, traffic: 5 });
+  { name: 'Kylätie', who: 'Kunta', news: 'Yksi kaista: aja suoraan. Auraa risteävätkin tiet!', w: 112, d: 780, depth: 0.15, par: 190, swing: 3, turn: 70, every: 26, kinds: ['aitta', 'paalit', 'talo', 'siilo'], half: 2.3, cross: [2, 4], rate: 1, traffic: 5 },
+  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 112, d: 840, depth: 0.15, par: 400, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'aitta', 'talo'], homes: true, half: 4, cross: [2, 4], rate: 1, traffic: 12 },
+  { name: 'Maantie', who: 'Tienhoitaja', news: 'Vilkas tie! Autot ajavat omaa kaistaansa, anna tilaa.', w: 112, d: 1000, depth: 0.19, par: 470, swing: 4.5, turn: 70, every: 34, kinds: ['paalit', 'kontti', 'aitta'], half: 4.2, cross: [2, 4], rate: 1, traffic: 3 },
+  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 112, d: 840, depth: 0.14, par: 430, swing: 12, turn: 58, every: 29, kinds: ['aitta', 'sukset'], half: 4, cross: [2, 4], rate: 1, gusts: 6, traffic: 14 },
+  { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 112, d: 960, depth: 0.14, par: 480, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'talo', 'kuusi', 'aitta', 'talo'], homes: true, lamps: 24, half: 4.2, cross: [2, 4], rate: 1, falls: 0.03, night: true, traffic: 5 });
 const SIZE = { talo: [7, 4], aitta: [6, 4], paalit: [3, 3], siilo: [3, 3], kontti: [5, 2.4], sukset: [4, 0.75], kuusi: [2, 2], kirkko: [6, 5] };
 // roads: the road itself and then those that cross it, each with the points of its middle, which go off the map at both ends;
 // ends: where the snow to plough stops on each, two a road, clean road beyond; crossings: a little wider.
