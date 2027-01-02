@@ -17,7 +17,7 @@ let W = 360, H = 740, skaala = 2.2, dpr = 1, aika = 0, tila = 'alku';
 let P, oliot = [], ruoat = [], pilvet = [], hiput = [], kotelo = null, koteloAika = 3;
 let avaaKohta = 0, kerroKohta = 0, kaynyt = false; // the editor opens by itself a moment after growing; has this creature been on land
 let kam = { x: 0, y: 0, t: 0 }, tatti = null, pysahdys = 0, punainen = 0, osumaSuunta = 0, neuvo = 0, neuvottu = {};
-const satu = (a, b) => a + Math.random() * (b - a), yksi = l => l[Math.floor(Math.random() * l.length)];
+const satu = (a, b) => a + Math.random() * (b - a);
 const et = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const kulma = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -68,11 +68,11 @@ function uusiOlio(x, y, t) {
   let s = Math.random() * sopii.reduce((n, l) => n + l.paino, 0);
   const l = sopii.find(l => (s -= l.paino) < 0) || sopii[0];
   const tt = t + satu(-0.1, 0.25), max = KESTO[l.peto ? 'peto' : 'rauhaisa'] * Math.pow(2, tt);
-  return luoOlio(x, y, tt, l.p, { muoto: l.muoto || 1, kuvio: l.kuvio || 0, hue: satu(...l.hue), peto: l.peto, laji: l.n, kuuma: l.kuuma, hohto: l.hohto, viehe: l.viehe, antaa: l.antaa, jaksaa: l.jaksaa, kylma: l.kylma, vaanii: l.vaanii, nako: l.nako || 1, rynnii: l.rynnii || 1, hp: max, max });
+  return luoOlio(x, y, tt, l.p, { nako: 1, rynnii: 1, ...l, laji: l.n, hue: satu(...l.hue), hp: max, max });
 }
 const VARIT = [36, 96, 176, 222, 285, 340];
 function uusiPelaaja(suu) {
-  P = luoOlio(0, 0, 0, [], { hue: VARIT[0], pelaaja: true, koot: 0, ruoka: 0, tilasto: { leva: 0, liha: 0, kuoriutui: 0, aika: 0 }, paikat: [{ k: suu, a: 0, s: 1 }, { k: 'siima', a: Math.PI, s: 1 }], loydetyt: [suu, 'siima'], muutokset: [], keho: [...KEHO], reitti: arvoReitti() });
+  P = luoOlio(0, 0, 0, [], { hue: VARIT[0], pelaaja: true, koot: 0, ruoka: 0, tilasto: { leva: 0, liha: 0, kuoriutui: 0, aika: 0 }, paikat: [{ k: suu, a: 0, s: 1 }, { k: 'siima', a: Math.PI, s: 1 }], loydetyt: [suu, 'siima'], muutokset: [], valintoja: 0, keho: [...KEHO], reitti: arvoReitti() });
   P.h = -Math.PI / 2;
   paivitaPelaaja(); P.hp = P.max;
 }
@@ -204,10 +204,10 @@ function vahingoita(o, kuka, maara, avain) {
   o.osui.set(avain, aika + 0.5);
   for (const q of o.osat) if (q.k === 'kilpi' && Math.abs(kulma(Math.atan2(kuka.y - o.y, kuka.x - o.x) - o.h - q.a)) < 0.45 + 0.15 * q.s) { maara *= [0, 0.45, 0.25, 0.1][q.s]; break; }
   o.hp -= maara; o.valahdys = 0.8;
-  if (kuka === P) o.syyllinen = P;
+  if (kuka === P || kuka.kuka === P) o.syyllinen = P; // a cloud or a stinging skin acts for its owner
   if (kuka.kylma) o.hidas = 1.2;
   if (o.pelaaja && on('pako')) P.saikky = 1.5;
-  if (o.pelaaja && kuka.osat && on('nahka')) vahingoita(kuka, { x: o.x, y: o.y }, 1.3 * Math.pow(2, o.t), 'nahka');
+  if (o.pelaaja && kuka.osat && on('nahka')) vahingoita(kuka, { x: o.x, y: o.y, kuka: o }, 1.3 * Math.pow(2, o.t), 'nahka');
   if (o.pelaaja) { punainen = 1; osumaSuunta = Math.atan2(kuka.y - o.y, kuka.x - o.x); pysahdys = 0.05; soi('osuma', 0.5); navigator.vibrate && navigator.vibrate(25); }
   return true;
 }
@@ -324,11 +324,10 @@ function syo(n, x, y, hue, liha) {
 // ---- shells with a new part inside
 function kotelonAskel(dt) {
   if (!kotelo) {
-    if (P.loydetyt.length - 2 + P.muutokset.length >= VALINTOJA[P.koot]) return;
+    if (P.valintoja >= VALINTOJA[P.koot]) return;
     if (P.kuollut || (koteloAika -= dt) > 0) return;
     if (!arvoTarjous().length) { koteloAika = 10; return; }
-    const p = renkaaseen(nako() * 0.95, nako() * 1.3);
-    kotelo = p;
+    kotelo = renkaaseen(nako() * 0.95, nako() * 1.3);
     neuvoKerran('kotelo', 'Seuraa keltaista nuolta: kotelosta saat valita yhden kolmesta.');
     return;
   }
@@ -361,7 +360,7 @@ function piirra() {
     }
   }
   piirraTausta(z); piirraAukot(z, sx, sy, false);
-  const nakyy = (o, r) => { const x = sx(o.x), y = sy(o.y), q = r * z; return x > -q && y > -q && x < W + q && y < H + q; };
+  const nakyy = (o, r) => ruudussa(sx(o.x), sy(o.y), r * z);
   const olio = o => {
     if (o.kuollut || !nakyy(o, o.r * 2.4)) return;
     const syva = Math.max(0, Math.min(1, (o.t - kam.t - 1.3) / 0.5));

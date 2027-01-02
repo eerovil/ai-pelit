@@ -49,7 +49,7 @@ function ime(a, dt) {
 }
 // Ice: solid, and whoever touches it is stiff with cold for a moment.
 function kohmeta(a) {
-  for (const q of ruoat) if (et(q, a) < a.r) { const d = et(q, a) || 1; q.x = a.x + (q.x - a.x) / d * a.r * 1.05; q.y = a.y + (q.y - a.y) / d * a.r * 1.05; }
+  for (const q of kotelo ? [...ruoat, kotelo] : ruoat) if (et(q, a) < a.r) { const d = et(q, a) || 1; q.x = a.x + (q.x - a.x) / d * a.r * 1.05; q.y = a.y + (q.y - a.y) / d * a.r * 1.05; }
   for (const o of oliot) {
     const d = et(o, a) || 1, yli = a.r * 0.92 + sade(o, a) - d;
     if (yli <= 0 || !samaMaailma(o) || o.kuollut) continue;

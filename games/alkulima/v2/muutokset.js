@@ -51,7 +51,7 @@ function naytaValinta() {
 }
 function valitse(k) {
   if (tila !== 'valinta' || !tarjolla.includes(k)) return;
-  tarjolla = []; $('tarjous').classList.add('hidden');
+  tarjolla = []; P.valintoja++; $('tarjous').classList.add('hidden');
   tila = 'peli'; P.suoja = Math.max(P.suoja, 2); soi('onnistui', 0.3, 1.2);
   if (OSAT[k]) { P.loydetyt.push(k); avaaMuokkaus(); } else { P.muutokset.push(k); paivitaPelaaja(); kerro(MUUTOKSET[k].nimi + '! ' + MUUTOKSET[k].kuvaus, 3.5); tallenna(); }
 }

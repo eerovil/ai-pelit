@@ -6,8 +6,8 @@ let talteen = 10, ranta = 0;
 function tallenna() {
   talteen = 10;
   if (!P.paikat.some(p => ONKO_SUU(p.k))) return; // halfway in the editor: the save from before it stays
-  const { koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti } = P;
-  try { localStorage.setItem(AVAIN, JSON.stringify({ koot, ruoka, paikat, loydetyt, hue, tilasto, kaynyt, keho, muutokset, reitti })); } catch (e) {}
+  const { koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti, valintoja, henki } = P;
+  try { localStorage.setItem(AVAIN, JSON.stringify({ koot, ruoka, paikat, loydetyt, hue, tilasto, kaynyt, keho, muutokset, reitti, valintoja, henki })); } catch (e) {}
 }
 // The saved creature, or null when there is none or it is not whole.
 function lueTallennus() {
@@ -21,12 +21,13 @@ function lueTallennus() {
     if (!lista(v.keho, 5, n => n >= KEHO_MIN && n <= KEHO_MAX)) v.keho = [...KEHO];
     if (!lista(v.muutokset, 0, k => Object.hasOwn(MUUTOKSET, k))) v.muutokset = [];
     if (!lista(v.reitti, VAIHTUU.length + 1, k => Object.hasOwn(VEDET, k))) v.reitti = arvoReitti();
+    if (!luku(v.valintoja)) v.valintoja = 0; // parts found in the first version were not choices
     for (const p of v.paikat) if (!(p.s >= 1 && p.s <= MAX_S && Number.isInteger(p.s))) p.s = 1;
     return v;
   } catch (e) { return null; }
 }
-function palauta({ koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti }) {
-  Object.assign(P, { koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti, t: koot, r: koko(koot) });
+function palauta({ koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti, valintoja, henki }) {
+  Object.assign(P, { koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti, valintoja, henki, t: koot, r: koko(koot) });
   paivitaPelaaja(); P.hp = P.max;
 }
 function naytaMenu(uusi) {
