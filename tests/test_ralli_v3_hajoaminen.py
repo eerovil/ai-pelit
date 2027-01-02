@@ -42,6 +42,17 @@ def test_c1_the_car_breaks_where_it_is_hit(car, where, place, parts):
     assert all(d < 0.02 for k, d in hard["pushed"].items() if k != place), hard
 
 
+@pytest.mark.parametrize("side", [-1, 1])
+def test_c1_a_front_corner_breaks_at_that_corner_only(car, side):
+    page = car()
+    r = page.evaluate("""side => { fresh(0, true); breakCar(S.car, 14, side * 0.8, -2.1, -side * 0.3, 0.95); draw(2); const out = { left: 0, right: 0, tail: 0 };
+      for (const s of V.auto.shells) { const p = s.mesh.geometry.attributes.position.array; for (let i = 0; i < p.length; i += 3) { const x = s.pos[i] + s.off[0], z = s.pos[i + 2] + s.off[2], d = Math.hypot(p[i] - s.pos[i], p[i + 1] - s.pos[i + 1], p[i + 2] - s.pos[i + 2]), k = z > 1.6 ? 'tail' : z > -1.9 ? '' : x > 0.7 ? 'right' : x < -0.7 ? 'left' : ''; if (k) out[k] = Math.max(out[k], d); } }
+      return { ...out, gone: gone(), hangs: PARTS.filter(p => partState(S.car, p) === 1).map(p => p.id) }; }""", side)
+    hit, other = ("right", "left") if side > 0 else ("left", "right")
+    assert r[hit] > 0.3 and r[other] < 0.02 and r["tail"] == 0, r
+    assert r["gone"] == ["etupuskuri"] and r["hangs"] == ["konepelti"], r
+
+
 def test_c1_a_real_tree_dents_the_nose_and_a_graze_nothing(car):
     page = car()
     r = page.evaluate("""() => [18, 1.5].map(v => { fresh(0, true); const c = S.car, st = S.stage, t = st.solids.find(q => q.r < 0.3 && q.i > 60); c.x = t.x - Math.sin(c.h) * 3; c.z = t.z + Math.cos(c.h) * 3; c.vx = v; c.at = st.onRoad(c.x, c.z, t.i); for (let i = 0; i < 200; i++) stepCar(st, c, NONE); draw(1); return { pushed: pushed(), dents: c.dents.length, damage: c.damage }; })""")
@@ -79,13 +90,15 @@ def test_c5_a_wheel_comes_off_leans_the_car_and_says_so(car):
     assert r["lean"] < -0.05 and r["nose"] < -0.02 and "Pyörä irtosi" in r["text"], r
 
 
+# Bent wheels on both sides pull against each other: a car broken on one side only pulls the hardest.
+@pytest.mark.parametrize("wheels, lost", [([1, 0.9, 0.9, 0.9], 0), ([0.9, 0.9, 0.9, 1], 3), ([1, 0, 0.9, 0], 0), ([0, 1, 0, 0.9], 1)])
 @pytest.mark.parametrize("n", range(STAGES))
-def test_c6_the_worst_car_still_reaches_the_finish(car, n):
+def test_c6_the_worst_car_still_reaches_the_finish(car, n, wheels, lost):
     page = car()
-    r = page.evaluate("""n => [0, 3].map(lost => { const real = makeCar; try { makeCar = st => { const c = real(st); c.engine = c.damage = 100; c.wheels = [0.9, 0.9, 0.9, 0.9]; c.wheels[lost] = 1; c.lost = lost; return c; }; return [ajaPatka(stageAt(n), 0.45, null, 400), ajaPeukalolla(stageAt(n), 5, {}, 400)]; } finally { makeCar = real; } })""", n)
-    for driver, thumb in r:
-        assert driver["done"] and driver["t"] < 260 and driver["top"] < 75, r
-        assert thumb["done"] and thumb["backs"] <= 1, r
+    pull, driver, *thumbs = page.evaluate("""([n, wheels, lost]) => { const real = makeCar; try { makeCar = st => { const c = real(st); c.engine = c.damage = 100; c.wheels = [...wheels]; c.lost = lost; return c; }; const st = stageAt(n); return [pullOf(makeCar(st)), ajaPatka(st, 0.45, null, 400), ...[5, 6, 7].map(seed => ajaPeukalolla(st, seed, {}, 400))]; } finally { makeCar = real; } }""", [n, wheels, lost])
+    assert 0 in wheels and abs(pull) > 0.2 or 0 not in wheels and abs(pull) < 0.08, pull
+    assert driver["done"] and driver["t"] < 260 and driver["top"] < 75, driver
+    assert all(t["done"] and t["backs"] <= 1 for t in thumbs), thumbs
 
 
 def test_c7_the_driver_sees_it_and_still_sees_the_road(car):
@@ -117,8 +130,9 @@ def test_c9_an_unhurt_car_drives_exactly_as_in_v2(car, n, old):
 @pytest.mark.parametrize("n", range(STAGES))
 def test_c10_the_crowd_stands_where_something_happens_and_off_the_road(car, n):
     r = car().evaluate("""n => { const st = stageAt(n), all = crowdOf(st), near = s => all.filter(q => Math.abs(q.s - s) < 30).length, road = q => Math.min(...st.pts.map(p => Math.hypot(p.x - q.x, p.z - q.z))) - st.def.half;
-      return { same: JSON.stringify(all) === JSON.stringify(crowdOf(st)), many: all.length, start: near(st.start + 30), finish: near(st.finish), jumps: st.def.crests.map(([at, , h]) => near(at + h * 1.5)), road: Math.min(...all.map(road)), tree: Math.min(...all.map(q => Math.min(...st.solids.map(t => Math.hypot(t.x - q.x, t.z - q.z) - t.r)))) }; }""", n)
+      return { same: JSON.stringify(all) === JSON.stringify(crowdOf(st)), many: all.length, start: near(st.start + 30), finish: near(st.finish), jumps: st.def.crests.map(([at, , h]) => near(at + h * 1.5)), bends: st.corners.filter(c => c.from > 60).sort((a, b) => a.radius - b.radius).slice(0, 9).map(c => all.filter(q => Math.abs(q.s - (c.from + c.to) / 2) < 15).length), road: Math.min(...all.map(road)), tree: Math.min(...all.map(q => Math.min(...st.solids.map(t => Math.hypot(t.x - q.x, t.z - q.z) - t.r)))) }; }""", n)
     assert r["same"] and r["many"] > 80 and r["start"] > 8 and r["finish"] > 8 and min(r["jumps"]) >= 3, r
+    assert len(r["bends"]) == 9 and min(r["bends"]) >= 1, r
     assert r["road"] > 2 and r["tree"] > 0.9, r
 
 
