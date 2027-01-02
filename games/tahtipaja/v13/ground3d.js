@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
+// Tähtipaja v13: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
 // In metres: x east, y up, z south. Everything is painted from what the planet is now: sea, ice, lava, green, cities.
 const SOIL_V = 'uniform float uSea; varying vec3 vP, vN; varying float vH; void main() { vH = position.y; vN = normal; vP = vec3(position.x, max(position.y, uSea), position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }';
 const SOIL_F = LIGHT + `uniform sampler2D uG; uniform vec3 uA, uB, uSky, uHaze, uFire; uniform float uSea, uT, uWet, uGreen, uAir, uTime, uFog, uIce, uHot; varying vec3 vP, vN; varying float vH; void main() {

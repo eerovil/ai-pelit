@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: standing on a planet. land: null, or { id (the body), dir (the spot, in the body's own directions, so it
+// Tähtipaja v13: standing on a planet. land: null, or { id (the body), dir (the spot, in the body's own directions, so it
 // turns with the day), yaw, pitch, fov (where one looks), pace (the speed to go back to),
 // x, z (metres walked east and south), alt (how high the feet are), air, up (in a jump, and how fast up),
 // k (the flight: 0 in space, 0.5 the picture changes, 1 on the ground), to (where k is going) }. The world goes on meanwhile,

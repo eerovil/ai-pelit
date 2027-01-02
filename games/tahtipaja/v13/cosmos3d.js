@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: draws the sky and what is beyond it (cosmos.js) round the eye. Everything is put on a far shell round the camera, in its true
+// Tähtipaja v13: draws the sky and what is beyond it (cosmos.js) round the eye. Everything is put on a far shell round the camera, in its true
 // direction and with the brightness and width it has from there: so nothing is ever too far or too near for the card's numbers.
 // As far off as depth goes: that is 0 on a card that counts it backwards (see reversedDepthBuffer in draw3d.js), else 1.
 const SHELL = '\n#ifdef USE_REVERSED_DEPTH_BUFFER\n#define FARTHEST_Z 1e-7\n#else\n#define FARTHEST_Z 0.9999999\n#endif\nvec4 onto(vec3 way) { vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * way * 5e5, 1.0); p.z = p.w * FARTHEST_Z; return p; }';

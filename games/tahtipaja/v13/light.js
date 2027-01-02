@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: the light of a changed star takes its time. Each change is remembered with its age in years, whoever's years they are:
+// Tähtipaja v13: the light of a changed star takes its time. Each change is remembered with its age in years, whoever's years they are:
 // time that passes in one system passes in all. One sees a change from d light years away once it is older than d years, so the star one
 // removed still shines in the sky of the Earth, comes back into sight as one flies off from it, and goes out when its last light has gone by.
 // lights: { star's number: [{ age, k: its light beside what it was at first, like: its colour, nova }, ...], the oldest first }.
