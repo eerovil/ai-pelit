@@ -82,6 +82,40 @@ def webp_size(data: bytes) -> tuple[int, int] | None:
         return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
     return None
 
+# How a game is played on a computer (#1138) is settled before it goes out: a line in GAMES or OWN in
+# public/nappaimet.js, or a mark here with what the mouse does. Mark a game only after playing a whole
+# round of it with a mouse at 1280 x 720; "one finger is enough" read from the code does not count.
+MOUSE_IS_ENOUGH = {
+    "curling": "drag to throw, rub to sweep",
+    "frisbeegolf": "drag to aim and throw",
+    "kaupungit": "clicks on the map",
+    "kiekkoammunta": "drag to aim, let go to shoot",
+    "lahjarinki": "clicks and drags on the presents",
+    "lukumetsa": "clicks on the answers",
+    "marjakori": "clicks and drags on the berries",
+    "meikki": "drag to paint the face",
+    "minigolf": "drag back and let go",
+    "molekyylit": "clicks and a slider",
+    "molkky": "a click aims, a drag throws",
+    "myyrajahti": "clicks on the moles",
+    "noyhta": "drags on the picture",
+    "paperi": "drag to draw, the wheel zooms",
+    "pasianssi": "clicks and drags on the cards",
+    "pilkki": "clicks, a circle to drill, hold to reel; no pinch zoom",
+    "pingis": "the held mouse is the bat",
+    "puhelinkoppi": "a flick throws",
+    "pukin-reki": "a click turns a present, a drag moves it",
+    "raksa": "drag or hold, one thing at a time",
+    "robottipuutarha": "clicks on the blocks",
+    "saappaanheitto": "circle the mouse, let go to throw",
+    "sanamatka": "clicks on the answers",
+    "shakki": "clicks or drags on the pieces",
+    "tahtipaja": "drag turns, the wheel zooms, clicks on the rest",
+    "tikka": "hold to aim, let go to throw",
+    "torni": "a click drops the floor",
+    "vauvan-syotto": "drag the spoon",
+}
+
 
 class GameError(Exception):
     pass
@@ -279,9 +313,32 @@ def redirects(catalog: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def key_lines(script: str, name: str) -> list[str]:
+    """The games that have a line in `var GAMES = {` or `var OWN = {` of public/nappaimet.js."""
+    return re.findall(r"^    '?([a-z0-9][a-z0-9-]*)'?:", script.split(f"var {name} = {{")[1].split("\n  }")[0], re.M)
+
+
+def check_desktop(slugs, script: str, mouse=MOUSE_IS_ENOUGH) -> None:
+    """Refuse a game nobody has settled the computer controls of, and a mark that is empty or out of date."""
+    keys = {*key_lines(script, "GAMES"), *key_lines(script, "OWN")}
+    for slug in sorted(set(slugs) - keys - set(mouse)):
+        raise GameError(f"{slug}: how is it played on a computer? Give it a line in GAMES in public/nappaimet.js "
+                        "(keys for its touch controls) or in OWN there (it reads the keyboard itself), or, only after playing "
+                        "a whole round of it with a mouse, a mark in MOUSE_IS_ENOUGH in scripts/build.py (docs/making-games.md)")
+    for slug, reason in mouse.items():
+        if slug not in slugs:
+            raise GameError(f"{slug}: marked in MOUSE_IS_ENOUGH, but there is no such game")
+        if slug in keys:
+            raise GameError(f"{slug}: has a line in public/nappaimet.js; take its mark out of MOUSE_IS_ENOUGH")
+        if not reason.strip():
+            raise GameError(f"{slug}: its mark in MOUSE_IS_ENOUGH must say what the mouse does")
+
+
 def build(games_dir: Path, public_dir: Path, out_dir: Path, removed=REMOVED, with_lib=True) -> dict:
     """with_lib=False leaves lib/ out, for the tests, whose server reads it from public/ (tests/conftest.py)."""
     catalog = build_catalog(games_dir, public_dir / "lib", removed)
+    if games_dir.resolve() == ROOT / "games":   # the tests' made-up games have no controls to settle
+        check_desktop({g["slug"] for g in catalog["games"]}, (public_dir / "nappaimet.js").read_text(encoding="utf-8"))
     if out_dir.exists():
         shutil.rmtree(out_dir)
     shutil.copytree(public_dir, out_dir, ignore=lambda folder, names: (
