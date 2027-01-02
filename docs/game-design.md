@@ -50,6 +50,12 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Points teach the player how to play.** Whatever scores is what people do, so score the fun and
   skilful way. Yöajo v4: nothing rewarded the high beams and a dangerous overtake gave points, so
   one was ignored and the other paid off. Look for the dullest way to win and close it.
+- **Let a script play the lazy and the greedy way before you draw anything.** Mäyräpappa kalassa v1: holding the reel
+  down all the time earned as much as reeling with care, and a lure left lying on the bottom three quarters of it. The
+  rules stood alone in `saannot.js`, so 60 rounds of each way of playing took seconds and showed which number to change.
+- **"Like that old game" means its mechanics, so read its rules before you choose yours.** Mäyräpappa kalassa v1 was first
+  built from descriptions and screenshots, and cast, bite and losing a fish all worked differently. The 2001 program was
+  in the Web Archive: decompiled and only read (never run, no code copied), it gave the real rules in an hour.
 - **Aim while moving: a second stick, not a button that steps.** Lumikola v6: Eero wanted the snow blower's pipe turned
   steplessly while driving. The stick points where the snow flies on the screen, its bright half shows what is allowed.
 - **An optional job pays on the round's bill, not at once.** Lumikola v5: brushing a car takes seconds, so paid
