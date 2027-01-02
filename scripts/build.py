@@ -101,7 +101,7 @@ MOUSE_IS_ENOUGH = {
     "noyhta": "drags on the picture",
     "paperi": "drag to draw, the wheel zooms",
     "pasianssi": "clicks and drags on the cards",
-    "pilkki": "clicks, a circle to drill, hold to reel",
+    "pilkki": "clicks, a circle to drill, hold to reel; no pinch zoom",
     "pingis": "the held mouse is the bat",
     "puhelinkoppi": "a flick throws",
     "pukin-reki": "a click turns a present, a drag moves it",

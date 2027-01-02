@@ -244,10 +244,9 @@
       hint: 'WASD: liiku · Välilyönti tai klikkaus: seitti · E: hyppää · Q: veto' + mouse,
     },
     skuutti: { keys: { Space: MIDDLE, Left: air(-60, 0), Right: air(60, 0), Up: air(0, -60), Down: air(0, 60) }, hint: 'Välilyönti pohjassa: kyykkyyn, irti: vauhtia · Ilmassa WASD: temput' },
-    // A click on the picture is the game's own: it picks a friend's character.
     taival: {
       sticks: [{ at: '#stick' }],
-      keys: { Space: { at: '#talk', click: true }, KeyE: { at: '#menu', click: true }, Mouse: { pick: function () { return null; } } },
+      keys: { Space: { at: '#talk', click: true }, KeyE: { at: '#menu', click: true } },
       hint: 'WASD: liiku · Välilyönti: tutki · E: valikko · Hiiri: napit',
     },
     trampoliini: {
