@@ -16,7 +16,7 @@ const inGalaxy = (g, v) => { const a = axesOf(g), dot = q => q.x * v.x + q.y * v
 // How thick the stars are at p (from the middle, along those axes) beside the Sun's neighbourhood.
 function crowd(g, p) {
   const s = WIDE0 / g.wide, x = p.x * s, y = p.y * s, z = p.z * s, r = Math.hypot(x, y); if (Math.hypot(r, z) > WIDE0 / 2) return 0;
-  if (g.kind === 'e') return Math.min(3, 20 * Math.exp(-7 * Math.sqrt(Math.hypot(r, z / 0.75) / WIDE0 * 2)));
+  if (g.kind === 'e') return Math.min(3, 60 * Math.exp(-7 * Math.sqrt(Math.hypot(r, z / 0.75) / WIDE0 * 2)));
   if (g.kind === 'i') return Math.exp(-((Math.hypot(r, z * 2.2) / 26000) ** 2)) * (1.1 + 0.8 * Math.sin(x / 7000 + g.tone * 20) * Math.sin(y / 6000 + g.tone * 9));
   const turn = TAU / 4, t = Math.atan2(y, x) - Math.log(Math.max(r, 1) / 10000) / 0.23 + 0.21, off = (t / turn - Math.round(t / turn)) * turn * r * 0.224;   // how far to the nearest arm, straight across it
   const arm = r > 8000 ? 0.7 + 1.3 * Math.exp(-((off / 1700) ** 2)) : 1, c = Math.cos(0.5), d = Math.sin(0.5), bar = Math.exp(-0.5 * (((x * c + y * d) / 4750) ** 2 + ((y * c - x * d) / 1700) ** 2 + (z / 950) ** 2));

@@ -87,7 +87,7 @@ const SCALES = [
   [150, 'Tähtitaivas', 'Oikeat tähdet ja tähtikuviot. Napauta tähteä ja lennä sen luo. Renkaalla merkityillä on planeettoja.'],
   [2e4, 'Auringon naapurusto', 'Kaikki silmin näkyvät tähdet oikeilla etäisyyksillään. Tähtikuviot hajoavat, sillä niiden tähdet ovat eri etäisyyksillä.'],
   [4e5, 'Linnunrata', 'Kotigalaksimme ja sen sadat miljardit tähdet, piirrettynä tunnetun muodon mukaan. Napauta mitä kohtaa tahansa: siellä on tähti, jonne voit lentää.'],
-  [3e7, 'Naapurigalaksit', 'Nimetyt galaksit ovat oikeilla paikoillaan. Napauta galaksia ja lennä sen luo.'],
+  [3e7, 'Naapurigalaksit', 'Nimetyt galaksit ovat oikeilla paikoillaan. Napauta galaksia, lennä sen luo ja siitä sisään, mihin tahansa tähteen.'],
   [1.2e10, 'Galaksien verkko', 'Galaksit ovat rihmoina ja ryppäinä tyhjän ympärillä. Nimettömät on arvottu oikean näköisesti.'],
   [Infinity, 'Näkyvä maailmankaikkeus', 'Kauempaa valo ei ole ehtinyt tänne: reunalle on 46 miljardia valovuotta. Mitä sen takana on, sitä ei tiedä kukaan.'],
 ];

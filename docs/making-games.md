@@ -327,6 +327,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 - **Light that takes years** (Tähtipaja v8): keep each change's age in years, not the date it happened on. It is seen from
   d light years away once the age is over d, which also holds in flight, for every observer, and when a world starts again
   from year 1. A far star needs help to be noticed: turn the view to it, ring it, say how long is left.
+- **A galaxy of stars that nobody wrote down** (Tähtipaja v9): cut space into cells and seed each cell's stars from the
+  galaxy and the cell's place; a star's number is its cell, so a save needs one short text. Keep a class of stars for each
+  cell size (dwarfs in small cells, giants in large ones): a few thousand near ones then give a whole sky in a few
+  milliseconds. Tell the card's numbers from the star one is at, not from the Sun. Say what is real and what is made up, keep
+  made-up stars out of where the real ones are all known, and draw planets from how often they have really been found.
 - **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
   prototype and found it needless. The flights to a chosen star were enough.
 - **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.
