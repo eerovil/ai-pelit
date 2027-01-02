@@ -13,9 +13,10 @@ const tearAt = (w, a, b) => a.kind === 'hole' && soft(b) ? TEAR * bulk(w, b) * M
 const clouds = new WeakMap();
 function bitsOf(q, size) {
   let c = clouds.get(q); if (c) return c; const R = rng(q.seed), mu = G * q.M, v2 = q.v[0] ** 2 + q.v[1] ** 2 + q.v[2] ** 2; c = [];
+  const low = (r, out) => { const h2 = Math.max(r * r * v2 - out * out, 0); return h2 / mu / (1 + Math.sqrt(Math.max(1 - (2 / r - v2 / mu) * h2 / mu, 0))); }, whole = low(Math.hypot(...q.at), q.at[0] * q.v[0] + q.at[1] * q.v[1] + q.at[2] * q.v[2]) < size;   // a star coming straight at the hole falls in whole
   for (let i = 0; i < BITS; i++) {
     const y = R() * 2 - 1, a = R() * TAU, s = Math.sqrt(1 - y * y), d = q.R * Math.cbrt(R()), at = [q.at[0] + Math.cos(a) * s * d, q.at[1] + y * d, q.at[2] + Math.sin(a) * s * d], r = Math.hypot(...at), out = at[0] * q.v[0] + at[1] * q.v[1] + at[2] * q.v[2];
-    const k = 2 / r - v2 / mu, h2 = Math.max(r * r * v2 - out * out, 0), e = Math.sqrt(Math.max(1 - k * h2 / mu, 0)), low = h2 / mu / (1 + e), falls = low < size; let end = Infinity;
+    const k = 2 / r - v2 / mu, h2 = Math.max(r * r * v2 - out * out, 0), e = Math.sqrt(Math.max(1 - k * h2 / mu, 0)), falls = whole || low(r, out) < size; let end = Infinity;
     if (r <= size) end = 0;
     else if (k > 1e-9) { const n = Math.sqrt(mu * k ** 3), E = Math.atan2(out * Math.sqrt(k / mu), 1 - r * k), M = E - out * Math.sqrt(k / mu); end = (M < 0 ? -M : TAU - M) / n + (M < 0 && !falls ? TAU / n : 0); }   // to its nearest place, or once round and back there
     else if (falls && out < 0) { const F = Math.asinh(out * Math.sqrt(Math.max(-k, 1e-9) / mu) / Math.max(e, 1e-9)); end = Math.max((F - e * Math.sinh(F)) / Math.sqrt(mu * Math.max(-k, 1e-9) ** 3), 0); }

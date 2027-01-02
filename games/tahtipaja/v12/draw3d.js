@@ -158,8 +158,8 @@ window.THREE_LIB.then(T => {
       const [a, c] = shades(b), pits = [0, 1, 2, 3, 4, 5].map(() => new T.Vector4()), heat = [0, 0, 0, 0, 0, 0], sun = new T.Vector3(), gas = b.kind === 'gas';
       const u = { uN, uTown: { value: towns.cube.texture }, uM, uLp, uLc, uDark, uA: { value: vec(a) }, uB: { value: vec(c) }, uSun: { value: sun }, uPit: { value: pits }, uHeat: { value: heat }, uGas: { value: +gas }, uIce: { value: b.kind === 'comet' ? 0.8 : 0 }, uWater: { value: 0 }, uT: { value: 0 }, uAir: { value: b.air || 0 }, uTime: { value: 0 }, uLife: { value: 0 }, uGlow: { value: 0 } };
       L.ball = part(BALL, keep(shader(PLANET_F, u)));
-      const uColor = { value: vec([0, 0, 0]) }, air = part(BALL, keep(shader(AIR_F, { uLp, uLc, uColor }, { ...add2, side: T.BackSide })), 1.09);
-      if (b.ring) { const ru = { uN, uLp, uLc, uDark, uColor: { value: vec(c) }, uAt: { value: root.position }, uR: { value: b.r } }, r = part(RING, keep(shader(RING_F, ru, { transparent: true, side: T.DoubleSide, depthWrite: false }, FLAT_V))); L.ringTick = b => { r.quaternion.setFromEuler(E.set(0, 0, b.tilt)).multiply(FLAT); ru.uR.value = b.r; }; }
+      const uColor = { value: vec([0, 0, 0]) }, air = L.air = part(BALL, keep(shader(AIR_F, { uLp, uLc, uColor }, { ...add2, side: T.BackSide })), 1.09);
+      if (b.ring) { const ru = { uN, uLp, uLc, uDark, uColor: { value: vec(c) }, uAt: { value: root.position }, uR: { value: b.r } }, r = part(RING, keep(shader(RING_F, ru, { transparent: true, side: T.DoubleSide, depthWrite: false }, FLAT_V))); L.ringTick = b => { r.quaternion.setFromEuler(E.set(0, 0, b.tilt)).multiply(FLAT); ru.uR.value = b.r; ru.uColor.value.set(...c).multiplyScalar(b.near ? 0.1 : 1); }; }   // over one who is at the planet the sky's light comes on top
       L.tick = (b, t, w) => {
         u.uWater.value = b.kind === 'comet' ? 0 : b.water; u.uT.value = b.T; u.uLife.value = b.life; u.uTime.value = t * 0.12; u.uGlow.value = gas ? Math.max(clamp((b.m - 30) / 120, 0, 1), clamp((b.T - 500) / 900, 0, 0.6)) : 0;
         const s = toLocal(w, b, uLp.value[0].x - b.x, uLp.value[0].y - b.y, uLp.value[0].z - b.z); sun.set(s.x, s.y, s.z).normalize();
@@ -279,8 +279,8 @@ window.THREE_LIB.then(T => {
     if (!here) { gas.visible = false; for (const L of looks.values()) L.root.visible = L.line.visible = false; dots.geometry.setDrawRange(0, 0); drawShells({ t: 0, blasts: [] }); flare(dt); rd.render(scene, cam); tune(dt); return; }
     const thick = under && scapeOf(under).thick;
     for (const body of w.bodies) {
-      const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
-      L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under && !(thick && b.kind !== 'star'); if (under) { L.line.visible = false; if (!L.root.visible) continue; }
+      const own = body === under && !!body.ring, b = under ? { ...body, r: own ? body.r : skyR(body), near: own } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
+      L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.ball && (L.ball.visible = !own); if (L.air && own) L.air.visible = false; L.root.visible = (body !== under || own) && !(thick && b.kind !== 'star'); if (under) { L.line.visible = false; if (!L.root.visible) continue; }
       const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = L.glass ? clamp(3 - wide, 0, 1) : clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
       if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : L.glass ? 0.3 + Math.min(L.shine, 1) : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, w.bare ? 2 : little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
     }

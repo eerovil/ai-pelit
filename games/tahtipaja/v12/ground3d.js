@@ -1,8 +1,6 @@
 'use strict';
 // Tähtipaja v12: the picture of the ground one stands on, drawn over the sky, which is the world itself seen from there.
 // In metres: x east, y up, z south. Everything is painted from what the planet is now: sea, ice, lava, green, cities.
-const LIGHT = `uniform vec3 uSd[3], uLc[3]; uniform float uDark;
-vec3 lit(vec3 n, vec3 sky) { vec3 s = sky * 0.45 + vec3(0.035, 0.045, 0.07) + uDark; for (int i = 0; i < 3; i++) s += uLc[i] * max(dot(n, uSd[i]), 0.0) * smoothstep(-0.06, 0.08, uSd[i].y); return s; }`;
 const SOIL_V = 'uniform float uSea; varying vec3 vP, vN; varying float vH; void main() { vH = position.y; vN = normal; vP = vec3(position.x, max(position.y, uSea), position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }';
 const SOIL_F = LIGHT + `uniform sampler2D uG; uniform vec3 uA, uB, uSky, uHaze, uFire; uniform float uSea, uT, uWet, uGreen, uAir, uTime, uFog, uIce, uHot; varying vec3 vP, vN; varying float vH; void main() {
   vec2 p = vP.xz; float far = length(vP - cameraPosition), g = texture2D(uG, p * 0.02).g, f = texture2D(uG, p * 0.17).b, w = texture2D(uG, p * 0.0023).g, sea = smoothstep(0.02, -0.05, vH - uSea) * step(0.01, uWet);
@@ -31,12 +29,14 @@ const THING_F = LIGHT + `uniform vec3 uA, uB, uSky, uHaze; uniform float uKind, 
   if (uKind > 1.5 && n.y < 0.5) { vec2 c = vec2((vL.x + vL.z + 1.0) * 4.0, (vL.y + 0.5) * vS.y / 5.0), i = floor(c), f = fract(c); glow = vec3(1.5, 1.0, 0.45) * step(0.42, fract(sin(dot(i + vS.x, vec2(12.9, 78.2))) * 437.5)) * step(0.2, f.x) * step(f.x, 0.8) * step(0.25, f.y) * step(f.y, 0.75) * (1.0 - uDay); }
   gl_FragColor = vec4(mix(lit(n, uSky) * col + glow, uHaze, (1.0 - exp(-length(vP - cameraPosition) / uFog)) * uAir * 0.9), 1.0);` + END;
 const DOME_V = 'varying vec3 vL; void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const DOME_F = `uniform samplerCube uN; uniform vec3 uSd[3], uLc[3], uLow, uTop, uDusk; uniform float uAir, uWet, uDrift, uT; varying vec3 vL; void main() {
-  vec3 d = normalize(vL), col = vec3(0.0); float up = max(d.y, 0.0), day = 0.0;
+const DOME_F = SKY_HEAD + `uniform samplerCube uN; uniform vec3 uSd[3], uLc[3], uLow, uTop, uDusk; uniform float uAir, uWet, uDrift, uT; varying vec3 vL; void main() {
+  vec3 d = normalize(vL), col = vec3(0.0), more = vec3(0.0); float up = max(d.y, 0.0), day = 0.0;
   for (int i = 0; i < 3; i++) { float h = uSd[i].y, l = smoothstep(-0.16, 0.25, h), a = max(dot(d, uSd[i]), 0.0); day += l * uLc[i].g;
     col += uLc[i] * (mix(uLow, uTop, sqrt(up)) * l + uDusk * exp(-abs(h) * 7.0) * exp(-up * 5.0) * (0.12 + pow(a, 5.0)) + vec3(1.0, 0.85, 0.6) * pow(a, 60.0) * 0.35 * smoothstep(-0.1, 0.05, h)); }
   float c = smoothstep(0.5, 0.95, textureCube(uN, normalize(vec3(d.x + uDrift * 0.01, d.y * 2.0 + 0.25, d.z))).b) * uWet * smoothstep(0.02, 0.2, d.y);
-  gl_FragColor = vec4((mix(col, vec3(0.75, 0.78, 0.82) * day + col * 0.3, c * 0.75) + vec3(0.5, 0.1, 0.02) * smoothstep(500.0, 1200.0, uT) * exp(-up * 4.0)) * uAir, 1.0);` + END;
+  col = mix(col, vec3(0.75, 0.78, 0.82) * day + col * 0.3, c * 0.75) + vec3(0.5, 0.1, 0.02) * smoothstep(500.0, 1200.0, uT) * exp(-up * 4.0);
+  col = mix(col * uAir, uHaze * (1.0 - 0.5 * sqrt(up) * (0.4 + textureCube(uN, normalize(vec3(d.x + uDrift * 0.02, d.y * 1.6 + 0.3, d.z))).b)), uCast);` + SKY_MORE + `
+  gl_FragColor = vec4(col + more, uCast);` + END;
 // The smoke of a volcano: it rises from the crater, spreads like an umbrella and is red at the foot.
 const PLUME_V = 'varying vec2 vQ; void main() { vQ = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const PLUME_F = `uniform sampler2D uG; uniform vec3 uSky, uLc[3]; uniform float uTime, uAir, uDay; varying vec2 vQ; void main() {
@@ -53,12 +53,14 @@ function makeGround(T, S) {
   for (let i = 0; i < P * P; i++) { const x = i % P / P, y = Math.floor(i / P) / P; px[i * 4 + 1] = 255 * [0.5, 0.3, 0.2].reduce((s, a, k) => s + a * soft(grid[k], 8 << k, x * (8 << k), y * (8 << k)), 0); px[i * 4 + 2] = 255 * R0(); px[i * 4 + 3] = 255; }
   const grain = new T.DataTexture(px, P, P); grain.wrapS = grain.wrapT = T.RepeatWrapping; grain.magFilter = T.LinearFilter; grain.minFilter = T.LinearMipmapLinearFilter; grain.generateMipmaps = true; grain.anisotropy = 4; grain.needsUpdate = true;
   const num = v => ({ value: v }), col = () => ({ value: new T.Vector3() });
-  const U = { uN: S.uN, uLc: S.uLc, uDark: S.uDark, uSd: { value: [0, 1, 2].map(() => new T.Vector3()) }, uG: { value: grain }, uA: col(), uB: col(), uSky: col(), uHaze: col(), uLow: col(), uTop: col(), uDusk: col(), uFire: col(), uFog: num(1500), uIce: num(0), uHot: num(0), uSea: num(0), uT: num(0), uWet: num(0), uGreen: num(0), uAir: num(0), uTime: num(0), uDrift: num(0), uDay: num(0) };
+  const U = { uN: S.uN, uLc: { value: [0, 1, 2].map(() => new T.Vector3()) }, uDark: S.uDark, uSd: { value: [0, 1, 2].map(() => new T.Vector3()) }, uG: { value: grain }, uA: col(), uB: col(), uSky: col(), uHaze: col(), uLow: col(), uTop: col(), uDusk: col(), uFire: col(), uFog: num(1500), uIce: num(0), uHot: num(0), uSea: num(0), uT: num(0), uWet: num(0), uGreen: num(0), uAir: num(0), uTime: num(0), uDrift: num(0), uDay: num(0), uCast: num(0), uAurora: num(0), uStarK: num(0), uStarA: col(), uStarB: col(), uBoom: num(0), uBoomAt: col(), uBolt: col(), uGo: col(), uTint: col(), uBit: { value: new T.Vector2(1, 1) }, uBox: num(20), uFell: num(0), uMany: num(0), uSeen: num(0) };
   const paint = (vertexShader, fragmentShader, more) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: U, ...more });
-  const dome = new T.Mesh(new T.SphereGeometry(7500, 32, 24), paint(DOME_V, DOME_F, { side: T.BackSide, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); scene.add(dome);
+  const dome = new T.Mesh(new T.SphereGeometry(7500, 32, 24), paint(DOME_V, DOME_F, { side: T.BackSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, transparent: true, depthWrite: false })); scene.add(dome);   // it adds to the sky, and hides it where it is overcast
   // The soil: rings, even as far as one can walk and then wider and wider. Things stand on it; each kind is one mesh.
   const RINGS = 92, SPOKES = 150, EVEN = 60, STEP = 3.8, soil = new T.Mesh(new T.BufferGeometry(), paint(SOIL_V, SOIL_F)); soil.frustumCulled = false; scene.add(soil);
   const index = []; for (let r = 0; r < RINGS; r++) for (let s = 0; s < SPOKES; s++) { const a = r * (SPOKES + 1) + s, b = a + SPOKES + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
+  const deck = new T.Mesh(soil.geometry, paint(DECK_V, DECK_F)), fall = new T.Mesh(new T.BufferGeometry(), paint(FALL_V, FALL_F, { transparent: true, depthWrite: false, side: T.DoubleSide })); deck.frustumCulled = fall.frustumCulled = false; fall.renderOrder = 2; scene.add(deck, fall);
+  { const p = [], c = [], n = []; for (let i = 0; i < 900; i++) { const at = [R0(), R0(), R0()]; for (const k of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(...at); c.push(...k); } n.push(...[0, 1, 2, 0, 2, 3].map(k => k + i * 4)); } const g = fall.geometry; g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('c', new T.Float32BufferAttribute(c, 2)); g.setIndex(n); }
   const thing = (geo, kind, n) => { const m = new T.InstancedMesh(geo, paint(THING_V, THING_F, { uniforms: { ...U, uKind: num(kind) } }), n); m.frustumCulled = false; scene.add(m); return m; };
   // A spruce: three skirts one above the other.
   const spruce = new T.BufferGeometry(); { const p = [], n = []; for (const [r, y, h] of [[0.5, 0.1, 0.5], [0.38, 0.36, 0.42], [0.25, 0.62, 0.38]]) { const g = new T.ConeGeometry(r, h, 8, 1, true).translate(0, y + h / 2, 0).toNonIndexed(); p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); } spruce.setAttribute('position', new T.Float32BufferAttribute(p, 3)); spruce.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); }
@@ -68,7 +70,7 @@ function makeGround(T, S) {
   const far = r => r <= EVEN ? r * STEP : EVEN * STEP * (6500 / EVEN / STEP) ** ((r - EVEN) / (RINGS - EVEN));
   // A landscape of its own for every spot of every world, the same one each time.
   function build(b, land) {
-    made = land; parched = b.water <= 0.015; const look = scapeOf(b), seed = b.seed, dir = land.dir, R = rng(Math.floor(seed * 1e6) + 1 + Math.round(dir.x * 40) * 7919 + Math.round(dir.y * 40) * 104729 + Math.round(dir.z * 40) * 1299709), L = Array.from({ length: 64 * 64 }, R), n = (x, y) => soft(L, 64, x + 6400, y + 6400);
+    made = land; land.dug = false; const gas = b.kind === 'gas'; soil.visible = stones.visible = !gas; deck.visible = gas; parched = b.water <= 0.015; const look = scapeOf(b), seed = b.seed, dir = land.dir, R = rng(Math.floor(seed * 1e6) + 1 + Math.round(dir.x * 40) * 7919 + Math.round(dir.y * 40) * 104729 + Math.round(dir.z * 40) * 1299709), L = Array.from({ length: 64 * 64 }, R), n = (x, y) => soft(L, 64, x + 6400, y + 6400);
     // Craters: small ones to walk in, large ones farther off, and a great one where the globe shows one.
     const holes = []; for (let i = 0; i < 46 * look.craters; i++) { const big = i % 3 === 2, r = big ? 60 + 340 * R() ** 2 : 4 + 34 * R() ** 2, a = R() * TAU, d = big ? 300 + r * 1.5 + 2600 * R() : r * 1.7 + 6 + 230 * R(); holes.push([Math.cos(a) * d, Math.sin(a) * d, r, r * 0.2, r * 0.2]); }
     // A crash's crater on a world with a sea has filled up: level ground in a ring of hills, or one would stand on the sea's bottom.
@@ -101,31 +103,37 @@ function makeGround(T, S) {
     },
     // Where the eye stands and looks, for the camera of the sky.
     stand(cam, b, land, turn, aspect, near) {
-      spotOf(land, turn); const t = land.k * 2 - 1, look = part(t, 0.15); high = 1400 * (1 - t) ** 3;   // the second half: down the last stretch, and the eyes rise to the horizon
-      eye.quaternion.setFromEuler(E.set(land.pitch * look - Math.PI / 2 * (1 - look), land.yaw, 0, 'YXZ')); eye.fov = cam.fov = land.fov; eye.aspect = cam.aspect = aspect; cam.near = Math.min(0.15, near * 0.5); cam.clearViewOffset();
+      spotOf(land, turn); const t = land.k * 2 - 1, look = part(t, 0.15); high = 1400 * (1 - t) ** 3; const jolt = (land.shake || 0) ** 2 * 0.05, beat = clock * 31;   // the second half: down the last stretch, and the eyes rise to the horizon
+      eye.quaternion.setFromEuler(E.set(land.pitch * look - Math.PI / 2 * (1 - look) + jolt * Math.sin(beat * 1.3), land.yaw + jolt * Math.sin(beat), jolt * Math.sin(beat * 0.7), 'YXZ')); eye.fov = cam.fov = land.fov; eye.aspect = cam.aspect = aspect; cam.near = Math.min(0.15, near * 0.5, b.ring ? b.r * 0.3 : 1); cam.clearViewOffset();
       cam.position.set(b.x, b.y, b.z).addScaledVector(up, b.r * 1.02); cam.quaternion.copy(Q).multiply(eye.quaternion); for (const c of [cam, eye]) { c.updateProjectionMatrix(); c.updateMatrixWorld(); }
     },
     risen: b => v.set(b.x, b.y, b.z).sub(S.cam.position).normalize().dot(up) > 0.01,
     // How much of the sky's stars the daylight hides; called before the sky is drawn.
     light(b, clock, land, host) {
-      if (made !== land) build(b, land); else if (parched && b.pits.length && b.water > 0.015) { build(b, land); if (!land.air) land.alt = null; else land.alt = Math.max(land.alt, this.floor(land.x, land.z)); }   // the sea came while one was down
+      if (made !== land) build(b, land); else if (land.dug || parched && b.pits.length && b.water > 0.015) { build(b, land); if (!land.air) land.alt = null; else land.alt = Math.max(land.alt, this.floor(land.x, land.z)); }   // the sea came while one was down, or a crater
       land.alt ??= this.floor(land.x, land.z); eye.position.set(land.x, land.alt + EYES + high, land.z); dome.position.copy(eye.position); dome.updateMatrixWorld(); eye.updateMatrixWorld();
-      const look = scapeOf(b), air = look.air, T = warmAt(b, land.dir), [a, c] = shades(b); q.copy(Q).invert(); let day = 0, red = 0;
+      const look = scapeOf(b), storm = land.storm || 0, dusty = land.falls === 'poly', cast = storm * (dusty ? 0.9 : 0.97), air = look.air + (1 - look.air) * cast, T = warmAt(b, land.dir), [a, c] = shades(b); q.copy(Q).invert(); let day = 0, red = 0;
       S.uLp.value.forEach((p, i) => { const d = U.uSd.value[i].copy(p).sub(S.cam.position).normalize().applyQuaternion(q), k = clamp((d.y + 0.16) / 0.41, 0, 1), g = S.uLc.value[i].y; day += k * g; red += Math.exp(-Math.abs(d.y) * 7) * g; });
-      U.uA.value.set(...a); U.uB.value.set(...c); U.uLow.value.set(...look.low); U.uTop.value.set(...look.top); U.uDusk.value.set(...look.dusk); U.uFog.value = look.fog; U.uIce.value = look.ice; U.uSky.value.copy(U.uLow.value).multiplyScalar(0.88 * day * air);
+      U.uA.value.set(...a); U.uB.value.set(...c); U.uLow.value.set(...look.low); U.uTop.value.set(...look.top); U.uDusk.value.set(...look.dusk); U.uFog.value = Math.exp(Math.log(look.fog) * (1 - cast) + Math.log(dusty ? 75 : land.falls === 'metaani' ? 230 : 420) * cast); U.uIce.value = look.ice; U.uSky.value.copy(U.uLow.value).multiplyScalar(0.88 * day * air);
       // The planet of a moon lights its nights: the more of its bright side is seen, the more.
       if (host && this.risen(host)) { const sun = v.copy(S.uLp.value[0]).sub(z.set(host.x, host.y, host.z)).normalize(), full = sun.dot(z.sub(S.cam.position).normalize().negate()); U.uSky.value.addScalar(0.45 * clamp(full * 0.5 + 0.5, 0, 1) * clamp(1 - day * 3, 0, 1)); } U.uHaze.value.copy(U.uLow.value).multiplyScalar(0.96 * day).addScaledVector(U.uDusk.value, 0.15 * red).multiplyScalar(air);
       U.uWet.value = clamp(b.water * 5, 0, 1); U.uSea.value = b.water > 0.015 ? SHORE - 13 * (1 - clamp(b.water / 0.4, 0, 1)) : -99; U.uT.value = T; U.uAir.value = air; U.uTime.value = clock; U.uDrift.value = drift; U.uDay.value = clamp(day * 3, 0, 1);
       U.uGreen.value = clamp((b.life - GREEN) / 8, 0, 1) * clamp((T + 2) / 10, 0, 1); trees.visible = b.life >= GREEN && U.uGreen.value > 0; trees.count = Math.ceil(260 * U.uGreen.value); houses.visible = b.life >= CITY - 2; U.uDay.value = b.life >= CITY ? U.uDay.value : 1;
-      return 1 - clamp(day * air * 2.4, 0, 1);
+      U.uLc.value.forEach((c, i) => c.copy(S.uLc.value[i]).multiplyScalar(1 - 0.75 * cast)); if (cast && !dusty) { const grey = (U.uHaze.value.x + U.uHaze.value.y + U.uHaze.value.z) / 3; if (land.falls !== 'metaani') U.uHaze.value.lerp(v.set(grey * 0.92, grey, grey * 1.07), cast * 0.85); U.uHaze.value.multiplyScalar(1 - 0.3 * cast); }
+      const night = clamp(1 - day * 4, 0, 1), s = land.star, way = ([a, h], to) => to.set(Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h)), f = FALLS[land.falls]; U.uCast.value = cast; U.uAurora.value = night * auroraOf(b, land.dir);
+      U.uStarK.value = s && air > 0.2 && !look.thick ? night * Math.sin(Math.PI * s.t) : 0; if (U.uStarK.value) { way(s.from, v); way(s.to, z); U.uStarA.value.copy(v).lerp(z, Math.max(0, s.t - 0.35)).normalize(); U.uStarB.value.copy(v).lerp(z, s.t).normalize(); }
+      U.uBoom.value = land.boom || 0; if (land.at) U.uBoomAt.value.set(...land.at).normalize(); if (land.bolt) U.uBolt.value.set(land.bolt[0], land.bolt[1], land.bolt[2] * (0.6 + 0.4 * Math.sin(land.bolt[2] * 40))); if (U.uBoom.value) U.uSky.value.addScalar(U.uBoom.value ** 2 * 1.2);
+      fall.visible = !!f && storm > 0.02; if (fall.visible) { U.uGo.value.set(...f[0]); U.uBit.value.set(...f[1]); U.uMany.value = f[2] * storm; U.uBox.value = f[3]; U.uSeen.value = f[5]; U.uFell.value = land.there; U.uTint.value.set(...f[4]).multiply(v.copy(U.uHaze.value).multiplyScalar(1.25).addScalar(0.05)); }
+      return (1 - clamp(day * air * 2.4, 0, 1)) * (1 - cast);
     },
     // How high the soil is as it is drawn, in metres; x east, y south.
     floor(x, y) {
+      if (deck.visible) return 0;   // among clouds there is nothing to stand on
       const d = Math.min(Math.hypot(x, y), EVEN * STEP - 0.01) / STEP, a = ((Math.atan2(y, x) / TAU + 1) % 1) * SPOKES, r = Math.floor(d), s = Math.floor(a), f = d - r, g = a - s, h = (r, s) => spots[(r * (SPOKES + 1) + s) * 3 + 1];
       return (h(r, s) * (1 - g) + h(r, s + 1) * g) * (1 - f) + (h(r + 1, s) * (1 - g) + h(r + 1, s + 1) * g) * f;
     },
     sea: () => U.uSea.value,
-    blocks: (x, y, feet) => solid.find(o => Math.hypot(o.x - x, o.y - y) < o.r + 0.35 && feet < o.top && o.m.visible && o.i < o.m.count),
+    blocks: (x, y, feet) => !deck.visible && solid.find(o => Math.hypot(o.x - x, o.y - y) < o.r + 0.35 && feet < o.top && o.m.visible && o.i < o.m.count),
     draw(rd) { rd.autoClear = false; rd.clearDepth(); rd.render(scene, eye); rd.autoClear = true; },
   };
 }

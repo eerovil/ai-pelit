@@ -1139,7 +1139,7 @@ def test_d1_turning_back_in_flight(page, when):
 def test_c5_where_one_can_land(page):
     hold(page)
     got = page.evaluate("() => world.bodies.map(b => { pick(b.id); return [b.kind, document.getElementById('laskeudu').disabled]; })")
-    assert all(off == (kind != "rock") for kind, off in got) and {k for k, _ in got} == {"star", "rock", "gas"}
+    assert all(off == (kind not in ("rock", "gas")) for kind, off in got) and {k for k, _ in got} == {"star", "rock", "gas"}
 
 
 @pytest.mark.parametrize("end", [
@@ -1511,7 +1511,7 @@ SEEN = """(async ([list]) => { awake = 2; frames72(.05); const g = document.getE
 def a_hole(page, more="", dist=30, pitch=0, yaw=0):
     hold(page)
     page.evaluate("""([more, dist, pitch, yaw]) => { const w = newWorld('tyhja'); begin(w); setSpeed(0); window.hole72 = add(world, 'aukko', 3000, 0, 0, 0, null); eval(more); pick(0);
-      Object.assign(look, { x: 0, y: 0, z: 0, pitch, yaw, dist: hole72.r * dist, to: hole72.r * dist, turn: null }); frames72(2); }""", [more, dist, pitch, yaw])
+      Object.assign(look, { x: 0, y: 0, z: 0, pitch, yaw, dist: hole72.r * dist, to: hole72.r * dist, turn: null }); shineOf = () => 1; frames72(2); }""", [more, dist, pitch, yaw])   # as if gas fell in all the time: a hole alone is dark
 
 
 def seen(page, *places):
@@ -2426,3 +2426,190 @@ def test_k10_a_slow_file_breaks_no_picture(site, context):
         route.continue_()
     context.route("**/light.js*", late)
     assert open_game(site, context).errors == []
+
+
+# ---- Version 12: torn stars, weather, gas planets (L) ----
+# A star thrown past a hole, near enough to be torn. R1: how near it would come, as a share of the distance where it is torn.
+TEAR = """const w = newWorld('tyhja'), a = put(w, 'aukko', { m: 3000 }), b = put(w, '%s', { m: %s, x: 3, z: %s, vx: %s }), was = sum(w);
+  let near = 9; for (let i = 0; i < 20000 && w.bodies.length > 1 && w.t < .2; i++) { near = Math.min(near, gap(a, b) / tearAt(w, a, b)); step(w, %s, %s); }"""
+
+
+@pytest.mark.parametrize("kind,m,z,v", [("tahti", 1000, .9, -130), ("kivi", 2, .3, -60), ("kaasu", 6, .3, -60)])
+def test_l1_what_comes_near_a_hole_is_torn(page, kind, m, z, v):
+    got = rules(page, TEAR % (kind, m, z, v, 1e-4, .01) + """const q = w.torn[0], now = sum(w);
+      return { n: w.bodies.length, m: a.m, share: q?.share, was, now, near, fx: w.fx.filter(f => f.what === 'swallow').map(f => f.torn) };""")
+    assert got["n"] == 1 and got["fx"] == [True] and got["near"] < 1.2
+    assert 0 < got["share"] < 1 if kind == "tahti" else got["share"] == 1   # a slow planet does not get away
+    assert got["now"][0] == pytest.approx(got["was"][0] - (1 - got["share"]) * (got["was"][0] - 3000), rel=.01)   # only what falls in adds to it
+
+
+def test_l1_the_pace_makes_no_difference(page):
+    shares = [rules(page, TEAR % ("tahti", 1000, .9, -130, h, .04) + "return w.torn[0].share;") for h in (1e-5, 1e-4, 2e-3)]
+    assert max(shares) - min(shares) < .12
+
+
+def test_l1_each_bit_is_on_its_own_true_path(page):
+    got = rules(page, TEAR % ("tahti", 1000, .9, -130, 1e-4, .01) + """const q = w.torn[0], mu = G * q.M, bits = bitsOf(q, a.r), at = (b, t) => { const to = [0, 0, 0]; bitAt(q, b, t, to); return to; }; let worst = 0, n = 0;
+      for (const b of bits) for (const t of [.001, .01, .1]) { if (t >= b.end * .9) continue; const E = t * .002, p = at(b, t - E), o = at(b, t + E), c = at(b, t), v = o.map((x, i) => (x - p[i]) / 2 / E), e = v.reduce((s, x) => s + x * x, 0) / 2 - mu / Math.hypot(...c), e0 = -b.k * mu / 2;
+        if (Math.hypot(...c) < a.r * 3) continue; worst = Math.max(worst, Math.abs(e - e0) / (mu / Math.hypot(...c))); n++; }
+      return [worst, n, bits.filter(b => b.k > 0).length / bits.length];""")
+    assert got[0] < .02 and got[1] > 300                             # each keeps its energy
+    assert .2 < got[2] < .8                                          # some are bound to the hole, some fly off
+
+
+@pytest.mark.parametrize("name", ["Cygnus X‑1", "Sagittarius A*"])
+def test_l2_the_stars_that_go_round_known_holes_stay(page, name):
+    hold(page)
+    got = page.evaluate("""name => { charted(); const n = name.startsWith('Sag') ? centreOf(GALAXIES.find(g => g.name === 'Linnunrata')).n : CHART.findIndex(s => s.name === name), w = startStar(n), was = w.bodies.length;
+      for (let i = 0; i < 3000; i++) step(w, .02, .04); return [was, w.bodies.length, w.torn.length]; }""", name)
+    assert got[0] > 1 and got[1] == got[0] and got[2] == 0
+
+
+def test_l3_a_hole_shines_only_when_it_is_fed(page):
+    alone, near, far = rules(page, """const w = newWorld('tyhja'), a = put(w, 'aukko', { m: 3000 }), alone = shineOf(w, a), b = put(w, 'tahti', { m: 1000 }), d = tearAt(w, a, b); b.x = d * 1.1; const near = shineOf(w, a); b.x = d * 4; return [alone, near, shineOf(w, a)];""")
+    assert alone == 0 and near == 1 and far == 0
+    fed = rules(page, TEAR % ("tahti", 1000, .9, -130, 1e-4, .01) + "const at = y => { w.t = w.torn[0].t + y * YEAR; return shineOf(w, a); }; return [at(.02), at(.3), at(1), at(10)];")
+    assert fed[0] > .15 and fed[0] > fed[2] > 0 == fed[3]
+    page.evaluate("() => { const w = newWorld('tyhja'); begin(w); setSpeed(0); }")
+    middles = page.evaluate("() => ['M87', 'Linnunrata'].map(n => { const w = startStar(centreOf(GALAXIES.find(g => g.name === n)).n); return shineOf(w, w.bodies.find(b => b.giant)); })")
+    assert middles[0] == 1 and 0 < middles[1] < .6
+
+
+def test_l3_a_lone_hole_is_dark_in_the_picture(page):
+    a_hole(page, dist=14, pitch=.05)
+    lit = seen(page, [0, 2])[0]
+    page.evaluate("shineOf = () => 0")
+    assert lit > 90 and seen(page, [0, 2])[0] < 40
+
+
+def test_l4_a_torn_star_is_saved_and_old_saves_open(page):
+    got = rules(page, TEAR % ("tahti", 1000, .9, -130, 1e-4, .01) + """const back = unpack(pack(w)), [p, q] = [w, back].map(o => bitsOf(o.torn[0], a.r)), same = p.every((b, i) => Math.abs(b.k - q[i].k) < 1e-3 * (1 + Math.abs(b.k))), s = JSON.parse(pack(w)); delete s.torn; const old = unpack(JSON.stringify(s)), c = unpack(pack(w)); c.bodies = []; cool(c); w.t += EMBERS * 1.1; cool(w); return [same, back.torn.length, old.torn.length, c.torn.length, w.torn.length];""")
+    assert got == [True, 1, 0, 0, 0]
+
+
+SPOT = """([n, tall, hour]) => { if (land) leaveGround(); setSpeed(0); const b = world.bodies.find(b => b.name === n), s = brightest(world, b), d = gap(s, b), l = toLocal(world, b, (s.x - b.x) / d, (s.y - b.y) / d, (s.z - b.z) / d), a = Math.atan2(l.z, l.x) + hour;
+  pick(b.id); mark = { id: b.id, dir: { x: Math.cos(a) * Math.cos(tall), y: Math.sin(tall), z: Math.sin(a) * Math.cos(tall) } }; landOn(b); frames72(3.5); setSpeed(REALTIME); }"""
+
+
+@pytest.mark.parametrize("name,tall,falls", [("Maa", .3, "sade"), ("Maa", 1.3, "lumi"), ("Titan", .3, "metaani"), ("Mars", .3, "poly"), ("Venus", .3, ""), ("Kuu", .3, ""), ("Io", .3, ""), ("Merkurius", .3, "")])
+def test_l5_each_world_has_its_own_weather(page, name, tall, falls):
+    hold(page)
+    page.evaluate(SPOT, [name, tall, .6])
+    clear = page.evaluate(PIXEL, [[.5, .2]])[0]
+    storms = page.evaluate("() => { const o = []; for (let i = 0; i < 90; i++) { frames72(1); o.push(land.storm); } return [land.falls, ...o]; }")
+    assert storms[0] == falls
+    if falls:
+        assert max(storms[1:31]) > .5 and min(storms[1:]) == 0       # within half a minute, and it stops again
+        page.evaluate("land.there = 30; frames72(.1)")
+        storm = page.evaluate(PIXEL, [[.5, .2]])[0]
+        assert sum(abs(a - b) for a, b in zip(clear, storm)) > 12    # one sees it
+    else:
+        assert max(storms[1:]) == 0
+
+
+def test_l5_the_weather_stands_when_the_time_stands(page):
+    hold(page)
+    page.evaluate(SPOT, ["Maa", .3, .6])
+    assert page.evaluate("(() => { land.there = 30; frames72(1); setSpeed(0); const t = land.there; frames72(2); return land.there === t; })()")
+
+
+def test_l6_northern_lights_by_night_near_the_poles(page):
+    hold(page)
+    green = []
+    for tall, hour in [(1.15, math.pi), (.2, math.pi), (1.15, .3)]:
+        page.evaluate(SPOT, ["Maa", tall, hour])
+        page.evaluate("land.storm = 0; land.star = null")
+        most = 0
+        for yaw in range(4):
+            page.evaluate("y => { land.yaw = y; land.pitch = .5; }", yaw * math.pi / 2)
+            most = max([most] + [p[1] - max(p[0], p[2]) for p in page.evaluate(PIXEL, [[x / 6, y / 12] for x in range(1, 6) for y in range(1, 9)])])
+        green.append(most)
+    assert green[0] > 25 and green[1] < 10 and green[2] < 10
+
+
+def test_l6_shooting_stars_come_and_go(page):
+    hold(page)
+    page.evaluate(SPOT, ["Maa", .2, math.pi])
+    seen_, none = page.evaluate("() => { let a = 0, b = 0; for (let i = 0; i < 1800; i++) { weatherTick(1 / 30); land.star ? a++ : b++; } return [a, b]; }")
+    assert seen_ > 20 and none > seen_
+
+
+HIT = """a => { const e = byId(world, land.id), u = outward(e, land.dir), v = crossed([0, 1, 0], u), l = Math.hypot(...v), d = u.map((x, i) => x * Math.cos(a) + v[i] / l * Math.sin(a)); frames72(.1);
+  world.bodies = world.bodies.filter(o => o.name !== 'Kuu'); world.bodies.push(makeBody(world, 'kuu', { m: .02, x: e.x + d[0] * e.r * 1.6, y: e.y + d[1] * e.r * 1.6, z: e.z + d[2] * e.r * 1.6, vx: e.vx - d[0] * 4, vy: e.vy - d[1] * 4, vz: e.vz - d[2] * 4 }));
+  for (let i = 0; i < 3000 && !e.pits.length; i++) advance(.01); return { pits: e.pits.length, boom: land?.boom, shake: land?.shake, dug: land?.dug }; }"""
+
+
+@pytest.mark.parametrize("name", ["Maa", "Mars"])
+def test_l7_a_hit_is_seen_and_felt_on_the_ground(page, name):
+    hold(page)
+    page.evaluate(SPOT, [name, .2, .6])
+    page.evaluate("setSpeed(1 / 16)")
+    near = page.evaluate(HIT, .1)
+    assert near["pits"] == 1 and near["boom"] > .3 and near["shake"] > .3 and near["dug"]
+    page.evaluate("setSpeed(0); frames72(3)")                         # both die out, and one stands on the new ground
+    assert page.evaluate("[land.boom, land.shake, land.dug, Math.abs(land.alt - Math.max(G3D.soil.floor(land.x, land.z), land.alt)) < .01]") == [0, 0, False, True]
+
+
+def test_l7_a_hit_far_off_shakes_less_and_digs_nothing(page):
+    hold(page)
+    page.evaluate(SPOT, ["Mars", .2, .6])
+    page.evaluate("setSpeed(1 / 16)")
+    near = page.evaluate(HIT, 2.4)
+    assert near["pits"] == 1 and not near["dug"] and 0 < near["shake"] < .8
+
+
+def test_l7_an_exploding_star_lights_the_sky(page):
+    hold(page)
+    page.evaluate(SPOT, ["Mars", .2, .6])
+    page.evaluate("land.yaw += Math.PI; land.pitch = .6")
+    was = page.evaluate(PIXEL, [[.5, .2]])[0]
+    page.evaluate("const s = byId(world, 1); setSpeed(REALTIME); boom(s.x, s.y, s.z, 1); frames72(.1)")
+    assert sum(page.evaluate(PIXEL, [[.5, .2]])[0]) > sum(was) + 40
+    assert page.evaluate("(boom(...['x', 'y', 'z'].map(k => 2 * byId(world, land.id)[k] - byId(world, 1)[k]), 1), land.at[1] > 0)")   # one below the horizon is not seen
+
+
+@pytest.mark.parametrize("name", ["Jupiter", "Saturnus", "Uranus", "Neptunus"])
+def test_l8_one_floats_over_the_clouds_of_a_gas_planet(page, name):
+    hold(page)
+    page.evaluate(DOWN, name)
+    assert page.evaluate("[land.k, document.getElementById('kavele').textContent, getComputedStyle(document.getElementById('hyppaa')).display, G3D.soil.blocks(0, 0, 0)]") == [1, "Lennä", "none", False]
+    page.evaluate("land.pitch = -.3")
+    top, low = page.evaluate(PIXEL, [[.5, .1], [.5, .6]])
+    assert sum(low) > 120 and sum(top) > 120                          # daylight, and clouds below
+    if name in ("Uranus", "Neptunus"):
+        assert low[2] > low[0]
+    else:
+        assert low[0] > low[2]
+    way = page.evaluate("""() => { setSpeed(REALTIME); leap(); const up = land.air; going = true; frames72(8); const far = Math.hypot(land.x, land.z), x = -Math.sin(land.yaw) * land.x - Math.cos(land.yaw) * land.z; going = false; frames72(4); const a = [land.x, land.z]; frames72(1);
+      return [!!up, far, x / far, Math.hypot(land.x - a[0], land.z - a[1])]; }""")
+    assert way[0] is False and way[1] > 300 and way[2] == pytest.approx(1) and way[3] < 1
+    page.evaluate("takeOff(); frames72(4)")
+    assert page.evaluate("[land, document.body.className]") == [None, ""]
+
+
+def test_l8_lightning_and_the_chosen_spot(page):
+    hold(page)
+    page.evaluate(SPOT, ["Jupiter", .6, .6])
+    assert page.evaluate("land.dir.y") == pytest.approx(math.sin(.6))
+    assert page.evaluate("(() => { let n = 0; for (let i = 0; i < 1200; i++) { weatherTick(1 / 30); n += land.bolt[2] === 1; } return n; })()") > 4
+
+
+def test_l8_the_ring_is_an_arch_over_saturn(page):
+    hold(page)
+    page.evaluate(DOWN, "Saturnus")
+    looks = """ring => { const b = byId(world, land.id); b.ring = ring; awake = 2; tickFrame(1e-4); return 1; }"""
+    at = [[x / 8, y / 20] for x in range(1, 8) for y in range(3, 11)]
+    page.evaluate(looks, 1)
+    ring = page.evaluate(PIXEL, at)
+    page.evaluate(looks, 0)
+    bare = page.evaluate(PIXEL, at)
+    assert sum(abs(sum(a) - sum(b)) > 30 for a, b in zip(ring, bare)) >= 8
+
+
+def test_l8_a_gas_planet_that_lights_up_sends_one_back(page):
+    hold(page)
+    page.evaluate(DOWN, "Jupiter")
+    page.evaluate("setSpeed(1 / 16); byId(world, land.id).kind = 'star'; frames72(.2)")
+    assert page.evaluate("[land, document.body.className]") == [None, ""]
+    page.evaluate(DOWN, "Maa")
+    assert page.evaluate("[document.getElementById('kavele').textContent, document.body.className]") == ["Kävele", "maassa"]
