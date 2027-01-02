@@ -9,7 +9,7 @@ const SPECIAL = [
   ['51 Pegasi', 'Täältä löytyi ensimmäinen Auringon kaltaisen tähden planeetta', 'Planeetan vuosi on vain neljä päivää: katso, kuinka vauhdilla se kiertää.'],
   ['TRAPPIST‑1', 'Seitsemän Maan kokoista planeettaa', 'Laskeudu jollekin planeetalle ja etsi naapurit taivaalta.'],
   ['Kepler‑16', 'Planeetta, jolla on kaksi aurinkoa', 'Katso, miten planeetta kiertää kahta tähteä yhtä aikaa.'],
-  ['Kepler‑90', 'Kahdeksan planeettaa, yhtä monta kuin meillä', 'Mene lähemmäs: kuusi planeettaa kiertää tähteä lähempänä kuin Venus Aurinkoa.'],
+  ['Kepler‑90', 'Kahdeksan planeettaa, yhtä monta kuin meillä', 'Mene lähemmäs: seitsemän planeettaa kiertää tähteä lähempänä kuin Venus Aurinkoa.'],
   ['HR 8799', 'Hehkuvia jättiläisplaneettoja, joista on otettu valokuva', 'Napauta planeettaa ja mene lähelle: se hehkuu kuumuudesta.'],
   ['HL Tauri', 'Vastasyntynyt tähti, jonka ympärillä syntyy planeettoja', 'Nopeuta aikaa ja katso, mitä pölystä syntyy.'],
   ['Betelgeuse', 'Punainen jättiläinen, joka räjähtää joskus', 'Napauta tähteä ja vertaa sitä Aurinkoon. Räjähdyksen näet, kun kasvatat sen Koon ihan suureksi.'],
@@ -67,6 +67,8 @@ function placeBoth() {
 }
 function besideFrame(dt) {
   const b = beside, full = bothFit(), ease = 1 - Math.exp(-dt * 7);
+  if (b.t == null && b.full) look.to *= full / b.full;   // the phone was turned: as much is in sight as before
+  b.full = full;
   if (b.t != null) {   // from the small one out to both, by even powers of ten
     const near = b.small.r * 4, long = 1.5 + Math.log10(Math.max(full / near, 1)) * 1.2; b.t += dt / long; const k = clamp(b.t, 0, 1); look.dist = look.to = near * (full / near) ** (k * k * (3 - 2 * k)); if (k === 1) b.t = null;
   } else { look.to = clamp(look.to, b.small.r * 2.7, full * 3); look.dist *= (look.to / look.dist) ** ease; }

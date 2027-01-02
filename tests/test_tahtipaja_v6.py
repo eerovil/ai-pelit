@@ -1368,12 +1368,12 @@ def test_e5_a_changed_world_is_kept_when_one_flies_into_another(page):
 GO = "n => { enter(CHART.findIndex(s => s.name === n)); pick(0); look.to = look.dist = world.view; frames72(.3); }"
 
 
-def beside_the_sun(page, name):
+def beside_the_sun(page, name, seconds=8):
     page.evaluate("charted()")
     page.evaluate(GO, name)
     page.evaluate("pick(world.bodies.find(b => b.kind === 'star').id); frames72(.1)")
     page.click("#vertaa")
-    page.evaluate("frames72(8)")
+    page.evaluate("s => frames72(s)", seconds)
 
 
 @pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
@@ -1383,14 +1383,32 @@ def test_f1_a_star_and_the_sun_in_their_true_sizes(page, size, name, times):
     page.wait_for_function("w => W === w", arg=size[0])
     hold(page)
     beside_the_sun(page, name)
+    both_whole(page, times)
+    said = page.locator("#kumpi").inner_text()
+    assert said == {"Betelgeuse": "Betelgeuse on 760 kertaa Auringon levyinen", "Proxima Centauri": "Aurinko on 6,5 kertaa niin leveä kuin Proxima Centauri", "Altair": "Altair on 2 kertaa Auringon levyinen"}[name]
+
+
+@pytest.mark.parametrize("name,times", [("Betelgeuse", 760), ("Proxima Centauri", 1 / 6.5), ("Altair", 2)])
+@pytest.mark.parametrize("seconds", [8, .5])                         # after the opening, and in the middle of it
+def test_f1_both_stay_in_sight_when_the_phone_is_turned(page, name, times, seconds):
+    hold(page)
+    for nth, (w, h) in enumerate([(740, 360), (360, 740), (740, 360), (360, 640)]):
+        turn(page, {"width": w, "height": h})
+        page.wait_for_function("w => W === w", arg=w)
+        if nth == 0:
+            beside_the_sun(page, name, seconds)
+        else:
+            page.evaluate("frames72(8)")
+            both_whole(page, times)
+
+
+def both_whole(page, times):
     wide, spots, free = page.evaluate("""() => { const B = beside.w.bodies, panel = $('vertailu').getBoundingClientRect();
       return [B[0].r / B[1].r, B.map(b => { const p = G3D.project(b.x, b.y, b.z); return [p[0], p[1], p[2] * b.r]; }), W > H ? [panel.left, H] : [W, panel.top]]; }""")
     assert wide == pytest.approx(times, rel=.03)
     for x, y, r in spots:                                            # both are seen whole, and neither is behind the other or the panel
         assert r - 1 < x < free[0] - r + 1 and r < y < free[1] - r
     assert abs(spots[0][0] - spots[1][0]) > spots[0][2] + spots[1][2]
-    said = page.locator("#kumpi").inner_text()
-    assert said == {"Betelgeuse": "Betelgeuse on 760 kertaa Auringon levyinen", "Proxima Centauri": "Aurinko on 6,5 kertaa niin leveä kuin Proxima Centauri", "Altair": "Altair on 2 kertaa Auringon levyinen"}[name]
 
 
 def test_f1_the_world_is_not_touched(page):
@@ -1427,6 +1445,15 @@ def test_f2_every_special_star_is_in_the_sky(page):
     got = page.evaluate("SPECIAL.map(([n, why, see]) => [n, !!charted().find(s => s.name === n)?.known, why.length, see.length])")
     assert len(got) == 16 and all(known and 10 < a < 70 and 20 < b < 110 for _, known, a, b in got)
     assert page.evaluate("charted().filter(s => s.name === 'η Carinae').map(s => [s.away, Math.round(long(s))])") == [["7 500 valovuotta".replace(" ", "\u00a0", 1), 7500]]
+
+
+def test_f2_seven_planets_of_kepler_90_are_nearer_than_venus(page):
+    hold(page)
+    page.evaluate("charted()")
+    page.evaluate(GO, "Kepler‑90")
+    near = page.evaluate("""() => { const V = startScene('aurinko').bodies, d = (b, s) => Math.hypot(b.x - s.x, b.y - s.y, b.z - s.z), venus = d(V.find(b => b.name === 'Venus'), V[0]);
+      const s = world.bodies.find(b => b.kind === 'star'); return world.bodies.filter(b => b !== s && d(b, s) < venus).length; }""")
+    assert near == 7 and "seitsemän planeettaa" in page.evaluate("SPECIAL.find(s => s[0] === 'Kepler‑90')[2]")
 
 
 def test_f2_the_list_takes_one_to_see_them(page):

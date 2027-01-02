@@ -237,7 +237,7 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   and sideways at 740 × 360, each size and state the request names. Long Finnish words and many
   player names must still fit (Hiihto v6's waiting line). Check full screens, not only empty ones,
   and the fastest state of the game. Open a new page per orientation; resize a live page only to
-  test turning mid-round.
+  test turning mid-round, and a turn after a view has fitted itself to the screen (Tähtipaja v6, #1143).
 - **The end screen says what happened and offers the next step.** The result, the record, and one
   big button to play again; the round's high-score list if the game has one.
 - **Names on a small map need sides of their own.** Kaupungit kartalle v1 (#1137): each city says which side its name
