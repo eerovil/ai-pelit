@@ -9,6 +9,13 @@
       "note": "Ensimmäinen versio: syö ja kasva vesipisarassa ja rakenna oma olio löytämistäsi osista.",
       "request": "Tehään semmonen niinkun spore cell stage",
       "issue": "eerovil/ai-pelit#1161"
+    },
+    {
+      "n": 2,
+      "date": "2027-01-02",
+      "note": "Kotelosta valitaan yksi kolmesta, vedet vaihtuvat joka kierroksella, ja kehoa voi muotoilla ja osia suurentaa.",
+      "request": "1&2 joo. Haluaisin kans että muokkaus olisi monipuolisempaa",
+      "issue": "eerovil/ai-pelit#1168"
     }
   ]
 }

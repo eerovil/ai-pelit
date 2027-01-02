@@ -22,11 +22,22 @@
   #elama{background:#ff7b6b}
   .nappi{font:800 19px system-ui,sans-serif;padding:13px 22px;border:0;border-radius:16px;background:#ffd95e;color:#3a2a00;box-shadow:0 4px 0 #b08a1c;touch-action:manipulation}
   #muokkaa{position:fixed;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px);font-size:15px;padding:9px 15px}
-  #muokkaa.uusi{animation:syke .7s infinite alternate}
-  @keyframes syke{to{transform:scale(1.14)}}
   #valmis{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);min-width:190px}
   .muokkaa #valmis{display:block}
   .muokkaa #muokkaa,.muokkaa #hud{display:none}
+  #osanKoko{display:none;position:fixed;transform:translate(-50%,-50%);align-items:center;gap:8px;font:700 13px system-ui,sans-serif}
+  .muokkaa #osanKoko{display:flex}
+  #osanKokoNyt{width:66px;text-align:center}
+  #osanKoko button{min-width:56px;height:44px;border:0;border-radius:14px;background:#ffd95e;color:#3a2a00;font:900 26px/44px system-ui,sans-serif;padding:0;touch-action:manipulation}
+  #osanKoko #poista{font-size:15px;padding:0 14px;background:#ff9a7d}
+  #osanKoko button:disabled{opacity:.35}
+  #kortit{display:flex;flex-direction:column;gap:10px}
+  #tarjous{background:#0009}
+  #tarjous h1{font-size:24px;line-height:28px}
+  .valinta{display:flex;flex-direction:column;gap:3px;text-align:left;border:2px solid #b58cff;border-radius:16px;background:#33235c;color:#fff;padding:11px 14px;font:600 14px/19px system-ui,sans-serif;touch-action:manipulation}
+  .valinta.osa{border-color:#5fd0c4;background:#14505a}
+  .valinta b{font-size:18px;line-height:23px}
+  .valinta small{font-size:12px;line-height:14px;opacity:.85}
   #viesti{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);text-align:center;pointer-events:none}
   #viesti span{display:inline-block;padding:9px 16px;border-radius:14px;background:#06222fe0;font:700 16px/21px system-ui,sans-serif;max-width:74%}
   .panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
@@ -39,6 +50,9 @@
     #hud{top:calc(env(safe-area-inset-top,0px) + 8px);width:min(44vw,300px)}
     #valmis{left:auto;transform:none;right:calc(env(safe-area-inset-right,0px) + 60px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
     .kortti{max-width:440px;gap:9px;padding:14px 20px}
+    #tarjous .kortti{max-width:690px}
+    #kortit{flex-direction:row}
+    .valinta{flex:1 1 0}
   }
 </style>
 </head>
@@ -49,6 +63,8 @@
 <button id="suihku" class="nappi hidden">Suihku</button>
 <div id="safe"></div>
 <button id="valmis" class="nappi">Valmis</button>
+<div id="osanKoko" class="hidden"><button id="pienemmaksi" aria-label="Pienemmäksi">−</button><span id="osanKokoNyt"></span><button id="isommaksi" aria-label="Isommaksi">+</button><button id="poista">Poista</button></div>
+<div id="tarjous" class="panel hidden"><div class="kortti"><h1>Valitse yksi</h1><div id="kortit"></div></div></div>
 <div id="viesti" class="hidden"><span></span></div>
 <div id="menu" class="panel"><div class="kortti">
   <h1>Alkulima</h1>
@@ -70,6 +86,8 @@
 </div></div>
 <script src="../../../lib/aanet-5/aanet.js"></script>
 <script src="olio.js"></script>
+<script src="muutokset.js"></script>
+<script src="vedet.js"></script>
 <script src="muokkaus.js"></script>
 <script src="loppu.js"></script>
 <script src="peli.js"></script>
