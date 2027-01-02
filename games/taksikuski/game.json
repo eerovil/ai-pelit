@@ -1,0 +1,8 @@
+{
+  "title": "Taksikuski",
+  "description": "Aja taksia kaupungissa: hae asiakkaat, vie heidät perille ja noudata liikennesääntöjä.",
+  "category": "vauhti",
+  "versions": [
+    { "n": 1, "date": "2027-01-02", "note": "Ensimmäinen versio.", "request": "Taksikuski peli. Seuraa liikennessäntöjä ja kuljeta ihmisiä", "issue": "eerovil/ai-pelit#1166" }
+  ]
+}

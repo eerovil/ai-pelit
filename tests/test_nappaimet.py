@@ -129,6 +129,9 @@ CASES = {
     "seittisankari": ([click("#free")], "playing()", [
         RIGHT, UP, ("Space", "webPtr !== null", "webPtr === null"), ("KeyE", "jumpFlash > 0 || jumpQ", None), ("KeyQ", "pullPtr !== null", "pullPtr === null")]),
     "skuutti": ([GO], "phase === 'ride'", [("Space", "crouch", "!crouch")]),
+    "taksikuski": ([click("#vuorot button"), click("#aloita")], "mode === 'ajo'", [
+        ("KeyD", "stickNow().x > 0.7", "stickNow().x === 0"), ("ArrowUp", "stickNow().y > 0.7", "stickNow().y === 0"),
+        ("KeyP", "mode === 'tauko'", None)]),
     "tahtipaja": (["if (!G3D.ready || !sized) throw 0; landOn(world.bodies.find(b => b.name === 'Mars')); land.k = 1; window.yaw0 = land.yaw"], "land && land.alt !== null", [
         ("KeyW", "going && Math.hypot(land.x, land.z) > 0.5", "!going"), ("ArrowUp", "going", "!going"), ("KeyD", "land.yaw < yaw0 - 0.05", "!fingers.size"), ("ArrowLeft", "land.yaw > yaw0 + 0.05", "!fingers.size"), ("Space", "land.air", None)]),
     "taival": ([TAIVAL], "!document.querySelector('#walk').hidden", [
@@ -167,7 +170,7 @@ LABELS = {
     "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "luontokuvaaja": ["Väli · E", "P"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
     "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],
-    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "tahtipaja": ["W ↑", "Väli"], "taival": ["WASD", "Väli", "E"], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
+    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "taksikuski": ["P"], "tahtipaja": ["W ↑", "Väli"], "taival": ["WASD", "Väli", "E"], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
     "unohdetut": ["Väli"], "ralli": ["A D", "W S", "Väli", "P"], "vain-ylos": ["Väli"], "voimistelu": [], "vuoristorata": ["Väli · W ↑", "S ↓"],
     "yliaani": [], "yoajo": ["WASD", "L"],
 }
@@ -424,6 +427,7 @@ VIEWS = {
     "mahdoton-talo": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "myrskysaari": ("me.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "seittisankari": ("cam.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
+    "taksikuski": ("view", "show('tauko')", "show('ajo')"),
     "vain-ylos": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
 }
 LOCKED = "!!document.pointerLockElement"
