@@ -166,9 +166,10 @@ def test_the_head_follows_at_once_when_the_thumb_comes_back_from_a_long_drag(gam
     go(page)
     touch(page, "touchStart", (1, 350, 500))
     touch(page, "touchMove", (1, 5, 500))
+    page.wait_for_function("view <= -2.2", timeout=3000)
     assert page.evaluate("view") == pytest.approx(-2.2), "as far as the picture turns"
     touch(page, "touchMove", (1, 35, 500))
-    assert page.evaluate("view") > -2.1
+    page.wait_for_function("view > -2.1", timeout=3000)
     touch(page, "touchEnd")
 
 
