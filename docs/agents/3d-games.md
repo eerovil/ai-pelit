@@ -75,6 +75,8 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 - A phone or a busy card can take the WebGL picture away mid-game; three.js brings it back by itself. Until then
   `renderer.getContext().isContextLost()` is true: stop the clock and keep no picture drawn meanwhile, as it is black
   (Luontokuvaaja v1, #1138). `WEBGL_lose_context` tries it in a test.
+- `gfx.layer()` changes the material it is given. Road markings need a material of their own: in Taksikuski v1 (#1166) the
+  markings shared one with the traffic lights, and every lamp disappeared into its box.
 - `tests/fixtures/three-demo.html` is a complete small example (a lit, spinning cube), and
   `tests/test_lib_three.py` shows how to check a 3D game draws (headless Chromium has WebGL).
 - Thin flat blades (grass, feathers) go grey when seen from behind: give every blade both faces and normals that point

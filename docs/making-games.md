@@ -70,6 +70,13 @@ first place is in [game-design.md](game-design.md); read that before you choose 
 - **A second finger sends no click.** In Luontokuvaaja v1 (#1138) the camera button did nothing while the other thumb
   walked: a button used mid-play listens to `pointerdown`. `page.tap` is one finger and cannot see it; test with CDP
   `Input.dispatchTouchEvent`, where `touchEnd` names the finger that lifts.
+- **Driving in a town: one thumb drives, the other looks (#1166).** In Taksikuski's trial Eero turned down both a wheel with
+  pedals and a stick that keeps the speed by itself: the left thumb drives on one stick (up gas, let go and the car stops), the
+  right one turns the camera, which comes back behind the car by itself.
+- **A game with rules needs a judge's test for each rule, kept and broken.** In Taksikuski v1 (#1166) a careful test driver went
+  fine-free through every shift while the judge never once fined a failure to give way; only breaking each rule on purpose showed it.
+- **A tap, not a mouse click, in a phone test of a game with mouse look.** Playwright's `page.click` is a mouse: it takes the
+  pointer lock, and every later touch lands where the click was. Use `page.tap`.
 - **Two thumbs, two corners.** Put the buttons a round uses most where thumbs rest: the lower
   corners in landscape, the lower edge in portrait. Leave the top-left for the "‹ Pelit" chip.
 - **Sound follows the game, not the finger.** Piano v5 plays each note when the song reaches it;
