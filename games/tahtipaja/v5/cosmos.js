@@ -72,7 +72,7 @@ function webs(count) {
   const R = rng(46), out = [], ball = r => { for (;;) { const p = [0, 0, 0].map(() => R() * 2 - 1); if (Math.hypot(...p) < 1) return p.map(v => v * r); } };
   for (const r of [6e7, 2.2e8, 8e8, 3e9, 1.15e10, 4.6e10]) {
     const knots = Array.from({ length: 70 }, () => ball(r)), threads = []; for (const a of knots) for (const b of [...knots].sort((p, q) => Math.hypot(...a.map((v, i) => v - p[i])) - Math.hypot(...a.map((v, i) => v - q[i]))).slice(1, 4)) threads.push([a, b]);
-    for (let i = 0; i < count / 6; i++) { const [a, b] = threads[Math.floor(R() * threads.length)], k = (R() + (R() < 0.5 ? 0 : Math.round(R()) - R())) * 1, s = r * 0.035; const p = a.map((v, j) => v + (b[j] - v) * clamp(k, 0, 1) + (R() + R() - 1) * s); if (Math.hypot(...p) < r) out.push([...p, r]); }
+    for (let i = 0; i < count / 6; i++) { const [a, b] = threads[Math.floor(R() * threads.length)], k = R() + (R() < 0.5 ? 0 : Math.round(R()) - R()), s = r * 0.035; const p = a.map((v, j) => v + (b[j] - v) * clamp(k, 0, 1) + (R() + R() - 1) * s); if (Math.hypot(...p) < r) out.push([...p, r]); }
   }
   return out;
 }

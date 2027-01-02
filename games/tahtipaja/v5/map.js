@@ -26,7 +26,7 @@ function closeMap() { map = null; look.eye = look.goal = null; document.body.cla
 function card2(name, about, go, home = !!place) { $('tahti').textContent = name; $('tahdesta').textContent = about; $('lenna').hidden = !go; $('kotiin').hidden = !home; }
 function choosestar(n) {
   const s = CHART[n]; map.picked = n; map.galaxy = null; map.scale = null; if (!n) { scaleCard(); return; }
-  card2(s.name + ' · ' + s.away, (n === place ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.worlds ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.'), n !== place);
+  card2(s.name + ' · ' + s.away, (n === place && !map.at ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + s.about + (s.worlds ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.'), n !== place);
 }
 function choosegalaxy(g) { if (g === GALAXIES[0] && !map.at) { choosestar(0); return; } map.picked = 0; map.galaxy = g; map.scale = null; card2(g.name + ' · ' + distance(long(g)), (g === map.at ? 'Olet täällä. ' : '') + g.about, g !== map.at); }
 // Nothing picked: the card tells what one sees at this scale.
@@ -54,7 +54,7 @@ function fly(what) {
   const s = typeof what === 'number' ? CHART[what] : what; if (map.fly || what === (map.at || place)) return;
   const from = { ...G3D.eye }, way = { x: s.x - from.x, y: s.y - from.y, z: s.z - from.z }, d = Math.max(long(way), 1e-9), f = facing(way.x, way.y, way.z);
   if (s.axis) choosegalaxy(s); else choosestar(what); map.at = null; look.goal = null; if (!what) card2('Matkalla kotiin', CHART[0].about, false);
-  map.fly = { s, way, d, end: Math.min(d, s.axis ? s.wide * 1.1 : ARRIVE), from: { yaw: look.yaw, pitch: look.pitch }, yaw: nearTurn(look.yaw, f.yaw), pitch: clamp(f.pitch, -1.5, 1.5), long: 3 + Math.log10(1 + d) * 0.25, t: 0 };
+  map.fly = { s, way, d, end: Math.min(d, s.axis ? s.wide * (W > H ? 1.45 : H / W) : ARRIVE), from: { yaw: look.yaw, pitch: look.pitch }, yaw: nearTurn(look.yaw, f.yaw), pitch: clamp(f.pitch, -1.5, 1.5), long: 3 + Math.log10(1 + d) * 0.25, t: 0 };
   $('lenna').hidden = $('kotiin').hidden = true; controls(); sfx('suhahdus', 0.35, 0.5);
 }
 function flyOn(dt) {

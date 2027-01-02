@@ -183,7 +183,7 @@ c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
   if (gesture.pinch) {
     const two = [...fingers.values()], wide = () => Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y), was = two.length > 1 ? wide() : 0; f.x = x; f.y = y;
-    if (two.length > 1) { if (was > 8 && wide() > 8) { if (land) landZoom(was / wide()); else { zoom(was / wide()); if (!look.eye) look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
+    if (two.length > 1) { if (was > 8 && wide() > 8) { if (land) landZoom(was / wide()); else { zoom(was / wide()); if (!look.eye && !look.calm) look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
   }
   f.x = x; f.y = y; gesture.far = Math.max(gesture.far, Math.hypot(x - gesture.x0, y - gesture.y0));
   if (map || land) { if (gesture.far > 10) (map ? mapTurn : landTurn)(dx, dy); return; }

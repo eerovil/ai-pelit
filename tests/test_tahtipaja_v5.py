@@ -1303,19 +1303,42 @@ def test_e3_the_flight_has_no_jump(page, name):
     assert got[0] == [] and got[1] < 2.2 and got[2] < .2 and got[3:5] == [True, None] and name in got[5]
 
 
-def test_e3_a_galaxy_can_be_flown_to_and_home_again(page):
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_e3_a_galaxy_can_be_flown_to_and_home_again(page, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.wait_for_function("w => W === w", arg=size[0])
     hold(page)
-    x, y, _ = page.evaluate("() => { openMap(); const g = GALAXIES[3]; Object.assign(look, facing(g.x, g.y, g.z)); look.yaw += .15; look.to = look.dist = 3e6 * LY; frames72(1); return G3D.sky(g); }")
+    x, y, _ = page.evaluate("() => { openMap(); const g = GALAXIES[3]; Object.assign(look, facing(g.x, g.y, g.z)); look.yaw += .05; look.to = look.dist = 3e6 * LY; frames72(1); return G3D.sky(g); }")
     tap(page, x, y)
     assert page.locator("#tahti").inner_text().startswith("Andromedan galaksi · 2,5 milj. valovuotta")
     page.click("#lenna")
     page.evaluate("frames72(6)")
-    off, at = page.evaluate("[Math.hypot(GALAXIES[3].x - G3D.eye.x, GALAXIES[3].y - G3D.eye.y, GALAXIES[3].z - G3D.eye.z), map.at === GALAXIES[3]]")
-    assert off == pytest.approx(167200, rel=.01) and at
+    at, across = page.evaluate("""() => { const g = GALAXIES[3], off = Math.hypot(g.x - G3D.eye.x, g.y - G3D.eye.y, g.z - G3D.eye.z), tall = 2 * off * Math.tan((W > H ? 42 : 58) * TAU / 720);
+      return [map.at === g, Math.min(tall, tall * W / H) / g.wide]; }""")
+    assert at and 1.05 < across < 1.25                               # seen whole: as wide as the screen's shorter side, or a little less
     assert not page.locator("#lenna").is_visible() and not page.locator("#matka").is_visible() and page.locator("#tahdesta").inner_text().startswith("Olet täällä.")
     page.click("#takaisin")
     page.evaluate("frames72(8)")
     assert page.evaluate("[map, place, world.bodies.length]") == [None, 0, 15] and page.evaluate("look.dist") < 1000
+
+
+def test_e3_a_pinch_right_after_arrival_does_not_jump(page):
+    hold(page)
+    was = page.evaluate("""() => { openMap(); frames72(1); fly(CHART.find(s => s.name === 'Vega').n); for (let i = 0; i < 400 && map; i++) frames72(1 / 30); frames72(.2); return [map, look.dist, look.to]; }""")
+    assert was[0] is None and was[1] > was[2] * 50                   # still gliding in
+    touch(page, ("pointerdown", 1, 150, 300), ("pointerdown", 2, 210, 300), ("pointermove", 2, 214, 300))
+    assert page.evaluate("look.dist") > was[1] * .8
+    touch(page, ("pointerup", 2, 214, 300), ("pointerup", 1, 150, 300))
+    page.evaluate("frames72(4)")
+    assert page.evaluate("look.dist / look.to") == pytest.approx(1, rel=.05)
+
+
+def test_e3_the_card_does_not_say_one_is_there_on_the_way_back(page):
+    hold(page)
+    page.evaluate("() => { enter(CHART.find(s => s.name === 'Vega').n); openMap(); frames72(1); fly(GALAXIES[3]); frames72(7); }")
+    page.click("#takaisin")
+    page.evaluate("frames72(.5)")
+    assert page.evaluate("!!map.fly") and page.locator("#tahti").inner_text().startswith("Vega") and "Olet täällä" not in page.locator("#tahdesta").inner_text()
 
 
 def test_e4_no_steering_by_oneself(page):
