@@ -62,6 +62,8 @@ first place is in [game-design.md](game-design.md); read that before you choose 
   above the finger; Eero had it removed the same day ("Ei ole hyvä", v4). Do not offer it again unasked.
 - **What is painted on a part that moves must move with it.** In Meikkaus v1 eye shadow goes on a closed lid, and would have vanished
   behind the open eye: the lid folds up and takes its paint along (`fold()` in `faces.js`).
+- **Something soft to squeeze needs no physics.** Dumplingjahti v1 passes every drawn point (outline, face, pattern) through one
+  `warp()`: each finger is a spring that drags the points near it and pushes the rest aside, so several fingers work at once.
 - **A pull-back fits on the screen.** A control the finger drags away from (a sling, a throw
   pulled back) needs its whole range between the start point and the screen's edge, plus the
   finger. Curling v1 put the stone 74 px above the bottom for a 190 px pull, so upright only the
