@@ -48,7 +48,7 @@ const LAJIT = [
   { n: 'panssari', alku: 3, paino: 1, hue: [18, 26], muoto: 0.9, kuvio: 2, p: [{ k: 'siivila', a: 0 }, { k: 'piikki', a: 0.7 }, { k: 'piikki', a: 1.5 }, { k: 'piikki', a: 2.3 }, { k: 'siima', a: Math.PI }] },
   { n: 'kuningaspeto', alku: 3, paino: 0.9, hue: [0, 8], peto: true, muoto: 1.08, kuvio: 2, p: [{ k: 'leuka', a: 0 }, { k: 'piikki', a: 1.2 }, { k: 'siima', a: 2.7 }, { k: 'siima', a: Math.PI }] },
   // The hot spring: one bursts when it dies, one hunts unharmed over the vents.
-  { n: 'kuplari', vesi: 'lahde', alku: 0, paino: 3.5, kuvio: 1, hue: [40, 50], muoto: 0.9, p: [{ k: 'siivila', a: 0 }, { k: 'karvat', a: 2.2 }] },
+  { n: 'kuplari', vesi: 'lahde', alku: 0, paino: 3.5, kuvio: 1, hue: [125, 142], muoto: 0.9, p: [{ k: 'siivila', a: 0 }, { k: 'karvat', a: 2.2 }] },
   { n: 'hehkupeto', vesi: 'lahde', alku: 0, paino: 1.4, kuvio: 2, hue: [8, 18], peto: true, kuuma: true, muoto: 1.1, p: [{ k: 'leuka', a: 0 }, { k: 'karvat', a: 1.6 }, { k: 'siima', a: Math.PI }] },
   // The deep: one that lights the dark, and one whose light looks like food.
   { n: 'lyhty', vesi: 'syvyys', alku: 0, paino: 3.5, hue: [165, 200], hohto: true, p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }, { k: 'siima', a: 2.5 }] },
