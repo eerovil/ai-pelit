@@ -62,8 +62,8 @@ function drawMirror(c, m) {
   m.cam.position.set(c.x + cos * x - sin * z, y, c.z + sin * x + cos * z); m.cam.rotation.set(-0.035, Math.PI - c.h + m.def.out * Math.PI / 180, 0, 'YXZ');
   V.taxi.visible = side; R.shadowMap.autoUpdate = false; R.setRenderTarget(m.target); R.render(V.scene, m.cam); R.setRenderTarget(null); R.shadowMap.autoUpdate = true;
 }
-// Is any of the mirror in the picture?
-function seenIn(camera, m) { const p = m.holder.getWorldPosition(new THREE.Vector3()), q = p.clone().applyMatrix4(camera.matrixWorldInverse); p.project(camera); return q.z < 0 && Math.abs(p.x) < 1.25 && Math.abs(p.y) < 1.1; }
+// Is any of the mirror in the picture? Its middle can be well outside while an edge still shows.
+function seenIn(camera, m) { const p = m.holder.getWorldPosition(new THREE.Vector3()), q = p.clone().applyMatrix4(camera.matrixWorldInverse); p.project(camera); return q.z < 0 && Math.abs(p.x) < 1.7 && Math.abs(p.y) < 1.1; }
 
 // How the picture is seen from the driver's seat. It turns only as the car and the driver's head do.
 function drawInside(c) {

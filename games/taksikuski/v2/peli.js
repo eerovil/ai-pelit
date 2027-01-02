@@ -133,8 +133,8 @@ function drawStick() {
   el.firstElementChild.style.transform = `translate(${s.x * REACH}px, ${-s.y * REACH}px)`;
 }
 function letGo() { hold = look = null; view = 0; drawStick(); }
-// The head or the camera turns back once the thumb has let go; the camera also when the thumb rests while the car drives.
-function turnView(dt) { rest += dt; if (rest > (look ? 1.5 : 0.5) && (!look || !inside && G.taxi.v > 2)) view *= Math.exp(-dt * 5); }
+// The head or the camera turns back once the thumb has let go; the camera, and a mouse that never lets go, also when it rests while the car drives.
+function turnView(dt) { rest += dt; if (rest > (look ? 1.5 : 0.5) && (!look || (!inside || document.pointerLockElement) && G.taxi.v > 2)) view *= Math.exp(-dt * 5); }
 const area = $('c');
 area.addEventListener('pointerdown', e => {
   e.preventDefault(); if (mode !== 'ajo') return; const f = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
@@ -144,7 +144,7 @@ area.addEventListener('pointerdown', e => {
 });
 area.addEventListener('pointermove', e => {
   if (hold && hold.id === e.pointerId) { const h = hold; h.x = e.clientX; h.y = e.clientY; h.x0 = clamp(h.x0, h.x - REACH - 14, h.x + REACH + 14); h.y0 = clamp(h.y0, h.y - REACH - 14, h.y + REACH + 14); drawStick(); }   // the middle follows a thumb that slides past the edge
-  if (look && look.id === e.pointerId && e.clientX !== look.x) { view = clamp(view + (e.clientX - look.x) / LOOK * Math.PI / 2, -2.8, 2.8); look.x = e.clientX; rest = 0; }
+  if (look && look.id === e.pointerId && e.clientX !== look.x) { const far = inside ? 2.2 : 2.8; view = clamp(view + (e.clientX - look.x) / LOOK * Math.PI / 2, -far, far); look.x = e.clientX; rest = 0; }
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) area.addEventListener(type, e => { if (hold && hold.id === e.pointerId) hold = null; if (look && look.id === e.pointerId) { look = null; rest = 0; } drawStick(); });
 area.addEventListener('contextmenu', e => e.preventDefault());
@@ -195,7 +195,7 @@ $('aloita').onclick = () => { say('', '', 0); show('ajo'); };
 $('uudestaan').onclick = () => card(G.n); $('seuraava').onclick = () => card(G.n + 1);
 $('jatka').onclick = () => show('ajo'); $('tauko').onclick = () => show('tauko');
 $('tauko').addEventListener('pointerdown', () => show('tauko'));   // a second finger sends no click
-function viewText() { $('nakyma').textContent = 'Näkymä: ' + (inside ? 'kuljettajan paikalta' : 'auton takaa'); document.body.classList.toggle('sisalla', inside); if (V) fov(); }
+function viewText() { $('nakyma').textContent = 'Näkymä: ' + (inside ? 'kuljettajan paikalta' : 'auton takaa'); $('ohjekatse').textContent = inside ? 'Oikea peukalo kääntää päätä: katso sivuille ja peileihin.' : 'Oikea peukalo kääntää kameraa.'; document.body.classList.toggle('sisalla', inside); if (V) fov(); }
 $('nakyma').onclick = () => { inside = !inside; save('nakyma', inside ? 1 : 0); viewText(); ask(); };
 $('lopeta').onclick = $('valikkoon').onclick = $('takaisin').onclick = () => show('valikko');
 

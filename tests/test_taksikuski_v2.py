@@ -150,6 +150,29 @@ def test_the_mirrors_keep_up_while_driving(game):
 
 
 @pytest.mark.parametrize("size", SIZES)
+def test_a_mirror_with_only_an_edge_in_sight_is_drawn_too(game, size):
+    page = game(size)
+    go(page)
+    # At every angle of the head: a mirror with a corner in the picture counts as seen.
+    missed = page.evaluate("""() => { mode = 'koe'; const out = []; let edges = 0; for (let a = -2.2; a <= 2.2; a += 0.02) { view = a; drawView(G, 0); const C = V.cab.camera;
+        V.cab.mirrors.forEach((m, i) => { const [w, h] = m.def.size, c = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => m.holder.localToWorld(new THREE.Vector3(x * w / 2, y * h / 2, 0)));
+            if (c.some(p => p.clone().applyMatrix4(C.matrixWorldInverse).z > -0.05)) return; const q = c.map(p => p.project(C)), x = q.map(p => p.x), y = q.map(p => p.y);
+            if (Math.min(...x) < 1 && Math.max(...x) > -1 && Math.min(...y) < 1 && Math.max(...y) > -1) { edges++; if (!seenIn(C, m)) out.push([i, a]); } }); } return [edges > 30, out]; }""")
+    assert missed == [True, []]
+
+
+def test_the_head_follows_at_once_when_the_thumb_comes_back_from_a_long_drag(game):
+    page = game()
+    go(page)
+    touch(page, "touchStart", (1, 350, 500))
+    touch(page, "touchMove", (1, 5, 500))
+    assert page.evaluate("view") == pytest.approx(-2.2), "as far as the picture turns"
+    touch(page, "touchMove", (1, 35, 500))
+    assert page.evaluate("view") > -2.1
+    touch(page, "touchEnd")
+
+
+@pytest.mark.parametrize("size", SIZES)
 def test_each_mirror_can_be_seen_whole_and_clear_of_the_meters(game, size):
     page = game(size)
     go(page)
@@ -202,8 +225,11 @@ def test_the_view_changes_in_the_pause_menu_and_is_remembered(game):
     page.reload()
     page.wait_for_selector("#vuorot button:not([disabled])")
     assert page.evaluate("inside") is False
+    help = lambda: page.evaluate("document.querySelector('#ohje').textContent")
+    assert help().endswith("Oikea peukalo kääntää kameraa.")
     page.evaluate("document.querySelector('#nakyma').click()")
     assert saved(page, "nakyma") == 1 and page.evaluate("inside") is True
+    assert help().endswith("Oikea peukalo kääntää päätä: katso sivuille ja peileihin.")
 
 
 def test_version_1_saves_are_there(game):
