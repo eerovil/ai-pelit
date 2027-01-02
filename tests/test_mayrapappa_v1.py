@@ -231,6 +231,22 @@ def test_the_mouse_is_the_rod_and_the_space_bar_reels_at_once(site, context):   
     assert not page.evaluate("reeling"), "a key let go elsewhere does not go on reeling"
 
 
+@pytest.mark.parametrize("size", [{"width": 360, "height": 740}, {"width": 740, "height": 360}])
+def test_the_kilos_and_the_watch_stay_clear_of_the_phones_cutout(site, context, size):   # B8
+    page = open_game(site, context, size=size)
+    page.evaluate("caught = ['ahven', 'hauki']; $('wrap').style.padding = '40px 50px 0 0'; frame(performance.now())")
+    top, right, scale, box = page.evaluate("[view.top, view.right, canvas.clientWidth / view.W, canvas.getBoundingClientRect().toJSON()]")
+    assert [top * scale, right * scale] == pytest.approx([40, 50], abs=0.5)
+    assert [box["x"], box["y"], box["width"], box["height"]] == [0, 0, size["width"], size["height"]], "the picture still fills the screen"
+    # Where they are really drawn: every text and every circle of the watch.
+    spots = page.evaluate("""() => { const out = []; const t = ctx.fillText, a = ctx.arc;
+      ctx.fillText = (s, x, y) => out.push(['kg', y]); ctx.arc = (x, y, r) => out.push(['watch', x + r]);
+      drawCatch(ctx); drawWatch(ctx); ctx.fillText = t; ctx.arc = a; return out; }""")
+    assert all(at * scale > 40 + 10 for what, at in spots if what == "kg")
+    assert all(at * scale < size["width"] - 50 for what, at in spots if what == "watch")
+    assert {what for what, _ in spots} == {"kg", "watch"}
+
+
 def test_the_clock_stands_while_the_page_is_away(site, context):   # B8
     page = open_game(site, context)
     page.evaluate("started = true; last = 1000; acc = 0; T = 50; frame(61000)")   # a minute without a frame

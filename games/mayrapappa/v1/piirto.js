@@ -155,7 +155,7 @@ function drawLure(c, now) {
 }
 
 function drawWatch(c) {
-  const x = view.W - 47, y = view.sy + 42, R = 27, t = 9 + Math.min(1, T / TUNE.round) * 3, hour = t / 12 * Math.PI * 2, minute = t % 1 * Math.PI * 2;
+  const x = view.W - 47 - view.right, y = view.sy + 42, R = 27, t = 9 + Math.min(1, T / TUNE.round) * 3, hour = t / 12 * Math.PI * 2, minute = t % 1 * Math.PI * 2;
   shape(c, null, p => p.ellipse(x, y - R - 7, 5, 6, 0, 0, 7), 2.6);
   oval(c, gradient(c, x - R, y - R, x + R, y + R, [0, '#ffe9a3'], [0.5, '#d9a43a'], [1, '#8f6318']), x, y, R, R); oval(c, '#fffaf0', x, y, R - 5, R - 5, 0, 1);
   // The time that is left, up to noon.
@@ -166,10 +166,10 @@ function drawWatch(c) {
 }
 function text(c, s, x, y, size) { c.font = `900 ${size}px system-ui,sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size / 4; c.strokeStyle = INK; c.strokeText(s, x, y); c.fillStyle = '#fff6e0'; c.fillText(s, x, y); }
 function drawCatch(c) {   // the catch hangs on a line across the sky, as many as there are
-  const y = 52, right = view.W - 16, gap = Math.min(24, (right - 30) / Math.max(1, caught.length));
+  const y = 52 + view.top, right = view.W - 16 - view.right, gap = Math.min(24, (right - 30) / Math.max(1, caught.length));
   if (caught.length) shape(c, null, p => { p.moveTo(8, y); p.lineTo(Math.min(right, 24 + gap * caught.length), y); }, 1.4);
   caught.forEach((k, i) => { c.save(); c.translate(22 + gap * i, y); c.rotate(-Math.PI / 2); drawFish(c, k, KINDS[k].size * 0.72); c.restore(); });
-  text(c, kg(kilos()) + ' kg', view.W / 2, 34, 22);
+  text(c, kg(kilos()) + ' kg', view.W / 2, 34 + view.top, 22);
 }
 
 function drawEnd(c) {

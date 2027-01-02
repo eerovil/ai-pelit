@@ -119,6 +119,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   fit();
+  const inset = getComputedStyle($('wrap'));   // its padding is the safe area; the canvas itself fills the screen
+  view.top = parseFloat(inset.paddingTop) * view.H / canvas.clientHeight || 0;
+  view.right = parseFloat(inset.paddingRight) * view.W / canvas.clientWidth || 0;
   for (acc += dt; acc >= STEP; acc -= STEP) step(STEP);
   for (const e of events.splice(0)) HAPPENED[e.type](e);
   hum(dt);

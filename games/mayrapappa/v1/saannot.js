@@ -28,7 +28,7 @@ const DISHES = ['', 'kupillisen kalalientä', 'kattilallisen kalakeittoa', 'pell
   'padallisen kalakiusausta', 'kolme kalakukkoa', 'kalavuoan koko kylälle', 'pariloidun kalaherkun'];
 
 // ---- The state of a round ----
-const view = { W: 360, H: 740, sy: 340, edge: 255 };
+const view = { W: 360, H: 740, sy: 340, edge: 255, top: 0, right: 0 };   // top, right: what the phone's cutout covers
 let phase = 'menu';          // menu, play, end
 let T = 0, started = false;  // the round's clock in seconds, which starts at the first touch
 let caught = [];             // kinds, in order
