@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mäyräpappa kalassa</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#17466b;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#3b2616}
+  #wrap{position:fixed;left:0;top:0;right:0;bottom:0}   /* a fixed box, not 100dvh (#181) */
+  canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+  .hidden{display:none !important}
+  button{font:inherit;border:0;touch-action:manipulation;cursor:pointer}
+  #kela{position:fixed;right:calc(env(safe-area-inset-right,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:92px;height:92px;border-radius:50%;touch-action:none;
+    background:radial-gradient(circle,#fff3d6 0 54%,#3b2616 55% 58%,transparent 59%),conic-gradient(var(--vari,#5fae4a) var(--osa,0%),#00000055 0);font-weight:900;font-size:17px;color:#3b2616;box-shadow:0 3px 8px #0007}
+  #kela.alas{transform:scale(.93)}
+  #viesti{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 100px);text-align:center;pointer-events:none}
+  #viesti span{display:inline-block;padding:7px 15px;border-radius:14px;background:#fff6e0f0;font:800 16px/21px system-ui,sans-serif;max-width:88%;box-sizing:border-box}
+  .panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;box-sizing:border-box;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 20px);text-align:center}
+  .kortti{width:100%;max-width:350px;box-sizing:border-box;padding:16px 18px 18px;border-radius:20px;background:#fff6e0f5;box-shadow:0 6px 20px #0005;display:flex;flex-direction:column;align-items:center;gap:9px}
+  h1{margin:0;font-size:28px;line-height:32px;color:#8c2f1b}
+  p{margin:0;font-size:16px;line-height:22px}
+  .iso{padding:13px 34px;border-radius:16px;background:#c8432b;color:#fff;font-weight:900;font-size:20px;box-shadow:0 4px 0 #8c2f1b}
+  #loppu{justify-content:space-between;padding-top:calc(env(safe-area-inset-top,0px) + 56px)}
+  #puhe{position:relative;max-width:330px;padding:14px 18px;border-radius:22px;background:#fff;border:3px solid #3b2616;font-weight:800;font-size:18px;line-height:25px}
+  #puhe::after{content:"";position:absolute;left:34%;bottom:-16px;width:22px;height:22px;background:#fff;border:solid #3b2616;border-width:0 3px 3px 0;transform:skewX(25deg) rotate(45deg)}
+  #loppu .kortti{max-width:300px;padding:12px 16px 16px}
+  @media (orientation:landscape){
+    .panel{align-items:flex-start;padding-left:calc(env(safe-area-inset-left,0px) + 3.2vw)}
+    #loppu{justify-content:flex-start;gap:26px}
+  }
+  @media (orientation:landscape) and (max-height:500px){#viesti{top:calc(env(safe-area-inset-top,0px) + 92px);right:45%}}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="viesti" class="hidden"><span></span></div>
+<button id="kela" class="hidden">KELAA</button>
+<div id="menu" class="panel">
+  <div class="kortti">
+    <h1>Mäyräpappa kalassa</h1>
+    <p>Mummi odottaa kalaa puoleenpäivään mennessä. Isot uivat syvällä, ja liian kova kelaus irrottaa kalan.</p>
+    <p id="ennatys"></p>
+    <button id="aloita" class="iso">Kalaan!</button>
+  </div>
+</div>
+<div id="loppu" class="panel hidden">
+  <div id="puhe"></div>
+  <div class="kortti">
+    <p id="tulos"></p>
+    <button id="uudestaan" class="iso">Uudestaan</button>
+  </div>
+</div>
+<script src="../../../lib/aanet-5/aanet.js"></script>
+<script src="saannot.js"></script>
+<script src="piirto.js"></script>
+<script src="peli.js"></script>
+<script src="../../../scores.js" data-game="mayrapappa" data-order="high" data-corner="top-right"></script>
+<script src="../../../lib/tausta-1/soitin.js"></script>
+<script>window.AiPelitTausta?.select(['../musiikki-9/rauha', 0.745], {});</script>
+<script src="../../../back.js"></script>
+</body>
+</html>

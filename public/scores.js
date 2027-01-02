@@ -75,6 +75,7 @@
     'nelja-varia': { order: 'high', score: function (s) { return s + ' p'; } },
     // Longest launch in metres; no levels.
     pomppulento: { order: 'high', score: function (s) { return s + ' m'; } },
+    mayrapappa: { order: 'high', score: function (s) { return fixed(s, 1) + ' kg'; } },
     torni: { order: 'high', score: function (s) { return s + ' m'; } },
     // Most points in one flight; no levels.
     yliaani: { order: 'high', score: function (s) { return s + ' p'; } },
