@@ -175,6 +175,19 @@ def test_the_lights_can_be_seen_from_the_stop_line(game, size):
     assert hidden == []
 
 
+def test_the_street_does_not_show_through_the_floor(game):
+    page = game()
+    open_ = page.evaluate("""() => { const C = V.cab, ray = new THREE.Raycaster(), eye = new THREE.Vector3(EYE.x, EYE.y, EYE.z), out = []; C.scene.updateMatrixWorld(true);
+        for (let x = -0.7; x <= 0.71; x += 0.1) for (let z = -0.95; z <= 1.2; z += 0.1) { ray.set(eye, new THREE.Vector3(x, 0.35, z).sub(eye).normalize()); if (!ray.intersectObject(C.car, true).length) out.push([x, z]); } return out; }""")
+    assert open_ == []
+
+
+def test_the_way_is_right_at_once_when_the_passenger_is_in(game):
+    page = game()
+    far = page.evaluate("""() => { newShift(1, 2); mode = 'ajo'; navigate(); for (let i = 0; i < 60 * 170 && G.ride.state !== 'kyyti'; i++) stepShift(botStick()); return [G.ride.state, G.route.len, G.ride.to.len]; }""")
+    assert far[0] == "kyyti" and far[1] == pytest.approx(far[2], abs=8)
+
+
 def test_the_view_changes_in_the_pause_menu_and_is_remembered(game):
     page = game()
     go(page)

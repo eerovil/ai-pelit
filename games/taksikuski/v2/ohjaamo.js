@@ -8,8 +8,8 @@ const EYE = { x: -0.36, y: 1.2, z: 0.12 };
 // outward, wide: how much it shows, both in degrees.
 const MIRRORS = [
   { at: [-0.93, 1.04, -0.6], size: [0.3, 0.19], from: [-1.02, 1.1, -0.6], out: -15, wide: 42 },
-  { at: [0, 1.28, -0.46], size: [0.27, 0.085], from: [0, 1.35, 2.3], out: 0, wide: 46 },
-  { at: [0.93, 1.04, -0.6], size: [0.32, 0.2], from: [1.02, 1.1, -0.6], out: 15, wide: 42 },
+  { at: [0.03, 1.28, -0.46], size: [0.27, 0.085], from: [0, 1.35, 2.3], out: 0, wide: 46 },
+  { at: [0.93, 1.04, -0.6], size: [0.36, 0.22], from: [1.02, 1.1, -0.6], out: 11, wide: 40 },
 ];
 
 function buildCab() {
@@ -22,7 +22,8 @@ function buildCab() {
   const lay = (rod, a, b) => { const way = b.clone().sub(a); rod.scale.y = way.length(); rod.position.copy(a).add(b).multiplyScalar(0.5); rod.quaternion.setFromUnitVectors(up, way.normalize()); };
   const bar = (a, b, r, c) => lay(add(new THREE.CylinderGeometry(r, r, 1, 8), mat(c), 0, 0, 0), new THREE.Vector3(...a), new THREE.Vector3(...b));
   const DARK = 0x3d424a, GREY = 0x666c75, LIGHT = 0xa9a294, YELLOW = 0xffc400;
-  // The bonnet, the dashboard with its hood over the dials, the roof.
+  // The floor, the wall before the feet, the bonnet, the dashboard with its hood over the dials, the roof.
+  box(1.7, 0.04, 2.8, DARK, 0, 0.4, 0.3); box(1.7, 0.4, 0.04, DARK, 0, 0.55, -1.02);
   const hood = box(1.6, 0.05, 1.15, YELLOW, 0, 0.9, -1.62); hood.rotation.x = -0.07;
   box(1.66, 0.3, 0.42, DARK, 0, 0.77, -0.86); box(1.66, 0.03, 0.5, GREY, 0, 0.925, -0.87); box(0.46, 0.07, 0.2, DARK, EYE.x, 0.95, -0.74);
   box(0.34, 0.2, 0.05, GREY, 0.04, 0.78, -0.63); box(1.3, 0.04, 2.1, LIGHT, 0, 1.52, 0.55); box(1.36, 0.07, 0.05, DARK, 0, 1.5, -0.5);
@@ -32,6 +33,7 @@ function buildCab() {
     bar([s * 0.82, 0.92, 1.3], [s * 0.6, 1.5, 1.05], 0.06, GREY); bar([s * 0.82, 0.93, -0.72], [s * 0.95, 0.96, -0.7], 0.02, DARK);
   }
   box(0.5, 0.62, 0.14, GREY, 0.38, 0.75, 0.5); box(0.26, 0.17, 0.1, GREY, 0.38, 1.16, 0.52); box(1.4, 0.7, 0.16, GREY, 0, 0.7, 1.35);
+  bar([0.03, 1.3, -0.49], [0.03, 1.5, -0.5], 0.012, DARK);   // the middle mirror's arm
   // The wheel, held by two hands.
   const post = new THREE.Group(), wheel = new THREE.Group(); post.position.set(EYE.x, 0.86, -0.46); post.rotation.x = -0.42; post.add(wheel); car.add(post);
   add(new THREE.TorusGeometry(0.18, 0.016, 10, 36), mat(0x17191c), 0, 0, 0, wheel); add(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 18).rotateX(Math.PI / 2), mat(GREY), 0, 0, -0.01, wheel);

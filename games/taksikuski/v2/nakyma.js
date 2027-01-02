@@ -62,6 +62,7 @@ function buildTown(town) {
       walls.box(along, 0, -back, wide, tall, deep, WALLS[Math.floor(roll() * WALLS.length)], false);
       const top = ROOFS[Math.floor(roll() * ROOFS.length)];
       if (tall < 8) roofs.box(along, tall, -back, wide + 0.8, 3, deep + 0.8, top, top, 0.1, deep / 2 + 0.3); else roofs.box(along, tall, -back, wide + 0.4, 0.5, deep + 0.4, top);
+      roofs.under(along, tall, -back, wide + 0.8 - (tall < 8 ? 0 : 0.4), deep + 0.8 - (tall < 8 ? 0 : 0.4), top);   // the eaves, seen from the street
       roofs.box(along, 0, -back - deep / 2 - 0.04, 1.4, 2.3, 0.12, 0x5b3b2a);
     }
     world.add(walls.mesh(V.wall, true), roofs.mesh(V.plain, true));

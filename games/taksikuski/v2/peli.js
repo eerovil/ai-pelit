@@ -93,7 +93,7 @@ function stepShift(stick) {
   const c = G.taxi; hint(); stepTaxi(G.town, c, stick, DT); stepTraffic(G.T, c, DT);
   for (const id of judge(G.J, G.T, c, DT)) { breach(id); if (G.serious >= 3) return end('kortti'); }
   if (c.hit) { if (c.hit > 3) play('tomahdys', 0.25); c.hit = 0; }
-  stepRide(DT); if (G.steps++ % 6 === 0) navigate();
+  stepRide(DT); if (G.steps++ % 6 === 0 || G.goal && !G.route) navigate();
   // The last ride may be driven to its end.
   G.time = Math.max(0, G.time - DT); if (!G.time && G.ride.state === 'odottaa') end('aika');
 }
