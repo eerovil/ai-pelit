@@ -71,7 +71,8 @@ function makeCosmos(T, { scene, cam, add2 }) {
         U.uL.value = light * faint(off) * (s.galaxy && s.galaxy !== GALAXIES[0] ? 1 : ramp(far + 1, 80, 1500)) * (m === sets[1] ? clamp(map.fly.t * 4, 0, 1) : 1); m.visible = U.uL.value > 0.01;
       }
       const from = d(GALAXIES[0]), close = GALAXIES.slice(1).filter(g => g.wide / d(g) * uF.value / pr > 40).sort((a, b) => d(a) / a.wide - d(b) / b.wide).slice(0, 2);
-      G.uG.value = light * ramp(near0 + 1, 3e4, 8e5); G.uOwn.value = [0, ...others.map((o, i) => GALAXIES.indexOf(close[i]))];
+      G.uG.value = light * ramp(near0 + 1, 3e4, 8e5); galaxies.geometry.setDrawRange(0, G.uG.value > 0 ? Infinity : 5);   // within a galaxy only the ones that the eye can see
+      G.uOwn.value = [0, ...others.map((o, i) => GALAXIES.indexOf(close[i]))];
       for (const g of close) if (!others.some(o => o.at === g)) put(others.find(o => !close.includes(o.at)), g);
       for (const [m, g, on] of [[own, GALAXIES[0], from < 6e6], ...others.map(o => [o, o.at, close.includes(o.at)])]) if (m.visible = on) { const U = m.material.uniforms, D = d(g); U.uAt.value.set(g.x - E.x, g.y - E.y, g.z - E.z); U.uK.value = light * (0.07 + 0.27 * ramp(D / g.wide, 0.3, 1.2)); }
     },
