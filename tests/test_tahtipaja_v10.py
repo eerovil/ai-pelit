@@ -2066,3 +2066,43 @@ def test_j8_few_galaxies_are_named_at_a_time(page):
     hold(page)
     page.evaluate("openMap(); look.to = look.dist = 4e9 * LY; frames72(1)")
     assert page.evaluate("[foremost(outside()).length <= 150, foremost(outside()).every(g => !g.listed)]") == [True, True]
+
+
+PICTURE = """(at) => { frames72(.05); const g = document.getElementById('c3') || [...document.querySelectorAll('canvas')].find(c => c.id !== 'c'), x = Object.assign(document.createElement('canvas'), { width: g.width, height: g.height }).getContext('2d', { willReadFrequently: true });
+  tickFrame(1e-4); x.drawImage(g, 0, 0); const b = world.bodies[0], p = G3D.project(b.x, b.y, b.z), k = g.width / W; return at.map(([a, c]) => Math.max(...x.getImageData(Math.round((p[0] + a * p[2] * b.r) * k), Math.round((p[1] - c * p[2] * b.r) * k), 1, 1).data.slice(0, 3))); }"""
+
+
+@pytest.mark.parametrize("place", ["m0.c", "m32.c", "Cygnus"])
+def test_j5_nothing_is_seen_through_the_hole(page, place):
+    hold(page)
+    page.evaluate("""n => { arrive(n === 'Cygnus' ? charted().findIndex(s => s.name.startsWith('Cygnus')) : n, .1); setSpeed(0); world.bodies = world.bodies.slice(0, 1); frames72(.5); }""", place)
+    inside = [[x / 12, y / 12] for x in range(-9, 10) for y in range(-9, 10) if math.hypot(x, y) < 9.1]
+    lit = 0
+    for yaw in range(6):
+        page.evaluate("yaw => { Object.assign(look, { yaw, pitch: 1.25, turn: null, tilt: null, dist: world.bodies[0].r * 14, to: world.bodies[0].r * 14 }); }", yaw)
+        lit = max([lit, *page.evaluate(PICTURE, inside)])
+    assert lit < 70
+
+
+def test_j5_a_planet_hides_the_stars_behind_it(page):
+    hold(page)
+    page.evaluate("arrive('m0.c', .1); setSpeed(0); begin(newWorld('tyhja')); add(world, 'kivi', 1, 0, 0, 0, null); pick(0); setSpeed(0); frames72(.3)")
+    lit = 0
+    inside = [[x / 12, y / 12] for x in range(-9, 10) for y in range(-9, 10) if math.hypot(x, y) < 9.1]
+    for yaw in range(6):
+        page.evaluate("yaw => { Object.assign(look, { yaw, pitch: .3, turn: null, tilt: null, dist: world.bodies[0].r * 6, to: world.bodies[0].r * 6 }); }", yaw)
+        lit = max([lit, *page.evaluate(PICTURE, inside)])
+    assert lit < 200                                                 # the land itself is at most 145, the stars that showed through 244
+
+
+def test_j5_the_ring_stays_smooth_for_hours(page):
+    hold(page)
+    page.evaluate("arrive('m0.c', .1); setSpeed(0); frames72(.5)")
+    # Across the ring above the hole, dot by dot: how much the light goes up and down.
+    line = [[a / 10, 1.9 + i / 60] for a in range(-3, 4) for i in range(50)]
+    rough = []
+    for clock in (3, 110, 7200):
+        page.evaluate("t => { clock = t; Object.assign(look, { yaw: 1.35, pitch: .05, low: .02, turn: null, tilt: null, dist: world.bodies[0].r * 9, to: world.bodies[0].r * 9 }); }", clock)
+        v = page.evaluate(PICTURE, line)
+        rough.append(sum(abs(2 * v[i] - v[i - 1] - v[i + 1]) for i in range(1, len(v) - 1) if i % 50 not in (0, 49)) / len(v))
+    assert max(rough) < rough[0] * 1.6 + 1, rough
