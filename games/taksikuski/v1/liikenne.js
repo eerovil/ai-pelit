@@ -26,6 +26,9 @@ const poseAt = (c, s) => {
 function place(c) { const p = poseAt(c, c.s); c.x = p.x; c.z = p.z; c.h = p.h; }
 const near = (p, c) => [-1.2, 1.2].some(k => Math.hypot(c.x + Math.sin(c.h) * k - p.x, c.z - Math.cos(c.h) * k - p.z) < 1.9);
 
+// Does the car `me` stand on c's way through the crossing ahead of it?
+function inWay(c, me) { const end = (c.in ? 0 : LEG) + move(c.d, c.e).len + 2; for (let s = c.s; s < end; s++) if (near(poseAt(c, s), me)) return true; return false; }
+
 // Cars on their way into a crossing, the player too: { car, d, e, far, v }.
 function comers(T, n, me) {
   const list = [];
@@ -41,7 +44,8 @@ function mayEnter(T, c, n, far, me) {
     if (o.go && nextNode(o.n, o.d) === n && touches(c.d, c.e, o.d, o.e)) return false;
     if (!o.in && o.n === n && o.d === c.e && o.s < 9 && o.v < 3) return false;       // no room on the other side
   }
-  if (me && me.at.node === n && !me.at.off) return false;
+  // The player's car in the crossing keeps the others out, but while it stands and waits, those it must let go drive past.
+  if (me && me.at.node === n && !me.at.off && (Math.abs(me.v) > 0.5 || !mustYield(n, me.came, (me.came + 3) % 4, c.d, c.e) || inWay(c, me))) return false;
   // The player's car close by goes first unless the rules say the opposite: nobody cuts in.
   const mine = me && comers(T, n, me).find(o => o.car === me); if (mine && mine.far < mine.v * 2.5 && touches(c.d, c.e, mine.d, mine.e) && !mustYield(n, mine.d, mine.e, c.d, c.e) && !(n.kind === 'valot' && lightOf(n, mine.d, T.t) !== 'vihrea')) return false;
   // Everyone may be waiting for everyone: after a while a car goes before those that stand.

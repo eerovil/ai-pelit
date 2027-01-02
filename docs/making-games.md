@@ -75,6 +75,8 @@ first place is in [game-design.md](game-design.md); read that before you choose 
   right one turns the camera, which comes back behind the car by itself.
 - **A game with rules needs a judge's test for each rule, kept and broken.** In Taksikuski v1 (#1166) a careful test driver went
   fine-free through every shift while the judge never once fined a failure to give way; only breaking each rule on purpose showed it.
+  Test the untidy but right way too: a driver who stopped just over the line and let the car go was fined, as the tests always
+  stopped before it.
 - **A tap, not a mouse click, in a phone test of a game with mouse look.** Playwright's `page.click` is a mouse: it takes the
   pointer lock, and every later touch lands where the click was. Use `page.tap`.
 - **Two thumbs, two corners.** Put the buttons a round uses most where thumbs rest: the lower

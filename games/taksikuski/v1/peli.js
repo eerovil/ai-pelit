@@ -194,6 +194,7 @@ function card(n) {
 $('aloita').onclick = () => { say('', '', 0); show('ajo'); };
 $('uudestaan').onclick = () => card(G.n); $('seuraava').onclick = () => card(G.n + 1);
 $('jatka').onclick = () => show('ajo'); $('tauko').onclick = () => show('tauko');
+$('tauko').addEventListener('pointerdown', () => show('tauko'));   // a second finger sends no click
 $('lopeta').onclick = $('valikkoon').onclick = $('takaisin').onclick = () => show('valikko');
 
 const ARROWS = { 0: 'M20 36V8M10 18 20 7l10 11', 1: 'M12 36V20q0-6 6-6h14M24 5l9 9-9 9', 3: 'M28 36V20q0-6-6-6H8M16 5l-9 9 9 9', maali: 'M20 36V6h14l-4 6 4 6H20' };

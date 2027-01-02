@@ -54,3 +54,14 @@ function other(n, d, e, far, v = 9) { const a = n.arms[(d + 2) % 4], from = a.a 
 function straight(leg, s, v, sec, lat = LANE) {
   const c = G.taxi, out = []; for (let k = 0; k < sec * 60; k++, s += v * DT) { const p = legPose(leg.a, leg.d, s), q = lat - LANE; Object.assign(c, { x: p.x + Math.cos(p.h) * q, z: p.z + Math.sin(p.h) * q, h: p.h, v }); c.at = locate(G.town, c.x, c.z, c.h); out.push(...judge(G.J, G.T, c, DT)); } return out;
 }
+// Drives to the crossing at v m/s, stops with the nose `over` metres past the line, waits while the traffic moves
+// (until the car is through, or sec seconds) and goes on to e. Returns the findings, whom it had to mind, and if the car got through.
+function giveWay(leg, e, car, over, sec = 0, v = 3) {
+  const { a, d, n } = leg, c = G.taxi, m = move(d, e).len, out = []; let minded = false, t = 0;
+  const step = (s, v) => { Object.assign(c, s <= LEG ? legPose(a, d, s) : s <= LEG + m ? movePose(n, d, e, s - LEG) : legPose(n, e, s - LEG - m), { v }); c.at = locate(G.town, c.x, c.z, c.h); stepTraffic(G.T, c, DT); out.push(...judge(G.J, G.T, c, DT)); minded = minded || !!(G.J.entry && G.J.entry.others.length); };
+  const stop = LEG - NOSE + over, through = () => car.n === n; let s = stop - over - 2;
+  for (; s < stop; s += v * DT) step(s, v);
+  for (; sec ? t < sec : t < 12 && !through(); t += DT) step(s, 0);
+  const passed = through(); for (; s < LEG + m + 12; s += 6 * DT) step(s, 6);
+  return [out, minded, passed];
+}

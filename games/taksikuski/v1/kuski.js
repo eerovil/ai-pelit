@@ -6,7 +6,7 @@ const TOP = 72 / 3.6, AXLES = 2.7;
 
 // stick: x -1..1 to the right, y -1..1 up. Up asks for a speed, and the car goes to it and keeps it;
 // let go and it rolls to a stop, down brakes, and held down at a standstill it backs up.
-function makeTaxi(town) { const p = legPose(town.nodes[0], 1, 12); return { ...p, v: 0, turn: 0, yaw: 0, acc: 0, back: 0, brake: false, hit: 0, at: locate(town, p.x, p.z, p.h), plan: 1 }; }
+function makeTaxi(town) { const p = legPose(town.nodes[0], 1, 12); return { ...p, came: 1, v: 0, turn: 0, yaw: 0, acc: 0, back: 0, brake: false, hit: 0, at: locate(town, p.x, p.z, p.h), plan: 1 }; }
 function stepTaxi(town, c, stick, dt) {
   const up = clamp((stick.y - 0.1) / 0.85, 0, 1), down = clamp((-stick.y - 0.15) / 0.75, 0, 1), was = c.v;
   c.back = down > 0.3 && c.v < 0.1 ? c.back + dt : down > 0.3 && c.v < 0 ? 1 : 0;
@@ -38,7 +38,17 @@ const RULES = {
 };
 const OVER = 5, FAR_OVER = 20;   // km/h over the limit before it is noticed, and before it is serious
 const red = light => light === 'puna' || light === 'punakelta';
-const makeJudge = () => ({ entry: null, limit: 40, stood: false, fast: 0, hurja: 0, told: false, toldFar: false, oneway: 0, wrong: 0, kerb: 0, calm: 0, zebra: 9 });
+const makeJudge = () => ({ entry: null, still: 0, limit: 40, stood: false, fast: 0, hurja: 0, told: false, toldFar: false, oneway: 0, wrong: 0, kerb: 0, calm: 0, zebra: 9 });
+
+// The cars coming to the crossing n so close that one going in from d may have to let them go first.
+const coming = (T, n, d) => comers(T, n).filter(o => o.d !== d && o.v > 1.5 && o.far < o.v * 1.5 && !(n.kind === 'valot' && lightOf(n, o.d, T.t) !== 'vihrea'));
+// Is a car the taxi should have let go still waiting for it? Not once it is past the middle, has a red light,
+// or stands for some other reason; one that the taxi itself stands in the way of is.
+function unserved(T, n, c, o, still) {
+  const car = o.car; if (car.d !== o.d || nextNode(car.n, car.d) !== n) return false;
+  if (car.in) return car.s < move(car.d, car.e).len / 2 || inWay(car, c);
+  return !(n.kind === 'valot' && lightOf(n, car.d, T.t) !== 'vihrea') && (still < 1.5 || inWay(car, c));
+}
 
 // Looks at the last step and returns the breaches in it, in the order they happened.
 function judge(J, T, c, dt) {
@@ -49,6 +59,9 @@ function judge(J, T, c, dt) {
     const o = e !== (d + 2) % 4 && others.find(o => mustYield(n, d, e, o.d, o.e) && touches(d, e, o.d, o.e));
     if (o) found.push(n.kind === 'karki' && d % 2 !== o.d % 2 ? 'etuajo' : o.d === (d + 3) % 4 ? 'oikea' : 'vastaan');
   }
+  // Who stops over the line and lets the others go has given way: what counts is who is coming when it sets off again.
+  J.still = Math.abs(c.v) < 0.5 ? J.still + dt : 0;
+  if (J.entry && J.still) { const { n, d, others } = J.entry, now = coming(T, n, d); J.entry.others = [...now, ...others.filter(o => !now.some(q => q.car === o.car) && unserved(T, n, c, o, J.still))]; }
   // Going into a crossing: the car's nose passes the line.
   if (at.road) {
     J.limit = at.road.limit;
@@ -57,7 +70,7 @@ function judge(J, T, c, dt) {
     if (nose > 8) J.stood = false; if (nose > 1 && at.s > 0.5) J.entry = null;
     if (nose <= 0 && c.v > 0 && !J.entry && at.lat > -HALF) {
       const n = at.to, l = lightOf(n, at.d, t);
-      J.entry = { n, d: at.d, red: n.kind === 'valot' && red(l), others: comers(T, n).filter(o => o.d !== at.d && o.v > 1.5 && o.far < o.v * 1.5 && !(n.kind === 'valot' && lightOf(n, o.d, t) !== 'vihrea')).map(o => ({ d: o.d, e: o.e })) };
+      J.entry = { n, d: at.d, red: n.kind === 'valot' && red(l), others: coming(T, n, at.d) }; c.came = at.d;
       if (n.kind === 'karki' && n.stop && at.d % 2 !== n.main && !J.stood) found.push('stop');
     }
     // Stopping a little over the line is forgiven.

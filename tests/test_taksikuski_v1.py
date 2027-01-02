@@ -133,6 +133,29 @@ def test_every_rule_is_judged(game):
     assert got == {name: want for name, (_, want) in RULES.items()}
 
 
+# Giving way after the line: who stops a little over it and lets the other car go has done right.
+TO_LET_GO = {
+    "oikea": (PLAIN, "other(n, right, right, %s)", "d"),
+    "etuajo": (GIVE, "other(n, (d + 1) % 4, d, %s)", "d"),
+    "vastaan": (LIGHTS.replace("allowed(n, d)", "allowed(n, d) && allowed(n, (d + 3) %% 4) && n.arms[d]") % "vihrea" + "const { n, d } = leg;", "other(n, (d + 2) % 4, (d + 2) % 4, %s)", "(d + 3) % 4"),
+}
+
+
+@pytest.mark.parametrize("rule", TO_LET_GO)
+def test_stopping_over_the_line_and_letting_the_car_go_is_giving_way(game, rule):
+    page = game(store={"taso": "6"})
+    town, car, to = TO_LET_GO[rule]
+    run = lambda over, sec, far=18: page.evaluate("s => new Function(s)()", f"{town} return giveWay(leg, {to}, {car.replace("%s", str(far))}, {over}, {sec})")
+    for over in (0.3, 1, 3, *([6] if rule == "vastaan" else [])):   # a left turn is often waited for in the middle
+        assert run(over, 0) == [[], True, True], over
+    assert run(1, 0.2, 26)[:2] == [[rule], True], "a dab at the brake is not giving way"
+
+
+def test_standing_in_a_cars_way_is_not_giving_way(game):
+    page = game(store={"taso": "6"})
+    assert page.evaluate("() => { %s return giveWay(leg, d, other(n, right, right, 16), 9, 4, 9); }" % PLAIN) == [["oikea"], True, False]
+
+
 def test_hitting_someone_and_another_car(game):
     page = game(store={"taso": "6"})
     hit = page.evaluate("() => { %s const lane = leg.d === 1 || leg.d === 2 ? -2 : 2; G.T.people[0].u = lane; const f = straight(leg, 20, 6, 3); return [f, G.T.people[0].hurt > 0]; }" % (ZEBRA % ("ylittaa", 0, 1, 0)))
@@ -245,6 +268,22 @@ def test_turning_the_phone_keeps_the_shift_and_hiding_the_page_pauses_it(game):
     left = page.evaluate("[mode, G.time]")
     page.wait_for_timeout(300)
     assert left[0] == "tauko" and page.evaluate("G.time") == left[1]
+
+
+def test_the_pause_button_works_while_the_other_thumb_drives(game):
+    page = game()
+    go(page)
+    b = page.locator("#tauko").bounding_box()
+    touch(page, "touchStart", (0, 96, 600))
+    touch(page, "touchMove", (0, 96, 560))
+    page.wait_for_function("G.taxi.v > 1")
+    at = (1, b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    touch(page, "touchStart", (0, 96, 560), at)
+    touch(page, "touchEnd", at)
+    assert page.evaluate("[mode, !!hold]") == ["tauko", False]
+    touch(page, "touchEnd")
+    page.tap("#jatka")
+    assert page.evaluate("mode") == "ajo"
 
 
 # ---- A8, A10: what is missing or damaged does not stop the game ----
