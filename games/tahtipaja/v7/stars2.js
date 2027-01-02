@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v6: the other stars that the eye can see, brightest first, from the HYG database (astronexus), packed once by a
+// Tähtipaja v7: the other stars that the eye can see, brightest first, from the HYG database (astronexus), packed once by a
 // script; there is no need to make it again. Their numbers go on from sky.js and are in players' saves: never change the order.
 // 12 bytes a star: right ascension, declination, log of the light years (16 bits each), magnitude, colour (B-V), constellation
 // (+ 128: its distance is not known, but estimated from its brightness), what it is called by (3 bytes: kind and number).

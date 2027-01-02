@@ -44,6 +44,13 @@
       "note": "Tähden voi asettaa Auringon viereen ja nähdä, kumpi on isompi, ja tähtikartan Erikoiset-listalta löytyvät taivaan erikoisimmat tähdet.",
       "request": "Seuraavaksi vois lisätä just vaikka sen vertailun auringon kanssa. Ja sitten vois olla joku \"erikoiset tähdet\" lista, joka ohjailis kattomaan",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 7,
+      "date": "2027-01-02",
+      "note": "Musta aukko vääntää valoa: tähdet sen takana venyvät kaariksi ja hehkuva kiekko näkyy myös aukon yli.",
+      "request": "V7 Oisko paha tehdä efekti että musta aukko vääntäisi valonsäteitä",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

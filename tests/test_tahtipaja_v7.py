@@ -1,4 +1,4 @@
-"""Tähtipaja v6 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
+"""Tähtipaja v7 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
 import math
@@ -9,7 +9,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/tahtipaja/v6/"
+URL = "games/tahtipaja/v7/"
 KEY = "ai-pelit:tahtipaja:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
