@@ -1,4 +1,4 @@
-"""Lumikola v6 (#1056): clear yards of snow, earn money, buy better tools.
+"""Lumikola v7 (#1056, #1177): clear yards of snow, earn money, buy better tools.
 
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
 playing with fingers. Case names (O1, A1...) are the acceptance cases on the issue."""
@@ -11,7 +11,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/lumikola/v6/"
+URL = "games/lumikola/v7/"
 KEY = "ai-pelit:lumikola:"
 SHOTS = os.environ.get("SHOTS")
 ALL = ["lapio", "kola", "levea", "linko", "traktori", "kuormaaja", "linkokone"]
