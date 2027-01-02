@@ -1,4 +1,4 @@
-"""Ralli v2 (#784, the view from behind the car #1094, B1-B10 on that issue): the view from the driver's seat, the two thumbs, the car, the three stages, the
+"""Ralli v3 (#784, the view from behind the car #1094, B1-B10 on that issue): the view from the driver's seat, the two thumbs, the car, the three stages, the
 co-driver's notes, the rally's times and saves. A1-A14 are the acceptance cases on the issue."""
 
 import json
@@ -10,7 +10,7 @@ from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
 
-URL = "games/ralli/v2/"
+URL = "games/ralli/v3/"
 KEY = "ai-pelit:ralli:"
 SIZES = [(360, 640), (360, 740), (740, 360)]
 STAGES = 3
