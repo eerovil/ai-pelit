@@ -1,12 +1,12 @@
 {
   "title": "Mäyräpappa kalassa",
-  "description": "Heilauta vapaa ja kelaa kalat rantaan ennen puoltapäivää. Isot kalat uivat syvällä, ja liian kova kelaus irrottaa ne koukusta.",
+  "description": "Heilauta vapaa ja kelaa kalat rantaan ennen puoltapäivää. Isot kalat uivat syvällä, ja liian pitkä yhtämittainen kelaus irrottaa ne koukusta.",
   "category": "rauhalliset",
   "versions": [
     {
       "n": 1,
       "date": "2027-01-02",
-      "note": "Ensimmäinen versio: kolmen minuutin kalaretki, jossa vapa notkuu, siima punertuu kovasta vedosta ja mummi kertoo lopuksi, mitä saaliista syntyy.",
+      "note": "Ensimmäinen versio: kolmen minuutin kalaretki, jossa uistin heitetään vavalla, kalaa kelataan välillä hellittäen ja mummi kertoo lopuksi, mitä saaliista syntyy.",
       "request": "Samanlainen peli kuin muumipappa kalassa (vanha selainpeli).",
       "issue": "eerovil/ai-pelit#1178"
     }

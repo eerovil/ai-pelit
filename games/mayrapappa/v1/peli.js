@@ -18,34 +18,34 @@ function learn(n) { if (taught < n) { taught = n; save('opastus', n); } }
 
 // ---- Sounds: quiet ones only (#337) ----
 const A = window.AiPelitAanet;
-A?.load(['suhahdus', 'loiskis', 'naksu', 'kupla', 'onnistui', 'pop', 'kello', 'narina', 'puu']);
+A?.load(['suhahdus', 'loiskis', 'naksu', 'kupla', 'onnistui', 'pop', 'kello', 'narina']);
 const sound = (name, vol, rate = 1) => A?.play(name, { vol, rate });
 let click = 0, creak = 0;
 function hum(dt) {
   if (reeling && phase === 'play' && lure.len > TUNE.minLine && (click -= dt) < 0) { click = 0.09; sound('naksu', 0.12, 1.3); }
-  if (tension > TUNE.limit && (creak -= dt) < 0) { creak = 0.5; sound('narina', 0.35); }
+  if (strain > TUNE.unbroken * 0.6 && (creak -= dt) < 0) { creak = 0.5; sound('narina', 0.35); }
 }
 
 // ---- What happened ----
 const drops = [];      // the splashes, for piirto.js
 const flash = { kind: null, t: 0 };   // the catch just landed, over pappa's head
 const HAPPENED = {
-  cast() { sound('suhahdus', 0.25); if (taught < 2) say('Uistin vajoaa. Pidä KELAA pohjassa, niin se ui.', 6); learn(1); },
+  cast() { sound('suhahdus', 0.25); if (taught < 2) say('Siima juoksee. Kala nappaa, kun sen suu osuu uistimeen.', 6); learn(1); },
   splash(e) { sound('loiskis', e.big ? 0.4 : 0.2, e.big ? 0.9 : 1.3); for (let i = 0; i < (e.big ? 16 : 7); i++) drops.push({ x: lure.x, y: view.sy, vx: between(-50, 50), vy: -between(60, e.big ? 210 : 120), t: 0 }); },
-  notice() { sound('kupla', 0.2); },
   bite(e) {
     sound('kupla', 0.5, 0.8); navigator.vibrate?.(60); learn(2);
-    say(e.kind === 'saapas' ? 'Jotain raskasta…' : taught < 3 ? 'Nappasi! Kelaa vähitellen. Kun siima punertuu, hellitä.' : 'Nappasi!', taught < 3 ? 5 : 1.2);
+    say(taught < 3 ? 'Nappasi! Pidä KELAA pohjassa, mutta hellitä välillä.' : 'Nappasi!', taught < 3 ? 5 : 1.2);
   },
   catch(e) {
     const k = KINDS[e.kind];
-    sound(k.kg ? 'onnistui' : 'puu', 0.3); navigator.vibrate?.(30);
+    sound('onnistui', 0.3); navigator.vibrate?.(30);
     flash.kind = e.kind; flash.t = 1.6;
     if (k.kg > 1) learn(3);
-    say(k.kg ? `${k.name} ${kg(k.kg)} kg` : 'Vanha saapas. Mummi ei keitä tästä mitään.', k.kg ? 1.6 : 2.4);
+    say(`${k.name} ${kg(k.kg)} kg`, 1.6);
   },
-  lost(e) { sound('pop', 0.3, 0.7); say(`${KINDS[e.kind].name} irtosi: liian kova veto!`, 2.2); },
-  end() { sound('kello', 0.35); finish(); },
+  lost(e) { sound('pop', 0.3, 0.7); say(`${KINDS[e.kind].name} irtosi: kelasit liian pitkään yhtä soittoa!`, 3); },
+  noon() { sound('kello', 0.35); say(hooked ? 'Kello on 12! Äkkiä viimeinen kala rantaan!' : 'Kello on 12! Kalaretki päättyy.', TUNE.late); },
+  end: finish,
 };
 
 // ---- Screens ----
@@ -58,7 +58,7 @@ function show() {
 function start() {
   letReelGo(); finger = null;
   startRound(); drops.length = 0; flash.t = 0; msgEnd = 0; acc = 0;
-  if (taught < 1) say('Pidä sormea ruudulla, vie vapa taakse ja heilauta vasemmalle. Päästä irti!', 12);
+  if (taught < 1) say('Pidä KELAA pohjassa ja heilauta vapaa toisella sormella taakse ja eteen. Päästä nappi irti kesken heilautuksen!', 15);
   show();
 }
 function finish() {
@@ -66,7 +66,7 @@ function finish() {
   if (record) { best = total; save('ennatys', best); }
   letReelGo(); finger = null;
   $('puhe').textContent = food ? `Hyvä pappa! Sait ${kg(total)} ${total === 1 ? 'kilon' : 'kiloa'} kalaa. Teen huomenna näistä ${food}.`
-    : `Voi pappa! ${caught.length ? 'Pelkkä saapas.' : 'Ei yhtään kalaa.'} Syödään sitten puuroa.`;
+    : 'Voi pappa! Ei yhtään kalaa. Syödään sitten puuroa.';
   const list = Object.keys(KINDS).filter(count).map(k => `${KINDS[k].name.toLowerCase()} × ${count(k)}`).join(', ');
   $('tulos').textContent = [list, record ? 'Uusi ennätys!' : best ? `Ennätyksesi on ${kg(best)} kg.` : ''].filter(Boolean).join('. ').replace('!.', '!');
   show();
@@ -81,7 +81,7 @@ canvas.addEventListener('pointerdown', e => {
   const p = toWorld(e), at = tip();
   finger = { id: e.pointerId, x: p.x, y: p.y, tx: at.x, ty: at.y };
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-  stopLine();
+  started = true;
 });
 canvas.addEventListener('pointermove', e => {
   if (!finger || e.pointerId !== finger.id) return;
@@ -93,7 +93,6 @@ canvas.addEventListener('pointermove', e => {
 function lift(e) {
   if (!finger || e.pointerId !== finger.id) return;
   finger = null;
-  if (phase === 'play' && e.type === 'pointerup') letGo();
 }
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, lift);
 
@@ -129,9 +128,9 @@ function frame(now) {
   hum(dt);
   flash.t = Math.max(0, flash.t - dt);
   $('viesti').classList.toggle('hidden', phase !== 'play' || now > msgEnd);
-  const k = Math.min(1, tension / TUNE.limit);
+  const k = strain / TUNE.unbroken;
   $('kela').style.setProperty('--osa', Math.round(k * 100) + '%');
-  $('kela').style.setProperty('--vari', tension > TUNE.limit ? '#d8321f' : k > 0.75 ? '#e8a21c' : '#5fae4a');
+  $('kela').style.setProperty('--vari', k > 0.8 ? '#d8321f' : k > 0.5 ? '#e8a21c' : '#5fae4a');
   draw(ctx, now / 1000, dt);
 }
 fit(); show();

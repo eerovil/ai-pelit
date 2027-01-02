@@ -13,7 +13,6 @@ function steady(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147
 // ---- Fish: nose at 0,0 pointing right, `size` long ----
 const COLOURS = { ahven: ['#6f8f3a', '#e9dfa0', '#d9532c'], hauki: ['#4f7440', '#dfe2a6', '#a8763c'], monni: ['#57534f', '#b9aea0', '#45413e'] };
 function drawFish(c, kind, size, wag = 0) {
-  if (kind === 'saapas') { drawBoot(c, size); return; }
   const [back, belly, fin] = COLOURS[kind], h = size * { ahven: 0.19, hauki: 0.11, monni: 0.15 }[kind], L = size, line = size > 30 ? 1.3 : 0.9;
   const tail = wag * h;
   c.lineJoin = 'round';
@@ -30,14 +29,6 @@ function drawFish(c, kind, size, wag = 0) {
   if (kind === 'monni') for (const s of [-1, 1]) shape(c, null, p => { p.moveTo(-2, s * 2); p.quadraticCurveTo(6, s * 9 + 3, -5, s * 13 + 5); }, 1.1);
   oval(c, '#fff', -L * 0.13, -h * 0.3, size * 0.035 + 0.9, size * 0.035 + 0.9, 0, 0.7);
   oval(c, INK, -L * 0.125, -h * 0.3, size * 0.018 + 0.5, size * 0.018 + 0.5, 0, 0);
-}
-function drawBoot(c, size) {   // hangs from its top edge, like a fish from its nose
-  const k = size / 26;
-  c.save(); c.rotate(Math.PI / 2); c.scale(k, k);
-  shape(c, '#6b4a2e', p => { p.moveTo(-6, 0); p.lineTo(5, 0); p.lineTo(6, 14); p.quadraticCurveTo(18, 15, 17, 24); p.lineTo(-6, 24); p.closePath(); }, 1.4);
-  shape(c, '#2f2018', p => p.rect(-7, 23, 25, 3), 0.8);
-  shape(c, '#8a6442', p => p.rect(-7, -1, 13, 4), 1);
-  c.restore();
 }
 
 // ---- The scenery ----
@@ -97,7 +88,7 @@ function paintScenery(c, noon) {
   for (let x = edge; x < W; x += 3) { const y = sy - 20 * Math.min(1, (x - edge) / 30) + 2; c.strokeStyle = r() < 0.5 ? '#3d7428' : '#78b24c'; c.beginPath(); c.moveTo(x, y + 3); c.lineTo(x + r() * 6 - 3, y - 4 - r() * 7); c.stroke(); }
 }
 function scenery(c) {
-  const noon = phase === 'menu' ? 0.35 : Math.round(T / TUNE.round * 30) / 30, key = [c.canvas.width, c.canvas.height, noon].join();
+  const noon = phase === 'menu' ? 0.35 : Math.min(1, Math.round(T / TUNE.round * 30) / 30), key = [c.canvas.width, c.canvas.height, noon].join();
   if (key !== stillKey) {
     stillKey = key; still.width = c.canvas.width; still.height = c.canvas.height;
     const s = still.getContext('2d'); s.scale(still.width / view.W, still.height / view.H); paintScenery(s, noon);
@@ -135,15 +126,15 @@ function mummi(c) {
 }
 
 // ---- Rod, line, lure and what hangs on it ----
-function lineColour() { return rgb(mix([250, 250, 240], [226, 32, 18], clamp((tension - 45) / (TUNE.limit - 45), 0, 1))); }
+function lineColour() { return rgb(mix([250, 250, 240], [226, 32, 18], clamp(strain / TUNE.unbroken * 1.5 - 0.5, 0, 1))); }
 function drawRod(c) {
   const h = hand(), at = tip(), bend = clamp(tension / TUNE.stiff, 0, 55), dx = lure.x - at.x, dy = lure.y - at.y, d = Math.hypot(dx, dy) || 1;
-  const shake = tension > TUNE.limit ? between(-1.5, 1.5) : 0, end = { x: at.x + dx / d * bend + shake, y: at.y + dy / d * bend + shake };
+  const shake = strain > TUNE.unbroken * 0.8 ? between(-1.5, 1.5) : 0, end = { x: at.x + dx / d * bend + shake, y: at.y + dy / d * bend + shake };
   const butt = { x: h.x + Math.sin(rod.a) * 15, y: h.y + Math.cos(rod.a) * 15 }, mid = { x: h.x + (at.x - h.x) * 0.6, y: h.y + (at.y - h.y) * 0.6 };
   c.lineCap = 'round';
   c.strokeStyle = lineColour(); c.lineWidth = tension > 60 ? 1.7 : 1.1; c.beginPath(); c.moveTo(end.x, end.y);
   // A loose line hangs in an arc, a tight one is straight.
-  const slack = lure.free ? 22 : clamp(lure.len - d, 0, 40);
+  const slack = reeling ? clamp(lure.len - d, 0, 40) : 22;
   c.quadraticCurveTo((end.x + lure.x) / 2, (end.y + lure.y) / 2 + slack, lure.x, lure.y); c.stroke();
   for (const [w, col] of [[5, INK], [2.6, '#c98d45']]) shape(c, null, p => { p.moveTo(butt.x, butt.y); p.quadraticCurveTo(mid.x, mid.y, end.x, end.y); }, w, col);
   oval(c, '#cfd3d8', h.x + 4, h.y + 9, 5.5, 5.5); const spin = lure.len * 0.16; shape(c, null, p => { p.moveTo(h.x + 4, h.y + 9); p.lineTo(h.x + 4 + Math.cos(spin) * 8, h.y + 9 + Math.sin(spin) * 8); }, 2);
@@ -154,7 +145,7 @@ function drawRod(c) {
 function drawLure(c, now) {
   c.save(); c.translate(lure.x, lure.y);
   const at = tip();
-  if (hooked) { c.rotate(Math.atan2(at.y - lure.y, at.x - lure.x) + (lure.wet ? Math.sin(now * 9) * 0.25 : Math.sin(now * 14) * 0.08)); if (hooked.kind !== 'saapas' && lure.wet && at.x < lure.x) c.scale(1, -1); drawFish(c, hooked.kind, KINDS[hooked.kind].size, Math.sin(now * (hooked.burst > 0 ? 34 : 14))); }
+  if (hooked) { c.rotate(Math.atan2(at.y - lure.y, at.x - lure.x) + (lure.wet ? Math.sin(now * 9) * 0.25 : Math.sin(now * 14) * 0.08)); if (lure.wet && at.x < lure.x) c.scale(1, -1); drawFish(c, hooked.kind, KINDS[hooked.kind].size, Math.sin(now * (14 + 20 * hooked.left))); }
   else {
     c.rotate(lure.wet ? Math.sin(now * 12) * Math.min(0.5, lure.speed / 120) : 0);
     oval(c, '#e2392a', 0, 3, 3.6, 6.5, 0, 1.1); oval(c, '#fff', 0, 6, 2.6, 3, 0, 0); oval(c, '#fff', -1, 0, 1.2, 1.2, 0, 0.6);
@@ -164,7 +155,7 @@ function drawLure(c, now) {
 }
 
 function drawWatch(c) {
-  const x = view.W - 47, y = view.sy + 42, R = 27, t = 9 + T / TUNE.round * 3, hour = t / 12 * Math.PI * 2, minute = t % 1 * Math.PI * 2;
+  const x = view.W - 47, y = view.sy + 42, R = 27, t = 9 + Math.min(1, T / TUNE.round) * 3, hour = t / 12 * Math.PI * 2, minute = t % 1 * Math.PI * 2;
   shape(c, null, p => p.ellipse(x, y - R - 7, 5, 6, 0, 0, 7), 2.6);
   oval(c, gradient(c, x - R, y - R, x + R, y + R, [0, '#ffe9a3'], [0.5, '#d9a43a'], [1, '#8f6318']), x, y, R, R); oval(c, '#fffaf0', x, y, R - 5, R - 5, 0, 1);
   // The time that is left, up to noon.
@@ -190,7 +181,7 @@ function drawEnd(c) {
   for (const [fx, fs] of [[-150, 1.6], [-128, 1.2], [140, 1.5], [118, 1.1]]) sunflower(c, x + fx, floor + 6, fs);
   c.save(); c.translate(x - 58, floor + 26); c.scale(s, s); mummi(c); c.restore();
   c.save(); c.translate(x + 62, floor + 26); c.scale(s, s); pappa(c, kilos() > 0);
-  const big = ['monni', 'hauki', 'ahven', 'saapas'].find(k => caught.includes(k));   // pappa shows his best
+  const big = ['monni', 'hauki', 'ahven'].find(k => caught.includes(k));   // pappa shows his best
   if (big) { c.translate(-22, -30); c.rotate(-Math.PI / 2); drawFish(c, big, KINDS[big].size * 0.6); oval(c, '#4c4f57', 1, 0, 4, 4, 0, 1.2); }
   c.restore();
 }
@@ -199,10 +190,9 @@ function draw(c, now, dt) {
   c.setTransform(c.canvas.width / view.W, 0, 0, c.canvas.height / view.H, 0, 0);
   if (phase === 'end') { drawEnd(c); return; }
   scenery(c);
-  if (boot) { c.save(); c.translate(boot.x - 8, boot.y - 21); c.rotate(-Math.PI / 2 - 0.25); drawBoot(c, 24); c.restore(); }
   for (const f of fish) {
     c.save(); c.translate(f.x + f.dir * KINDS[f.kind].size / 2, f.y); c.scale(f.dir, 1);
-    drawFish(c, f.kind, KINDS[f.kind].size, Math.sin(now * (f.chase > 0 ? 20 : 6) + f.seed));
+    drawFish(c, f.kind, KINDS[f.kind].size, Math.sin(now * (f.shy ? 20 : 6) + f.seed));
     c.restore();
   }
   c.save(); c.translate(view.W - 58, view.sy - 16); pappa(c, !hooked); c.restore();
@@ -213,5 +203,5 @@ function draw(c, now, dt) {
   for (let x = 0; x <= view.edge; x += 6) c.lineTo(x, view.sy + Math.sin(x * 0.07 + now * 1.6) * 1.5); c.stroke();
   if (phase !== 'play') return;
   drawWatch(c); drawCatch(c);
-  if (flash.t > 0 && KINDS[flash.kind].kg) text(c, '+' + kg(KINDS[flash.kind].kg) + ' kg', view.W - 62, view.sy - 122 - (1.6 - flash.t) * 14, 20);
+  if (flash.t > 0) text(c, '+' + kg(KINDS[flash.kind].kg) + ' kg', view.W - 62, view.sy - 122 - (1.6 - flash.t) * 14, 20);
 }
