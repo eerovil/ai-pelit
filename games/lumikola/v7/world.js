@@ -173,7 +173,7 @@ function newRound(y, tool, seed) {
     x: Y.start[0], z: Y.start[1], a: Math.PI, v: 0, back: false, t: 0, tot: 0, left: 0, best: 0, paid: 0, plough: -1, roof: -1, fallen: 0, snow: 0, over: null,
     fx: [], dirty: null, sunk: null, toss: 0, grind: 0, hard: null, gusts: 0, blow: 0, gale: null, rows: new Float64Array(nz), sum: 0, fresh: null, text: [], found: 0, extra: 0, slip: new Map(), shove: 0, row: 0,
     roofs: autos(Y).map(() => new Array(ROOFX * ROOFZ).fill(1)), brush: -1, washed: 0, told: false, riders: [], next: (Y.traffic || 0) / 2, rides: 0 };
-  // Past the turning places the road is somebody else's and clear.
+  // Past the ends (Y.ends) the road is somebody else's and clear.
   for (const [x, z, r, far] of Y.discs || []) cells(g, x, z, 0, -r, r, -r, r, i => { if (Math.hypot((i % nx + 0.5) * CELL - x, (Math.floor(i / nx) + 0.5) * CELL - z) < r) g.kind[i] = far && g.kind[i] !== PAVED ? GATE : PAVED; });
   for (const b of Y.paved) cellsIn(g, b, i => { g.kind[i] = PAVED; });
   for (const b of Y.gates) cellsIn(g, b, i => { g.kind[i] = g.kind[i] || GATE; });
@@ -199,8 +199,9 @@ function solids(g) {
   const Y = YARDS[g.y];
   g.solid = Y.solid.map(s => s.slice(1));
   g.cars.forEach((q, i) => { if (q.ph > 0 && q.ph < 4) { const b = Y.cars[i].box; g.solid.push([b[0], b[1] + q.s, b[2], b[3] + q.s]); } });
-  for (const q of g.riders) { const [x, z, a] = lane(Y, q), [w, d] = Math.abs(Math.cos(a)) > 0.7 ? [1, 2] : [2, 1]; g.solid.push([x - w, z - d, x + w, z + d]); }
+  for (const q of g.riders) g.solid.push(hull(lane(Y, q)));
 }
+const hull = ([x, z, a]) => { const [w, d] = Math.abs(Math.cos(a)) > 0.7 ? [1, 2] : [2, 1]; return [x - w, z - d, x + w, z + d]; };   // the room a car on a road takes
 // Where the finds lie comes from the seed alone: the yard's own thing first, then two coins, or nine along a road.
 function hide(g) {
   let r = g.seed * 7919 + 13; const Y = YARDS[g.y], rnd = () => (r = (r * 16807 + 11) % 2147483647) / 2147483647;
@@ -495,14 +496,19 @@ function ride(g, Y) {
   const me = points(g.tool, g.x, g.z, g.a), at = g.riders.map(q => lane(Y, q));
   g.riders = g.riders.filter((q, n) => {
     const way = q.dir * q.go, end = Y.roads[q.road].pts.length - 1, [x, z] = lane(Y, q, clamp(q.s + way * 2.5, 0, end));
-    if (me.some(p => Math.hypot(p[0] - x, p[1] - z) < 2 + p[2])) { if (!q.wait) g.fx.push(['tuut']); if ((q.wait += STEP) > 3) { q.wait = 0; q.go = -q.go; } return true; }
+    // It stops for the truck ahead of it, and for one its next step would go into. Struck in its side it can brush past, if the truck has room to give way.
+    const [cx, cz, a] = at[n], s = Math.sin(a) * q.go, c = Math.cos(a) * q.go, b = hull(lane(Y, q, clamp(q.s + way * 7 * STEP, 0, end)));
+    const into = Math.max(...me.map(p => Math.min(p[0] - b[0], b[2] - p[0], p[1] - b[1], b[3] - p[1]) + p[2]));
+    let stop = into > 0.05 || me.some(p => { const u = (p[0] - cx) * s + (p[1] - cz) * c, v = (p[0] - cx) * c - (p[1] - cz) * s; return u > 0 && u < 4.5 + p[2] && Math.abs(v) < 0.6 + p[2]; });
+    if (!stop && into > 1e-6) { const was = g.solid; g.solid = was.concat([b]); stop = !settle(g, g.tool, g.x, g.z, g.a); g.solid = was; }
+    if (stop) { if (!q.wait) g.fx.push(['tuut']); if ((q.wait += STEP) > 3) { q.wait = 0; q.go = -q.go; } return true; }
     // Never into another car; the one that came later backs off.
     q.wait = 0; const by = at.findIndex((p, m) => m !== n && Math.hypot(p[0] - x, p[1] - z) < 3.6);
     if (by >= 0) { if (by < n && (q.jam = (q.jam || 0) + STEP) > 1) { q.jam = 0; q.go = -q.go; } return true; }
     q.jam = 0;
     q.s += way * 7 * STEP; return q.s >= 0 && q.s <= end && (q.road || Math.abs(at[n][1] - g.z) < 80);
   });
-  solids(g);
+  solids(g); [g.x, g.z] = settle(g, g.tool, g.x, g.z, g.a) || [g.x, g.z];   // a car that brushes past nudges the truck a few centimetres
 }
 // Nothing more is on its way: a round never ends under a truck, a sliding roof or bank, a gust or a car.
 const calm = g => !g.slip.size && (!YARDS[g.y].mouth || g.plough >= TRUCK) && (!YARDS[g.y].roof || g.roof >= 3) && g.blow <= 0 && g.cars.every(q => q.ph === 4);

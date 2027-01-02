@@ -902,6 +902,17 @@ def test_a_car_stops_for_the_truck_and_gives_way(open_game):
     assert out["near"] > 2 and out["met"] > 1 and out["deep"] < 0.2, out
 
 
+@pytest.mark.parametrize("y", range(12, 17))
+def test_a_crossing_car_struck_in_its_side_gets_away(open_game, y):
+    """A4: the truck is held straight on into a crossing car, wherever it meets it; neither is left standing."""
+    page = open_game()
+    out = road_rules(page, """const Y = YARDS[%d], c = Y.crossings[0], P = Y.roads[1].pts, far = p => Math.hypot(p[0] - c[0], p[1] - c[1]), mid = P.reduce((b, p, i) => far(p) < far(P[b]) ? i : b, 0), out = [];
+      for (let d = -9; d <= 9; d++) for (const dir of [1, -1]) { const g = newRound(%d, AURA, 3); Object.assign(g, { t: 1, next: 1e9, x: c[0], z: c[1] + 14, a: Math.PI }); g.riders = [{ look: 0, road: 1, s: mid - dir * 8 + d, dir, go: 1, wait: 0 }];
+        let t = 0; while (t < 15 && g.riders.length && g.z > c[1] - 15) { step(g, 0, -1); t += STEP; } out.push([d, dir, t]); }
+      return out;""" % (y, y))
+    assert len(out) == 38 and all(t < 10 for _, _, t in out), [q for q in out if q[2] >= 10]
+
+
 def test_the_village_road_has_one_lane_and_crossing_roads_are_ploughed_too(open_game):
     """O4, O6, Eero on the second try: "Kylätie voisi olla yksi kaistainen", "risteäviä teitä mitä aurataan myös".
     O9, on the fifth: "Max 2"."""
