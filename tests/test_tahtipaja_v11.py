@@ -1,5 +1,6 @@
 """Tähtipaja v9 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
+import time
 import json
 import math
 import shutil
@@ -2350,8 +2351,19 @@ def test_k9_bodies_are_thrown_as_before_after_a_landing(page):
 
 def test_k9_by_day_no_galaxy_shines_through(page):
     hold(page)
-    page.evaluate("""(() => { setSpeed(0); const b = world.bodies.find(b => b.name === 'Mars'); pick(b.id); mark = { id: b.id, dir: { x: Math.cos(.37), y: 0, z: Math.sin(.37) } }; landOn(b); frames72(3.5); land.yaw = 3.14; land.pitch = -.05; awake = 2; tickFrame(1e-4); })()""")
-    x, y = page.evaluate("(() => { const p = G3D.sky(GALAXIES.find(g => g.name.startsWith('Pieni Mag'))); return [p[0] / W, p[1] / H]; })()")
-    assert 0.1 < x < 0.9 and 0.1 < y < 0.6
+    # The spot is chosen from where the sun is, not by its longitude: how far Mars has turned hangs on how long the page took to load.
+    x, y = page.evaluate("""(() => { setSpeed(0); const b = world.bodies.find(b => b.name === 'Mars'), s = world.bodies.find(b => b.name === 'Aurinko'), noon = Math.atan2(s.z - b.z, s.x - b.x), g = GALAXIES.find(g => g.name.startsWith('Pieni Mag'));
+      pick(b.id); mark = { id: b.id, dir: toLocal(world, b, Math.cos(noon) * .8, -.6, Math.sin(noon) * .8) }; landOn(b); frames72(3.5); land.pitch = -.05;
+      for (let i = 0; i < 24; i++) { land.yaw = i * Math.PI / 12; awake = 2; tickFrame(1e-4); const p = G3D.sky(g); if (p && p[0] > W * .2 && p[0] < W * .8) return [p[0] / W, p[1] / H]; } return [0, 0]; })()""")
+    assert 0.1 < x < 0.9 and 0.1 < y < 0.35                                                   # well above the hills
     cloud, beside = page.evaluate(PIXEL, [[x, y], [x, y - 0.06]])
     assert cloud == pytest.approx(beside, abs=12)
+
+
+def test_k10_a_slow_file_breaks_no_picture(site, context):
+    """Over a slow connection the first pictures came before the last script file."""
+    def late(route):
+        time.sleep(1.5)
+        route.continue_()
+    context.route("**/light.js*", late)
+    assert open_game(site, context).errors == []

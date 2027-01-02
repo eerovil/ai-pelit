@@ -299,7 +299,7 @@ let prevT = 0, saveT = 0, sized = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = clamp(now / 1000 - prevT, 0, 0.1); prevT = now / 1000;
   if (G3D.failed) { $('vika').hidden = false; for (const id of ['yla', 'ala', 'vuosi', 'neuvo']) $(id).hidden = true; return; }
-  if (!G3D.ready || window.HOLD) return;
+  if (!G3D.ready || window.HOLD || document.readyState === 'loading') return;   // over a slow connection the last files are still on their way
   if (!sized) { sized = true; onResize(); }
   tickFrame(dt);
 }
