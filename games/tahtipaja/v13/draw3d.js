@@ -217,9 +217,10 @@ window.THREE_LIB.then(T => {
     cam.position.set(0, 0, 0); cam.lookAt(-x, -y, -z); if (at) cam.position.set((at.x - s.x) * LY, (at.y - s.y) * LY, (at.z - s.z) * LY); else cam.position.set(look.x + x * look.dist, look.y + y * look.dist, look.z + z * look.dist);
     cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
+  // gone: how much of the world is too far to see, told from what one looks at: that can be far from the middle of its world.
   // The sky round the camera. Returns how much of the system one is in can still be told from a star: 1 in it, 0 far off.
   function heavens(look, light) {
-    const s = starAt(look.here || 0), p = cam.position, off = Math.max(p.length(), 1), gone = ramp(off, edge > EDGE ? edge * 4 : 5e4, edge > EDGE ? edge * 16 : 2.5e5), to = look.goal;
+    const s = starAt(look.here || 0), p = cam.position, off = look.eye ? p.length() : look.dist, gone = ramp(off, edge > EDGE ? edge * 4 : 5e4, edge > EDGE ? edge * 16 : 2.5e5), to = look.goal;
     if (look.eye) Object.assign(EYE, look.eye); else for (const k of ['x', 'y', 'z']) EYE[k] = s[k] + p[k] / LY;
     if (to) cosmos.draw(H, pr, light, look.sky || 0.5, to.n ?? -1, to, 1); else cosmos.draw(H, pr, light, look.sky || 0.5, s.n, { x: -p.x / LY, y: -p.y / LY, z: -p.z / LY }, gone); return 1 - gone;
   }

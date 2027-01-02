@@ -246,8 +246,16 @@ function pull(w, reach = 0) {
   return { tight, near };
 }
 function kick(w, h) { for (const b of w.bodies) { b.vx += b.ax * h; b.vy += b.ay * h; b.vz += b.az * h; } }
+// A world whose bodies got a speed of their own (one star of a pair taken away, say) sails off for ever. It is moved back to the middle
+// now and then, all of it at once: far off, numbers are too coarse for moons. The eye goes along, as its place is told from a body.
+function recentre(w) {
+  const top = heaviest(w); if (!top || Math.hypot(top.x, top.y, top.z) < edgeOf(w) / 2) return; const { x, y, z } = top, d = w.dust;
+  for (const o of [...w.bodies, ...w.blasts, ...w.fx]) if (Number.isFinite(o.x)) { o.x -= x; o.y -= y; o.z -= z; }
+  for (let i = 0; i < d.n * 3; i += 3) { d.at[i] -= x; d.at[i + 1] -= y; d.at[i + 2] -= z; }
+}
 // Moves the world on by dt. Close meetings are taken in shorter steps (45 a round or more), but never endlessly short.
 function step(w, dt, longest = STEP) {
+  if (!w.ghost) recentre(w);
   let left = dt, spent = 0, { tight } = pull(w);
   for (; left > 1e-9; spent++) {
     const h = Math.min(left, longest, Math.max((w.heavy ? 0.06 : 0.14) * Math.sqrt(tight / G), w.edge ? STEP / 60 : STEP / 12)); left -= h; let top = 0;
@@ -323,7 +331,7 @@ function unpack(text) {
     for (const b of w.bodies) if (!Number.isFinite(b.life)) b.life = b.home && b.water > 0.1 && b.T > 0 && b.T < 60 ? OLD : 0;   // saved before there was life
     for (const b of w.bodies) if (!Number.isFinite(b.way)) { const p = byId(w, b.parent); b.way = b.seed * TAU; b.lock = p && !massive(p) ? p.id : 0; b.spin = spins(b.home ? 0.997 : b.kind === 'star' ? 25 : b.kind === 'gas' ? 0.45 : 0.5 + b.seed); }   // saved when days were months long
     for (let i = 0; i + 5 < s.stars.length; i += 6) puff(w, ...s.stars.slice(i, i + 6), Infinity, 0);
-    return w;
+    recentre(w); return w;
   } catch (e) { return null; }
 }
 

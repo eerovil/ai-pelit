@@ -1511,7 +1511,7 @@ SEEN = """(async ([list]) => { awake = 2; frames72(.05); const g = document.getE
 def a_hole(page, more="", dist=30, pitch=0, yaw=0):
     hold(page)
     page.evaluate("""([more, dist, pitch, yaw]) => { const w = newWorld('tyhja'); begin(w); setSpeed(0); window.hole72 = add(world, 'aukko', 3000, 0, 0, 0, null); eval(more); pick(0);
-      Object.assign(look, { x: 0, y: 0, z: 0, pitch, yaw, dist: hole72.r * dist, to: hole72.r * dist, turn: null }); shineOf = () => 1; frames72(2); }""", [more, dist, pitch, yaw])   # as if gas fell in all the time: a hole alone is dark
+      Object.assign(look, { x: 0, y: 0, z: 0, pitch, yaw, dist: hole72.r * dist, to: hole72.r * dist, turn: null }); shineOf = () => 1; clock = 2; frames72(2); }""", [more, dist, pitch, yaw])   # as if gas fell in all the time: a hole alone is dark. The disk's pattern turns with the clock, which ran since the page opened
 
 
 def seen(page, *places):
@@ -2671,3 +2671,53 @@ def test_l1_the_eye_goes_back_to_what_was_looked_at(page, marked):
     page.evaluate("frames72(19)")
     assert page.evaluate("[picked === me72, Math.abs(look.to / to72 - 1) < .01, speed]") == [True, True, 1]
     assert page.locator("#kortti").is_visible()
+
+
+# ---- M: nothing goes out of sight because its world has sailed off (Eero's screenshot, version 13) ----
+AFAR = "for (const b of world.bodies) { b.x += 3e5; b.z -= 2e5; }"
+LIT = "n => { const b = world.bodies.find(b => b.name === n), p = G3D.project(b.x, b.y, b.z); return [p[0] / W, p[1] / H]; }"
+
+
+def brightness(page, name):
+    return max(page.evaluate(PIXEL, [page.evaluate(LIT, name)])[0])
+
+
+def test_m1_an_old_save_far_from_the_middle_is_seen_again(site, context):
+    page = open_game(site, context)
+    saved = page.evaluate("() => { " + AFAR + " world.touched = true; return pack(world); }")
+    page.close()
+    page = open_game(site, context, maailma=saved)
+    hold(page)
+    assert page.evaluate("[world.touched, Math.hypot(heaviest(world).x, heaviest(world).z) < 100]") == [True, True]
+    assert brightness(page, "Aurinko") > 60
+    assert page.errors == []
+
+
+def test_m2_moving_the_world_back_changes_nothing_one_sees(page):
+    hold(page)
+    got = page.evaluate("""() => {
+      begin(startScene('aurinko')); setSpeed(1); pick(world.bodies.find(b => b.name === 'Maa').id); frames72(3); explode(world, world.bodies[0]); frames72(.1); puff(world, 90, 0, 0, 0, 0, 0, Infinity, 0);
+      for (const b of world.bodies) b.x += 4400; for (const q of world.blasts) q.x += 4400; for (let i = 0; i < world.dust.n; i++) world.dust.at[i * 3] += 4400;
+      const where = () => { const a = world.bodies[0]; return [...world.bodies.map(b => [b.x - a.x, b.y - a.y, b.z - a.z]), [world.blasts[0].x - a.x, 0, 0], [world.dust.at[(world.dust.n - 1) * 3] - a.x, 0, 0], ...world.bodies.slice(0, 5).map(b => G3D.project(b.x, b.y, b.z).slice(0, 2))]; };
+      const show = () => { moveCamera(0); G3D.draw(world, look, 0, clock, null); }; show(); const before = where(); for (const o of [...world.bodies, ...world.blasts]) o.x += 200; for (let i = 0; i < world.dust.n; i++) world.dust.at[i * 3] += 200;
+      recentre(world); show(); const after = where(); return [Math.abs(world.bodies[0].x) < 50, Math.max(...before.flatMap((p, i) => p.map((v, k) => Math.abs(v - after[i][k])))), world.dust.n > 0];
+    }""")
+    assert got[0] and got[2]
+    assert got[1] < 1e-3
+
+
+def test_m3_the_far_pair_of_capella_is_seen_from_near_by(page):
+    hold(page)
+    page.evaluate("enter(CHART.findIndex(s => s.name === 'Capella')); followed = -1; pick(world.bodies.find(b => b.name === 'Capella H').id); frames72(3)")
+    assert page.evaluate("Math.hypot(byId(world, picked).x, byId(world, picked).z)") > 3e5
+    assert brightness(page, "Capella H") > 60
+
+
+def test_m4_what_is_left_of_a_pair_of_stars_never_leaves(page):
+    hold(page)
+    page.evaluate("begin(startScene('kaksoset')); setSpeed(1); pick(heaviest(world).id); document.getElementById('poista').click(); frames72(1)")
+    far = page.evaluate("() => { let far = 0, moved = 0; for (let i = 0; i < 9000; i++) { const a = heaviest(world), x = a.x; step(world, .5, .1); moved += Math.hypot(a.vx, a.vy, a.vz) * .5; far = Math.max(far, Math.hypot(a.x, a.y, a.z)); } return [far, moved]; }")
+    assert far[1] > 5e4                 # so far it would have gone: version 12 showed it dimmer and dimmer from there on
+    assert far[0] < 4600
+    page.evaluate("frames72(2)")
+    assert brightness(page, page.evaluate("heaviest(world).name")) > 60
