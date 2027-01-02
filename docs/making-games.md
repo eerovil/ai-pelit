@@ -476,6 +476,8 @@ here in the same pull request (AGENTS.md says so), naming the version that taugh
 - **In three.js every light costs every pixel, however far away it is, and the standard material costs most.** Jään alla v9 (#622) drew 11 frames a second in the sea on the Redmi Note 5 with five far-off lamps (point lights): hiding them gave 27. Keep the lamps on a layer the camera does not see (`layers.set(1)`) and let a fixed number of slot lights copy the nearest lamps in view each frame (a fixed number, so no shader is built again; `lightSlots()` in that version), and draw matte surfaces (rough, not metal) with `MeshLambertMaterial`, which looks the same there: the sea went to 38, the ruins from 15 to 25. Turn parts off one at a time with `scripts/phone_perf.py --after` to find the cost.
 - **The screen can change size under a finger.** Meikkaus v1 set its scale to 0 until the next frame, and a move that came first divided
   by it and looped for ever. Ignore touches while there is no scale, and test a change of size in mid-stroke.
+- **Draw each pose of a figure once, then copy it.** Lumisota v1 (#1183) draws 56 children on the Huawei at about 46 frames a second
+  from small ready pictures, one for each pose (`stamp` in its `kuva2d.js`). The ground and the fog are canvases of their own, moved with CSS.
 - **Clip once per picture, not once per dab.** Meikkaus v1 (#1139) cut every dab of a brush to the face's outline and painted at 6
   frames a second on the Huawei; painting freely on its own canvas and cutting that canvas once when it is drawn gave 24. For undo, keep a
   finished copy up to the latest dozen strokes and paint only those again (`Paint.base`).
