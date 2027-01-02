@@ -53,6 +53,9 @@ checked for them.
 
 | Lesson | From | Look in | Checked |
 |---|---|---|---|
+| On a map larger than the screen one finger moves the map. Anything else a finger may draw there (a circle round troops) starts with holding still for a moment, and has a button that does the common case. | Lumisota v1 (draft), 2027-01-02 | games with a map one moves about on | not yet |
+| Everything one can buy or build says what it does, in the list where it is picked, and what a second one is good for. | Lumisota v1 (draft), 2027-01-02 | games with a shop or buildings | not yet |
+| What the player collects shows large and in the world too (a heap that grows), not only as a small number. | Lumisota v1 (draft), 2027-01-02 | games where one gathers something | not yet |
 | A big new machine gets places of its own and a softer finish: time a planned test driver from start to end, and if the last few per cent take longer than all the rest, lower the bar for done instead of making the player hunt crumbs. | Lumikola v7, 2027-01-02 | games where one clears or collects everything | not yet |
 | One round must not show everything. If the last level has room for every part, tool or power, the second round is the first again: offer a few at random, let the player keep one, and draw the places too. Count over simulated rounds how much one of them shows. | Alkulima v2, 2027-01-02 | games where one collects parts, tools or powers | not yet |
 | In an editor the thing itself is pulled, not small handles on it, and a tap does the common job (put on, pick). No tabs when one screen holds it all. Eero found dots of 20 px on a small creature awkward. | Alkulima v2 (preview), 2027-01-02 | games with an editor or a drawing board | not yet |

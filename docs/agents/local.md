@@ -24,4 +24,6 @@ different port (`--https=8190 http://127.0.0.1:8191`): a server on all addresses
 tailnet's port itself, and the phone gets a TLS error.
 It also adds a recorder to every game (`scripts/nauhuri.js`, #1036): see
 [having Astra watch a film](../making-games.md#having-astra-watch-a-film-of-the-game).
+The recorder slows the game: Lumisota's trial ran at 7–13 frames a second on the Huawei with it and about 50
+without, so measure speed, and judge a slow trial, without it.
 `scripts/make_icons.py` redraws the app icons (needs Pillow); the PNGs are committed.
