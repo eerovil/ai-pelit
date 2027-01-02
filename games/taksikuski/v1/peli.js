@@ -33,7 +33,7 @@ function pickPlace(from, low, high) {
 }
 const taxiLeg = () => { const at = G.taxi.at; return at.road && at.legal ? { n: at.n, d: at.d, s: at.s } : null; };
 function nextRide() {
-  const from = taxiLeg() || G.lastLeg, place = pickPlace(from, 60, 260);
+  const from = taxiLeg() || G.lastLeg, place = pickPlace(from, 60, G.done ? 260 : 90);
   G.ride = { state: 'odottaa', from: place, to: null, kind: KINDS[G.done < 1 ? 0 : Math.floor(G.T.roll() * KINDS.length)], name: NAMES[Math.floor(G.T.roll() * NAMES.length)], look: Math.floor(G.T.roll() * 1e6), mood: 5, t: 0 };
   G.goal = place;
 }
@@ -99,7 +99,7 @@ function stepShift(stick) {
 }
 // The first two times a new kind of place is near, its rule in a few words.
 const HINTS = {
-  tasa: 'Ei merkkejä<small>Oikealta tuleva menee ensin</small>', karki: 'Väistä<small>Risteävä tie menee ensin</small>', stop: 'STOP<small>Pysähdy kokonaan, sitten väistä</small>',
+  tasa: 'Tasa-arvoinen risteys<small>Oikealta tuleva menee ensin</small>', karki: 'Väistä<small>Risteävän tien autot menevät ensin</small>', stop: 'STOP<small>Pysähdy kokonaan, sitten väistä</small>',
   etuajo: 'Etuajo-oikeus<small>Muut väistävät sinua</small>', suojatie: 'Suojatie<small>Päästä ihmiset yli</small>',
 };
 function hint() {
@@ -151,14 +151,14 @@ area.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---- Sound ----
 const A = window.AiPelitAanet, loops = {};
-if (A) A.load(['moottori', 'rullaus', 'naksu', 'valinta', 'onnistui', 'virhe', 'kolari', 'tomahdys', 'jarru', 'torvi', 'voitto']);
+if (A) A.load(['moottori', 'tuuli', 'naksu', 'valinta', 'onnistui', 'virhe', 'kolari', 'tomahdys', 'jarru', 'torvi', 'voitto']);
 window.AiPelitTausta?.select(['../musiikki-9/rauha', .6], {});
 function play(name, vol, rate) { if (A) A.play(name, { vol, rate }); }
 let tick = false, squeal = 0, honk = 0;
 function hum(dt) {
   if (!A) return;
   if (mode !== 'ajo') { for (const k in loops) { loops[k].stop(); delete loops[k]; } return; }
-  const c = G.taxi, v = Math.abs(c.v), want = { moottori: [0.5 + (v % 8) / 14 + v / 40, 0.07 + Math.max(0, c.acc) * 0.012], rullaus: [0.7 + v / 45, clamp(v / 140, 0, 0.14)] };
+  const c = G.taxi, v = Math.abs(c.v), want = { moottori: [0.5 + (v % 8) / 14 + v / 40, 0.07 + Math.max(0, c.acc) * 0.012], tuuli: [0.7 + v / 45, clamp(v / 140, 0, 0.14)] };
   for (const k in want) { if (!loops[k]) loops[k] = A.loop(k, { vol: 0 }); loops[k].set({ rate: want[k][0], vol: want[k][1] }); }
   const on = !!G.side && G.T.t % 0.7 < 0.38; if (on !== tick) { tick = on; if (G.side) play('naksu', 0.1, on ? 1.2 : 1); }
   squeal -= dt; if (c.acc < -7 && v > 4 && squeal <= 0) { squeal = 1; play('jarru', 0.14); }
@@ -202,7 +202,7 @@ let mapT = 0;
 function hud(dt) {
   const r = G.ride, kmh = Math.round(Math.abs(G.taxi.v) * 3.6), turn = G.turn, near = m => (m > 8 ? Math.round(m / 10) * 10 + ' m' : 'nyt');
   const way = !G.goal ? '' : turn ? [ARROWS[turn.e], near(turn.far)] : [ARROWS.maali, near(Math.max(0, G.goal.s - G.lastLeg.s))];
-  put('opas', way && `<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${way[0]}"/></svg><span>${way[1]}<small>${r.state === 'kyyti' ? `Vie ${r.name}${r.kind.mark ? ' · ' + r.kind.mark : ''}` : `Hae ${r.name}`}</small></span>`); $('opas').hidden = !way;
+  put('opas', way && `<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${way[0]}"/></svg><span>${way[1]}<small>${r.state === 'kyyti' ? `Vie ${r.name}${r.kind.mark ? ' · ' + r.kind.mark : ''}` : `Hae ${r.name}`}<br>${G.route ? Math.round(G.route.len / 10) * 10 : 0} m perille</small></span>`); $('opas').hidden = !way;
   put('nopeus', `${kmh}<small>km/h</small>`); $('nopeus').classList.toggle('yli', kmh > G.J.limit + OVER); put('raja', String(G.J.limit));
   put('rahat', `${euro(G.money)}<small> / ${G.def.goal}</small>`); put('kello', clock(G.time)); put('rikkeet', '<span style="color:#ff6a55">✖</span>'.repeat(G.serious));
   if (sayT > 0 && (sayT -= dt) <= 0) $('viesti').textContent = '';

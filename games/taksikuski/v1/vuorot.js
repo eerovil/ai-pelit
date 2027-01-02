@@ -5,7 +5,7 @@
 const SHIFTS = [
   { name: 'Liikennevalot', sign: ['nopeus', '40'], text: 'Pysähdy punaisiin ja pidä nopeus rajoituksen alla.', time: 180, goal: 25, cars: 7,
     plan: { cols: 3, rows: 3, lights: 'kaikki' } },
-  { name: 'Suojatiet', sign: ['suojatie'], text: 'Pysähdy, kun joku odottaa suojatien reunalla tai on ylittämässä.', time: 210, goal: 30, cars: 8,
+  { name: 'Suojatiet', sign: ['suojatie'], text: 'Lähesty suojatietä niin, että voit pysähtyä. Anna tietä sille, joka ylittää tai aikoo ylittää.', time: 210, goal: 30, cars: 8,
     plan: { cols: 4, rows: 3, lights: 'kaikki', zebras: ['0,1,1', '1,0,2', '2,1,1', '1,2,1', '3,0,2', '0,1,2', '2,0,1'] } },
   { name: 'Oikealta tuleva', sign: null, text: 'Risteyksessä ilman merkkejä oikealta tuleva menee ensin. Kun käännyt vasemmalle, väistä myös vastaantulijaa.', time: 240, goal: 40, cars: 12,
     plan: { cols: 4, rows: 4, missing: ['1,0,2', '2,2,1'], zebras: ['0,1,1', '2,1,2', '1,3,1'] } },

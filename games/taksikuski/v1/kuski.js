@@ -13,7 +13,7 @@ function stepTaxi(town, c, stick, dt) {
   if (down) c.v = c.back > 0.35 ? Math.max(-2.5, c.v - 2 * dt) : c.v > 0 ? Math.max(0, c.v - (3 + 6 * down) * dt) : Math.min(0, c.v + 4 * dt);
   else if (c.v < 0) c.v = Math.min(0, c.v + 5 * dt);
   else { const want = TOP * up; c.v = want > c.v ? Math.min(want, c.v + 4.2 * (1 - c.v / 34) * dt) : Math.max(want, c.v - (up ? 2.6 : 3.2) * dt); }
-  c.brake = down > 0 && c.back <= 0.35 || (!up && c.v > 0.1);
+  c.brake = down > 0 && c.back <= 0.35 || !up;
   // The faster it goes the less the wheels turn: 6 m/s2 to the side at most.
   const most = Math.min(0.62, Math.atan(AXLES * 6 / Math.max(1, c.v * c.v))), x = clamp(stick.x / 0.75, -1, 1);
   c.turn += clamp(Math.sign(x) * Math.abs(x) ** 1.4 * most - c.turn, -3.2 * dt, 3.2 * dt);

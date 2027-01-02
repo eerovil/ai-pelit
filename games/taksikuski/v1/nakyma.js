@@ -9,7 +9,7 @@ function initView() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.5, 900);
   scene.background = new THREE.Color(FOG); scene.fog = new THREE.Fog(FOG, 90, 330);
-  const sun = new THREE.DirectionalLight(0xfff0d2, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.2;
+  const sun = new THREE.DirectionalLight(0xfff0d2, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.1;
   Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 170 });
   scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x8d8a78, 1.5), sun, sun.target);
   V = { renderer, scene, camera, sun, world: null, slow: 0, frames: [], w: 0, h: 0, lean: 0, roll: 0, pics: {} };
@@ -130,6 +130,7 @@ function buildCars() {
   V.taxi = new THREE.Group(); for (const p of carShapes(0xffc400)) V.taxi.add(p.mesh(V.plain, true));
   const sign = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.28), new THREE.MeshBasicMaterial({ map: texture(paint(128, 40, (g, w, h) => { g.fillStyle = '#fffbe0'; g.fillRect(0, 0, w, h); word(g, 'TAKSI', w / 2, h / 2 + 2, 32, '#111'); })) })); sign.position.set(0, 1.58, 0.1); V.taxi.add(sign);
   V.blink = [-1, 1].map(s => { const m = new Pile().box(s * 0.84, 0.58, 2.16, 0.2, 0.22, 0.14, 0xffa01a).box(s * 0.84, 0.58, -2.12, 0.2, 0.22, 0.14, 0xffa01a).mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); V.taxi.add(m); return m; });
+  V.winks = new THREE.InstancedMesh(new Pile().box(0, 0.58, 2.16, 0.2, 0.22, 0.14, 0xffa01a).box(0, 0.58, -2.12, 0.2, 0.22, 0.14, 0xffa01a).mesh(V.plain).geometry, V.blink[0].material, 40); V.winks.frustumCulled = false; V.scene.add(V.winks);
   V.scene.add(V.taxi); V.put = new THREE.Object3D(); V.tone = new THREE.Color();
 }
 function drawCars(T, c, side, t) {
@@ -139,7 +140,13 @@ function drawCars(T, c, side, t) {
   V.lean += (clamp(c.acc * 0.006, -0.045, 0.045) - V.lean) * 0.12; V.roll += (clamp(c.yaw * c.v * 0.008, -0.05, 0.05) - V.roll) * 0.12;
   V.taxi.position.set(c.x, 0, c.z); V.taxi.rotation.set(V.lean, -c.h, V.roll, 'YXZ');
   V.blink.forEach((m, i) => { m.visible = side === (i ? 1 : -1) && t % 0.7 < 0.38; });
-  [...T.cars, c].forEach((a, i) => { for (const s of [0, 1]) { o.position.set(a.x + Math.cos(a.h) * (s ? 0.6 : -0.6), 0, a.z + Math.sin(a.h) * (s ? 0.6 : -0.6)); o.rotation.set(0, -a.h, 0); o.updateMatrix(); V.tails.setMatrixAt(i * 2 + s, o.matrix); V.tails.setColorAt(i * 2 + s, V.tone.set(a.brake ? 0xff2018 : 0x7a1410)); } });
+  [...T.cars, c].forEach((a, i) => { for (const s of [0, 1]) { o.position.set(a.x + Math.cos(a.h) * (s ? 0.6 : -0.6), 0, a.z + Math.sin(a.h) * (s ? 0.6 : -0.6)); o.rotation.set(0, -a.h, 0); o.updateMatrix(); V.tails.setMatrixAt(i * 2 + s, o.matrix); V.tails.setColorAt(i * 2 + s, V.tone.set(a.brake ? 0xff3a28 : 0x5a0d0a)); } });
+  // The other cars show their turns too, from 30 m before the crossing.
+  let n = 0; for (const a of T.cars) {
+    const turn = turnOf(a.d, a.e), k = turn === 1 ? 0.84 : -0.84; if (!turn || !a.in && a.s < LEG - 30 || (t + a.pace * 9) % 0.7 > 0.38) continue;
+    o.position.set(a.x + Math.cos(a.h) * k, 0, a.z + Math.sin(a.h) * k); o.rotation.set(0, -a.h, 0); o.updateMatrix(); V.winks.setMatrixAt(n++, o.matrix);
+  }
+  V.winks.count = n; V.winks.instanceMatrix.needsUpdate = true;
   V.tails.count = T.cars.length * 2 + 2; V.tails.instanceMatrix.needsUpdate = V.tails.instanceColor.needsUpdate = true;
 }
 
@@ -179,10 +186,10 @@ function drawGuide(points, goal, c) {
 
 // ---- The camera: behind and above, and higher before a crossing so its side streets show ----
 function followTaxi(c, dt, lift) {
-  const T = V.tail || (V.tail = { h: c.h, up: 0 }); T.h += clamp(wrap(c.h - T.h) * (1 - Math.exp(-dt * 5)), -2.2 * dt, 2.2 * dt); T.up += (lift - T.up) * (1 - Math.exp(-dt * 2));
+  const T = V.tail || (V.tail = { h: c.h, up: 0 }); T.h += clamp(wrap(c.h - T.h) * (1 - Math.exp(-dt * 5)), -2.2 * dt, 2.2 * dt); T.up += (lift - T.up) * (1 - Math.exp(-dt * 1.4));
   // Looking to the side it comes closer and a little higher, and over the car's nose,
   // so it stays over the street and sees past the corner house from the stop line.
-  const side = Math.sin(Math.min(Math.abs(view), Math.PI / 2)), h = T.h + view, back = (8.5 + 3.5 * T.up) * (1 - side) + 4 * side, up = 4.4 + 4.6 * T.up * (1 - side * 0.6);
+  const side = Math.sin(Math.min(Math.abs(view), Math.PI / 2)), h = T.h + view, back = (8.5 + 2.5 * T.up) * (1 - side) + 4 * side, up = 4.4 + 4.6 * T.up * (1 - side * 0.6);
   V.camera.position.set(c.x - Math.sin(h) * back + Math.sin(T.h) * 4 * side, up, c.z + Math.cos(h) * back - Math.cos(T.h) * 4 * side); V.camera.rotation.set((-0.2 - 0.2 * T.up) * (1 - side * 0.4), -h, 0, 'YXZ');
 }
 function fitView() {
@@ -191,7 +198,7 @@ function fitView() {
 }
 function drawView(G, dt) {
   fitView(); const c = G.taxi, at = c.at;
-  followTaxi(c, dt, !at.road || LEG - at.s < 24 || (at.road.zebra && at.s > 8 && at.s < ZEBRA) ? 1 : 0);
+  followTaxi(c, dt, !at.road || LEG - at.s < 27 || (at.road.zebra && at.s > 8 && at.s < ZEBRA) ? 1 : 0);
   drawLamps(G.T.t); drawCars(G.T, c, G.side, G.T.t); drawPeople(folk()); drawGuide(G.arrows, G.goal, c);
   const s = V.sun.target.position.set(c.x + Math.sin(c.h) * 20, 0, c.z - Math.cos(c.h) * 20); V.sun.position.set(s.x + 48, 75, s.z + 34);
   V.renderer.render(V.scene, V.camera); tune(dt);

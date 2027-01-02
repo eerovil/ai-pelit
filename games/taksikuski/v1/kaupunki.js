@@ -105,7 +105,8 @@ function keepOut(town, c) {
 // [{ n, d, e }] on the way and its length. Never turns back on the spot.
 function findRoute(town, from, goal) {
   const key = (n, d) => n.id * 4 + d;
-  if (from.n === goal.n && from.d === goal.d && from.s <= goal.s) return { turns: [], len: goal.s - from.s };
+  // A little past the spot still counts as there: no trip round the block.
+  if (from.n === goal.n && from.d === goal.d && from.s <= goal.s + 6) return { turns: [], len: Math.max(0, goal.s - from.s) };
   const seen = new Set(), open = [{ n: from.n, d: from.d, cost: 0, len: LEG - from.s, turns: [] }];
   while (open.length) {
     let k = 0; for (let i = 1; i < open.length; i++) if (open[i].cost < open[k].cost) k = i;

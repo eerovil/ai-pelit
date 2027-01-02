@@ -282,7 +282,7 @@ def test_the_engine_runs_while_driving_and_stops_for_a_pause(game):
     page = game()
     assert page.evaluate("Object.keys(loops)") == []
     go(page)
-    page.wait_for_function("loops.moottori && loops.rullaus")
+    page.wait_for_function("loops.moottori && loops.tuuli")
     page.tap("#tauko")
     assert page.evaluate("Object.keys(loops)") == []
 
@@ -305,3 +305,20 @@ def test_a_walker_hit_by_the_far_kerb_leaps_to_that_kerb(game):
     page = game(store={"taso": "6"})
     u = page.evaluate("() => { %s const p = G.T.people[0]; p.hurt = 1; for (let i = 0; i < 40; i++) stepWalker(G.T, p, G.taxi, DT); return p.u; }" % (ZEBRA % ("menee", 0, 1, 4)))
     assert u == pytest.approx(4.7)
+
+
+# ---- What Astra saw in the films ----
+@pytest.mark.parametrize("size", SIZES)
+def test_a_message_leaves_the_road_ahead_in_sight(game, size):
+    page = game(size, store={"taso": "6"})
+    go(page, 6)
+    page.wait_for_function("document.querySelector('#nopeus').textContent")
+    for html in page.evaluate("[...Object.values(HINTS), `Et väistänyt etuajo-oikeutettua<small>Sakko 20 €</small>`]"):
+        b = page.evaluate("html => { say(html, '', 9); const b = $('viesti').getBoundingClientRect(), m = $('kartta').getBoundingClientRect(), o = $('opas').getBoundingClientRect(); return { right: b.right, bottom: b.bottom, top: b.top, map: m.left, nav: o.bottom }; }", html)
+        assert b["top"] >= b["nav"] and b["right"] <= b["map"] and b["bottom"] <= size[1] * 0.45, (html, b)
+
+
+def test_the_other_cars_signal_their_turns(game):
+    page = game(store={"taso": "6"})
+    assert page.evaluate("""() => { %s buildTown(G.town); const seen = e => { G.T.cars = []; const c = other(n, d, e, 15); let most = 0; for (let t = 0; t < 1; t += 0.05) { drawCars(G.T, G.taxi, 0, t); most = Math.max(most, V.winks.count); } return most; };
+        return [seen((d + 1) %% 4), seen((d + 3) %% 4), seen(d)]; }""" % PLAIN) == [1, 1, 0]
