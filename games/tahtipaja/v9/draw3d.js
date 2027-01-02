@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v8: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v9: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -121,12 +121,15 @@ window.THREE_LIB.then(T => {
   // ---- The sky (cosmos3d.js), dust, and dots for bodies too small to see ----
   const cosmos = makeCosmos(T, { scene, cam, add2 }), EYE = cosmos.eye; G3D.eye = EYE;
   // How a star of the sky looks: its brightness, and its colour: null (gone out), its own (0), one of a star of such a mass, or as it is given.
-  G3D.starlight = (s, total, ink) => { const abs = -2.5 * Math.log10(Math.max(total, 1e-12)); cosmos.tint(s.n, !ink ? ink === 0 ? inkOf(s) : [0, 0, 0] : ink.length ? ink : starColour(ink), abs); seenFrom()[s.n * 4 + 3] = 32.616 ** 2 * 10 ** (-0.4 * abs); };
+  G3D.starlight = (s, total, ink) => { const abs = -2.5 * Math.log10(Math.max(total, 1e-12)); const rgb = !ink ? ink === 0 ? inkOf(s) : [0, 0, 0] : ink.length ? ink : starColour(ink); if (s.made) { s.now = { rgb, abs }; cosmos.retint(s); return; } cosmos.tint(s.n, rgb, abs); seenFrom()[s.n * 4 + 3] = 32.616 ** 2 * 10 ** (-0.4 * abs); };
   const points = (count, mat, to = scene) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3)); g.setAttribute('tint', new T.BufferAttribute(new Float32Array(count * 4), 4)); const p = new T.Points(g, mat); p.frustumCulled = false; to.add(p); return p; };
   const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(DUST, dustM);
   const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr }, uL: { value: 1 } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);
   // Where a place among the stars is on the screen: [x, y, how far], or null when it is behind.
   G3D.sky = s => { V.set(s.x - EYE.x, s.y - EYE.y, s.z - EYE.z); const d = V.length() || 1e-12; V.transformDirection(cam.matrixWorldInverse); if (V.z > -1e-3) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, d]; };
+
+  // The way a finger at x, y points, and the made-up stars that are drawn (see galaxy.js).
+  G3D.way = (x, y) => { const v = V.set(x / W * 2 - 1, 1 - y / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).transformDirection(cam.matrixWorld); return { x: v.x, y: v.y, z: v.z }; }; G3D.madeStars = cosmos.madeStars;
 
   // ---- One look for each body ----
   const BALL = new T.SphereGeometry(1, 56, 36), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BEAM = new T.ConeGeometry(0.11, 1, 20, 1, true).rotateX(Math.PI).translate(0, 0.5, 0).scale(9, 14, 9);
@@ -204,14 +207,14 @@ window.THREE_LIB.then(T => {
   // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
   // look.eye: a place among the stars (light years) where the camera itself is; else it looks at look.x, y, z from look.dist away.
   function place(look) {
-    const c = Math.cos(look.pitch), at = look.eye, s = charted()[look.here || 0], x = Math.sin(look.yaw) * c, y = Math.sin(look.pitch), z = Math.cos(look.yaw) * c;
+    const c = Math.cos(look.pitch), at = look.eye, s = starAt(look.here || 0), x = Math.sin(look.yaw) * c, y = Math.sin(look.pitch), z = Math.cos(look.yaw) * c;
     cam.near = clamp(look.eye ? 6 : look.dist * 0.08, 1e-5, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;
     cam.position.set(0, 0, 0); cam.lookAt(-x, -y, -z); if (at) cam.position.set((at.x - s.x) * LY, (at.y - s.y) * LY, (at.z - s.z) * LY); else cam.position.set(look.x + x * look.dist, look.y + y * look.dist, look.z + z * look.dist);
     cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   // The sky round the camera. Returns how much of the system one is in can still be told from a star: 1 in it, 0 far off.
   function heavens(look, light) {
-    const s = charted()[look.here || 0], p = cam.position, off = Math.max(p.length(), 1), gone = ramp(off, 5e4, 2.5e5), to = look.goal;
+    const s = starAt(look.here || 0), p = cam.position, off = Math.max(p.length(), 1), gone = ramp(off, 5e4, 2.5e5), to = look.goal;
     if (look.eye) Object.assign(EYE, look.eye); else for (const k of ['x', 'y', 'z']) EYE[k] = s[k] + p[k] / LY;
     if (to) cosmos.draw(H, pr, light, look.sky || 0.5, to.n ?? -1, to, 1); else cosmos.draw(H, pr, light, look.sky || 0.5, s.n, { x: -p.x / LY, y: -p.y / LY, z: -p.z / LY }, gone); return 1 - gone;
   }

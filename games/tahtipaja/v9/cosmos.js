@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v8: what there is outside a star's system, in light years from the Sun, the axes those of sky.js (towards right ascension
+// Tähtipaja v9: what there is outside a star's system, in light years from the Sun, the axes those of sky.js (towards right ascension
 // and declination; no drawing here). The stars are real; real too are the galaxies with a name. The Milky Way's own shape and the
 // farthest galaxies are made up after what is known of them, and the game says so.
 const LY = 63241 * 40, EDGE_LY = 1.3e11;   // LY: a light year in the units of world.js (40 is the Earth's distance). EDGE_LY: as far as one can go
@@ -52,9 +52,15 @@ IC 1101,230.23,5.74,1040,400,e,Yksi suurimmista tunnetuista galakseista.
   .trim().split('\n').map((l, i) => { const [name, ra, dec, mly, wide, kind, about] = l.split(/(?<!\\),/), R = rng(i + 90), t = R() * TAU, y = R() * 2 - 1, s = Math.sqrt(1 - y * y);
     return { ...toward(+ra, +dec, mly * 1e6), name, wide: wide * 1e3, kind, about: (about || 'Kierteisgalaksi.').replaceAll('\\', ''), axis: i ? { x: Math.cos(t) * s, y, z: Math.sin(t) * s } : toward(192.86, 27.13), tone: R() }; });
 // The Milky Way's shape: soft lumps of light, [x, y, z, width, r, g, b] each, its middle at 0, its disc flat in z; the Sun is at x = -26000.
-// Four arms trail behind as it turns, a bar in the middle. The same shape serves as every spiral galaxy that one comes near.
-function lumps(count) {
-  const R = rng(26), bell = () => R() + R() + R() - 1.5, out = [];
+// Four arms trail behind as it turns, a bar in the middle. The same shape serves as every spiral galaxy that one comes near; the round (e)
+// and the shapeless (i) have one each. Where the stars themselves are, see crowd in galaxy.js: it follows the same shapes.
+function lumps(count, kind) {
+  const R = rng(26), bell = () => R() + R() + R() - 1.5, out = [], knots = kind === 's' ? [] : Array.from({ length: 9 }, () => [bell() * 22000, bell() * 15000, 5000 + R() * 8000]);
+  while (kind !== 's' && out.length < count) {
+    const e = kind === 'e', r = e ? 50000 * R() ** 2.2 : 0, h = R() * 2 - 1, t = R() * TAU, s = Math.sqrt(1 - h * h), [kx, ky, k] = R() < 0.55 ? knots[Math.floor(R() * 9)] : [0, 0, 26000];
+    if (e) out.push([Math.cos(t) * s * r, Math.sin(t) * s * r, h * r * 0.75, 700 + r * 0.13, ...[1, 0.78, 0.52].map(v => v * (0.05 + 1.05 * Math.exp(-r / 9000)))]);
+    else out.push([kx + bell() * k, ky + bell() * k, bell() * 7000, 700 + R() * 900, ...(R() < 0.06 ? [1.1, 0.4, 0.55] : mixed([0.55, 0.7, 1.1], [0.85, 0.82, 0.85], R())).map(v => v * 0.5)]);
+  }
   while (out.length < count) {
     const q = R(); let x, y, z, w, tone;
     if (q < 0.2) { x = bell() * 9500; y = bell() * 3400; const t = 0.5; [x, y] = [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)]; z = bell() * 1900; w = 900; tone = [1, 0.78, 0.5]; }
@@ -80,8 +86,8 @@ function webs(count) {
 const SCALES = [
   [150, 'Tähtitaivas', 'Oikeat tähdet ja tähtikuviot. Napauta tähteä ja lennä sen luo. Renkaalla merkityillä on planeettoja.'],
   [2e4, 'Auringon naapurusto', 'Kaikki silmin näkyvät tähdet oikeilla etäisyyksillään. Tähtikuviot hajoavat, sillä niiden tähdet ovat eri etäisyyksillä.'],
-  [4e5, 'Linnunrata', 'Kotigalaksimme ja sen sadat miljardit tähdet, piirrettynä tunnetun muodon mukaan. Valo kulkee sen halki 100 000 vuodessa.'],
-  [3e7, 'Naapurigalaksit', 'Nimetyt galaksit ovat oikeilla paikoillaan. Napauta galaksia ja lennä sen luo.'],
+  [4e5, 'Linnunrata', 'Kotigalaksimme ja sen sadat miljardit tähdet, piirrettynä tunnetun muodon mukaan. Napauta mitä kohtaa tahansa: siellä on tähti, jonne voit lentää.'],
+  [3e7, 'Naapurigalaksit', 'Nimetyt galaksit ovat oikeilla paikoillaan. Napauta galaksia, lennä sen luo ja siitä sisään, mihin tahansa tähteen.'],
   [1.2e10, 'Galaksien verkko', 'Galaksit ovat rihmoina ja ryppäinä tyhjän ympärillä. Nimettömät on arvottu oikean näköisesti.'],
   [Infinity, 'Näkyvä maailmankaikkeus', 'Kauempaa valo ei ole ehtinyt tänne: reunalle on 46 miljardia valovuotta. Mitä sen takana on, sitä ei tiedä kukaan.'],
 ];
