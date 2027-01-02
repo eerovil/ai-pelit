@@ -808,7 +808,7 @@ def test_no_stone_shows_through_thin_snow(open_game, y, x, z, size):
 
 
 DRIVER = r"""
-// A driver with a plan: up the middle, back and forth along both edges, turning the blade at driveways on purpose, then the rest where it lies.
+// A driver with a plan: up one lane and back down the other, once more along the edges, turning the blade at driveways on purpose, then the rest where it lies.
 function driver(g, o = {}) {
   const Y = YARDS[g.y], P = Y.path, v = o.v || 1, ends = Y.circles.map(c => P.reduce((b, p, i) => Math.hypot(p[0] - c[0], p[1] - c[1]) < Math.hypot(P[b][0] - c[0], P[b][1] - c[1]) ? i : b, 0));
   const near = (x, z) => P.reduce((b, p, i) => Math.hypot(p[0] - x, p[1] - z) < Math.hypot(P[b][0] - x, P[b][1] - z) ? i : b, 0);
@@ -823,8 +823,8 @@ function driver(g, o = {}) {
   const leg = (dir, off) => { let i = near(g.x, g.z); for (let k = 0; k < 9000 && !g.over; k++) { i = near(g.x, g.z); if (dir > 0 ? i >= hi - 2 : i <= lo + 2) break; const [x0, z0] = P[clamp(i + dir * 5, 0, P.length - 1)], [x1, z1] = P[clamp(i + dir * 6, 0, P.length - 1)], l = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / l, dz = (z1 - z0) / l; go(x0 - dz * off, z0 + dx * off, v); } };
   const donut = () => { const c = Y.circles.reduce((a, b) => Math.hypot(a[0] - g.x, a[1] - g.z) < Math.hypot(b[0] - g.x, b[1] - g.z) ? a : b);
     for (const [R, m] of [[1.8, 0.5], [4.9, 1]]) { let done = 0, was = Math.atan2(g.x - c[0], g.z - c[1]); for (let k = 0; k < 1200 && done < TAU * 1.15 && !g.over; k++) { const a = Math.atan2(g.x - c[0], g.z - c[1]), t = a + (R < 3 ? 1.1 : 0.75); done += wrap(a - was); was = a; go(c[0] + Math.sin(t) * R, c[1] + Math.cos(t) * R, v * m, -1); } } };
-  let dir = Math.abs(near(g.x, g.z) - lo) < Math.abs(near(g.x, g.z) - hi) ? 1 : -1; const w = Y.half - 1.3;
-  for (const off of o.offs || [0, w, w, w + 0.3, w + 0.3]) { leg(dir, off); if (o.donuts !== false && legs.length) donut(); dir = -dir; legs.push([Math.round(g.t), +share(g).toFixed(3)]); }
+  let dir = Math.abs(near(g.x, g.z) - lo) < Math.abs(near(g.x, g.z) - hi) ? 1 : -1; const w = Y.half / 2;
+  for (const off of o.offs || [w, w, w + 0.3, w + 0.3]) { leg(dir, off); if (o.donuts !== false && legs.length) donut(); dir = -dir; legs.push([Math.round(g.t), +share(g).toFixed(3)]); }
   // The rest: the nearest snow, with what lies ahead first.
   let goal = null, age = 0;
   while (!g.over && g.t < (o.max || 400)) { if (!goal || g.h[cellAt(g, ...goal)] <= SEEN || ++age > 240) { age = 0; goal = null; let best = 1e9; for (let i = 0; i < g.h.length; i += 3) if (g.kind[i] === PAVED && g.h[i] > SEEN) { const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL, d = Math.hypot(x - g.x, z - g.z), c = d + Math.abs(wrap(Math.atan2(x - g.x, z - g.z) - g.a)) * 5 + (d < 3 ? 6 : 0) + ((i * 7919) % 97) / 50; if (c < best) { best = c; goal = [x, z]; } } if (!goal) break; }
@@ -840,13 +840,13 @@ def road_rules(page, body):
 
 
 def test_every_road_is_done_in_time_and_speed_pays(open_game):
-    """O1, A1, A5: a careful driver gets three stars, half the speed takes at least twice as long."""
+    """O1, A1, A5: a careful driver gets three stars, half the speed takes over half as long again."""
     page = open_game()
-    out = road_rules(page, """return YARDS.slice(PIHAT).map((Y, n) => { const y = PIHAT + n, a = driver(newRound(y, AURA, 3)), slow = driver(newRound(y, AURA, 3), { v: 0.5, max: a.t * 2 });
-      return { name: Y.name, stars: a.over && a.over.stars, t: a.t, par: Y.par, base: a.over && a.over.base, slow: !!slow.over }; });""")
+    out = road_rules(page, """return YARDS.slice(PIHAT).map((Y, n) => { const y = PIHAT + n, a = driver(newRound(y, AURA, 3)), slow = driver(newRound(y, AURA, 3), { v: 0.5, max: 200 });
+      return { name: Y.name, stars: a.over && a.over.stars, t: a.t, par: Y.par, base: a.over && a.over.base, slow: slow.t / a.t }; });""")
     assert [o["name"] for o in out] == ROADS
     assert all(o["stars"] == 3 and o["t"] <= o["par"] and o["base"] > 200 for o in out), out
-    assert sum(o["slow"] for o in out) <= 1, out   # the fell road's bends are hard at any speed
+    assert all(o["slow"] > 1.5 for o in out), out
 
 
 def test_the_blade_throws_to_its_side_and_farther_with_speed(open_game):

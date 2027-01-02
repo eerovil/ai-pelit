@@ -25,8 +25,9 @@ const TOOLS = [
   { id: 'kuormaaja', name: 'Pyöräkuormaaja', price: 2200, w: 2.6, cap: 7, speed: 5.4, turn: 3.2, weigh: 0.2, reach: 2.1, bite: 20, drive: true, tell: 'Valtava kauha. Murtaa polanteen kerralla.' },
   { id: 'linkokone', name: 'Linkokone', price: 4200, w: 3, cap: 0, speed: 5.8, turn: 3.4, weigh: 0, reach: 2, bite: 20, toss: 14, drive: true, tell: 'Ajettava jättilinko. Käännä putkea tatista.' },
   // Last, as a saved round knows its tool by number. road: for the roads, and for them only. It throws to one side, farther the faster it goes.
-  { id: 'aura', name: 'Aura-auto', price: 1200, w: 3.2, cap: 0, speed: 9, turn: 2.4, weigh: 0, reach: 2.9, bite: 20, toss: 2.2, drive: true, road: true, tell: 'Teille! Heittää lumen sivuun, vauhdilla pitkälle.' },
+  { id: 'aura', name: 'Aura-auto', price: 1200, w: 4.4, cap: 0, speed: 9, turn: 2.4, weigh: 0, reach: 2.9, bite: 20, toss: 2.8, drive: true, road: true, tell: 'Teille! Auraa kaistan kerralla ja heittää lumen sivuun.' },
 ];
+// The plough truck's blade is a lane wide, as a real one is: up one lane, back down the other.
 const AURA = TOOLS.length - 1, FLING = 0.32;   // FLING: metres farther for each m/s
 const PAY = { snow: 9, clean: 0.2, fast: 0.2 };   // euros for a cubic metre, and the shares on top
 
@@ -73,16 +74,16 @@ const YARDS = [
 // pay on the bill if they are open at the end; traffic: seconds between cars; rate: euros for a cubic metre.
 const PIHAT = YARDS.length;
 YARDS.push(
-  { name: 'Kylätie', who: 'Kunta', news: 'Aja lujaa, niin lumi lentää tien yli.', w: 26, d: 78, depth: 0.15, par: 90, start: [13, 69], half: 4, rate: 3,
+  { name: 'Kylätie', who: 'Kunta', news: 'Aja lujaa, niin lumi lentää tien yli.', w: 26, d: 78, depth: 0.15, par: 75, start: [13, 69], half: 4, rate: 3,
     way: [[13, -14], [13, 9], [10, 27], [16, 48], [13, 69], [13, 92]], circles: [[13, 9, 6.5], [13, 69, 6.5]], solid: [['aitta', 19, 21, 25, 25], ['aitta', 1, 42, 7, 46], ['paalit', 21, 52, 24, 55], ['siilo', 1, 25, 4, 28]] },
-  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 28, d: 84, depth: 0.15, par: 120, start: [14, 75], half: 4, rate: 3,
+  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 28, d: 84, depth: 0.15, par: 85, start: [14, 75], half: 4, rate: 3,
     way: [[14, -14], [14, 9], [16, 28], [12, 52], [14, 75], [14, 98]], circles: [[14, 9, 6.5], [14, 75, 6.5]], gates: [[15, 57, 22, 61], [5, 47, 13, 51], [16, 34, 24, 38], [7, 24, 15, 28]],
     solid: [['talo', 20, 52, 27, 56], ['aitta', 1, 42, 7, 46], ['aitta', 22, 29, 27.5, 33], ['talo', 1, 19, 8, 23]] },
-  { name: 'Maantie', who: 'Tienhoitaja', news: 'Autot ajavat omaa kaistaansa. Anna niille tilaa!', w: 30, d: 100, depth: 0.19, par: 130, start: [15, 90], half: 4.2, rate: 3, traffic: 9,
+  { name: 'Maantie', who: 'Tienhoitaja', news: 'Autot ajavat omaa kaistaansa. Anna niille tilaa!', w: 30, d: 100, depth: 0.19, par: 90, start: [15, 90], half: 4.2, rate: 3, traffic: 9,
     way: [[15, -14], [15, 10], [20, 32], [11, 62], [15, 90], [15, 114]], circles: [[15, 10, 6.5], [15, 90, 6.5]], solid: [['navetta', 1, 24, 11, 29], ['paalit', 2, 32, 5, 35], ['kontti', 23, 60, 28, 62.4], ['aitta', 22, 72, 28, 76]] },
-  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 42, d: 66, depth: 0.14, par: 230, start: [9, 57], half: 4, rate: 3,
+  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 42, d: 66, depth: 0.14, par: 190, start: [9, 57], half: 4, rate: 3,
     way: [[9, 80], [9, 57], [14, 47], [28, 43], [34, 35], [28, 28], [14, 25], [8, 17], [17, 9], [32, 9], [56, 9]], circles: [[9, 57, 6.5], [32, 9, 6.5]], wind: [[12, 39, 32, 49], [12, 21, 32, 31], [4, 40, 14, 62], [22, 30, 40, 42]], solid: [['aitta', 20, 55, 28, 59], ['sukset', 31, 58, 35, 58.75]] },
-  { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 30, d: 96, depth: 0.14, par: 190, start: [15, 86], half: 4.2, rate: 3, falls: 0.03, night: true, traffic: 14,
+  { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 30, d: 96, depth: 0.14, par: 135, start: [15, 86], half: 4.2, rate: 3, falls: 0.03, night: true, traffic: 14,
     way: [[15, -14], [15, 10], [12, 34], [18, 62], [15, 86], [15, 110]], circles: [[15, 10, 6.5], [15, 86, 6.5]], gates: [[6, 66, 16, 70], [18, 54, 26, 58], [5, 38, 13, 42], [13, 26, 21, 30]],
     solid: [['kirkko', 1, 17, 7, 22], ['talo', 1, 61, 8, 65], ['talo', 20, 20, 28, 25], ['aitta', 24, 48, 29.5, 52], ['kuusi', 23, 36, 25, 38], ['valo', 20.5, 76, 21, 76.5], ['valo', 9, 56, 9.5, 56.5], ['valo', 21, 44, 21.5, 44.5], ['valo', 19, 16, 19.5, 16.5]] });
 // The road's middle about every metre.
