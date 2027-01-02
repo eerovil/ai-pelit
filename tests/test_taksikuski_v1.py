@@ -136,7 +136,7 @@ def test_every_rule_is_judged(game):
 def test_hitting_someone_and_another_car(game):
     page = game(store={"taso": "6"})
     hit = page.evaluate("() => { %s const lane = leg.d === 1 || leg.d === 2 ? -2 : 2; G.T.people[0].u = lane; const f = straight(leg, 20, 6, 3); return [f, G.T.people[0].hurt > 0]; }" % (ZEBRA % ("ylittaa", 0, 1, 0)))
-    assert "ihminen" in hit[0] and hit[1], "the walker leaps back to the kerb"
+    assert "ihminen" in hit[0] and hit[1], "the walker leaps to the kerb"
     assert page.evaluate("""() => { empty(1); const leg = find((n, d, r) => r.limit === 40); const c = other(leg.n, leg.d, leg.d, 40, 0);
         return straight(leg, c.s - 12, 6, 1.5); }""") == ["kolari"]
 
@@ -292,3 +292,16 @@ def test_a_passenger_is_picked_up_carried_and_pays(game):
     page = game()
     got = page.evaluate("""() => { newShift(1, 2); mode = 'ajo'; navigate(); const seen = []; for (let i = 0; i < 60 * 170 && G.done < 1; i++) { stepShift(botStick()); if (seen[seen.length - 1] !== G.ride.state) seen.push(G.ride.state); } return [seen, G.money > 4]; }""")
     assert got == [["odottaa", "sisaan", "kyyti", "ulos"], True]
+
+
+def test_driving_off_while_the_passenger_gets_in_leaves_them_at_the_kerb(game):
+    page = game()
+    got = page.evaluate("""() => { newShift(1, 2); mode = 'ajo'; navigate(); for (let i = 0; i < 60 * 170 && G.ride.state !== 'sisaan'; i++) stepShift(botStick());
+        const from = G.ride.from; for (let i = 0; i < 90; i++) stepShift({ x: 0, y: 1 }); return [G.ride.state, G.goal === from]; }""")
+    assert got == ["odottaa", True]
+
+
+def test_a_walker_hit_by_the_far_kerb_leaps_to_that_kerb(game):
+    page = game(store={"taso": "6"})
+    u = page.evaluate("() => { %s const p = G.T.people[0]; p.hurt = 1; for (let i = 0; i < 40; i++) stepWalker(G.T, p, G.taxi, DT); return p.u; }" % (ZEBRA % ("menee", 0, 1, 4)))
+    assert u == pytest.approx(4.7)

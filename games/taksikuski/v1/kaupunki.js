@@ -15,7 +15,7 @@ const dice = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(s
 // crossing i, j); oneway: { street: 1 that way | -1 the other }; lights, stops: crossings 'i,j' ('kaikki':
 // every one); main: { rows, cols } with the right of way.
 function makeTown(plan) {
-  const nodes = [], roads = [], at = (i, j) => i < 0 || j < 0 || i >= plan.cols || j >= plan.rows ? null : nodes[j * plan.cols + i];
+  const nodes = [], roads = [], at = (i, j) => i >= plan.cols || j >= plan.rows ? null : nodes[j * plan.cols + i];
   for (let j = 0; j < plan.rows; j++) for (let i = 0; i < plan.cols; i++) nodes.push({ id: nodes.length, i, j, x: i * BLOCK, z: j * BLOCK, arms: [null, null, null, null] });
   const has = (list, key) => (list || []).includes(key), main = plan.main || {};
   for (const n of nodes) for (const d of [1, 2]) {
@@ -79,21 +79,21 @@ function lightOf(n, d, t) {
   return u < 7 ? 'vihrea' : u < 10 ? 'kelta' : u > ROUND - 1 ? 'punakelta' : 'puna';
 }
 
+const nearest = ({ nodes, plan: { cols, rows } }, x, z) => nodes[clamp(Math.round(z / BLOCK), 0, rows - 1) * cols + clamp(Math.round(x / BLOCK), 0, cols - 1)];
 // Which street or crossing a point is on, seen by someone heading h. lat is metres to the right of
 // the street's middle, s metres along the leg in the direction d.
 function locate(town, x, z, h) {
-  const { cols, rows } = town.plan, i = clamp(Math.round(x / BLOCK), 0, cols - 1), j = clamp(Math.round(z / BLOCK), 0, rows - 1);
-  const n = town.nodes[j * cols + i], dx = x - n.x, dz = z - n.z;
-  if (Math.max(Math.abs(dx), Math.abs(dz)) <= BOX) return { node: n, dx, dz };
+  const n = nearest(town, x, z), dx = x - n.x, dz = z - n.z;
+  if (Math.max(Math.abs(dx), Math.abs(dz)) <= BOX) return { node: n };
   const ns = Math.abs(dz) >= Math.abs(dx), out = ns ? (dz < 0 ? 0 : 2) : dx < 0 ? 3 : 1, road = n.arms[out];
-  if (!road) return { node: n, dx, dz, off: true };
+  if (!road) return { node: n, off: true };
   const fwd = ns ? (Math.cos(h) >= 0 ? 0 : 2) : Math.sin(h) >= 0 ? 1 : 3, far = Math.abs(ns ? dz : dx) - BOX;
   const from = fwd === out ? n : nextNode(n, out);
   return { road, n: from, d: fwd, to: nextNode(from, fwd), s: fwd === out ? far : LEG - far, lat: -dx * DZ[fwd] + dz * DX[fwd], legal: allowed(from, fwd) };
 }
 // Keeps a car's middle on the streets and pavements. Returns how deep into a wall it was.
 function keepOut(town, c) {
-  const lim = HALF + WALK - 1.3, { cols, rows } = town.plan, i = clamp(Math.round(c.x / BLOCK), 0, cols - 1), j = clamp(Math.round(c.z / BLOCK), 0, rows - 1), n = town.nodes[j * cols + i];
+  const lim = HALF + WALK - 1.3, n = nearest(town, c.x, c.z);
   let dx = c.x - n.x, dz = c.z - n.z; const ax = Math.abs(dx), az = Math.abs(dz);
   if (ax > lim && az > lim) { if (ax < az) dx = Math.sign(dx) * lim; else dz = Math.sign(dz) * lim; }
   if (Math.abs(dz) > lim && !n.arms[dz < 0 ? 0 : 2]) dz = Math.sign(dz) * lim;
@@ -106,13 +106,12 @@ function keepOut(town, c) {
 function findRoute(town, from, goal) {
   const key = (n, d) => n.id * 4 + d;
   if (from.n === goal.n && from.d === goal.d && from.s <= goal.s) return { turns: [], len: goal.s - from.s };
-  const best = new Map(), open = [{ n: from.n, d: from.d, cost: 0, len: LEG - from.s, turns: [] }];
+  const seen = new Set(), open = [{ n: from.n, d: from.d, cost: 0, len: LEG - from.s, turns: [] }];
   while (open.length) {
     let k = 0; for (let i = 1; i < open.length; i++) if (open[i].cost < open[k].cost) k = i;
     const o = open.splice(k, 1)[0];
-    if (o.turns.length) { if (o.n === goal.n && o.d === goal.d) return { turns: o.turns, len: o.len - LEG + goal.s }; if (best.has(key(o.n, o.d))) continue; best.set(key(o.n, o.d), 1); }
+    if (o.turns.length) { if (o.n === goal.n && o.d === goal.d) return { turns: o.turns, len: o.len - LEG + goal.s }; if (seen.has(key(o.n, o.d))) continue; seen.add(key(o.n, o.d)); }
     const to = nextNode(o.n, o.d);
-    for (const e of exits(to, o.d)) if (!best.has(key(to, e))) open.push({ n: to, d: e, cost: o.cost + BLOCK + (turnOf(o.d, e) === 3 ? 25 : turnOf(o.d, e) ? 8 : 0), len: o.len + move(o.d, e).len + LEG, turns: [...o.turns, { n: to, d: o.d, e }] });
+    for (const e of exits(to, o.d)) if (!seen.has(key(to, e))) open.push({ n: to, d: e, cost: o.cost + BLOCK + (turnOf(o.d, e) === 3 ? 25 : turnOf(o.d, e) ? 8 : 0), len: o.len + move(o.d, e).len + LEG, turns: [...o.turns, { n: to, d: o.d, e }] });
   }
-  return null;
 }

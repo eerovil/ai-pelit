@@ -12,7 +12,7 @@ function initView() {
   const sun = new THREE.DirectionalLight(0xfff0d2, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.2;
   Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 170 });
   scene.add(new THREE.HemisphereLight(0xe4f0ff, 0x8d8a78, 1.5), sun, sun.target);
-  V = { renderer, scene, camera, sun, world: null, tail: null, slow: 0, frames: [], w: 0, h: 0, pics: {} };
+  V = { renderer, scene, camera, sun, world: null, slow: 0, frames: [], w: 0, h: 0, lean: 0, roll: 0, pics: {} };
   V.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5b9bd6', bloom: false }) : null;
   V.plain = new THREE.MeshLambertMaterial({ vertexColors: true }); V.wall = new THREE.MeshLambertMaterial({ vertexColors: true, map: texture(windowPicture(), true) });
   V.paint = V.plain.clone();   // gfx.layer changes the material it is given, so the markings have their own
@@ -23,25 +23,22 @@ const lay = (mesh, rank) => { if (V.gfx) V.gfx.layer(mesh, rank); return mesh; }
 // ---- The town ----
 function buildTown(town) {
   if (V.world) { V.scene.remove(V.world); V.world.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  const world = V.world = new THREE.Group(), roll = dice(77), edge = HALF + WALK; V.scene.add(world); V.town = town; V.lamps = [];
+  const world = V.world = new THREE.Group(), roll = dice(77), edge = HALF + WALK; V.scene.add(world); V.lamps = [];
   const ground = new Pile(), far = 400, W = (town.plan.cols - 1) * BLOCK, H = (town.plan.rows - 1) * BLOCK;
   world.add(ground.flat(-far, -far, W + far, H + far, -0.02, 0x7f9c5c).mesh(V.plain));
 
   // Streets and crossings are one dark sheet; the blocks' pavements stand a little higher on it.
   const road = new Pile(), lines = new Pile(), posts = new Pile();
-  for (const n of town.nodes) if (n.arms.some(Boolean)) road.flat(n.x - edge, n.z - edge, n.x + edge, n.z + edge, 0, 0x55595e);
+  for (const n of town.nodes) road.flat(n.x - edge, n.z - edge, n.x + edge, n.z + edge, 0, 0x55595e);
   const pavement = new Pile(), kerb = (x0, z0, x1, z1) => pavement.box((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, 0.14, z1 - z0, 0xb9b6ae);
+  // The pavement runs along both sides of every street and round every corner.
   for (const r of town.roads) {
     const ew = r.d === 1, h = ew ? Math.PI / 2 : Math.PI, mid = r.main ? 0x4c5055 : 0x55595e;
     road.at(r.a.x, r.a.z, h).flat(-edge, -(BLOCK - edge), edge, -edge, 0, mid);   // along -z from a to b
     lines.at(r.a.x, r.a.z, h);
     if (!r.way) for (let s = BOX + 6; s < BLOCK - BOX - 6; s += 5) if (!r.zebra || Math.abs(s + 1.2 - BLOCK / 2) > 4) lines.flat(-0.07, -s - 2.4, 0.07, -s, 0.012, 0xf2f2ee);
     if (r.zebra) for (let x = -HALF + 0.35; x < HALF - 0.3; x += 1) lines.flat(x, -BLOCK / 2 - 1.5, x + 0.55, -BLOCK / 2 + 1.5, 0.012, 0xf6f6f2);
-  }
-  // The pavement runs along both sides of every street and round every corner.
-  for (const r of town.roads) for (const s of [-1, 1]) {
-    const a = s * HALF, b = s * edge, lo = Math.min(a, b), hi = Math.max(a, b);
-    if (r.d === 1) kerb(r.a.x + edge, r.a.z + lo, r.b.x - edge, r.a.z + hi); else kerb(r.a.x + lo, r.a.z + edge, r.a.x + hi, r.b.z - edge);
+    for (const k of [-edge, HALF]) if (ew) kerb(r.a.x + edge, r.a.z + k, r.b.x - edge, r.a.z + k + WALK); else kerb(r.a.x + k, r.a.z + edge, r.a.x + k + WALK, r.b.z - edge);
   }
   for (const n of town.nodes) {
     for (let d = 0; d < 4; d++) {
@@ -70,7 +67,7 @@ function buildTown(town) {
     world.add(walls.mesh(V.wall, true), roofs.mesh(V.plain, true));
     for (let k = 0; k < 5; k++) tree(x0 + size / 2 + (roll() - 0.5) * 30, z0 + size / 2 + (roll() - 0.5) * 30);
   }
-  const trunk = new Pile().box(0, 0, 0, 0.35, 1.8, 0.35, 0x6b4a34), crown = trunk.box(0, 1.5, 0, 3.2, 2.2, 3.2, 0x4f8a45, undefined, -0.3, -0.3).box(0, 3.7, 0, 3.8, 2.4, 3.8, 0x5b9a4d, undefined, 1.2, 1.2).mesh(V.plain).geometry;
+  const crown = new Pile().box(0, 0, 0, 0.35, 1.8, 0.35, 0x6b4a34).box(0, 1.5, 0, 3.2, 2.2, 3.2, 0x4f8a45, undefined, -0.3, -0.3).box(0, 3.7, 0, 3.8, 2.4, 3.8, 0x5b9a4d, undefined, 1.2, 1.2).mesh(V.plain).geometry;
   const wood = new Map(), put = new THREE.Object3D();
   for (const t of trees) { const k = Math.floor(t[0] / 160) + ',' + Math.floor(t[1] / 160); if (!wood.has(k)) wood.set(k, []); wood.get(k).push(t); }
   for (const list of wood.values()) { const m = new THREE.InstancedMesh(crown, V.plain, list.length); list.forEach(([x, z, s], i) => { put.position.set(x, 0, z); put.rotation.y = x * 3; put.scale.setScalar(s); put.updateMatrix(); m.setMatrixAt(i, put.matrix); }); m.castShadow = true; m.computeBoundingSphere(); world.add(m); }
@@ -79,7 +76,7 @@ function buildTown(town) {
 
 // Stop lines, lights and signs on the right-hand side of every way into a crossing.
 function signposts(town, lines, posts, world) {
-  const faces = {}, sign = (name, v, x, z, h, y = 2.6, size = 1.15) => { const k = name + (v || ''); (faces[k] = faces[k] || { name, v, list: new Pile() }).list.at(x, z, h).quad([-size / 2, y - size / 2, 0.08], [size / 2, y - size / 2, 0.08], [size / 2, y + size / 2, 0.08], [-size / 2, y + size / 2, 0.08], 0xffffff); };
+  const faces = {}, sign = (name, v, x, z, h, y = 2.6, size = 1.15) => { const k = name + v; (faces[k] = faces[k] || { name, v, list: new Pile() }).list.at(x, z, h).quad([-size / 2, y - size / 2, 0.08], [size / 2, y - size / 2, 0.08], [size / 2, y + size / 2, 0.08], [-size / 2, y + size / 2, 0.08], 0xffffff); };
   for (const n of town.nodes) for (let d = 0; d < 4; d++) {
     const r = n.arms[d]; if (!r) continue;
     const h = d * Math.PI / 2, to = nextNode(n, d), spot = (s, lat) => [n.x + DX[d] * s - DZ[d] * lat, n.z + DZ[d] * s + DX[d] * lat], post = (s, lat, tall = 3) => { const [x, z] = spot(s, lat); posts.at(x, z, h).box(0, 0, 0, 0.1, tall, 0.1, 0x8b9197); return [x, z]; };
@@ -108,12 +105,15 @@ function signposts(town, lines, posts, world) {
   V.lamps.forEach((l, i) => { for (let k = 0; k < 3; k++) { o.position.set(l.x - Math.sin(l.h) * 0.22, 4.45 - k * 0.72, l.z + Math.cos(l.h) * 0.22); o.rotation.y = -l.h; o.updateMatrix(); V.bulbs.setMatrixAt(i * 3 + k, o.matrix); } });
   world.add(V.bulbs);
 }
-const BULB = [['#ff2a1a', '#3a0d0a'], ['#ffc21a', '#3a2c08'], ['#2dff6a', '#0a3316']].map(p => p.map(c => ({ c })));
+const BULB = [[0xff2a1a, 0x3a0d0a], [0xffc21a, 0x3a2c08], [0x2dff6a, 0x0a3316]];
 function drawLamps(t) {
   if (!V.bulbs) return;
-  V.lamps.forEach((l, i) => { const s = lightOf(l.n, l.d, t), on = [s === 'puna' || s === 'punakelta', s === 'kelta' || s === 'punakelta', s === 'vihrea']; on.forEach((lit, k) => { const b = BULB[k][lit ? 0 : 1]; V.bulbs.setColorAt(i * 3 + k, b.k || (b.k = new THREE.Color(b.c))); }); });
+  V.lamps.forEach((l, i) => { const s = lightOf(l.n, l.d, t), on = [red(s), s === 'kelta' || s === 'punakelta', s === 'vihrea']; on.forEach((lit, k) => V.bulbs.setColorAt(i * 3 + k, V.tone.set(BULB[k][lit ? 0 : 1]))); });
   V.bulbs.instanceColor.needsUpdate = true;
 }
+
+// One shape drawn up to n times.
+function crowd(pile, n) { const m = new THREE.InstancedMesh(pile.mesh(V.plain).geometry, V.plain, n); m.castShadow = true; m.frustumCulled = false; m.count = 0; V.scene.add(m); return m; }
 
 // ---- Cars: a painted body and the dark and light parts, each one shape drawn many times ----
 function carShapes(body) {
@@ -124,8 +124,7 @@ function carShapes(body) {
   return [paintwork, parts.box(0, 0.24, 0, 1.6, 0.16, 4.34, 0x26292c)];
 }
 function buildCars() {
-  const [body, parts] = carShapes(0xffffff), many = (pile) => { const m = new THREE.InstancedMesh(pile.mesh(V.plain).geometry, V.plain, 40); m.castShadow = true; m.frustumCulled = false; m.count = 0; V.scene.add(m); return m; };
-  V.cars = [many(body), many(parts)];
+  V.cars = carShapes(0xffffff).map(p => crowd(p, 40));
   const lamp = new THREE.PlaneGeometry(0.36, 0.17).translate(0, 0.68, 2.19);
   V.tails = new THREE.InstancedMesh(lamp, new THREE.MeshBasicMaterial(), 82); V.tails.frustumCulled = false; V.scene.add(V.tails);
   V.taxi = new THREE.Group(); for (const p of carShapes(0xffc400)) V.taxi.add(p.mesh(V.plain, true));
@@ -134,23 +133,22 @@ function buildCars() {
   V.scene.add(V.taxi); V.put = new THREE.Object3D(); V.tone = new THREE.Color();
 }
 function drawCars(T, c, side, t) {
-  const o = V.put, tails = []; o.scale.setScalar(1);
-  T.cars.forEach((a, i) => { o.position.set(a.x, 0, a.z); o.rotation.set(0, -a.h, 0); o.updateMatrix(); for (const m of V.cars) m.setMatrixAt(i, o.matrix); V.cars[0].setColorAt(i, V.tone.set(a.colour)); tails.push(a); });
+  const o = V.put;
+  T.cars.forEach((a, i) => { o.position.set(a.x, 0, a.z); o.rotation.set(0, -a.h, 0); o.updateMatrix(); for (const m of V.cars) m.setMatrixAt(i, o.matrix); V.cars[0].setColorAt(i, V.tone.set(a.colour)); });
   for (const m of V.cars) { m.count = T.cars.length; m.instanceMatrix.needsUpdate = true; } if (V.cars[0].instanceColor) V.cars[0].instanceColor.needsUpdate = true;
-  V.lean = (V.lean || 0) + (clamp(c.acc * 0.006, -0.045, 0.045) - (V.lean || 0)) * 0.12; V.roll = (V.roll || 0) + (clamp(c.yaw * c.v * 0.008, -0.05, 0.05) - (V.roll || 0)) * 0.12;
+  V.lean += (clamp(c.acc * 0.006, -0.045, 0.045) - V.lean) * 0.12; V.roll += (clamp(c.yaw * c.v * 0.008, -0.05, 0.05) - V.roll) * 0.12;
   V.taxi.position.set(c.x, 0, c.z); V.taxi.rotation.set(V.lean, -c.h, V.roll, 'YXZ');
   V.blink.forEach((m, i) => { m.visible = side === (i ? 1 : -1) && t % 0.7 < 0.38; });
-  [...tails, c].forEach((a, i) => { for (const s of [0, 1]) { o.position.set(a.x + Math.cos(a.h) * (s ? 0.6 : -0.6), 0, a.z + Math.sin(a.h) * (s ? 0.6 : -0.6)); o.rotation.set(0, -a.h, 0); o.updateMatrix(); V.tails.setMatrixAt(i * 2 + s, o.matrix); V.tails.setColorAt(i * 2 + s, V.tone.set(a.brake ? 0xff2018 : 0x7a1410)); } });
-  V.tails.count = tails.length * 2 + 2; V.tails.instanceMatrix.needsUpdate = V.tails.instanceColor.needsUpdate = true;
+  [...T.cars, c].forEach((a, i) => { for (const s of [0, 1]) { o.position.set(a.x + Math.cos(a.h) * (s ? 0.6 : -0.6), 0, a.z + Math.sin(a.h) * (s ? 0.6 : -0.6)); o.rotation.set(0, -a.h, 0); o.updateMatrix(); V.tails.setMatrixAt(i * 2 + s, o.matrix); V.tails.setColorAt(i * 2 + s, V.tone.set(a.brake ? 0xff2018 : 0x7a1410)); } });
+  V.tails.count = T.cars.length * 2 + 2; V.tails.instanceMatrix.needsUpdate = V.tails.instanceColor.needsUpdate = true;
 }
 
 // ---- People: a body, a head and two legs that step ----
 const CLOTHES = [0xd9483b, 0x2f6fb0, 0x3c8c5a, 0xe3a72f, 0x7d4ea0, 0x38404a, 0xd86f9e];
 function buildPeople() {
-  const pile = (p, n) => { const m = new THREE.InstancedMesh(p.mesh(V.plain).geometry, V.plain, n); m.castShadow = true; m.frustumCulled = false; m.count = 0; V.scene.add(m); return m; };
-  V.coats = pile(new Pile().box(0, 0.75, 0, 0.5, 0.75, 0.32, 0xffffff, undefined, 0.05, 0.04), 40);
-  V.heads = pile(new Pile().box(0, 1.52, 0, 0.3, 0.32, 0.3, 0xf0c39c).box(0, 1.76, 0.03, 0.34, 0.14, 0.34, 0x4a3324), 40);
-  V.legs = pile(new Pile().box(0, -0.78, 0, 0.17, 0.8, 0.2, 0x2b3442), 80);
+  V.coats = crowd(new Pile().box(0, 0.75, 0, 0.5, 0.75, 0.32, 0xffffff, undefined, 0.05, 0.04), 40);
+  V.heads = crowd(new Pile().box(0, 1.52, 0, 0.3, 0.32, 0.3, 0xf0c39c).box(0, 1.76, 0.03, 0.34, 0.14, 0.34, 0x4a3324), 40);
+  V.legs = crowd(new Pile().box(0, -0.78, 0, 0.17, 0.8, 0.2, 0x2b3442), 80);
 }
 // list: [{ x, z, h, look, step, down }]
 function drawPeople(list) {
@@ -163,16 +161,17 @@ function drawPeople(list) {
 }
 
 // ---- The navigator's arrows on the street, and the box to stop in ----
+const ARROWS_MOST = 24;
 function buildGuide() {
   const arrow = new THREE.BufferGeometry(); arrow.setAttribute('position', new THREE.Float32BufferAttribute([-0.7, 0, 0.5, 0, 0, -0.1, 0, 0, -0.9, 0, 0, -0.9, 0, 0, -0.1, 0.7, 0, 0.5], 3));
-  V.guide = new THREE.InstancedMesh(arrow, new THREE.MeshBasicMaterial({ color: 0x2f8dff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }), 40); V.guide.frustumCulled = false; V.scene.add(lay(V.guide, 3));
+  V.guide = new THREE.InstancedMesh(arrow, new THREE.MeshBasicMaterial({ color: 0x2f8dff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }), ARROWS_MOST); V.guide.frustumCulled = false; V.scene.add(lay(V.guide, 3));
   V.stop = new THREE.Group(); const m = new THREE.MeshBasicMaterial({ color: 0x35d06a, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
   const pad = new THREE.Mesh(new THREE.PlaneGeometry(3, 11).rotateX(-Math.PI / 2), m); pad.position.y = 0.02; V.stop.add(lay(pad, 3));
   V.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 26, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x35d06a, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })); V.beam.position.set(2.6, 13, 0); V.stop.add(V.beam); V.scene.add(V.stop);
 }
 function drawGuide(points, goal, c) {
-  const o = V.put; V.guide.count = Math.min(40, points.length);
-  points.slice(0, 40).forEach((p, i) => { o.position.set(p.x, 0.03, p.z); o.rotation.set(0, -p.h, 0); o.updateMatrix(); V.guide.setMatrixAt(i, o.matrix); }); V.guide.instanceMatrix.needsUpdate = true;
+  const o = V.put; V.guide.count = points.length;
+  points.forEach((p, i) => { o.position.set(p.x, 0.03, p.z); o.rotation.set(0, -p.h, 0); o.updateMatrix(); V.guide.setMatrixAt(i, o.matrix); }); V.guide.instanceMatrix.needsUpdate = true;
   V.stop.visible = !!goal; if (!goal) return;
   const p = legPose(goal.n, goal.d, goal.s); V.stop.position.set(p.x, 0, p.z); V.stop.rotation.y = -p.h;
   V.beam.material.opacity = 0.3 * clamp((Math.hypot(p.x - c.x, p.z - c.z) - 8) / 30, 0, 1);   // it thins out up close
@@ -191,9 +190,9 @@ function fitView() {
   V.w = w; V.h = h; V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.fov = w > h ? 52 : 70; V.camera.updateProjectionMatrix();
 }
 function drawView(G, dt) {
-  fitView(); const c = G.taxi, at = c.at, toBox = at && at.road ? LEG - at.s : 0;
-  followTaxi(c, dt, toBox < 24 || (at && at.road && at.road.zebra && at.s > 8 && at.s < ZEBRA) ? 1 : 0);
-  drawLamps(G.T.t); drawCars(G.T, c, G.side, G.T.t); drawPeople(G.folk()); drawGuide(G.arrows, G.goal, c);
+  fitView(); const c = G.taxi, at = c.at;
+  followTaxi(c, dt, !at.road || LEG - at.s < 24 || (at.road.zebra && at.s > 8 && at.s < ZEBRA) ? 1 : 0);
+  drawLamps(G.T.t); drawCars(G.T, c, G.side, G.T.t); drawPeople(folk()); drawGuide(G.arrows, G.goal, c);
   const s = V.sun.target.position.set(c.x + Math.sin(c.h) * 20, 0, c.z - Math.cos(c.h) * 20); V.sun.position.set(s.x + 48, 75, s.z + 34);
   V.renderer.render(V.scene, V.camera); tune(dt);
 }
@@ -204,5 +203,5 @@ function tune(dt) {
   V.frames.push(dt); if (V.frames.length < 90 && V.frames.reduce((a, b) => a + b, 0) < 2) return;
   const mid = V.frames.sort((a, b) => a - b)[V.frames.length >> 1]; V.frames = [];
   if (mid < 1 / 42 || V.slow >= STEPS.length - 1) return;
-  V.slow = mid > 1 / 27 ? Math.max(3, V.slow + 1) : V.slow + 1; V.sun.castShadow = V.slow < 3; V.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, STEPS[V.slow])); V.w = 0;
+  V.slow = mid > 1 / 27 ? Math.max(3, V.slow + 1) : V.slow + 1; V.sun.castShadow = V.slow < 3; V.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, STEPS[V.slow]));
 }

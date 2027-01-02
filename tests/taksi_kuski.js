@@ -4,7 +4,7 @@ function botStick(style = {}) {
   const c = G.taxi, at = c.at; let want = ((at.road ? at.road.limit : G.J.limit) / 3.6) * 0.95 + (style.over || 0) / 3.6, gap = 99;
   // Where to steer: a point of the route a little ahead.
   const r = G.route, look = 4 + c.v * 0.45; let aim = null;
-  if (at.road) { const s = at.s + look, t = r && r.turns[0]; aim = s <= LEG || !t || (G.goal && !t) ? legPose(at.n, at.d, Math.min(s, LEG + 20)) : movePose(t.n, t.d, t.e, Math.min(s - LEG, move(t.d, t.e).len)); if (t) bot.t = t; }
+  if (at.road) { const s = at.s + look, t = r && r.turns[0]; aim = s <= LEG || !t ? legPose(at.n, at.d, Math.min(s, LEG + 20)) : movePose(t.n, t.d, t.e, Math.min(s - LEG, move(t.d, t.e).len)); if (t) bot.t = t; }
   else if (bot.t) { const t = bot.t, m = move(t.d, t.e); let b = 0, far = 1e9; for (let s = 0; s <= m.len; s += 0.5) { const p = movePose(t.n, t.d, t.e, s), q = Math.hypot(p.x - c.x, p.z - c.z); if (q < far) { far = q; b = s; } } const s = b + look; aim = s <= m.len ? movePose(t.n, t.d, t.e, s) : legPose(t.n, t.e, s - m.len); if (turnOf(t.d, t.e)) want = Math.min(want, 5); }
   if (at.node) bot.go = null;
   if (at.road && at.to) {
@@ -35,7 +35,7 @@ function driveShift(n, seed, style = {}) {
   return { stars: G.stars, money: G.money, done: G.done, serious: G.serious, worst: Math.round(worst), jam: Math.round(jam), log };
 }
 // An empty shift n whose clock shows t, for the judge's cases.
-function empty(n, t = 0) { newShift(n, 1); mode = 'ajo'; G.T.cars = []; G.T.people = []; G.T.t = t; G.time = 999; G.taxi.h = 0; return G; }
+function empty(n, t = 0) { newShift(n, 1); mode = 'ajo'; G.T.cars = []; G.T.people = []; G.T.t = t; G.time = 999; G.taxi.h = 0; }
 // The first leg whose crossing and street suit: f(node, d, road).
 function find(f) { for (const a of G.town.nodes) for (let d = 0; d < 4; d++) if (a.arms[d] && f(nextNode(a, d), d, a.arms[d])) return { a, d, n: nextNode(a, d) }; return null; }
 // Moves the taxi by hand over the crossing from leg (a, d) to e at v m/s and returns the judge's findings.
@@ -51,6 +51,6 @@ function cross(leg, e, v = 6, stop = 0) {
 // Another car `far` metres from the crossing n, heading d and going on to e.
 function other(n, d, e, far, v = 9) { const a = n.arms[(d + 2) % 4], from = a.a === n ? a.b : a.a, c = { n: from, d, e, in: false, s: LEG - far - NOSE, v, go: false, wait: 0, pace: 0.9 }; place(c); G.T.cars.push(c); return c; }
 // Drives straight on the leg from s at v, lat metres right of the middle, for sec seconds; the traffic stands still.
-function straight(leg, s, v, sec, lat = LANE, back = false) {
+function straight(leg, s, v, sec, lat = LANE) {
   const c = G.taxi, out = []; for (let k = 0; k < sec * 60; k++, s += v * DT) { const p = legPose(leg.a, leg.d, s), q = lat - LANE; Object.assign(c, { x: p.x + Math.cos(p.h) * q, z: p.z + Math.sin(p.h) * q, h: p.h, v }); c.at = locate(G.town, c.x, c.z, c.h); out.push(...judge(G.J, G.T, c, DT)); } return out;
 }

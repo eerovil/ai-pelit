@@ -1,19 +1,19 @@
 // Taksikuski v1: the others on the streets, who all follow the rules. Cars drive from leg to leg,
 // people walk over the pedestrian crossings. T is the traffic of one shift:
-// { town, t, cars, people, roll }. The player's car is `me` { x, z, h, v }.
+// { t, cars, people, roll }. The player's car is `me` { x, z, h, v }.
 'use strict';
 
 const NOSE = 2.2, COLOURS = [0xb8322a, 0x2f5fa8, 0xe9e9e4, 0x2c2f33, 0x8d9499, 0x3d7a4a, 0x7fb0d0];
 
 function makeTraffic(town, cars, seed) {
-  const T = { town, t: 0, cars: [], people: [], roll: dice(seed) }, legs = [];
+  const T = { t: 0, cars: [], people: [], roll: dice(seed) }, legs = [];
   for (const n of town.nodes) for (let d = 0; d < 4; d++) if (allowed(n, d)) legs.push({ n, d });
-  for (let i = 0; i < cars && legs.length; i++) {
+  for (let i = 0; i < cars; i++) {
     const { n, d } = legs.splice(Math.floor(T.roll() * legs.length), 1)[0];
     const c = { n, d, e: 0, in: false, s: 8 + T.roll() * (LEG - 24), v: 6, go: false, wait: 0, pace: 0.86 + T.roll() * 0.1, colour: COLOURS[i % COLOURS.length], brake: false };
     choose(T, c); place(c); T.cars.push(c);
   }
-  for (const road of town.roads) if (road.zebra) T.people.push({ road, state: 'poissa', t: 1 + T.roll() * 6, side: 1, u: 0, along: 0, look: 0 });
+  for (const road of town.roads) if (road.zebra) T.people.push({ road, state: 'poissa', t: 1 + T.roll() * 6 });
   return T;
 }
 function choose(T, c) { const list = exits(nextNode(c.n, c.d), c.d); c.e = list[Math.floor(T.roll() * list.length)]; }
@@ -30,7 +30,7 @@ const near = (p, c) => [-1.2, 1.2].some(k => Math.hypot(c.x + Math.sin(c.h) * k 
 function comers(T, n, me) {
   const list = [];
   for (const c of T.cars) if (!c.in && nextNode(c.n, c.d) === n) list.push({ car: c, d: c.d, e: c.e, far: LEG - c.s - NOSE, v: c.v });
-  if (me && me.at && me.at.road && me.at.to === n) list.push({ car: me, d: me.at.d, e: me.plan, far: LEG - me.at.s - NOSE, v: me.v });
+  if (me && me.at.road && me.at.to === n) list.push({ car: me, d: me.at.d, e: me.plan, far: LEG - me.at.s - NOSE, v: me.v });
   return list;
 }
 function mayEnter(T, c, n, far, me) {
@@ -41,7 +41,7 @@ function mayEnter(T, c, n, far, me) {
     if (o.go && nextNode(o.n, o.d) === n && touches(c.d, c.e, o.d, o.e)) return false;
     if (!o.in && o.n === n && o.d === c.e && o.s < 9 && o.v < 3) return false;       // no room on the other side
   }
-  if (me && me.at && me.at.node === n && !me.at.off) return false;
+  if (me && me.at.node === n && !me.at.off) return false;
   // The player's car close by goes first unless the rules say the opposite: nobody cuts in.
   const mine = me && comers(T, n, me).find(o => o.car === me); if (mine && mine.far < mine.v * 2.5 && touches(c.d, c.e, mine.d, mine.e) && !mustYield(n, mine.d, mine.e, c.d, c.e) && !(n.kind === 'valot' && lightOf(n, mine.d, T.t) !== 'vihrea')) return false;
   // Everyone may be waiting for everyone: after a while a car goes before those that stand.
@@ -59,7 +59,7 @@ function walkerAhead(p, road, d) {
 
 function stepTraffic(T, me, dt) {
   T.t += dt;
-  const all = me ? [...T.cars, me] : T.cars;
+  const all = [...T.cars, me];
   for (const c of T.cars) {
     const road = c.n.arms[c.d], to = nextNode(c.n, c.d), turn = turnOf(c.d, c.e), slow = turn ? (turn === 1 ? 4.5 : 6) : 99;
     let want = (c.in ? to.arms[c.e] : road).limit / 3.6 * c.pace, gap = 99;
@@ -89,13 +89,13 @@ const KERB = HALF + 0.7, PACE = 1.5;
 function carsNear(T, p, me) {
   const list = [];
   for (const c of T.cars) if (!c.in && c.n.arms[c.d] === p.road) list.push({ d: c.d, far: ZEBRA - 1.5 - c.s - NOSE, v: c.v });
-  if (me && me.at && me.at.road === p.road) list.push({ d: me.at.d, far: ZEBRA - 1.5 - me.at.s - NOSE, v: me.v });
+  if (me.at.road === p.road) list.push({ d: me.at.d, far: ZEBRA - 1.5 - me.at.s - NOSE, v: me.v });
   return list;
 }
 function stepWalker(T, p, me, dt) {
   p.t -= dt; p.moving = false;
-  if (p.hurt) {   // leaps back to the kerb it came from, sits a while and walks off unharmed
-    p.hurt = Math.max(0, p.hurt - dt); p.u += clamp(-p.side * KERB - p.u, -9 * dt, 9 * dt); p.along = Math.max(p.along, 0);
+  if (p.hurt) {   // leaps to the nearer kerb, sits a while and walks off unharmed
+    p.hurt = Math.max(0, p.hurt - dt); p.u += clamp((Math.sign(p.u) || 1) * KERB - p.u, -9 * dt, 9 * dt); p.along = Math.max(p.along, 0);
     if (!p.hurt) p.state = 'menee';
     return;
   }

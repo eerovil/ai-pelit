@@ -8,16 +8,15 @@ const save = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v));
 
 // Saves: 'taso' the highest shift open (1-6), 'parhaat' { shift: most euros }, 'tahdet' { shift: stars }.
 const level = () => clamp(Math.floor(Number(load('taso', 1))) || 1, 1, SHIFTS.length);
-const kept = k => { const v = load(k, {}); return v && typeof v === 'object' ? v : {}; };
+const kept = k => { const v = load(k, {}); return typeof v === 'object' ? v : {}; };
 const starsOf = (def, money, fines, why) => why === 'kortti' || money < def.goal ? 0 : 1 + (money >= def.goal * 1.5) + !fines;
 
 // ---- The shift. G: { n: 1-6, def, town, T, taxi, J, ride, goal, route, arrows, side, time, money, serious, fines, done } ----
 let G = null, mode = 'valikko';
 function newShift(n, seed = Math.floor(Math.random() * 1e6)) {
-  const def = SHIFTS[n - 1], town = makeTown(def.plan), start = { n: town.nodes[0], d: 1 }, T = makeTraffic(town, def.cars, seed);
-  G = { n, def, town, T, taxi: makeTaxi(town, start, 12), J: makeJudge(), ride: null, goal: null, route: null, arrows: [], side: 0, time: def.time, hints: {}, money: 0, serious: 0, fines: [], done: 0, steps: 0, last: '', folk };
+  const def = SHIFTS[n - 1], town = makeTown(def.plan), T = makeTraffic(town, def.cars, seed);
+  G = { n, def, town, T, taxi: makeTaxi(town), J: makeJudge(), ride: null, goal: null, route: null, arrows: [], side: 0, time: def.time, hints: {}, money: 0, serious: 0, fines: [], done: 0, steps: 0 };
   T.cars = T.cars.filter(c => Math.hypot(c.x - G.taxi.x, c.z - G.taxi.z) > 25);
-  G.taxi.at = locate(town, G.taxi.x, G.taxi.z, G.taxi.h);
   nextRide();
 }
 // A random place by the kerb that is at least `low` and about at most `high` metres' drive away.
@@ -27,13 +26,12 @@ function pickPlace(from, low, high) {
     const n = G.town.nodes[Math.floor(G.T.roll() * G.town.nodes.length)], d = Math.floor(G.T.roll() * 4);
     if (!allowed(n, d)) continue;
     const s = n.arms[d].zebra ? (G.T.roll() < 0.5 ? 16 : LEG - 14) : 16 + G.T.roll() * (LEG - 32), way = findRoute(G.town, from, { n, d, s });
-    if (!way) continue;
     const miss = Math.max(low - way.len, way.len - high, 0); if (!best || miss < best.miss) best = { n, d, s, len: way.len, miss };
     if (!miss) break;
   }
   return best;
 }
-const taxiLeg = () => { const at = G.taxi.at; return at && at.road && at.legal ? { n: at.n, d: at.d, s: at.s } : null; };
+const taxiLeg = () => { const at = G.taxi.at; return at.road && at.legal ? { n: at.n, d: at.d, s: at.s } : null; };
 function nextRide() {
   const from = taxiLeg() || G.lastLeg, place = pickPlace(from, 60, 260);
   G.ride = { state: 'odottaa', from: place, to: null, kind: KINDS[G.done < 1 ? 0 : Math.floor(G.T.roll() * KINDS.length)], name: NAMES[Math.floor(G.T.roll() * NAMES.length)], look: Math.floor(G.T.roll() * 1e6), mood: 5, t: 0 };
@@ -42,18 +40,20 @@ function nextRide() {
 // Who is on foot in the picture: the walkers, and the passenger on the way in or out.
 function folk() {
   const list = G.T.people.filter(p => p.state !== 'poissa').map(p => ({ ...walkerPose(p), look: p.look, step: p.moving ? G.T.t * 9 : 0, down: p.hurt > 0 })), r = G.ride;
-  if (r && r.state !== 'kyyti') {
+  if (r.state !== 'kyyti') {
     const g = r.state === 'ulos' ? r.to : r.from, p = legPose(g.n, g.d, g.s), side = k => ({ x: p.x + Math.cos(p.h) * k, z: p.z + Math.sin(p.h) * k }), kerb = side(HALF - LANE + 0.9), c = G.taxi;
     const door = { x: c.x + Math.cos(c.h) * 1.2, z: c.z + Math.sin(c.h) * 1.2 }, k = r.state === 'sisaan' ? clamp(r.t / 1.1, 0, 1) : r.state === 'ulos' ? 1 - clamp(r.t / 1.1, 0, 1) : 0;
     list.push({ x: kerb.x + (door.x - kerb.x) * k, z: kerb.z + (door.z - kerb.z) * k, h: p.h + (r.state === 'ulos' ? 1 : -1) * Math.PI / 2, look: r.look, step: k > 0 && k < 1 ? G.T.t * 10 : 0 });
   }
   return list;
 }
+const clock = s => `${Math.floor(s / 60)}.${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const euro = v => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2).replace('.', ',') + ' €';
 function stepRide(dt) {
   const r = G.ride, c = G.taxi, at = c.at, g = G.goal; r.t += dt;
   const there = g && at.road && at.n === g.n && at.d === g.d && Math.abs(at.s - g.s) < 5.5 && at.lat > 0.4 && Math.abs(c.v) < 0.3;
   if (r.state === 'odottaa' && there) { r.state = 'sisaan'; r.t = 0; G.goal = null; }
+  else if (r.state === 'sisaan' && Math.abs(c.v) > 1) { r.state = 'odottaa'; G.goal = r.from; }   // driven off with the door open
   else if (r.state === 'sisaan' && r.t > 1.3) {
     r.state = 'kyyti'; r.t = 0; r.to = G.goal = pickPlace(taxiLeg() || r.from, 170, 420); r.fare = Math.round((4 + r.to.len / 30) * 2) / 2; r.due = (r.to.len / 5.5 + 25) * r.kind.hurry; r.late = false; play('tomahdys', 0.12, 1.4);
     say(`<small>${r.name}:</small>”${r.kind.says[Math.floor(G.T.roll() * r.kind.says.length)]}”`, '', 3.5);
@@ -69,14 +69,13 @@ function stepRide(dt) {
 function navigate() {
   const c = G.taxi, leg = taxiLeg(); if (leg) G.lastLeg = leg;
   if (!G.goal) { G.route = null; G.arrows = []; G.side = 0; c.plan = c.at.road ? c.at.d : c.plan; return; }
-  if (leg || !G.route) G.route = findRoute(G.town, leg || G.lastLeg, G.goal) || G.route;
-  const r = G.route, at = c.at, next = r && r.turns[0]; if (!r) return;
-  const from = leg || G.lastLeg, left = LEG - from.s; G.turn = next ? { e: turnOf(next.d, next.e), far: leg ? left : 0 } : null;
+  if (leg || !G.route) G.route = findRoute(G.town, G.lastLeg, G.goal);
+  const r = G.route, at = c.at, next = r.turns[0];
+  const from = G.lastLeg, left = LEG - from.s; G.turn = next ? { e: turnOf(next.d, next.e), far: leg ? left : 0 } : null;
   if (at.road) { c.plan = next ? next.e : at.d; G.side = next && left < 32 ? [0, 1, 0, -1][turnOf(next.d, next.e)] : 0; }
-  const list = [], push = (pose, far) => { if (far > 5 && list.length < 24) list.push(pose); };
-  let far = leg ? 0 : -BOX; const end = next ? LEG : G.goal.s;
+  const list = [], push = (pose, far) => { if (far > 5 && list.length < ARROWS_MOST) list.push(pose); };
+  let far = leg ? left : 0; const end = next ? LEG : G.goal.s;
   for (let s = Math.ceil(from.s / 5) * 5; s < end && leg; s += 5) push(legPose(from.n, from.d, s), s - from.s);
-  far = leg ? left : 0;
   r.turns.slice(0, 3).forEach((t, i) => {
     const len = move(t.d, t.e).len, last = i === r.turns.length - 1;
     if (leg || i) for (let s = 1.5; s < len; s += 4) push(movePose(t.n, t.d, t.e, s), far + s);
@@ -87,18 +86,16 @@ function navigate() {
 function breach(id) {
   const [name, fine, serious] = RULES[id]; play(id === 'kolari' || id === 'ihminen' ? 'kolari' : 'virhe', 0.25);
   G.money -= fine; G.fines.push(id); if (G.ride.state === 'kyyti') G.ride.mood = Math.max(1, G.ride.mood - (serious ? 2 : 1));
-  if (serious) G.serious++;
+  if (serious) { G.serious++; navigator.vibrate?.(60); }
   say(`${name}<small>Sakko ${fine} €${serious ? ` · törkeä rike ${G.serious}/3` : ''}</small>`, 'huono', 3.5);
-  if (serious) buzz();
 }
-const buzz = () => { try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* no motor */ } };
 function stepShift(stick) {
   const c = G.taxi; hint(); stepTaxi(G.town, c, stick, DT); stepTraffic(G.T, c, DT);
   for (const id of judge(G.J, G.T, c, DT)) { breach(id); if (G.serious >= 3) return end('kortti'); }
   if (c.hit) { if (c.hit > 3) play('tomahdys', 0.25); c.hit = 0; }
   stepRide(DT); if (G.steps++ % 6 === 0) navigate();
   // The last ride may be driven to its end.
-  G.time = Math.max(0, G.time - DT); if (!G.time && !['kyyti', 'sisaan', 'ulos'].includes(G.ride.state)) end('aika');
+  G.time = Math.max(0, G.time - DT); if (!G.time && G.ride.state === 'odottaa') end('aika');
 }
 // The first two times a new kind of place is near, its rule in a few words.
 const HINTS = {
@@ -106,23 +103,23 @@ const HINTS = {
   etuajo: 'Etuajo-oikeus<small>Muut väistävät sinua</small>', suojatie: 'Suojatie<small>Päästä ihmiset yli</small>',
 };
 function hint() {
-  const at = G.taxi.at; if (!at || !at.road || sayT > 0 || G.taxi.v < 2) return;
+  const at = G.taxi.at; if (!at.road || sayT > 0 || G.taxi.v < 2) return;
   const n = at.to, far = LEG - at.s, place = at.road.zebra && at.s < ZEBRA ? ['suojatie', ZEBRA - at.s] : [n.kind !== 'karki' ? n.kind : at.d % 2 === n.main ? 'etuajo' : n.stop ? 'stop' : 'karki', far], [id, m] = place;
   const key = id + at.road.id; if (!HINTS[id] || m > 30 || m < 12 || G.hints[key] || (G.hints[id] || 0) >= 2) return;
   G.hints[key] = 1; G.hints[id] = (G.hints[id] || 0) + 1; say(HINTS[id], '', 2.2);
 }
 function end(why) {
-  const { n, def, money, fines } = G, stars = G.stars = starsOf(def, money, fines.length, why), best = kept('parhaat'), won = kept('tahdet'), A = window.AiPelitScores, record = money > 0 && why !== 'kortti' && !(best[n] >= money);
+  const { n, def, money, fines } = G, stars = G.stars = starsOf(def, money, fines.length, why), best = kept('parhaat'), won = kept('tahdet'), A = window.AiPelitScores, counts = money > 0 && why !== 'kortti', record = counts && !(best[n] >= money);
   if (record) { best[n] = money; save('parhaat', best); }
   if (stars > (won[n] || 0)) { won[n] = stars; save('tahdet', won); }
   const opens = stars && n === level() && n < SHIFTS.length; if (opens) save('taso', n + 1);
   const count = {}; for (const id of fines) count[id] = (count[id] || 0) + 1;
   $('loppunimi').textContent = why === 'kortti' ? 'Ajokortti lähti!' : stars ? 'Hyvä vuoro!' : 'Vuoro päättyi';
-  $('lasku').innerHTML = `<div class="tahdet">${starText(stars)}</div><div class="iso">${euro(money)}</div><p>${record && best[n] === money ? 'Oma ennätys! ' : ''}Kyytejä ${G.done} · tavoite ${def.goal} €</p>
+  $('lasku').innerHTML = `<div class="tahdet">${starText(stars)}</div><div class="iso">${euro(money)}</div><p>${record ? 'Oma ennätys! ' : ''}Kyytejä ${G.done} · tavoite ${def.goal} €</p>
     <ul>${Object.keys(count).map(id => `<li><span>${RULES[id][0]}${count[id] > 1 ? ' ×' + count[id] : ''}</span><b>−${RULES[id][1] * count[id]} €</b></li>`).join('')}</ul><p>${why === 'kortti' ? 'Kolme törkeää rikettä päätti vuoron.' : !fines.length ? 'Ei yhtään rikettä!' : ''}${opens ? ' Uusi vuoro aukesi.' : ''}</p>`;
-  $('seuraava').hidden = n >= level() || n >= SHIFTS.length; $('uudestaan').className = $('seuraava').hidden ? '' : 'toinen';
+  $('seuraava').hidden = n >= level(); $('uudestaan').className = $('seuraava').hidden ? '' : 'toinen';
   play(stars ? 'voitto' : 'valinta', 0.3); show('loppu');
-  if (A && money > 0 && why !== 'kortti') { A.board('vuoro-' + n, def.name); A.submit(money); }
+  if (A && counts) { A.board('vuoro-' + n, def.name); A.submit(money); }
 }
 const starText = k => '★'.repeat(k) + '<i>' + '★'.repeat(3 - k) + '</i>';
 
@@ -156,7 +153,7 @@ area.addEventListener('contextmenu', e => e.preventDefault());
 const A = window.AiPelitAanet, loops = {};
 if (A) A.load(['moottori', 'rullaus', 'naksu', 'valinta', 'onnistui', 'virhe', 'kolari', 'tomahdys', 'jarru', 'torvi', 'voitto']);
 window.AiPelitTausta?.select(['../musiikki-9/rauha', .6], {});
-function play(name, vol, rate) { if (A && !document.hidden) A.play(name, { vol, rate: rate || 1 }); }
+function play(name, vol, rate) { if (A) A.play(name, { vol, rate }); }
 let tick = false, squeal = 0, honk = 0;
 function hum(dt) {
   if (!A) return;
@@ -173,8 +170,8 @@ function hum(dt) {
 let sayT = 0;
 function say(html, kind, sec) { $('viesti').innerHTML = html; $('viesti').className = kind; sayT = sec; }
 function show(m) {
-  mode = m; letGo(); document.body.classList.toggle('ajo', m === 'ajo' || m === 'tauko');
-  for (const [id, on] of [['peli', m === 'ajo' || m === 'tauko'], ['valikko', m === 'valikko'], ['kortti', m === 'kortti'], ['taukoruutu', m === 'tauko'], ['loppu', m === 'loppu']]) $(id).hidden = !on;
+  const shift = m === 'ajo' || m === 'tauko'; mode = m; letGo(); document.body.classList.toggle('ajo', shift);
+  for (const [id, on] of [['peli', shift], ['valikko', m === 'valikko'], ['kortti', m === 'kortti'], ['taukoruutu', m === 'tauko'], ['loppu', m === 'loppu']]) $(id).hidden = !on;
   if (m === 'valikko') menu();
   hum(0); ask();
 }
@@ -191,23 +188,23 @@ function chooseList() { if (window.AiPelitScores) AiPelitScores.board('vuoro-' +
 // The card before a shift: its new rule and the sign.
 function card(n) {
   const def = SHIFTS[n - 1]; newShift(n); buildTown(G.town); navigate();
-  $('korttinimi').textContent = `${n}. vuoro: ${def.name}`; $('korttiteksti').textContent = def.text; $('ohje').hidden = n > 1 || !navigator.maxTouchPoints; $('korttitavoite').textContent = `Ansaitse ${def.goal} € · aikaa ${Math.floor(def.time / 60)}.${String(def.time % 60).padStart(2, '0')}`;
+  $('korttinimi').textContent = `${n}. vuoro: ${def.name}`; $('korttiteksti').textContent = def.text; $('ohje').hidden = n > 1 || !navigator.maxTouchPoints; $('korttitavoite').textContent = `Ansaitse ${def.goal} € · aikaa ${clock(def.time)}`;
   $('korttimerkki').textContent = ''; if (def.sign) $('korttimerkki').append(signCanvas(...def.sign)); show('kortti');
 }
-$('aloita').onclick = () => { $('viesti').textContent = ''; sayT = 0; show('ajo'); };
+$('aloita').onclick = () => { say('', '', 0); show('ajo'); };
 $('uudestaan').onclick = () => card(G.n); $('seuraava').onclick = () => card(G.n + 1);
-$('jatka').onclick = () => show('ajo'); $('tauko').onclick = () => { if (mode === 'ajo') show('tauko'); };
+$('jatka').onclick = () => show('ajo'); $('tauko').onclick = () => show('tauko');
 $('lopeta').onclick = $('valikkoon').onclick = $('takaisin').onclick = () => show('valikko');
 
 const ARROWS = { 0: 'M20 36V8M10 18 20 7l10 11', 1: 'M12 36V20q0-6 6-6h14M24 5l9 9-9 9', 3: 'M28 36V20q0-6-6-6H8M16 5l-9 9 9 9', maali: 'M20 36V6h14l-4 6 4 6H20' };
 const put = (id, html) => { const el = $(id); if (el.shown !== html) el.innerHTML = el.shown = html; };
 let mapT = 0;
 function hud(dt) {
-  const c = G.taxi, r = G.ride, kmh = Math.round(Math.abs(c.v) * 3.6), turn = G.turn, near = m => (m > 8 ? Math.round(m / 10) * 10 + ' m' : 'nyt');
-  const way = !G.goal ? '' : turn ? [ARROWS[turn.e], near(turn.far)] : [ARROWS.maali, near(Math.max(0, G.goal.s - (G.lastLeg || G.goal).s))];
+  const r = G.ride, kmh = Math.round(Math.abs(G.taxi.v) * 3.6), turn = G.turn, near = m => (m > 8 ? Math.round(m / 10) * 10 + ' m' : 'nyt');
+  const way = !G.goal ? '' : turn ? [ARROWS[turn.e], near(turn.far)] : [ARROWS.maali, near(Math.max(0, G.goal.s - G.lastLeg.s))];
   put('opas', way && `<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${way[0]}"/></svg><span>${way[1]}<small>${r.state === 'kyyti' ? `Vie ${r.name}${r.kind.mark ? ' · ' + r.kind.mark : ''}` : `Hae ${r.name}`}</small></span>`); $('opas').hidden = !way;
   put('nopeus', `${kmh}<small>km/h</small>`); $('nopeus').classList.toggle('yli', kmh > G.J.limit + OVER); put('raja', String(G.J.limit));
-  put('rahat', `${euro(G.money)}<small> / ${G.def.goal}</small>`); put('kello', `${Math.floor(G.time / 60)}.${String(Math.floor(G.time % 60)).padStart(2, '0')}`); put('rikkeet', '<span style="color:#ff6a55">✖</span>'.repeat(G.serious));
+  put('rahat', `${euro(G.money)}<small> / ${G.def.goal}</small>`); put('kello', clock(G.time)); put('rikkeet', '<span style="color:#ff6a55">✖</span>'.repeat(G.serious));
   if (sayT > 0 && (sayT -= dt) <= 0) $('viesti').textContent = '';
   if (mapT++ % 3 === 0) drawMap();
 }
@@ -216,10 +213,11 @@ function drawMap() {
   const g = $('kartta').getContext('2d'), c = G.taxi, W = 224, k = W / 130; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#31513a'; g.fillRect(0, 0, W, W);
   g.translate(W / 2, W * 0.58); g.scale(k, k); g.rotate(-c.h); g.translate(-c.x, -c.z); g.lineCap = 'square';
   for (const [width, colour] of [[11, '#aeb4b8'], [8, '#4b5157']]) { g.lineWidth = width; g.strokeStyle = colour; g.beginPath(); for (const r of G.town.roads) { g.moveTo(r.a.x, r.a.z); g.lineTo(r.b.x, r.b.z); } g.stroke(); }
-  g.fillStyle = '#4aa3ff'; for (const p of G.arrows) { g.beginPath(); g.arc(p.x, p.z, 1.3, 0, 7); g.fill(); }
-  if (G.goal) { const p = legPose(G.goal.n, G.goal.d, G.goal.s); g.fillStyle = '#35e070'; g.beginPath(); g.arc(p.x, p.z, 4, 0, 7); g.fill(); }
+  const dot = (p, r, colour) => { g.fillStyle = colour; g.beginPath(); g.arc(p.x, p.z, r, 0, 7); g.fill(); };
+  for (const p of G.arrows) dot(p, 1.3, '#4aa3ff');
+  if (G.goal) dot(legPose(G.goal.n, G.goal.d, G.goal.s), 4, '#35e070');
   const mark = (o, colour) => { g.save(); g.translate(o.x, o.z); g.rotate(o.h); g.fillStyle = colour; g.fillRect(-1.5, -3, 3, 6); g.restore(); };
-  for (const o of G.T.cars) mark(o, '#fff'); g.fillStyle = '#ff8a3c'; for (const p of G.T.people) if (p.state !== 'poissa') { const q = walkerPose(p); g.beginPath(); g.arc(q.x, q.z, 1.4, 0, 7); g.fill(); }
+  for (const o of G.T.cars) mark(o, '#fff'); for (const p of G.T.people) if (p.state !== 'poissa') dot(walkerPose(p), 1.4, '#ff8a3c');
   mark(c, '#ffc400');
 }
 
@@ -234,7 +232,7 @@ function frame(now) {
 }
 new ResizeObserver(() => { drawStick(); ask(); }).observe($('c'));
 addEventListener('blur', letGo);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'ajo') show('tauko'); hum(0); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'ajo') show('tauko'); });
 
 function broken(e) { V = null; console.warn(e); $('vika').hidden = false; $('vika').textContent = 'Peli tarvitsee 3D-grafiikkaa, eikä se käynnistynyt tällä laitteella. Sulje muita sovelluksia ja avaa peli uudestaan.'; show('valikko'); }
 function ready(three) {
@@ -243,4 +241,3 @@ function ready(three) {
   show('valikko');
 }
 $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); broken('context lost'); });
-drawStick();

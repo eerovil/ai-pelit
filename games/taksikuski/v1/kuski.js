@@ -6,7 +6,7 @@ const TOP = 72 / 3.6, AXLES = 2.7;
 
 // stick: x -1..1 to the right, y -1..1 up. Up asks for a speed, and the car goes to it and keeps it;
 // let go and it rolls to a stop, down brakes, and held down at a standstill it backs up.
-function makeTaxi(town, leg, s) { return { ...legPose(leg.n, leg.d, s), v: 0, turn: 0, yaw: 0, acc: 0, back: 0, brake: false, hit: 0, at: null, plan: leg.d }; }
+function makeTaxi(town) { const p = legPose(town.nodes[0], 1, 12); return { ...p, v: 0, turn: 0, yaw: 0, acc: 0, back: 0, brake: false, hit: 0, at: locate(town, p.x, p.z, p.h), plan: 1 }; }
 function stepTaxi(town, c, stick, dt) {
   const up = clamp((stick.y - 0.1) / 0.85, 0, 1), down = clamp((-stick.y - 0.15) / 0.75, 0, 1), was = c.v;
   c.back = down > 0.3 && c.v < 0.1 ? c.back + dt : down > 0.3 && c.v < 0 ? 1 : 0;
@@ -20,7 +20,7 @@ function stepTaxi(town, c, stick, dt) {
   c.yaw = c.v / AXLES * Math.tan(c.turn);
   const at = c.at;
   // With the thumb in the middle the car settles straight along its lane.
-  if (Math.abs(stick.x) < 0.12 && at && at.road && c.v > 1) {
+  if (Math.abs(stick.x) < 0.12 && at.road && c.v > 1) {
     const off = at.lat > -0.4 ? clamp((LANE - at.lat) * 0.09, -0.12, 0.12) : 0, d = wrap(at.d * Math.PI / 2 + off - c.h);
     if (Math.abs(d) < 0.5) c.yaw += clamp(d * 2.2, -0.5, 0.5);
   }

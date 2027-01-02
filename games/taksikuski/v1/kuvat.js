@@ -11,13 +11,12 @@ function texture(canvas, repeat) {
 
 // Boxes and quads with a colour of their own each. uv runs in metres / 3: one window of the wall picture.
 class Pile {
-  constructor() { this.pos = []; this.nor = []; this.col = []; this.uv = []; this.turn = 0; this.ox = 0; this.oz = 0; }
+  constructor() { this.pos = []; this.col = []; this.uv = []; this.turn = 0; this.ox = 0; this.oz = 0; }
   // Everything after this is turned by h and moved to x, z.
-  at(x, z, h) { this.ox = x; this.oz = z; this.turn = h || 0; return this; }
+  at(x, z, h) { this.ox = x; this.oz = z; this.turn = h; return this; }
   quad(a, b, c, d, colour, uv) {
     const k = new THREE.Color(colour), s = Math.sin(this.turn), q = Math.cos(this.turn), p = [a, b, c, d].map(([x, y, z]) => [this.ox + x * q - z * s, y, this.oz + x * s + z * q]);
-    const u = p[1].map((v, i) => v - p[0][i]), w = p[3].map((v, i) => v - p[0][i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1;
-    for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(...p[i]); this.nor.push(n[0] / l, n[1] / l, n[2] / l); this.col.push(k.r, k.g, k.b); this.uv.push(...(uv || [[0, 0], [1, 0], [1, 1], [0, 1]])[i]); }
+    for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(...p[i]); this.col.push(k.r, k.g, k.b); this.uv.push(...(uv || [[0, 0], [1, 0], [1, 1], [0, 1]])[i]); }
     return this;
   }
   // A flat piece on the ground.
@@ -31,8 +30,8 @@ class Pile {
   }
   mesh(material, shadow) {
     const g = new THREE.BufferGeometry();
-    for (const [name, list, n] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.col, 3], ['uv', this.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
-    const m = new THREE.Mesh(g, material); m.castShadow = !!shadow; m.receiveShadow = true; return m;
+    for (const [name, list, n] of [['position', this.pos, 3], ['color', this.col, 3], ['uv', this.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+    g.computeVertexNormals(); const m = new THREE.Mesh(g, material); m.castShadow = !!shadow; m.receiveShadow = true; return m;
   }
 }
 
