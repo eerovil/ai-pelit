@@ -153,3 +153,19 @@ def test_the_crowd_and_the_wreck_are_drawn_in_a_real_run(game, size):  # noqa: F
     page.evaluate("() => { for (const [x, z] of [[0.8, -2.1], [0.88, 0]]) breakCar(S.car, 30, x, z, x > 0.85 ? -1 : 0, x > 0.85 ? 0 : 1); setView(true); }")
     page.wait_for_function("V.auto.loose.length >= 4 && V.auto.loose.every(l => l.still) && V.crowd.body.count > 5", timeout=15000)
     assert page.evaluate("mode") == "ajo"
+
+
+def test_a_lost_wheel_lies_still_while_the_car_drives_on(car):
+    r = car().evaluate("""() => { fresh(0, true); hit('corner', 26); hit('corner', 26); draw(400); const o = V.auto.wheels[1].roll, was = o.quaternion.clone(); for (let i = 0; i < 60; i++) { S.car.wheel += 0.7; draw(1); } return [V.auto.loose.every(l => l.still), was.angleTo(o.quaternion)]; }""")
+    assert r[0] and r[1] < 0.001, r
+
+
+def test_a_spectator_left_behind_is_back_at_the_right_height(car):
+    r = car().evaluate("""() => { fresh(0, true); const q = V.crowd.people[0], y = q.y; q.x += 9; q.y += 3; putOnRoad(S.stage, S.car, 1500); draw(1); return [q.x - q.homeX, q.y - y]; }""")
+    assert r == [0, 0]
+
+
+def test_the_service_mends_the_body_and_most_of_the_engine(car):
+    """Dents in the sides never come back as a weak engine on the next stage."""
+    r = car().evaluate("""() => [0, 90].map(engine => { R = { seed: 5, times: [], damage: 0 }; fresh(0, true); S.car.damage = 100; S.car.engine = engine; finish(); return R.damage; })""")
+    assert r == [0, 30]

@@ -87,7 +87,7 @@ function buildCab() {
   glass.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); glass.setIndex([0, 1, 2, 0, 2, 3]);
   const pane = add(glass, new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0); pane.renderOrder = 2;
   const wipers = [-0.3, 0.36].map(x => { const g = new THREE.Group(); g.position.set(x, 0.955, -1.085); g.rotation.x = 0.9; car.add(g); bar([0, 0, 0], [0, 0.42, 0], 0.007, 0x0a0a0b, g); return g; });
-  return { lid, bay, mirrors, doors, skin: bendable(skin, [0, 0.965, -1.12]), hits: null, dented: 0, scene, camera, car, sky, sun, wheel, hands, lay, screen: { canvas: dc, tex: dt, last: '' }, lever, glass: { canvas: gc, g: gc.getContext('2d'), tex: gt, drops: [], dirt: 0, crack: 0, clock: 0 }, wipers, pos: new THREE.Vector3(), t: 0, wipe: 0 };
+  return { lid, bay, mirrors, doors, skin: bendable(skin, [0, 0.965, -1.12]), scene, camera, car, sky, sun, wheel, hands, lay, screen: { canvas: dc, tex: dt, last: '' }, lever, glass: { canvas: gc, g: gc.getContext('2d'), tex: gt, drops: [], dirt: 0, crack: 0, clock: 0 }, wipers, pos: new THREE.Vector3(), t: 0, wipe: 0 };
 }
 
 function cabFor(id) {
@@ -159,7 +159,6 @@ function drawCab(c, dt, input, info) {
   C.car.updateMatrixWorld(true);
   for (const h of C.hands) { const p = h.g.getWorldPosition(new THREE.Vector3()).sub(C.car.position); C.lay(h.arm, [EYE.x + h.side * 0.3, 0.74, 0.02], [p.x + h.side * 0.012, p.y - 0.025, p.z + 0.02]); }
   // What the driver sees broken: the bonnet buckles, lifts a little and goes; the mirrors and doors hang and go.
-  if (C.hits !== c.dents || C.dented !== c.dents.length) { C.hits = c.dents; C.dented = c.dents.length; bend(C.skin, c.dents); }
   const state = id => partState(c, PARTS.find(p => p.id === id)), shake = Math.sin(c.at.s * 2.1) * clamp(c.vx / 25, 0, 1);
   C.lid.visible = state('konepelti') < 2; C.bay.visible = !C.lid.visible; C.lid.rotation.x = state('konepelti') ? 0.07 + shake * 0.015 : 0;
   for (const s of [-1, 1]) { C.mirrors[s].visible = state('peili' + s) < 2; C.mirrors[s].rotation.z = state('peili' + s) ? -s * (0.9 + shake * 0.1) : 0; C.doors[s].visible = state('ovi' + s) < 2; }

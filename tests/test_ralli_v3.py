@@ -212,7 +212,7 @@ def test_a7_a_tree_stops_and_hurts_the_car_and_the_service_repairs_it(game):
     }""")
     assert r["v"] < 9 and r["damage"] > 15, r
     assert r["broken"] < r["whole"] * 0.85, r
-    page.evaluate("() => { newRally = null; R = { seed: 5, times: [], damage: 0 }; prepare(0); show('ajo'); S.car.damage = 90; S.car.at.s = 1e9; const st = S.stage; S.safe = st.finish - 1; putOnRoad(st, S.car, st.finish - 3); S.car.vx = 10; }")
+    page.evaluate("() => { newRally = null; R = { seed: 5, times: [], damage: 0 }; prepare(0); show('ajo'); S.car.damage = S.car.engine = 90; S.car.at.s = 1e9; const st = S.stage; S.safe = st.finish - 1; putOnRoad(st, S.car, st.finish - 3); S.car.vx = 10; }")
     page.evaluate("() => { S.going = true; S.hold = 0; for (let i = 0; i < 200 && mode === 'ajo'; i++) stepRun(); }")
     assert page.evaluate("mode") == "tulos"
     assert 25 < saved(page, "kesken")["damage"] <= 35

@@ -43,9 +43,9 @@ function bend(shell, dents) {
   p.needsUpdate = n.needsUpdate = true; shell.mesh.geometry.computeBoundingSphere();
 }
 
-// How each part hangs (radians round its hinge), which way up it lies on the ground, and how high.
+// How each part hangs (radians round its hinge), how far it has rolled over when it lies on the ground, and how high.
 const HANG = { etupuskuri: [0, 0, -0.17], takapuskuri: [0, 0, -0.17], konepelti: [0.13, 0, 0], siipi: [0, 0, -0.2], 'ovi-1': [0, -0.3, 0], ovi1: [0, 0.3, 0], 'peili-1': [0, 0, 1], peili1: [0, 0, -1] };
-const LIE = { siipi: [0, 0, 0, 0.24], 'ovi-1': [0, 0, Math.PI / 2, 0.03], ovi1: [0, 0, -Math.PI / 2, 0.03], konepelti: [0, 0, 0, 0.03], pyora: [0, 0, Math.PI / 2, 0.12] };
+const LIE = { siipi: [0, 0.24], 'ovi-1': [Math.PI / 2, 0.03], ovi1: [-Math.PI / 2, 0.03], konepelti: [0, 0.03], pyora: [Math.PI / 2, 0.12] };
 
 // Shows on the car what has happened to it since the last picture.
 function drawDamage(c, dt) {
@@ -66,10 +66,10 @@ function drawDamage(c, dt) {
   drawBits(A.bits, dt, c);
 }
 function throwOff(A, c, id, o) {
-  const sin = Math.sin(c.h), cos = Math.cos(c.h), at = o.position.clone(), home = o.parent, x = id === 'pyora' ? o.parent.position.x : at.x, rnd = () => Math.random() - 0.5, [rx, ry, rz, up] = LIE[id] || [0, 0, 0, 0.08];
+  const sin = Math.sin(c.h), cos = Math.cos(c.h), at = o.position.clone(), home = o.parent, x = id === 'pyora' ? o.parent.position.x : at.x, rnd = () => Math.random() - 0.5, [over, up] = LIE[id] || [0, 0.08];
   A.root.updateMatrixWorld(true); V.scene.attach(o);
   const out = Math.sign(x || rnd()) * 2 + rnd(), on = c.vx * 0.75 + 1;
-  A.loose.push({ o, home, at, up, flat: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry - c.h + rnd())),
+  A.loose.push({ o, home, at, up, flat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() - c.h, over, 'YXZ')),
     v: new THREE.Vector3(on * sin + out * cos, 2.6 + Math.random() * 2, -on * cos + out * sin), spin: new THREE.Vector3(rnd(), rnd(), rnd()).multiplyScalar(9), i: c.at.i, still: false });
 }
 function fly(L, dt) {

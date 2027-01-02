@@ -93,8 +93,8 @@ function buildAuto() {
     return { post, roll, front: z < 0 };
   });
 
-  for (const g of wheels.map(w => w.roll)) joinPieces(g);
-  const shells = [];
+  for (const w of wheels) joinPieces(w.roll);
+  const shells = [V.cab.skin];   // the bonnet the driver sees bends with the rest
   for (const g of [...Object.values(parts), ...Object.values(under), body]) {
     const { x, y, z } = g.position; g.children.forEach(o => { if (o.isMesh) { o.position.x -= x; o.position.y -= y; o.position.z -= z; } });
     for (const o of g.children) if (o.isMesh && o.material.map) { o.updateMatrix(); o.geometry = fine(o.geometry.applyMatrix4(o.matrix), 0.3); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); }
@@ -124,7 +124,7 @@ function drawAuto(c, dt, input) {
   const lost = c.lost >= 0, lx = lost ? (c.lost < 2 ? -0.045 : 0.045) : 0, lz = lost ? (c.lost % 2 ? -0.1 : 0.1) : 0;
   A.x += (clamp(c.ax * 0.005, -0.05, 0.05) + lx - A.x) * f; A.z += (clamp(c.ay * 0.007, -0.07, 0.07) + lz - A.z) * f; A.y += (clamp((1 - c.load) * 0.05, -0.05, 0.06) - (lost ? 0.05 : 0) - A.y) * f;
   A.body.rotation.set(A.x, 0, A.z); A.body.position.y = A.y;
-  for (const w of A.wheels) { w.post.rotation.y = w.front ? -c.steer : 0; if (w.front || !input.hand) w.roll.rotation.x = -(c.wheel % (2 * Math.PI)); }
+  for (const w of A.wheels) { w.post.rotation.y = w.front ? -c.steer : 0; if (w.roll.parent === w.post && (w.front || !input.hand)) w.roll.rotation.x = -(c.wheel % (2 * Math.PI)); }
   const night = V.look.dark; A.braking = input.brake > 0.05 && c.vx > 0.5;
   A.lamp.color.set(A.braking ? 0xff2a1c : night ? 0xa01510 : 0x7a1512);
   drawDamage(c, dt);
@@ -132,17 +132,17 @@ function drawAuto(c, dt, input) {
   drawDust(c, dt, A);
 }
 function drawDust(c, dt, A) {
-  const speed = Math.hypot(c.vx, c.vy), [tone, strong] = DUST[V.stage.def.id], sin = Math.sin(c.h), cos = Math.cos(c.h), p = A.puffs.geometry.attributes.position, q = A.puffs.geometry.attributes.color;
+  const speed = Math.hypot(c.vx, c.vy), [tone, strong] = DUST[V.stage.def.id], sin = Math.sin(c.h), cos = Math.cos(c.h), p = A.puffs.geometry.attributes.position, q = A.puffs.geometry.attributes.color, vx = c.vx * sin + c.vy * cos, vz = -c.vx * cos + c.vy * sin;
   A.puffs.visible = V.slow < 3; if (!A.puffs.visible) return;
   A.colour.set(tone); A.due += dt * (c.air > 0 || !V.behind ? 0 : clamp((speed - 4) * 1.6, 0, 40) + c.slide * 30 + c.spin * 25);
   for (; A.due >= 1; A.due--) {
-    const d = A.dust[A.next = (A.next + 1) % A.dust.length], s = A.next % 2 ? 0.75 : -0.75, vx = c.vx * sin + c.vy * cos, vz = -c.vx * cos + c.vy * sin;
+    const d = A.dust[A.next = (A.next + 1) % A.dust.length], s = A.next % 2 ? 0.75 : -0.75;
     // It is dragged along a little, or at full speed it would be out of the picture at once.
     Object.assign(d, { x: c.x + cos * s - sin * 1.6, y: c.y + 0.25, z: c.z + sin * s + cos * 1.6, vx: vx * 0.7 + Math.random() - 0.5, vz: vz * 0.7 + Math.random() - 0.5, life: 1, smoke: false });
   }
   // A smashed nose smokes, in both views.
   A.fume += dt * Math.max(0, c.engine - 35) * 0.3;
-  for (; A.fume >= 1; A.fume--) Object.assign(A.dust[A.next = (A.next + 1) % A.dust.length], { x: c.x + sin * 1.5 + cos * (Math.random() - 0.5), y: c.y + 1, z: c.z - cos * 1.5 + sin * (Math.random() - 0.5), vx: (c.vx * sin + c.vy * cos) * 0.8, vz: (-c.vx * cos + c.vy * sin) * 0.8, life: 1, smoke: true });
+  for (; A.fume >= 1; A.fume--) Object.assign(A.dust[A.next = (A.next + 1) % A.dust.length], { x: c.x + sin * 1.5 + cos * (Math.random() - 0.5), y: c.y + 1, z: c.z - cos * 1.5 + sin * (Math.random() - 0.5), vx: vx * 0.8, vz: vz * 0.8, life: 1, smoke: true });
   A.dust.forEach((d, i) => {
     d.life = Math.max(0, d.life - dt * 1.7); d.x += d.vx * dt; d.z += d.vz * dt; d.y += dt * 0.7; d.vx *= 1 - Math.min(1, dt); d.vz *= 1 - Math.min(1, dt);
     // Thin right before the camera, so it never covers the road.

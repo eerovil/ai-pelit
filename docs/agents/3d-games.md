@@ -15,6 +15,11 @@ Moved here unchanged from `AGENTS.md` (#558), which keeps a short form and links
   it turns (Ralli v2 `followCar()`, 2.2 rad/s), or a handbrake spin whips the whole picture round. Play a whole
   stage in a test with a pull on the handbrake now and then: that found it, ordinary driving did not. What the
   dashboard told (speed, gear, damage) goes on the screen in that view.
+- Metal that bends where it is hit (Ralli v3, `hajoaa.js`): cut the body's big faces into small triangles once (`fine()`), keep
+  their first places, and move each corner by a rule of its place alone, so neighbours stay joined. Keep what is broken in the
+  physics and only draw it here. A part that flies off is the same group moved to the scene (`scene.attach`): everything that
+  poses it each frame must then leave it alone, or a lost wheel goes on spinning on the ground. Loose parts cost pieces to draw:
+  40 instead of about 23 took the Huawei from 51 to 46 frames a second, while 35 instanced spectators cost nothing one could measure.
 - In a third-person game, stand with your back to a wall, in a corner and under a tree: a camera that only
   comes closer ends up inside the figure or the leaves. Myrskysaari v13 keeps it at least 2.8 m back and
   fades what is between (`see()` in `island.js`: parts of the fused meshes, so nothing extra is drawn

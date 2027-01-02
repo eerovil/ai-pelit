@@ -14,7 +14,7 @@ function crowdOf(stage) {
       const i = stage.nearest(x, z, 2);
       // Not on another piece of the road, in a tree or on someone's toes.
       if (i < 0 || Math.hypot(pts[i].x - x, pts[i].z - z) < def.half + 2.4 || stage.around(i).some(t => Math.hypot(t.x - x, t.z - z) < t.r + 1) || people.some(o => Math.hypot(o.x - x, o.z - z) < 0.75)) continue;
-      people.push({ ...q, s: p.s, homeX: x, homeZ: z, y: stage.ground(x, z).y, yaw: -p.h + side * -Math.PI / 2, run: 0, way: 0 });
+      people.push({ ...q, s: p.s, homeX: x, homeZ: z, homeY: stage.ground(x, z).y, y: stage.ground(x, z).y, yaw: -p.h + side * -Math.PI / 2, run: 0 });
     }
   };
   for (const side of [-1, 1]) { group(stage.start + 30, side, 15); group(stage.finish - 9, side, 15); }
@@ -34,7 +34,7 @@ function buildCrowd(stage, world, id) {
   const many = (geo, count, more) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color(glow, glow, glow), ...more }), count); m.frustumCulled = false; m.castShadow = true; m.count = 0; world.add(m); return m; };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), n = people.length;
   const flag = paint(36, 22, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0b3a86'; g.fillRect(10, 0, 6, h); g.fillRect(0, 8, w, 6); });
-  const cloth = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.44).translate(0.37, 1.02, 0), new THREE.MeshLambertMaterial({ map: texture(flag), side: THREE.DoubleSide, emissive: new THREE.Color(glow, glow, glow) }), n); cloth.frustumCulled = false; cloth.count = 0; world.add(cloth);
+  const cloth = many(new THREE.PlaneGeometry(0.72, 0.44).translate(0.37, 1.02, 0), n, { vertexColors: false, map: pic('flag', () => texture(flag)), side: THREE.DoubleSide }); cloth.castShadow = false;
   V.crowd = {
     people, t: 0, cloth, tone: new THREE.Color(), base: new THREE.Matrix4(), limb: new THREE.Matrix4(), at: new THREE.Vector3(), size: new THREE.Vector3(), turn: new THREE.Quaternion(), lean: new THREE.Euler(0, 0, 0, 'YXZ'), one: new THREE.Vector3(1, 1, 1),
     body: many(shape([[new THREE.SphereGeometry(0.12, 8, 6), 0, 1.63, 0, 0xe2b08c], [new THREE.CylinderGeometry(0.1, 0.13, 0.11, 8), 0, 1.72, -0.01, 0x2b2f38], [box(0.07, 0.07, 0.05), 0, 1.42, 0.07, 0xe2b08c]]), n),
@@ -69,7 +69,7 @@ function drawCrowd(c, dt) {
   let n = 0, arms = 0, legs = 0, phones = 0, flags = 0; C.t += dt;
   const limb = (mesh, k, x, y, rx, rz) => { C.lean.set(rx, 0, rz); C.limb.compose(C.at.set(x, y, 0), C.turn.setFromEuler(C.lean), C.one).premultiply(C.base); mesh.setMatrixAt(k, C.limb); };
   for (const q of C.people) {
-    const far = Math.hypot(q.x - c.x, q.z - c.z); if (far > CROWD.far) { q.x = q.homeX; q.z = q.homeZ; continue; }
+    const far = Math.hypot(q.x - c.x, q.z - c.z); if (far > CROWD.far) { q.x = q.homeX; q.y = q.homeY; q.z = q.homeZ; continue; }
     dodge(q, c, move, dt);
     // Not those behind the camera, nor one so near that they fill the picture.
     const gaze = V.camera.rotation.y, cx = q.x - cam.x, cz = q.z - cam.z; if (-cx * Math.sin(gaze) - cz * Math.cos(gaze) < 0 || (V.behind && Math.hypot(cx, cz) < 1.8)) continue;

@@ -94,7 +94,7 @@ function finish() {
   // In a rally the nickname is asked for at the end, not between the stages.
   if (A) { A.board('ek-' + (S.n + 1), S.stage.def.name); A.submit(t, !!R); }
   if (R) {
-    R.times.push(t); R.after = S.car.damage; R.damage = Math.max(0, S.car.damage - REPAIR);
+    R.times.push(t); R.after = S.car.damage; R.damage = Math.max(0, S.car.engine - REPAIR);
     if (R.times.length === STAGES.length) {
       R.total = cent(R.times.reduce((a, b) => a + b, 0)); R.record = !!best.ralli && R.total < best.ralli.t;
       if (!best.ralli || R.total < best.ralli.t) best.ralli = { t: R.total };
