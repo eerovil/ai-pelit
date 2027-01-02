@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v5: what there is outside a star's system, in light years from the Sun, the axes those of sky.js (towards right ascension
+// Tähtipaja v6: what there is outside a star's system, in light years from the Sun, the axes those of sky.js (towards right ascension
 // and declination; no drawing here). The stars are real; real too are the galaxies with a name. The Milky Way's own shape and the
 // farthest galaxies are made up after what is known of them, and the game says so.
 const LY = 63241 * 40, EDGE_LY = 1.3e11;   // LY: a light year in the units of world.js (40 is the Earth's distance). EDGE_LY: as far as one can go

@@ -37,6 +37,13 @@
       "note": "Tähtikartta on nyt avaruus oikeine etäisyyksineen: kaikki silmin näkyvät tähdet, loitonnus Linnunradan ohi maailmankaikkeuden reunalle ja lennot tähtiin ja muihin galakseihin.",
       "request": "Kun tuo on julkaistu niin parannellaan tähtikarttaa vielä. Onko tähdet 3d sijoitettu?\n\nYeah id like realistic distances. And could we include all visible stars?\n\nAnd like infinite zoom and maybe free flying",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 6,
+      "date": "2027-01-02",
+      "note": "Tähden voi asettaa Auringon viereen ja nähdä, kumpi on isompi, ja tähtikartan Erikoiset-listalta löytyvät taivaan erikoisimmat tähdet.",
+      "request": "Seuraavaksi vois lisätä just vaikka sen vertailun auringon kanssa. Ja sitten vois olla joku \"erikoiset tähdet\" lista, joka ohjailis kattomaan",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

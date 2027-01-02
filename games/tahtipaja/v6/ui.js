@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v5: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v6: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -75,6 +75,7 @@ function closeUp(b) {
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
 function zoom(f) {
+  if (beside) { beside.t = null; look.to = clamp(look.to * f, beside.small.r * 2.7, bothFit() * 3); return; }
   if (look.eye) return; if (map) f **= look.to > 2e4 && look.to < LY / 2 ? 3 : 1.8;   // out to the stars there is nothing to see for long
   const to = look.to * f; look.to = clamp(to, nearest(), map ? outermost() : farthest() * 1.25);
   if (map && f < 1 && to < farthest() * 1.1) closeMap(); else if (!map && f > 1 && to > farthest() * 1.25 && !tool) openMap(to);
@@ -93,11 +94,11 @@ function state(b, T = b.T) {
 }
 const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: [500, 20000] })[b.kind];
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
-function pick(id) { picked = id; setPush(false); if (id) { shutTool(); learn(1); } card(true); awake = 2; }
+function pick(id) { picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
 function card(fresh) {
   const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  $('laskeudu').disabled = b.kind !== 'rock'; put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
+  $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
   if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
 }
 
@@ -177,7 +178,7 @@ c.addEventListener('pointerdown', e => {
   if (!G3D.ready || !W) return; const [x, y] = spot(e); fingers.set(e.pointerId, { x, y }); awake = 2; try { c.setPointerCapture(e.pointerId); } catch (_) { /* a made-up finger of a test */ }
   gesture = { x0: x, y0: y, far: 0, t: e.timeStamp, pinch: fingers.size > 1 };
   if (gesture.pinch) { if (aim) { aim = null; G3D.ahead(world, null); } if (held) endMove(true); return; }
-  if (map || land) return; if (tool || pushing) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); const big = p ? p[2] * b.r : 0; gesture.grab = !!p && big < 60 && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, big); }   // a globe that fills the view is turned, not moved: the view follows it, so one would not see it leave
+  if (map || land || beside) return; if (tool || pushing) startAim(x, y); else { const b = byId(world, picked), p = b && G3D.project(b.x, b.y, b.z); const big = p ? p[2] * b.r : 0; gesture.grab = !!p && big < 60 && Math.hypot(p[0] - x, p[1] - y) < Math.max(30, big); }   // a globe that fills the view is turned, not moved: the view follows it, so one would not see it leave
 });
 c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
@@ -197,7 +198,7 @@ function lift(e) {
   if (!fingers.delete(e.pointerId)) return; const g = gesture; awake = 2; if (!fingers.size) gesture = null;
   if (!g || g.pinch) return;
   if (map) { if (e.type === 'pointerup' && g.far <= 10) mapTap(...spot(e)); return; }
-  if (land) return;
+  if (land || beside) return;
   if (e.type === 'pointercancel') { aim = null; G3D.ahead(world, null); endMove(true); return; }
   if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
 }
@@ -216,6 +217,7 @@ $('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.
 $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 0.3); card(true); awake = 2; };
 $('kumoa').disabled = true;
 let land = null;   // on the ground: see ground.js
+let beside = null, guide = '';   // a star beside the Sun, and what to do at the special star one is at: see special.js
 // The speed chosen last is kept while the time is stopped.
 const REALTIME = 320 / 31557600, SPEEDS = [REALTIME, 1 / 64, 1 / 16, 1 / 4, 1, 4, 16, 64, 256, 1024]; let pace = 1;   // REALTIME: a year takes a year
 // The fastest pace (16 at most) at which a day there lasts at least s seconds.
@@ -225,7 +227,7 @@ function setSpeed(s) {
   $('seis').textContent = s ? '⏸' : '▶'; $('seis').className = s ? '' : 'valittu'; $('seis').setAttribute('aria-label', s ? 'Pysäytä aika' : 'Jatka aikaa'); awake = 2;
 }
 $('seis').onclick = () => setSpeed(speed ? 0 : pace); $('hitaammin').onclick = () => { setSpeed(SPEEDS[SPEEDS.indexOf(pace) - 1]); if (speed === REALTIME) tell('Reaaliaika: vuosi kestää vuoden'); }; $('nopeammin').onclick = () => setSpeed(SPEEDS[SPEEDS.indexOf(pace) + 1]);
-function begin(w) { $('lehti').hidden = true; remember(); keep(); world = w; shutTool(); pick(0); look.to = world.view; if (w.scene === 'tyhja') openTool(); if (!speed) setSpeed(1); save(); }
+function begin(w) { guide = ''; $('lehti').hidden = true; remember(); keep(); world = w; shutTool(); pick(0); look.to = world.view; if (w.scene === 'tyhja') openTool(); if (!speed) setSpeed(1); save(); }
 function sheet(title, items) { $('otsikko').textContent = title; $('lista').replaceChildren(...items); $('lehti').hidden = false; }
 $('tehtavat').onclick = () => sheet('Tehtävät', TASKS.map(t => { const p = document.createElement('p'); p.textContent = t.text; if (done.includes(t.id)) p.className = 'tehty'; return p; }));
 $('maailmat').onclick = () => sheet('Aloita uusi maailma', [...(place ? [iconButton({ name: starInfo(place).name + ' alusta', icon: '🔄' }, () => begin(startStar(place)))] : []), ...Object.entries(SCENES).filter(([, s]) => s.icon).map(([id, s]) => iconButton(s, () => begin(startScene(id))))]);
@@ -301,12 +303,13 @@ let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner
 function tickFrame(dt) {
   clock += dt; drift += dt * (speed && clamp(speed / 4, 0.1, 1)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
   if (map) { mapFrame(dt); return; }
+  if (beside) { besideFrame(dt); return; }
   const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 64 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
   moveCamera(dt); flyLand(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
   const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(byId(world, land.id).T) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
-  const hint = learned < LESSONS.length && $('kortti').hidden && $('lisays').hidden ? LESSONS[learned] : ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
+  const hint = !$('kortti').hidden || !$('lisays').hidden || land ? '' : guide || LESSONS[learned] || ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
   if ((saveT += dt) > 5) { saveT = 0; save(); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); }); addEventListener('pagehide', save);

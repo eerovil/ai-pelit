@@ -33,6 +33,7 @@ p{margin:0}
 #lenna{flex:1;background:#f2b632;color:#241a02;font-size:17px}
 .kartalla #ala,.kartalla #yla,.kartalla #neuvo{display:none}
 #matka{padding:0 0 8px}
+#erikoiset{white-space:nowrap}
 #kumoa{font-size:20px;background:rgba(24,34,58,.9)}
 #lisaa{flex:1;background:#f2b632;color:#241a02;font-size:17px;white-space:nowrap}
 #lajit{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
@@ -58,6 +59,14 @@ h2{margin:0 0 8px;font-size:21px}
 #vika{position:fixed;left:20px;right:20px;top:42%;text-align:center;font-size:17px;line-height:1.4}
 #teot button{flex:1}
 #teot .valittu{background:#f2b632;color:#241a02}
+#vertailu{display:none;padding:12px;text-align:center}
+#kumpi{font-size:18px;line-height:1.25}
+#vertailukiinni{width:100%;margin-top:10px;background:#f2b632;color:#241a02;font-size:16px}
+.vertaa #vertailu{display:block}
+.vertaa #yla,.vertaa #kortti,.vertaa #neuvo,.vertaa #palkki,.vertaa #vuosi,.vertaa #lisays{display:none!important}
+#lista .tahtirivi i{color:#7f90b5}
+#lista .nahty i{color:#f2b632}
+.tahtirivi small{display:block;font-weight:500;font-size:13px;line-height:1.25;color:#b9c8e6}
 #nouse{display:none;background:#f2b632;color:#241a02;font-size:16px}
 .maassa #nouse{display:block}
 .maassa #yla,.maassa #kortti,.maassa #neuvo,.maassa #lisaa,.maassa #kumoa{display:none!important}

@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v5: the real sky. Facts (place, brightness, distance, colour) from the Hipparcos and Yale star catalogues as
+// Tähtipaja v6: the real sky. Facts (place, brightness, distance, colour) from the Hipparcos and Yale star catalogues as
 // gathered in the HYG database; the lines between the stars follow d3-celestial. A star's number is its place in the
 // list and is in players' saves, so new stars go last. Made by hand once; there is no need to make it again.
 // CONSTELLATIONS: [name, lines between star numbers]; each line of SKY: name, constellation, right ascension and

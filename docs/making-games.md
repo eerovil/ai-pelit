@@ -237,7 +237,7 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   and sideways at 740 × 360, each size and state the request names. Long Finnish words and many
   player names must still fit (Hiihto v6's waiting line). Check full screens, not only empty ones,
   and the fastest state of the game. Open a new page per orientation; resize a live page only to
-  test turning mid-round.
+  test turning mid-round, and a turn after a view has fitted itself to the screen (Tähtipaja v6, #1143).
 - **The end screen says what happened and offers the next step.** The result, the record, and one
   big button to play again; the round's high-score list if the game has one.
 - **Names on a small map need sides of their own.** Kaupungit kartalle v1 (#1137): each city says which side its name
@@ -313,6 +313,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   places in light years, subtract the eye in the shader and draw everything on one shell round the camera, its
   brightness worked out from the true distance. Flights and zooms go by even powers of ten, and a flight that hands
   over to another camera carries its speed on: compare the distance frame by frame in a test, as the eye sees the jump.
+- **Comparing two sizes** (Tähtipaja v6): beside Betelgeuse the Sun is under a pixel. Begin close to the small one and draw
+  back by even powers of ten until both fit, ring and name what is then too small to see, and say the difference in words.
+  Show it in a world of its own with only the two, so that the player's world cannot change meanwhile.
+- **A big free world needs somewhere to go** (Tähtipaja v6): a list of the best places that takes one there, and one line
+  on arrival on what to do. Eero asked for it once there were 8,854 stars.
 - **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
   prototype and found it needless. The flights to a chosen star were enough.
 - **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.

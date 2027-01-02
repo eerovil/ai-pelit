@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v5: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
+// Tähtipaja v6: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
 // always the same. Number 0 is the player's home, then come the systems of REAL. No planet is invented (the owner's wish): a star
 // has the planets NASA's Exoplanet Archive knew on 2027-01-01, or one that is seriously suspected and told to be so; the rest stand alone.
 // Distances, masses, sizes and light are true, 40 being the Earth's distance (see world.js).
@@ -20,7 +20,7 @@ const REAL = [
   { name: 'Kepler‑90', star: { m: 2400, like: 2400, L: 1.86, R: 1.2 }, about: 'Kahdeksan planeettaa kuten meillä: pienet sisällä ja isot ulkona, mutta kaikki ainakin yhtä lähellä tähteään kuin Maa Aurinkoa.',
     planets: [['b', 'kivi', 2.96, 4.5], ['c', 'kivi', 3.56, 3.6], ['i', 'kivi', 4.8, 4.6], ['d', 'kaasu', 12.8, 0.108, { ring: 0 }], ['e', 'kaasu', 16.8, 0.095, { ring: 0 }], ['f', 'kaasu', 19.2, 0.109, { ring: 0 }], ['g', 'kaasu', 28.7, 0.19, { big: 1.9 }], ['h', 'kaasu', 38.8, 2.56]] },
 ];
-// What is known of some of the others. kind: as built in startStar; giants: gas planets [letter, distance,
+// What is known of some of the others. kind: as built in startStar; flat: how high it is beside its width; ly: a better distance than the catalogue's; giants: gas planets [letter, distance,
 // mass, °C]; m: the star's mass; R: its width beside the Sun's, where the brightness does not tell it; apart and twin: the other star's distance and [mass, like, R];
 // far: a second pair of stars, far outside the first. Capella L's width and light are guesses from its mass and type.
 const FACTS = {
@@ -35,16 +35,18 @@ const FACTS = {
   Antares: ['Skorpionin punainen sydän: ylijättiläinen, johon mahtuisi satoja miljoonia Aurinkoja.', { R: 680 }],
   Vega: ['Kesäkolmion kirkkain tähti. Noin 12 000 vuoden päästä se on pohjantähti. Ihan sen vieressä on ehkä tulikuuma planeetta, mutta se ei ole varmaa.', { giants: [['b', 1.82, 0.28, 2900]], m: 4200 }],
   Deneb: ['Joutsenen pyrstö. Yksi kaukaisimmista tähdistä, jotka näkee helposti paljain silmin.', { R: 200 }],
-  Altair: ['Pyörii niin nopeasti, että se on litistynyt.'],
+  Altair: ['Pyörii ympäri yhdeksässä tunnissa, niin nopeasti, että se on litistynyt.', { R: 2.03, flat: 0.8 }],
   Capella: ['Näyttää yhdeltä tähdeltä, mutta siinä on kaksi keltaista jättiläistä vierekkäin. Hyvin kaukana niitä kiertää kaksi pientä punaista tähteä, Capella H ja L: etsi ne taivaalta ja napauta.', { kind: 'kaksoset', m: 5140, R: 12, apart: 30, twin: [4960, 2100, 8.8], far: { at: 400000, apart: 1600, H: { m: 1140, like: 870, R: 0.54, L: 0.05 }, L: { m: 1060, like: 670, R: 0.5, L: 0.02 } } }],
   Mizar: ['Otavan kauhan varressa. Tarkka silmä näkee vieressä toisen tähden, Alcorin.', { kind: 'kaksoset', m: 4400, R: 2.4, apart: 10, twin: [4400, 4500, 2.4] }],
   Albireo: ['Joutsenen pää. Kaukoputkella siitä näkee kaksi tähteä, kultaisen ja sinisen. Oikeasti ne ovat vielä paljon kauempana toisistaan.', { kind: 'kaksoset', m: 7600, R: 69, apart: 2400, twin: [7400, 7000, 2.7] }],
   Castor: ['Yhdeltä näyttävä tähti, jossa on oikeasti kuusi tähteä. Tässä niistä on kaksi.', { kind: 'kaksoset', m: 4740, R: 2.1, apart: 4.8, twin: [780, 600, 0.4] }],
   Algol: ['Himmenee joka kolmas päivä, kun toinen tähti kulkee sen editse.', { kind: 'kaksoset', m: 6340, R: 2.7, apart: 2.5, twin: [1400, 1300, 3.5] }],
+  Mira: ['Ihmetähti. Se sykkii: noin 11 kuukauden välein se kirkastuu niin, että sen näkee hyvin, ja välillä se katoaa silmistä kokonaan. Kirkkaimmillaan se on punainen jättiläinen, yli 300 kertaa Auringon levyinen.', { m: 2400, R: 330, like: 540 }],
+  'η Carinae': ['1840-luvulla se melkein räjähti ja oli hetken taivaan toiseksi kirkkain tähti. Siinä on oikeasti kaksi jättiläistähteä kaasupilven sisällä. Tässä on isompi, eikä sen kokoa tiedetä tarkasti.', { R: 240, like: 7000, ly: 7500 }],
   Arcturus: ['Taivaan pohjoispuolen kirkkain tähti, oranssi jättiläinen. Otavan varsi osoittaa siihen.'],
   Aldebaran: ['Härän punertava silmä, jättiläinen yli 40 kertaa Auringon levyinen. Sillä on ehkä kaasujätti, mutta se ei ole varmaa.', { giants: [['b', 58.4, 25.9, 810]], m: 2260, R: 45 }],
   Spica: ['Kaksi kuumaa sinistä tähteä, jotka kiertävät toisensa neljässä päivässä.', { kind: 'kaksoset', m: 7800, R: 7.5, apart: 5.1, twin: [7800, 7000, 3.7] }],
-  Regulus: ['Leijonan sydän. Pyörii niin nopeasti, että on melkein hajoamaisillaan.'],
+  Regulus: ['Leijonan sydän. Pyörii niin nopeasti, että on litistynyt.', { R: 4.2, flat: 0.77 }],
   'μ Cephei': ['Granaattitähti: yksi suurimmista ja punaisimmista tähdistä, jotka näkee paljain silmin.', { R: 1000 }],
   Pollux: ['Lähin jättiläistähti. Sitä kiertää kaasujätti nimeltä Thestias.', { giants: [['b', 65.6, 9.2, 280]], m: 4000 }],
   Errai: ['Tästä tulee pohjantähti noin 1 000 vuoden päästä. Sitä kiertää kaasujätti.', { giants: [['b', 79, 37.6, 80]], m: 2520 }],
@@ -72,11 +74,11 @@ function faintStar(i) {
 // distance (abs), its name, its colour as that of a star of mass like, and its width R beside the Sun's.
 function starInfo(n) {
   if (!n) return { n, x: 0, y: 0, z: 0, name: 'Koti', like: 2000, mag: -2, abs: 4.8, about: 'Oma maailmasi.' };
-  const [name, , ra, dec, mag, ly, bv, unsure] = SKY[n - 1] || faintStar(n - 1 - SKY.length), real = REAL[n - 1], [about, more] = FACTS[name] || [];
+  const [name, , ra, dec, mag, off, bv, guessed] = SKY[n - 1] || faintStar(n - 1 - SKY.length), real = REAL[n - 1], [about, more] = FACTS[name] || [], ly = more?.ly || off, unsure = guessed && !more?.ly;
   const heat = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62)), wide = 10 ** ((4.8 - mag + 5 * Math.log10(ly / 32.6)) / 5) * (5770 / heat) ** 2;
   const size = mag > 8 || more?.kind ? 0 : wide > 60 ? 2 : wide > 7 ? 1 : 0, R = more?.R || wide, tint = heat < 4100 ? 'Punainen' : heat < 5100 ? 'Oranssi' : heat < 6300 ? 'Keltainen' : heat < 9800 ? 'Valkoinen' : 'Sininen';
   return { n, ...toward(ra, dec, ly), name, mag, abs: mag - 5 * Math.log10(ly / 32.616), away: (unsure ? 'noin ' : '') + NUMBERS.format(ly) + ' valovuotta', known: !!(real || about), ...more,
-    like: real ? real.star.like : clamp(2000 * (heat / 5600) ** 2, 300, 7000), R, worlds: !!(real || more?.giants || more?.kind === 'synty'),
+    like: real ? real.star.like : more?.like || clamp(2000 * (heat / 5600) ** 2, 300, 7000), R, worlds: !!(real || more?.giants || more?.kind === 'synty'),
     about: real?.about || about || tint + ' ' + ['tähti', 'jättiläistähti', 'ylijättiläinen'][size] + '.' + (unsure ? ' Etäisyyttä ei ole saatu mitattua: se on arvio kirkkaudesta.' : '') };
 }
 function startStar(n) {
@@ -97,7 +99,7 @@ function startStar(n) {
   } else if (info.kind === 'synty') SCENES.synty.make(w, R, { like: info.like, lum: (info.like / 2000) ** -1.5, name: info.name });
   else if (info.kind === 'aukko') { sun({ m: 20000 }, 'aukko'); pair(9.8, shine({ m: 7800, like: 6500, R: 22, L: 4e5 })); }
   else {
-    sun(shine({ m: info.m || 2000, like: info.like, R: info.R, L: info.R ** 2 * heat(info.like) ** 4 })); w.view = Math.max(110, w.bodies[0].r * 8);   // room to build planets of one's own
+    sun(shine({ m: info.m || 2000, like: info.like, R: info.R, L: info.R ** 2 * heat(info.like) ** 4, flat: info.flat })); w.view = Math.max(110, w.bodies[0].r * 8);   // room to build planets of one's own
     if (info.twin) { const [m, like, R] = info.twin; pair(info.apart, shine({ m, like, R, L: R ** 2 * heat(like) ** 4 })); }
     if (info.far) {   // one finds it in the sky, a little over the level of the others
       const { H, L, ...o } = info.far, [h, l] = [H, L].map(shine), y = -0.3 * o.at; at(w, 'tahti', Math.sqrt(o.at ** 2 - y * y), 4.3, { ...h, y, far: true, name: info.name + ' H' });
