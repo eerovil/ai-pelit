@@ -30,6 +30,13 @@
       "note": "Taivaankappaleet, radat ja vuorokaudet ovat nyt oikeissa mitoissaan ja planeetat oikeita tunnettuja, tähtikartta jatkuu suoraan loitontamalla, planeetalle laskeudutaan lentäen, ja aikaa voi hidastaa reaaliaikaan asti.",
       "request": "Lisää ainakin animaatio kun laskeutuu. Ja jostain syystä planeetan pinnalla kontrollit on inverted\n\nOn hyvä. Lisätään samalla reaaliaika (eli hidastus).\n\nJa onko mitään tehtävissä sille että aurinko ja kuu näyttää maasta ihan liian suurelta\n\nOnkohan ylipäätään noiden taivaankappaleiden koko vähän liian suuri\n\nPilvet liikkuu reaaliajassa liian nopeasti\n\nPoistetaan keksityt planeetat. Ellei ne ole realistisia arvauksia\n\nJa eikö saataisi jupiterin kaikkia kuita toimimaan\n\nTee 1/16x default. Muuta se olemaan 1x.\n\nWhy not just use realistic size.\n\nLaita vielä etäisyydet realistisesti\n\nMaapallo pyörii ihan väärällä nopeudella\n\nHaluaisin tähtikartan mieluummin niin että keskellä ruutua näkyy aurinko edelleen eli näkymä tavallaan ei muutu. Mutta voi klikata niitä muita tähtiä\n\nBut it's missing capella H though",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 5,
+      "date": "2027-01-02",
+      "note": "Tähtikartta on nyt avaruus oikeine etäisyyksineen: kaikki silmin näkyvät tähdet, loitonnus Linnunradan ohi maailmankaikkeuden reunalle ja lennot tähtiin ja muihin galakseihin.",
+      "request": "Kun tuo on julkaistu niin parannellaan tähtikarttaa vielä. Onko tähdet 3d sijoitettu?\n\nYeah id like realistic distances. And could we include all visible stars?\n\nAnd like infinite zoom and maybe free flying",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

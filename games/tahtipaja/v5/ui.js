@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v4: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v5: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -49,9 +49,9 @@ const look = { x: 0, y: 0, z: 0, yaw: 0.5, pitch: 0.62, dist: 190, to: 190, up: 
 let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(world, anchor) || heaviest(world);
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
 // The outermost planet fits in, and a little past that the star map begins: the same view goes on (the owner's wish), with the stars
-// of the sky named and to be tapped, as far as outermost().
+// of the sky named and to be tapped, as far as outermost(), the edge of what there is to see.
 const farthest = () => { const all = heaviest(world), f = followee(), top = f && gap(f, all) > EDGE ? f : all; return clamp(3.5 * world.bodies.reduce((d, b) => little(b) || gap(b, top) > EDGE ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
-const outermost = () => clamp(farthest() * 8, 3000, 20000);
+const outermost = () => EDGE_LY * LY;
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
   const b = followee() || { id: 0, x: 0, y: 0, z: 0 }, ease = 1 - Math.exp(-dt * 7);
@@ -60,7 +60,12 @@ function moveCamera(dt) {
   if (look.turn != null) { look.yaw += (look.turn - look.yaw) * ease; if (Math.abs(look.turn - look.yaw) < 0.01) look.turn = null; }
   look.to = clamp(look.to, nearest(), map ? outermost() : farthest() * 1.25); look.here = place; look.sky = (look.sky || 0.5) + ((map ? 1 : 0.5) - (look.sky || 0.5)) * ease;
   if (!map && look.pitch < 0.1) look.pitch += (0.3 - look.pitch) * ease;   // the map looks up as well
-  look.dist *= (look.to / look.dist) ** ease;
+  let by = Math.log(look.to / look.dist) * ease;
+  if (look.calm) { const most = look.calm * dt; if (Math.abs(by) > most) by = Math.sign(by) * most; else look.calm = 0; }   // after a flight: no faster than it was
+  look.dist *= Math.exp(by);
+  aside(ease);
+}
+function aside(ease) {   // the middle of the picture is the middle of what the panels leave free
   const panel = W > H ? 0 : map ? $('tahtikortti').offsetHeight : [$('lisays'), $('kortti')].reduce((s, e) => s + e.offsetHeight, 0) + 60, side = W > H ? $(map ? 'tahtikortti' : 'ala').offsetWidth : 0;
   look.up += (panel / 2 - look.up) * ease; look.side += (side / 2 - look.side) * ease;
 }
@@ -70,7 +75,8 @@ function closeUp(b) {
   if (s !== b) { const to = Math.atan2(s.x - b.x, s.z - b.z) + 0.75; look.turn = look.yaw + Math.atan2(Math.sin(to - look.yaw), Math.cos(to - look.yaw)); }
 }
 function zoom(f) {
-  if (map?.fly) return; const to = look.to * f; look.to = clamp(to, nearest(), map ? outermost() : farthest() * 1.25);
+  if (look.eye) return; if (map) f **= look.to > 2e4 && look.to < LY / 2 ? 3 : 1.8;   // out to the stars there is nothing to see for long
+  const to = look.to * f; look.to = clamp(to, nearest(), map ? outermost() : farthest() * 1.25);
   if (map && f < 1 && to < farthest() * 1.1) closeMap(); else if (!map && f > 1 && to > farthest() * 1.25 && !tool) openMap(to);
 }
 
@@ -177,7 +183,7 @@ c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
   if (gesture.pinch) {
     const two = [...fingers.values()], wide = () => Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y), was = two.length > 1 ? wide() : 0; f.x = x; f.y = y;
-    if (two.length > 1) { if (was > 8 && wide() > 8) { if (land) landZoom(was / wide()); else { zoom(was / wide()); look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
+    if (two.length > 1) { if (was > 8 && wide() > 8) { if (land) landZoom(was / wide()); else { zoom(was / wide()); if (!look.eye && !look.calm) look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
   }
   f.x = x; f.y = y; gesture.far = Math.max(gesture.far, Math.hypot(x - gesture.x0, y - gesture.y0));
   if (map || land) { if (gesture.far > 10) (map ? mapTurn : landTurn)(dx, dy); return; }

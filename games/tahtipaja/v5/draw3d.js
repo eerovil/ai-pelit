@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v4: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v5: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -124,25 +124,13 @@ window.THREE_LIB.then(T => {
   window.AiPelitGrafiikka?.setup(T, rd, scene, { sky: false, clouds: 0, ground: 0, softShadows: false });
   el.addEventListener('webglcontextrestored', () => setTimeout(bake));
 
-  // ---- The far stars, with the Milky Way's band ----
-  const R = rng(5), sky = [], skyC = [];
-  for (let i = 0; i < 4200; i++) { const a = R() * TAU, band = i % 5 > 1, y = band ? (R() + R() + R() - 1.5) * 0.22 : R() * 2 - 1, s = Math.sqrt(1 - y * y), lum = (band ? 0.2 : 0.3) + Math.pow(R(), 7) * 1.3, c = mixed([1, 0.8, 0.62], [0.68, 0.8, 1], R()); V.set(Math.cos(a) * s, y, Math.sin(a) * s).applyEuler(E.set(1.05, 0, 0.4)); sky.push(V.x * 3000, V.y * 3000, V.z * 3000); skyC.push(...c.map(v => v * lum)); }
+  // ---- The sky (cosmos3d.js), dust, and dots for bodies too small to see ----
+  const cosmos = makeCosmos(T, { scene, cam, add2 }), EYE = cosmos.eye; G3D.eye = EYE;
   const points = (count, mat, to = scene) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3)); g.setAttribute('tint', new T.BufferAttribute(new Float32Array(count * 4), 4)); const p = new T.Points(g, mat); p.frustumCulled = false; to.add(p); return p; };
-  const far = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(sky, 3)).setAttribute('color', new T.Float32BufferAttribute(skyC, 3)), new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, depthWrite: false })); far.frustumCulled = false; far.renderOrder = -5; scene.add(far);
   const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(DUST, dustM);
   const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr }, uL: { value: 1 } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);
-  // The real stars (sky.js) among them, each in its direction as seen from home and in its colour; the star map only names them.
-  const chartTint = (at, i, s) => at.setXYZW(i, ...(s.kind === 'aukko' ? [0.5, 0.3, 0.9] : starColour(s.like)).map(v => v * 1.5), clamp(19 - s.mag * 2.6, 8, 22));
-  const skyM = dotM.clone(), real = points(STARS, skyM); real.renderOrder = -4; real.userData.here = -1;
-  function realSky(look, light) {
-    const { position, tint } = real.geometry.attributes;
-    if (real.userData.here < 0) for (const s of charted()) if (s.n) { V.set(s.x, s.y, s.z).setLength(3000); position.setXYZ(s.n, V.x, V.y, V.z); }
-    if (real.userData.here !== look.here) { real.userData.here = look.here; for (const s of charted()) if (s.n) chartTint(tint, s.n, s); tint.setW(look.here || 0, 0); position.needsUpdate = tint.needsUpdate = true; }   // the one is at is in the middle, not in the sky
-    real.position.copy(cam.position); skyM.uniforms.uP.value = pr * (look.sky || 0.5); skyM.uniforms.uL.value = light;
-  }
-  G3D.sky = s => { V.set(s.x, s.y, s.z).setLength(3000).add(cam.position); return G3D.project(V.x, V.y, V.z); };   // where a star of the map is on the screen
-  // The flight to another star is a picture of its own: every star a dot at its place.
-  const chart = new T.Scene(), chartFar = far.clone(); chart.background = scene.background; chart.add(chartFar); let chartDots = null;
+  // Where a place among the stars is on the screen: [x, y, how far], or null when it is behind.
+  G3D.sky = s => { V.set(s.x - EYE.x, s.y - EYE.y, s.z - EYE.z); const d = V.length() || 1e-12; V.transformDirection(cam.matrixWorldInverse); if (V.z > -1e-3) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, d]; };
 
   // ---- One look for each body ----
   const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BEAM = new T.ConeGeometry(0.11, 1, 20, 1, true).rotateX(Math.PI).translate(0, 0.5, 0).scale(9, 14, 9), BLACK = new T.MeshBasicMaterial({ color: 0 });
@@ -219,10 +207,18 @@ window.THREE_LIB.then(T => {
   G3D.ahead = (w, f) => { if (!(ahead.visible = !!f && f.at.length > 3)) return; const p = byId(w, f.home) || { x: 0, y: 0, z: 0 }; ahead.position.set(p.x, p.y, p.z); ahead.geometry.attributes.position.array.set(f.at); ahead.geometry.setDrawRange(0, f.at.length / 3); ahead.geometry.attributes.position.needsUpdate = true; ahead.material.color.set(f.hit ? 0xff7a5a : 0xbfe8ff); };
 
   // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
+  // look.eye: a place among the stars (light years) where the camera itself is; else it looks at look.x, y, z from look.dist away.
   function place(look) {
-    const c = Math.cos(look.pitch); cam.position.set(look.x + Math.sin(look.yaw) * c * look.dist, look.y + Math.sin(look.pitch) * look.dist, look.z + Math.cos(look.yaw) * c * look.dist);
-    cam.near = clamp(look.dist * 0.08, 1e-5, 6); cam.fov = look.fov || (W > H ? 42 : 58); cam.aspect = W / H;
-    cam.lookAt(look.x, look.y, look.z); cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const c = Math.cos(look.pitch), at = look.eye, s = charted()[look.here || 0], x = Math.sin(look.yaw) * c, y = Math.sin(look.pitch), z = Math.cos(look.yaw) * c;
+    cam.near = clamp(look.eye ? 6 : look.dist * 0.08, 1e-5, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;
+    cam.position.set(0, 0, 0); cam.lookAt(-x, -y, -z); if (at) cam.position.set((at.x - s.x) * LY, (at.y - s.y) * LY, (at.z - s.z) * LY); else cam.position.set(look.x + x * look.dist, look.y + y * look.dist, look.z + z * look.dist);
+    cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+  // The sky round the camera. Returns how much of the system one is in can still be told from a star: 1 in it, 0 far off.
+  function heavens(look, light) {
+    const s = charted()[look.here || 0], p = cam.position, off = Math.max(p.length(), 1), gone = ramp(off, 5e4, 2.5e5), to = look.goal;
+    if (look.eye) Object.assign(EYE, look.eye); else for (const k of ['x', 'y', 'z']) EYE[k] = s[k] + p[k] / LY;
+    if (to) cosmos.draw(H, pr, light, look.sky || 0.5, to.n ?? -1, to, 1); else cosmos.draw(H, pr, light, look.sky || 0.5, s.n, { x: -p.x / LY, y: -p.y / LY, z: -p.z / LY }, gone); return 1 - gone;
   }
   // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 1e-6) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
@@ -250,14 +246,15 @@ window.THREE_LIB.then(T => {
 
   G3D.draw = (w, look, dt, clock, land) => {
     const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
-    if (under) ground.stand(cam, under, land, turnOf(under, w), W / H); else { place(look); if (at0) ground.dive(cam, at0, land, turnOf(at0, w), look, land.k * 2); } far.position.copy(cam.position);
+    if (under) ground.stand(cam, under, land, turnOf(under, w), W / H); else { place(look); if (at0) ground.dive(cam, at0, land, turnOf(at0, w), look, land.k * 2); }
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(seems(s)), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
     uDark.value = (suns.length ? 0 : 0.35) + flashes.reduce((a, f) => Math.max(a, f.size > 20 ? 1.2 * (1 - f.t / f.long) ** 2 : 0), 0); drawShells(w);   // an exploding star lights up every side
-    const dark = under ? ground.light(under, clock) : 1; far.material.color.setScalar(dark); realSky(look, dark);
+    const dark = under ? ground.light(under, clock) : 1, here = heavens(look, dark); dotM.uniforms.uL.value = here; dust.visible = here > 0;
     if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
+    if (!here) { for (const L of looks.values()) L.root.visible = L.line.visible = false; dots.geometry.setDrawRange(0, 0); drawShells({ t: 0, blasts: [] }); flare(dt); rd.render(scene, cam); tune(dt); return; }
     for (const body of w.bodies) {
       const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
       L.root.position.set(b.x, b.y, b.z); L.root.scale.setScalar(b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
@@ -269,11 +266,6 @@ window.THREE_LIB.then(T => {
     for (let i = 0; i < d.n; i++) { const k = d.life[i] === Infinity ? 1 : 1 - d.age[i] / d.life[i], h = d.heat[i], o = i * 4; if (h > 0) { dt4[o] = 1.6 * k; dt4[o + 1] = 0.95 * k * k; dt4[o + 2] = 0.5 * k * k * k; dt4[o + 3] = 0.16; } else if (h < 0) { dt4[o] = 0.16 * k; dt4[o + 1] = 0.3 * k; dt4[o + 2] = 0.42 * k; dt4[o + 3] = 0.35; } else { const b = i % 7 / 7; dt4[o] = 0.6 - b * 0.28; dt4[o + 1] = 0.5; dt4[o + 2] = 0.48 + b * 0.5; dt4[o + 3] = 1.15; } }
     dust.geometry.setDrawRange(0, d.n); dust.geometry.attributes.position.needsUpdate = dust.geometry.attributes.tint.needsUpdate = true;
     flare(dt); rd.render(scene, cam); if (under) ground.draw(rd); tune(dt);
-  };
-  G3D.drawMap = (stars, look, dt) => {
-    if (!chartDots) { chartDots = points(stars.length, dotM, chart); stars.forEach((s, i) => { const at = chartDots.geometry.attributes; at.position.setXYZ(i, s.x, s.y, s.z); chartTint(at.tint, i, s); }); }
-    const home = chartDots.geometry.attributes.tint, size = look.home ? 17 : 0; if (home.getW(0) !== size) { home.setW(0, size); home.needsUpdate = true; }   // one stands in it, but when flying there
-    place(look); chartFar.position.copy(cam.position); rd.render(chart, cam); tune(dt);
   };
   G3D.ready = true;
 });

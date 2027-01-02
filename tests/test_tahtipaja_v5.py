@@ -1,4 +1,4 @@
-"""Tähtipaja v4 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
+"""Tähtipaja v5 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
 import json
 import math
@@ -9,7 +9,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/tahtipaja/v4/"
+URL = "games/tahtipaja/v5/"
 KEY = "ai-pelit:tahtipaja:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -428,7 +428,7 @@ def test_a10_an_untouched_world_does_no_task(page):
 
 @pytest.mark.parametrize("part", range(4))
 def test_a10_no_star_of_the_map_does_a_task_by_itself(page, part):
-    got = rules(page, f"const out = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const w = startStar(n), did = new Set(); w.touched = true;"
+    got = rules(page, f"const out = []; for (let n = 1 + {part}; n < KNOWN + 60; n += 4) {{ const w = startStar(n), did = new Set(); w.touched = true;"
                 " while (w.t < 30 * YEAR) { step(w, 0.08, 0.04); doneNow(w, []).forEach(t => did.add(t.id)); w.fx.length = 0; } if (did.size) out.push([starInfo(n).name, ...did]); } return out;")
     assert got == []
 
@@ -620,7 +620,7 @@ def test_b1_splinters_grown_to_planets_shatter_again(page):
 
 @pytest.mark.parametrize("part", range(4))
 def test_b3_every_star_has_a_system_that_holds(page, part):
-    bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < STARS; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || (was > (i.far ? 4 : i.kind && i.kind !== 'synty' ? 2 : 1)) !== i.worlds) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
+    bad = rules(page, f"const bad = []; for (let n = 1 + {part}; n < KNOWN + 60; n += 4) {{ const i = starInfo(n), w = startStar(n), same = JSON.stringify(startStar(n).bodies) === JSON.stringify(w.bodies), was = w.bodies.length; if (!same || (was > (i.far ? 4 : i.kind && i.kind !== 'synty' ? 2 : 1)) !== i.worlds) bad.push([n, 'same', was]); if (i.kind === 'synty') continue;"
                 " while (w.t < 50 * YEAR) step(w, 0.08, 0.04); if (w.bodies.length !== was || w.bodies.some((b, k) => k && !b.parent)) bad.push([n, i.name, was, w.bodies.length]); } return bad;")
     assert bad == []
 
@@ -637,7 +637,7 @@ def test_b3_real_systems_have_their_planets_and_warmth(page):
 def test_d4_no_planet_is_invented(page):
     """The owner: take the invented planets away, unless they are realistic guesses. The list is NASA's of 2027-01-01,
     and the two suspected ones (Alfa Centauri, Vega) are told to be uncertain."""
-    got = page.evaluate("""() => Object.fromEntries(Array.from({ length: STARS - 1 }, (_, i) => i + 1).filter(n => starInfo(n).kind !== 'synty')
+    got = page.evaluate("""() => Object.fromEntries(Array.from({ length: KNOWN - 1 }, (_, i) => i + 1).filter(n => starInfo(n).kind !== 'synty')
       .map(n => [starInfo(n).name, startStar(n).bodies.filter(b => b.kind === 'rock' || b.kind === 'gas').length]).filter(([, many]) => many))""")
     assert got == {"Proxima Centauri": 2, "TRAPPIST‑1": 7, "51 Pegasi": 1, "HR 8799": 4, "Kepler‑16": 1, "Kepler‑186": 5, "Kepler‑90": 8,
                    "Ypsilon Andromedae": 3, "Edasich": 2, **{n: 1 for n in ["Alfa Centauri", "Vega", "Aldebaran", "Pollux", "Errai", "Hamal", "Ain",
@@ -658,9 +658,9 @@ def test_d4_the_map_tells_which_stars_have_planets(page):
 
 def test_b5_the_stars_are_the_real_ones_at_their_places_in_the_sky(page):
     stars = {s["name"]: s for s in page.evaluate("Array.from({ length: STARS }, (_, n) => starInfo(n))")}
-    assert len(stars) == page.evaluate("STARS") == 296
-    # every star but home comes from the catalogue
-    assert page.evaluate("[...Array(STARS).keys()].slice(1).every(n => SKY[n - 1][0] === starInfo(n).name)")
+    assert len(stars) == page.evaluate("STARS") == 8854
+    # every star of version 4 has kept its number, as saves go by it
+    assert page.evaluate("KNOWN === 296 && [...Array(KNOWN).keys()].slice(1).every(n => SKY[n - 1][0] === starInfo(n).name)")
     for name, own in [("Betelgeuse", False), ("Pollux", True), ("TRAPPIST‑1", True), ("Vega", True), ("Cygnus X‑1", False), ("HL Tauri", True)]:
         assert stars[name]["worlds"] is own, name
 
@@ -731,11 +731,11 @@ def fly(page, n):
     if not n:
         page.click("#kotiin")
     else:
-        x, y, _ = page.evaluate("n => { const s = CHART[n]; Object.assign(look, facing(s.x, s.y, s.z)); look.yaw += .12; frames72(.5); return G3D.sky(s); }", n)
+        x, y, _ = page.evaluate("n => { const s = CHART[n], e = G3D.eye; Object.assign(look, facing(s.x - e.x, s.y - e.y, s.z - e.z)); look.yaw += .12; frames72(.5); return G3D.sky(s); }", n)
         tap(page, x, y)
         assert page.evaluate("map.picked") == n
         page.click("#lenna")
-    page.evaluate("frames72(3)")
+    page.evaluate("frames72(8)")
 
 
 def test_b3_fly_away_change_something_come_back_and_reload(page):
@@ -1250,3 +1250,115 @@ def test_d7_capellas_far_pair(page):
     # a planet of one's own stays there, and the save keeps it all
     page.evaluate("const h = world.bodies[2]; window.P = add(world, 'kivi', 1, h.x + 20, h.y, h.z, null); setSpeed(64); frames72(4)")
     assert page.evaluate("world.bodies.includes(P) && byId(world, P.parent).name === 'Capella H' && unpack(pack(world)).bodies.length") == 5
+
+
+# ---- E: the star map is space itself ----
+def test_e1_all_stars_the_eye_can_see(page):
+    got = page.evaluate("""() => { const A = charted().slice(1), at = n => A.find(s => s.name === n); return { dim: A.filter(s => s.mag <= 6.5).length, odd: A.filter(s => !(s.mag < 19) || !(long(s) > 4 && long(s) < 20000) || !s.name || /undefined|NaN/.test(s.name + s.about + s.away)).map(s => s.name),
+      far: ['Sirius', 'Rigel', 'Vega', 'η Carinae', '61 Cygni'].map(n => at(n) && long(at(n))), unsure: A.filter(s => s.about.includes('arvio')).map(s => s.away.startsWith('noin')) }; }""")
+    assert got["dim"] > 8800 and got["odd"] == []
+    assert got["far"][0] == pytest.approx(8.6, abs=.1) and got["far"][1] == pytest.approx(860, rel=.1) and got["far"][2] == pytest.approx(25, abs=1)
+    assert 150 < len(got["unsure"]) < 260 and all(got["unsure"])   # E6
+
+
+def test_e1_the_sky_is_the_one_seen_from_there(page):
+    """From Proxima the Sun is a bright star in Cassiopeia, and Sirius stands beside Betelgeuse; at home all is as from the Earth."""
+    hold(page)
+    got = page.evaluate("""() => { const way = (n, e) => { const s = CHART[n], v = { x: s.x - e.x, y: s.y - e.y, z: s.z - e.z }, l = long(v); return [v.x / l, v.y / l, v.z / l]; }, apart = (a, b) => Math.acos(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * 360 / TAU, num = n => CHART.find(s => s.name === n).n;
+      const near = Math.max(...CHART.slice(1, KNOWN).map(s => Math.abs(magnitude(s.n) - s.mag))); enter(num('Proxima Centauri')); frames72(.1); const e = { ...G3D.eye };
+      return [near, long(e), apart(way(0, e), way(num('Ruchbah'), e)), magnitude(0), apart(way(num('Sirius'), e), way(num('Betelgeuse'), e))]; }""")
+    assert got[0] < .1 and got[1] == pytest.approx(4.2, abs=.1) and got[2] < 12 and .2 < got[3] < .7 and got[4] < 15
+
+
+def test_e2_out_to_the_edge_and_back_without_a_jump(page):
+    hold(page)
+    page.evaluate("window.at72 = s => { const p = G3D.sky(s); return p && p.slice(0, 2); }; openMap(); frames72(1)")
+    said, last = [], None
+    for i in range(120):                                             # small pinches, all the way
+        far, mid, name, wide = page.evaluate("() => { zoom(1.22); look.dist = look.to; frames72(1 / 30); return [look.dist / LY, middle() || G3D.sky(CHART[0]), $('tahti').textContent, $('vuosi').textContent]; }")
+        assert abs(mid[0] - 180) < 3 and "NaN" not in wide
+        if name not in said:
+            said.append(name)
+    assert said == ["Tähtitaivas", "Auringon naapurusto", "Linnunrata", "Naapurigalaksit", "Galaksien verkko", "Näkyvä maailmankaikkeus"]
+    assert far == pytest.approx(1.3e11, rel=.01)
+    assert page.evaluate("$('kuviot').style.visibility") == "hidden"
+    page.evaluate("() => { for (let i = 0; i < 200 && map; i++) { zoom(1 / 1.3); frames72(1 / 30); } frames72(3); }")
+    assert page.evaluate("[map, place, look.eye ?? null]") == [None, 0, None] and page.evaluate("look.dist <= farthest() * 1.25")
+
+
+def test_e2_the_slider_zooms_as_well(page):
+    hold(page)
+    page.evaluate("openMap(); frames72(.5); const e = $('kauko'); e.value = 1000; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); frames72(3)")
+    assert page.evaluate("look.dist / LY") == pytest.approx(1.3e11, rel=.02) and page.evaluate("+$('kauko').value") > 990
+    page.evaluate("$('kauko').value = 0; $('kauko').dispatchEvent(new Event('input')); frames72(4)")
+    assert page.evaluate("!!map && look.dist / farthest()") == pytest.approx(1.12, abs=.05)
+
+
+@pytest.mark.parametrize("name", ["Vega", "HR 3525", "Betelgeuse"])
+def test_e3_the_flight_has_no_jump(page, name):
+    hold(page)
+    got = page.evaluate("""name => { openMap(); frames72(1); const s = CHART.find(s => s.name === name), was = { ...G3D.eye }; fly(s.n); const out = []; let e = was, left = long({ x: s.x - e.x, y: s.y - e.y, z: s.z - e.z }), worst = 0, turn = 0, yaw = look.yaw;
+      for (let i = 0; i < 400 && (map || i < 200); i++) { frames72(1 / 30); const n = G3D.eye, now = Math.hypot(s.x - n.x, s.y - n.y, s.z - n.z); worst = Math.max(worst, left / now); turn = Math.max(turn, Math.abs(look.yaw - yaw)); if (now > left * 1.001) out.push([i, left, now]); left = now; yaw = look.yaw; }
+      return [out, worst, turn, place === s.n, map, $('viesti').textContent]; }""", name)
+    assert got[0] == [] and got[1] < 2.2 and got[2] < .2 and got[3:5] == [True, None] and name in got[5]
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_e3_a_galaxy_can_be_flown_to_and_home_again(page, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.wait_for_function("w => W === w", arg=size[0])
+    hold(page)
+    x, y, _ = page.evaluate("() => { openMap(); const g = GALAXIES[3]; Object.assign(look, facing(g.x, g.y, g.z)); look.yaw += .05; look.to = look.dist = 3e6 * LY; frames72(1); return G3D.sky(g); }")
+    tap(page, x, y)
+    assert page.locator("#tahti").inner_text().startswith("Andromedan galaksi · 2,5 milj. valovuotta")
+    page.click("#lenna")
+    page.evaluate("frames72(6)")
+    at, across = page.evaluate("""() => { const g = GALAXIES[3], off = Math.hypot(g.x - G3D.eye.x, g.y - G3D.eye.y, g.z - G3D.eye.z), tall = 2 * off * Math.tan((W > H ? 42 : 58) * TAU / 720);
+      return [map.at === g, Math.min(tall, tall * W / H) / g.wide]; }""")
+    assert at and 1.05 < across < 1.25                               # seen whole: as wide as the screen's shorter side, or a little less
+    assert not page.locator("#lenna").is_visible() and not page.locator("#matka").is_visible() and page.locator("#tahdesta").inner_text().startswith("Olet täällä.")
+    page.click("#takaisin")
+    page.evaluate("frames72(8)")
+    assert page.evaluate("[map, place, world.bodies.length]") == [None, 0, 15] and page.evaluate("look.dist") < 1000
+
+
+def test_e3_a_pinch_right_after_arrival_does_not_jump(page):
+    hold(page)
+    was = page.evaluate("""() => { openMap(); frames72(1); fly(CHART.find(s => s.name === 'Vega').n); for (let i = 0; i < 400 && map; i++) frames72(1 / 30); frames72(.2); return [map, look.dist, look.to]; }""")
+    assert was[0] is None and was[1] > was[2] * 50                   # still gliding in
+    touch(page, ("pointerdown", 1, 150, 300), ("pointerdown", 2, 210, 300), ("pointermove", 2, 214, 300))
+    assert page.evaluate("look.dist") > was[1] * .8
+    touch(page, ("pointerup", 2, 214, 300), ("pointerup", 1, 150, 300))
+    page.evaluate("frames72(4)")
+    assert page.evaluate("look.dist / look.to") == pytest.approx(1, rel=.05)
+
+
+def test_e3_the_card_does_not_say_one_is_there_on_the_way_back(page):
+    hold(page)
+    page.evaluate("() => { enter(CHART.find(s => s.name === 'Vega').n); openMap(); frames72(1); fly(GALAXIES[3]); frames72(7); }")
+    page.click("#takaisin")
+    page.evaluate("frames72(.5)")
+    assert page.evaluate("!!map.fly") and page.locator("#tahti").inner_text().startswith("Vega") and "Olet täällä" not in page.locator("#tahdesta").inner_text()
+
+
+def test_e4_no_steering_by_oneself(page):
+    """Eero, 2.1.2027: "Ehkä toi vapaa lento on vähän turha"."""
+    hold(page)
+    page.click("#kartta")
+    page.evaluate("frames72(1)")
+    assert page.locator("#kauko").is_visible() and "Ohjaa itse" not in page.locator("body").inner_text()
+
+
+def test_e3_from_one_galaxy_to_another(page):
+    hold(page)
+    got = page.evaluate("""() => { openMap(); frames72(1); fly(GALAXIES[3]); frames72(7); const yaw = look.yaw; mapTurn(50, 0); const turned = look.yaw > yaw; choosegalaxy(GALAXIES[0]); const go = !$('lenna').hidden; $('lenna').click(); frames72(7);
+      return [turned, go, map.at === GALAXIES[0], !!map.fly, $('tahdesta').textContent.startsWith('Olet täällä.'), place]; }""")
+    assert got == [True, True, True, False, True, 0]
+
+
+def test_e5_a_changed_world_is_kept_when_one_flies_into_another(page):
+    hold(page)
+    page.evaluate("add(world, 'vesi', 1, 30, 0, 0, null); world.touched = true; openMap(); frames72(.5); fly(1); frames72(8)")
+    assert page.evaluate("place") == 1
+    page.evaluate("openMap(); frames72(.5); fly(0); frames72(8)")
+    assert page.evaluate("[place, world.bodies.length, world.touched]") == [0, 16, True]
