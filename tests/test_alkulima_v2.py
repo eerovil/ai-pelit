@@ -520,6 +520,14 @@ def test_c5_a_thicket_hides_the_player(site, context):
     assert chased == [True, False]
 
 
+def test_c5_the_deep_is_dark_and_hunters_see_less_far(site, context):
+    page = open_game(site, context, size={"width": 360, "height": 740})
+    start(page)
+    light, deep = page.evaluate("""() => ['lahde', 'syvyys'].map(v => { P.reitti = [v, v, v]; P.x = P.y = 0; oliot = [P]; piirra(); const corner = Math.max(...g.getImageData(5, 5, 1, 1).data.slice(0, 3));
+      const o = uusiOlio(P.r * 6, 0, 0); Object.assign(o, { peto: true, vaanii: false, nako: 1, rynnii: 1, lepo: 0, hyokkays: 1, r: P.r }); oliot = [P, o]; ajattele(o, 0.01); return [corner, o.jahti > 0]; })""")
+    assert light[0] > 60 and deep[0] < 40 and [light[1], deep[1]] == [True, False] and page.errors == []
+
+
 def test_c2_a_shield_stops_what_comes_from_its_side(site, context):
     page = open_game(site, context)
     start(page)
@@ -600,6 +608,13 @@ def test_c6_shape_sizes_changes_and_waters_come_back(site, context):
     page.click("#jatkaPeli")
     page.reload()
     assert {k: saved(page)[k] for k in ("keho", "muutokset", "reitti", "paikat")} == {k: save[k] for k in ("keho", "muutokset", "reitti", "paikat")}
+
+
+def test_c6_broken_values_fall_back_to_the_plain_ones(site, context):
+    page = open_game(site, context, {**SAVE, "keho": [9, 1, 1, 1, 1], "muutokset": ["toString"], "reitti": ["x"], "valintoja": -1, "paikat": [{"k": "leuka", "a": 0, "s": 7}]})
+    page.click("#jatkaPeli")
+    got = page.evaluate("({ keho: P.keho, m: P.muutokset, r: P.reitti.map(k => Object.hasOwn(VEDET, k)), v: P.valintoja, s: P.paikat.map(p => p.s), k: P.koot })")
+    assert got == {"keho": [1] * 5, "m": [], "r": [True] * 3, "v": 0, "s": [1], "k": 2} and page.errors == []
 
 
 @pytest.mark.parametrize("cards", [["kuori", "potku", "parvi"], ["kuori", "potku", "koti", "parvi"]])
