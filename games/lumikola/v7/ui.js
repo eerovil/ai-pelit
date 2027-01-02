@@ -250,7 +250,7 @@ const disc = (x, y, r, fill) => { cx.beginPath(); cx.arc(x, y, r, 0, TAU); if (f
 function overlay(g, dt) {
   if (g.brush >= 0) { if (!brushed && !(hand && hand.used)) text('Pyyhi lumi pois sormella', W / 2, H * (LAND ? 0.9 : 0.86), 20); }
   else autos(YARDS[g.y]).forEach((b, n) => { if (!dirty(g, n)) return; const [u, v] = G3D.at((b[0] + b[2]) / 2, 2.1, (b[1] + b[3]) / 2); text('🧹 +' + brushPay(g.y) + ' €', u * W, v * H, 17, '#ffd23f'); });
-  g.gates.forEach((q, n) => { const b = YARDS[g.y].gates[n], [u, v] = G3D.at((b[0] + b[2]) / 2, 0.6, (b[1] + b[3]) / 2); text(g.shut[n] ? 'Tukossa!' : '🏠 +' + gatePay(g.y) + ' €', u * W, v * H, 16, g.shut[n] ? '#ff9a8a' : '#ffd23f'); });
+  g.gates.forEach((q, n) => { const b = YARDS[g.y].gates[n]; if (Math.abs(b[1] - g.z) > 45) return; const [u, v] = G3D.at((b[0] + b[2]) / 2, 0.6, (b[1] + b[3]) / 2); text(g.shut[n] ? 'Tukossa!' : '🏠 +' + gatePay(g.y) + ' €', u * W, v * H, 16, g.shut[n] ? '#ff9a8a' : '#ffd23f'); });
   if (stick) { const [ix, iy] = stickInput(); cx.strokeStyle = 'rgba(24,52,88,.5)'; cx.lineWidth = 3; disc(stick.x0, stick.y0, STICK); disc(stick.x0 + ix * STICK, stick.y0 + iy * STICK, 20, 'rgba(24,52,88,.55)'); }
   else if (!taught && g.brush < 0) { text('Vedä sormella', W / 2, H * 0.78, 22); text('ja työnnä lumi reunan yli', W / 2, H * 0.78 + 25, 16); }
   coins = coins.filter(q => (q.t += dt) < 1.1);

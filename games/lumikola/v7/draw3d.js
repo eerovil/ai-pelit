@@ -152,55 +152,79 @@ window.THREE_LIB.then(T => {
     flat([-50, Y.d, Y.w + 50, Y.d + 5], -0.012, '#aab2bd'); flat([-50, Y.d + 1.1, Y.w + 50, Y.d + 3.7], 0, '#878e99'); flat([-50, Y.d + 5, Y.w + 50, Y.d + 40], 0.02, '#eaf1fa');
     // The deep snow round the yard.
     b4([-30, -30, 0, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([Y.w, -30, Y.w + 30, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([0, -30, Y.w, 0], -0.3, 0.3 + Y.depth, SNOW);
-    for (const [kind, ...b] of Y.solid) BUILD[kind](k, b, Y);
-    const tree = (x, z, s) => { if (!Y.path || verge(Y, x, z) > 1.5 * s) spruce(k, x, z, s); };
+    for (const [kind, ...b] of Y.solid) { const own = Y.path ? kit() : k; BUILD[kind](own, b, Y); if (Y.path) G.add(model(own.parts)); }   // a long road: each by itself, so those out of sight are not drawn
+    const trees = [], tree = (x, z, s) => { if (!Y.path) spruce(k, x, z, s); else if (verge(Y, x, z) > 1.5 * s) trees.push([x, z, s]); };
     for (let i = 0; i < (Y.path ? Y.d / 2.6 : 9); i++) { const s = 1.1 + (i * 7 % 5) * 0.18; tree(-2.2 - (i * 5 % 4), 1 + i * 2.6, s); tree(Y.w + 2.2 + (i * 3 % 4), 2 + i * 2.5, s * 1.05); }
     for (let i = 0; i < 12; i++) tree(-4 + i * (Y.w + 8) / 11, -5.5 - (i * 5 % 3), 1.5 + (i * 3 % 4) * 0.15);
     // Orange plough markers along the edges tell where the yard is under the snow.
-    const poles = [];
-    for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0) {
+    const poles = [], pole = (k, x, z) => { k.p('cyl', '#ff7a1f', [x, 0.75, z], [0.045, 1.5, 0.045]); k.p('cyl', '#ffffff', [x, 1.25, z], [0.05, 0.16, 0.05]); };
+    if (Y.path) {
+      const at = (x, z) => { if (verge(Y, x, z) > 0.15 && !Y.gates.some(b => inBox(b, x, z))) poles.push([x, z, 1]); };
+      Y.path.forEach(([x, z], i) => { const q = Y.path[i + 1]; if (i % 3 || !q || z < 0 || z > Y.d) return; const l = Math.hypot(q[0] - x, q[1] - z), h = (Y.half + 0.25) / l; for (const s of [-h, h]) at(x + (q[1] - z) * s, z - (q[0] - x) * s); });
+      for (const [x, z, r] of Y.circles) for (let a = 0; a < TAU; a += TAU / 15) at(x + Math.sin(a) * (r + 0.25), z + Math.cos(a) * (r + 0.25));
+    } else for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0) {
       const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL;
       if (![[CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]].some(([a, c]) => kindAt(g, x + a, z + c) === PAVED) || poles.some(q => Math.hypot(q[0] - x, q[1] - z) < 2.2)) continue;
-      poles.push([x, z]); p('cyl', '#ff7a1f', [x, 0.75, z], [0.045, 1.5, 0.045]); p('cyl', '#ffffff', [x, 1.25, z], [0.05, 0.16, 0.05]);
+      poles.push([x, z]); pole(k, x, z);
     }
     G.add(model(k.parts));
-    // The snow: one sheet whose points sit on the corners of the cells.
-    const nx = g.nx + 1, nz = g.nz + 1, geo = new T.BufferGeometry(), pos = new Float32Array(nx * nz * 3), nor = new Float32Array(nx * nz * 3), tint = new Float32Array(nx * nz * 3), bank = new Uint8Array(nx * nz), idx = new Uint32Array(g.nx * g.nz * 6);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = (j * nx + i) * 3; pos[q] = i * CELL; pos[q + 2] = j * CELL; nor[q + 1] = 1; tint.set(kindAt(g, (i - 0.5) * CELL, (j - 0.5) * CELL) === PAVED && kindAt(g, (i + 0.5) * CELL, (j + 0.5) * CELL) === PAVED ? [0.72, 0.84, 1] : [0.94, 0.97, 1], q); }
-    for (let q = 0; q < bank.length; q++) bank[q] = tint[q * 3] > 0.9 ? 1 : 0;
-    for (let j = 0, q = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) { const a = j * nx + i; idx.set([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1], q); q += 6; }
-    geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('color', new T.BufferAttribute(tint, 3)); geo.setIndex(new T.BufferAttribute(idx, 1));
-    const snow = new T.Mesh(geo, sheet); snow.receiveShadow = true; snow.frustumCulled = false; G.add(snow);
+    const crowds = Y.path ? [crowd(k => spruce(k, 0, 0, 1), trees), crowd(k => pole(k, 0, 0), poles)] : []; G.add(...crowds);
+    // The snow: sheets of PART rows of cells each, whose points sit on the corners of the cells. On a long road they are
+    // moved along with the camera, so that there are only as many as it sees.
+    const nx = g.nx + 1, nz = g.nz + 1, all = Math.ceil(g.nz / PART);
+    const grid = n => { const idx = []; for (let j = 0; j < PART; j += n) for (let i = 0; i < g.nx; i += n) { const a = j * nx + i, b = a + nx * n; idx.push(a, b, a + n, a + n, b, b + n); } return new T.BufferAttribute(new Uint32Array(idx), 1); };
+    const index = grid(1), far = Y.path && grid(2), sheets = Array.from({ length: Math.min(all, 9) }, () => {
+      const geo = new T.BufferGeometry(); for (const A of ['position', 'normal', 'color']) geo.setAttribute(A, new T.BufferAttribute(new Float32Array(nx * (PART + 1) * 3), 3).setUsage(T.DynamicDrawUsage));
+      geo.setIndex(index); geo.boundingSphere = new T.Sphere(new T.Vector3(), Math.hypot(Y.w / 2, PART * CELL / 2) + 2);
+      const m = new T.Mesh(geo, sheet); m.receiveShadow = true; m.userData.part = -1; G.add(m); return m;
+    });
     // The cars stand in the middle of their own group, their front toward the road; a visitor comes in front first.
     const cars = Y.cars ? Y.cars.map((q, i) => { const c = kit(); car(c, [-1, -2, 1, 2], ['#3f79b5', '#e8c22a'][i % 2]); const m = model(c.parts); m.position.set((q.box[0] + q.box[2]) / 2, 0, 0); if (q.visit) m.rotation.y = Math.PI; G.add(m); return m; }) : [];
     const r = kit(); car(r, [-1, -2, 1, 2], '#3f79b5'); const rider = model(r.parts); rider.visible = false; G.add(rider);
     const roofs = autos(Y).map(b => { const m = roofSheet(); m.position.set((b[0] + b[2]) / 2, 0, (b[1] + b[3]) / 2); G.add(m); return m; });
-    scene.add(G); yard = { of: g, rider, roofs, group: G, snow, nx, nz, bank, cars, packed: null, shade: new Float32Array(nx * nz) };
-    g.dirty = [0, 0, Y.w, Y.d];
+    scene.add(G); yard = { of: g, rider, roofs, group: G, sheets, index, far, all, crowds, nx, nz, cars };
+    g.dirty = g.sunk = null;
   }
-  // Moves the points of the sheet whose snow changed. Bare ground: the sheet dips under it.
+  // Many of one thing along a road: only those near the camera are drawn.
+  const CROWD = 160;
+  function crowd(shape, list) {
+    const k = kit(); shape(k); const m = new T.InstancedMesh(fuse(T, k.parts), paint, CROWD); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData = { list, z: 1e9 }; return m;
+  }
+  function gather(m, z) {
+    if (Math.abs(m.userData.z - z) < 4) return; m.userData.z = z; m.count = 0;
+    for (const [x, at, s] of m.userData.list) if (at > z - 62 && at < z + 20 && m.count < CROWD) m.setMatrixAt(m.count++, M.makeScale(s, s, s).setPosition(x, 0, at));
+    m.instanceMatrix.needsUpdate = true;
+  }
+  // Moves the points of the snow that changed, and gives the sheets the parts in sight.
+  const PART = 40;
   function drift(g) {
-    const boxes = [g.dirty, g.sunk].filter(Boolean); if (!boxes.length) return; g.dirty = g.sunk = null;
-    for (const A of ['position', 'normal']) yard.snow.geometry.attributes[A].clearUpdateRanges();
-    for (const d of boxes) redraw(g, d);
+    const boxes = [g.dirty, g.sunk].filter(Boolean), n = yard.sheets.length, from = clamp(Math.floor((eye.z - 62) / CELL / PART), 0, yard.all - n); g.dirty = g.sunk = null;
+    for (const m of yard.sheets) for (const A of Object.values(m.geometry.attributes)) A.clearUpdateRanges();
+    for (let p = from; p < from + n; p++) {
+      const m = yard.sheets[p % n], old = m.userData.part === p, j0 = p * PART; if (yard.far) m.geometry.setIndex((j0 + PART) * CELL < eye.z - 22 ? yard.far : yard.index);   // far off, every other point will do
+      if (!old) { m.userData.part = p; m.geometry.boundingSphere.center.set(g.nx * CELL / 2, 0, (j0 + PART / 2) * CELL); redraw(g, m, j0, 0, g.nx, j0, j0 + PART); continue; }
+      for (const d of boxes) redraw(g, m, j0, Math.floor(d[0] / CELL) - 1, Math.ceil(d[2] / CELL) + 1, Math.floor(d[1] / CELL) - 1, Math.ceil(d[3] / CELL) + 1);
+    }
   }
-  function redraw(g, d) {
-    const { nx, nz, snow } = yard, C = snow.geometry.attributes.color, P = snow.geometry.attributes.position, N = snow.geometry.attributes.normal;
-    const i0 = clamp(Math.floor(d[0] / CELL) - 1, 0, nx - 1), i1 = clamp(Math.ceil(d[2] / CELL) + 1, 0, nx - 1), j0 = clamp(Math.floor(d[1] / CELL) - 1, 0, nz - 1), j1 = clamp(Math.ceil(d[3] / CELL) + 1, 0, nz - 1);
+  // How high the sheet lies on a corner of the cells. Bare ground: it dips under it.
+  function lie(g, i, j) {
+    i = clamp(i, 0, g.nx); j = clamp(j, 0, g.nz); let s = 0, n = 0;
+    for (let b = Math.max(0, j - 1); b <= j && b < g.nz; b++) for (let a = Math.max(0, i - 1); a <= i && a < g.nx; a++) { const q = b * g.nx + a; if (g.kind[q] !== SOLID) { s += g.h[q]; n++; } }
+    const h = n ? s / n : 0; return [h < 0.006 ? -0.06 : high(h) + (h > 0.05 ? Math.sin(i * 1.9 + j * 0.7) * Math.cos(j * 1.3) * 0.012 : 0), h];
+  }
+  // The points of a sheet, whose first row is top, from corner i0 to i1 and from row j0 to j1.
+  function redraw(g, m, top, i0, i1, j0, j1) {
+    i0 = Math.max(0, i0); i1 = Math.min(g.nx, i1); j0 = Math.max(top, j0); j1 = Math.min(top + PART, j1); if (j0 > j1 || i0 > i1) return;
+    const { position: P, normal: N, color: C } = m.geometry.attributes, nx = yard.nx, w = i1 - i0 + 3, ys = [], hs = [];
+    for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) { const [y, h] = lie(g, i, j); ys.push(y); hs.push(h); }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      let s = 0, n = 0, firm = 0;
-      for (let b = j - 1; b <= j; b++) for (let a = i - 1; a <= i; a++) if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.kind[b * g.nx + a] !== SOLID) { s += g.h[b * g.nx + a]; n++; if (g.hard && g.hard[b * g.nx + a] > 0) firm++; }
-      if (g.hard && (yard.packed || (yard.packed = new Uint8Array(nx * nz)))[j * nx + i] !== firm) { yard.packed[j * nx + i] = firm; C.setXYZ(j * nx + i, 0.72 - firm * 0.09, 0.84 - firm * 0.05, 1); C.needsUpdate = true; }
-      const h = n ? s / n : 0, q = j * nx + i, dark = yard.bank[q] ? heavy(h) : 0;
-      if (Math.abs(dark - yard.shade[q]) > 0.03 || (!dark && yard.shade[q])) { yard.shade[q] = dark; C.setXYZ(q, 0.94 - dark * 0.42, 0.97 - dark * 0.32, 1 - dark * 0.1); C.needsUpdate = true; }
-      P.array[(j * nx + i) * 3 + 1] = h < 0.006 ? -0.06 : high(h) + (h > 0.05 ? Math.sin(i * 1.9 + j * 0.7) * Math.cos(j * 1.3) * 0.012 : 0);
+      const at = (j - j0 + 1) * w + i - i0 + 1, a = ys[at - 1] - ys[at + 1], c = ys[at - w] - ys[at + w], b = 2 * CELL, l = Math.hypot(a, b, c), q = (j - top) * nx + i;
+      P.setXYZ(q, i * CELL, ys[at], Math.min(j, g.nz) * CELL); N.setXYZ(q, a / l, b / l, c / l);
+      const cell = j * g.nx + i, stone = i > 0 && j > 0 && i < g.nx && j < g.nz && g.kind[cell] === PAVED && g.kind[cell - g.nx - 1] === PAVED, dark = stone ? 0 : heavy(hs[at]);
+      let firm = 0; if (g.hard) for (const e of [cell, cell - 1, cell - g.nx, cell - g.nx - 1]) if (g.hard[e] > 0) firm++;
+      if (stone || firm) C.setXYZ(q, 0.72 - firm * 0.09, 0.84 - firm * 0.05, 1); else C.setXYZ(q, 0.94 - dark * 0.42, 0.97 - dark * 0.32, 1 - dark * 0.1);
     }
-    const y = (i, j) => P.array[(clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)) * 3 + 1];
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const a = y(i - 1, j) - y(i + 1, j), c = y(i, j - 1) - y(i, j + 1), b = 2 * CELL, l = Math.hypot(a, b, c), q = (j * nx + i) * 3;
-      N.array[q] = a / l; N.array[q + 1] = b / l; N.array[q + 2] = c / l;
-    }
-    for (const A of [P, N]) { A.addUpdateRange(j0 * nx * 3, (j1 - j0 + 1) * nx * 3); A.needsUpdate = true; }
+    for (const A of [P, N, C]) { A.addUpdateRange((j0 - top) * nx * 3, (j1 - j0 + 1) * nx * 3); A.needsUpdate = true; }
   }
 
   // The plough truck without its blade, its front toward +x. One drives past the yards, another is the player's.
@@ -284,8 +308,7 @@ window.THREE_LIB.then(T => {
   G3D.draw = (g, v, clock, menu, snows, find) => {
     const dt = clamp(clock - prev, 0, 0.1), Y = YARDS[g.y], t = TOOLS[g.tool]; prev = clock;
     if (!yard || yard.of !== g) { build(g); eye.x = v.x; eye.z = v.z; }
-    drift(g);
-    if (Y.path) { const row = z => clamp(Math.round(z / CELL), 0, g.nz) * g.nx * 6, from = row(eye.z - 50); yard.snow.geometry.setDrawRange(from, row(eye.z + 14) - from); }   // a long road: only the rows in sight
+    drift(g); for (const m of yard.crowds) gather(m, eye.z);
     if (lit !== !!Y.night) { lit = !!Y.night; const [sky, ray, h, s] = lit ? NIGHT : DAY; scene.background.set(sky); scene.fog.color.set(sky); sun.color.set(ray); hemi.intensity = h; sun.intensity = s; if (gfx) gfx.set({ zenith: lit ? '#0d1636' : '#6fa6d8', clouds: lit ? 0 : 0.4 }); }
     const posts = Y.night ? Y.solid.filter(b => b[0] === 'valo').sort((a, b) => Math.hypot(a[1] - v.x, a[2] - v.z) - Math.hypot(b[1] - v.x, b[2] - v.z)) : [];
     lamps.forEach((l, i) => { const b = posts[i]; l.intensity = b ? 26 : 0; if (b) l.position.set((b[1] + b[3]) / 2, 3.2, (b[2] + b[4]) / 2 + 0.3); });
