@@ -322,6 +322,8 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   hole that looks each dot up where the bent ray goes. Work the rays out once into a table. On the old Huawei the
   glass's own sums cost most, not the sky: paint noise into a flat picture once (39 to 51 frames a second), and do
   not draw the sky again behind a glass that fills the screen. Test with more holes than there are pictures: the fourth crashed.
+  Light beside the screen counts too: let the companion go a whole round while watching, as its image was cut off in steps
+  until a small, very wide picture (without the starry sky, which cost the most) gave what the screen's own lacks.
 - **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
   prototype and found it needless. The flights to a chosen star were enough.
 - **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.

@@ -1536,6 +1536,19 @@ def test_g1_a_star_right_behind_is_a_ring(page):
     assert max(seen(page, *at)) < 120                                # the star itself is small, and hid behind it
 
 
+def test_g1_a_star_beside_the_screen_is_seen_bent(page):
+    a_hole(page, "window.star72 = add(world, 'tahti', 1000, 0, 0, -10, null)", dist=11, pitch=.3)
+    places = [[x / 20, y / 5] for x in range(26, 40) for y in range(-2, 5)]   # its light comes round the other side
+    put = """on => { const R = hole72.r * 60; Object.assign(star72, { r: R * .4, x: on ? -R * Math.sin(1) : 0, y: 0, z: on ? -R * Math.cos(1) : R * 50, vx: 0, vy: 0, vz: 0 }); }"""
+    page.evaluate(put, False)
+    without = seen(page, *places)
+    page.evaluate(put, True)
+    left = page.evaluate("(() => { const p = G3D.project(star72.x, star72.y, star72.z); return -p[0] - p[2] * star72.r; })()")
+    assert left > 0                                                  # all of it is beside the screen
+    lit = [b - a for a, b in zip(without, seen(page, *places))]
+    assert sum(d > 50 for d in lit) >= 4, sorted(lit)[-12:]
+
+
 def test_g2_what_is_in_front_is_not_bent(page):
     a_hole(page, "window.star72 = add(world, 'tahti', 1000, 0, 0, 1, null)", dist=40)
     before = page.evaluate("G3D.project(star72.x, star72.y, star72.z)")

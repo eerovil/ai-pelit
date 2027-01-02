@@ -26,7 +26,7 @@ const LENS_V = 'varying vec2 vQ; varying vec3 vE; void main() { vQ = position.xy
 // The disk's streaks, painted once: round it across, from its inner edge to the outer one upward. The glass turns them, the inner ones faster.
 const STREAKS = `uniform samplerCube uN; varying vec2 vQ; void main() { float a = vQ.x * ${Math.PI}, d = 1.5 + (vQ.y * 0.5 + 0.5) * 3.5;
   gl_FragColor = vec4(textureCube(uN, vec3(cos(a), d * 1.7 - 5.0, sin(a))).b * 0.6 + textureCube(uN, vec3(cos(a) * 0.3, d * 4.0 - 10.0, sin(a) * 0.3)).a * 0.4, 0.0, 0.0, 1.0); }`;
-const LENS_F = `uniform sampler2D uRays, uBack, uDisk; uniform mat4 uSee; uniform vec3 uHole, uUp, uX, uY; uniform float uTime, uFar, uFine; varying vec2 vQ; varying vec3 vE;
+const LENS_F = `uniform sampler2D uRays, uBack, uSides, uDisk; uniform mat4 uSee, uAll; uniform vec3 uHole, uUp, uX, uY; uniform float uTime, uFar, uFine, uBeside; varying vec2 vQ; varying vec3 vE;
 vec2 rays(float b, float turn) { float s = b < ${DEEPEST} ? -sqrt(max(1.0 - b / ${DEEPEST}, 0.0)) : sqrt((b - ${DEEPEST}) / ${FARTHEST - DEEPEST}); return texture2D(uRays, vec2((s * 0.5 + 0.5) * ${1 - 1 / RAYS} + ${0.5 / RAYS}, turn * ${(1 - 1 / TURNS) / TURN} + ${0.5 / TURNS})).rg; }
 // The disk's light at p (a direction), and how much of what is behind it hides. way: of the ray there. The side that comes toward the eye is brighter.
 vec4 disk(vec3 p, float d, vec3 way) {
@@ -52,9 +52,11 @@ void main() {
   if (b > ${DEEPEST}) {                                                                            // what is behind: the picture, looked up where the bent ray goes; far from the hole the bending fades out
     bend *= smoothstep(${GLASS.toFixed(1)}, ${(GLASS * 0.45).toFixed(2)}, wide);
     float to = start - bend;
-    vec4 q = uSee * vec4(uHole * cos(to) + off * sin(to), 0.0); vec2 at = q.xy / max(abs(q.w), 0.05), in_ = clamp(at, -1.0, 1.0);
-    // the picture knows no sky beyond the screen: its edge goes on there and fades
-    col += texture2D(uBack, in_ * 0.5 + 0.5).rgb * exp(-1.5 * length(at - in_)) * left * smoothstep(${DEEPEST}, ${DEEPEST * 1.03}, b);
+    vec4 from = vec4(uHole * cos(to) + off * sin(to), 0.0), q = uSee * from; vec2 at = q.xy / max(abs(q.w), 0.05), in_ = clamp(at, -1.0, 1.0);
+    vec3 sky = texture2D(uBack, in_ * 0.5 + 0.5).rgb * exp(-1.5 * length(at - in_));       // the picture knows nothing beyond the screen: its edge goes on there and fades
+    float away = q.w > 0.0 ? smoothstep(0.9, 1.0, max(abs(at.x), abs(at.y))) : 1.0;
+    if (uBeside > 0.5 && away > 0.0) { q = uAll * from; at = q.xy / max(q.w, 0.05); in_ = clamp(at, -1.0, 1.0); sky = mix(sky, texture2D(uSides, in_ * 0.5 + 0.5).rgb * exp(-3.0 * length(at - in_)), away); }   // near by, light from beside the screen is seen too: from a small, very wide picture
+    col += sky * left * smoothstep(${DEEPEST}, ${DEEPEST * 1.03}, b);
   }
   gl_FragColor = vec4(col, 1.0);` + END;
 
@@ -68,6 +70,9 @@ function makeLens(T, { rd, scene, cam, uN }) {
     rd.getDrawingBufferSize(size); let t = backs[i]; if (t && t.width === size.x && t.height === size.y) return t; t?.dispose();
     return backs[i] = new T.WebGLRenderTarget(size.x, size.y, { type: rd.extensions.has('EXT_color_buffer_float') || rd.extensions.has('EXT_color_buffer_half_float') ? T.HalfFloatType : T.UnsignedByteType });
   }
+  // What is beside the screen, for the largest hole when it is near: small, and 127 degrees across.
+  let sides = null; const all4 = new T.Matrix4(), SIDES = 512;
+  const beside = () => sides ||= new T.WebGLRenderTarget(SIDES, SIDES, { type: back(0).texture.type });
   const streaks = new T.WebGLRenderTarget(1024, 128, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, wrapS: T.RepeatWrapping, depthBuffer: false }), paint = new T.Scene();
   paint.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { uN }, vertexShader: 'varying vec2 vQ; void main() { vQ = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: STREAKS, depthTest: false, depthWrite: false })));
   const bake = () => { rd.setRenderTarget(streaks); rd.render(paint, cam); rd.setRenderTarget(null); }; bake();
@@ -75,11 +80,11 @@ function makeLens(T, { rd, scene, cam, uN }) {
     bake,
     // The glass of one hole, a part of its look.
     glass() {
-      const u = { uDisk: { value: streaks.texture }, uX: { value: X }, uY: { value: Y }, uRays: { value: table }, uBack: { value: null }, uSee: { value: new T.Matrix4() }, uHole: { value: new T.Vector3() }, uUp: { value: UP }, uTime: { value: 0 }, uFar: { value: 1 }, uFine: { value: 0 } };
+      const u = { uDisk: { value: streaks.texture }, uX: { value: X }, uY: { value: Y }, uRays: { value: table }, uBack: { value: null }, uSides: { value: null }, uBeside: { value: 0 }, uAll: { value: new T.Matrix4() }, uSee: { value: new T.Matrix4() }, uHole: { value: new T.Vector3() }, uUp: { value: UP }, uTime: { value: 0 }, uFar: { value: 1 }, uFine: { value: 0 } };
       const m = new T.Mesh(flat, new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, vertexShader: LENS_V, fragmentShader: LENS_F })); m.frustumCulled = false; return m;
     },
     // Before the picture itself. all: the glasses in the scene, their places up to date. Returns whether one covers the whole screen: then the sky is in its picture already.
-    draw(all, t) {
+    draw(all, t, sky) {
       const seen = []; let whole = false; rd.getDrawingBufferSize(size);
       for (const m of all) {
         const at = m.parent.position, r = m.parent.scale.x, u = m.material.uniforms, far = at.distanceTo(cam.position); m.visible = false; if (!m.parent.visible) continue;
@@ -90,12 +95,19 @@ function makeLens(T, { rd, scene, cam, uN }) {
         whole ||= [-1, 1].every(x => [-1, 1].every(y => { V.set(x, y, 0.5).unproject(cam).applyMatrix4(cam.matrixWorldInverse).multiplyScalar(-deep / V.z).applyMatrix4(cam.matrixWorld); return deep > 0 && V.distanceTo(at) < reach * 0.99; }));
       }
       // farthest first, so that a hole behind another is bent as well; of more than three the small ones share the last picture
-      const big = new Set([...seen].sort((a, b) => b.px - a.px).slice(0, 3)); let n = 0, last = null; const near = cam.near;
+      const size3 = [...seen].sort((a, b) => b.px - a.px).slice(0, 3), big = new Set(size3), most = size3[0]; let n = 0, last = null; const near = cam.near;
       for (const s of seen.sort((a, b) => b.deep - a.deep)) {
         if (big.has(s) || !last) {
           const rt = last = back(n++);
-          cam.near = Math.max(s.deep, near); cam.updateProjectionMatrix(); rd.setRenderTarget(rt); rd.render(scene, cam); rd.setRenderTarget(null); cam.near = near; cam.updateProjectionMatrix();
+          cam.near = Math.max(s.deep, near); cam.updateProjectionMatrix(); rd.setRenderTarget(rt); rd.render(scene, cam);
+          s.u.uBeside.value = 0;
+          if (s === most && s.px > size.y * 0.03) {
+            const e = cam.projectionMatrix.elements; e[0] = e[5] = 0.5; e[8] = e[9] = 0; all4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+            s.u.uAll.value.copy(all4); s.u.uSides.value = beside().texture; s.u.uBeside.value = 1; rd.setRenderTarget(sides); sky.visible = false; rd.render(scene, cam); sky.visible = true;   // without the sky's thousands of dots: they cost an old phone more than the rest
+          }
+          rd.setRenderTarget(null); cam.near = near; cam.updateProjectionMatrix();
         }
+        else s.u.uBeside.value = 0;
         s.u.uBack.value = last.texture; s.m.visible = true;
       }
       return whole;

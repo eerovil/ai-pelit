@@ -258,7 +258,7 @@ window.THREE_LIB.then(T => {
     const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));
     for (let i = 0; i < d.n; i++) { const k = d.life[i] === Infinity ? 1 : 1 - d.age[i] / d.life[i], h = d.heat[i], o = i * 4; if (h > 0) { dt4[o] = 1.6 * k; dt4[o + 1] = 0.95 * k * k; dt4[o + 2] = 0.5 * k * k * k; dt4[o + 3] = 0.16; } else if (h < 0) { dt4[o] = 0.16 * k; dt4[o + 1] = 0.3 * k; dt4[o + 2] = 0.42 * k; dt4[o + 3] = 0.35; } else { const b = i % 7 / 7; dt4[o] = 0.6 - b * 0.28; dt4[o + 1] = 0.5; dt4[o + 2] = 0.48 + b * 0.5; dt4[o + 3] = 1.15; } }
     dust.geometry.setDrawRange(0, d.n); dust.geometry.attributes.position.needsUpdate = dust.geometry.attributes.tint.needsUpdate = true;
-    flare(dt); const glasses = []; for (const L of looks.values()) if (L.glass) glasses.push(L.glass); if (glasses.length) cosmos.sky.visible = !lens.draw(glasses, clock); rd.render(scene, cam); cosmos.sky.visible = true; if (under) ground.draw(rd); tune(dt);
+    flare(dt); const glasses = []; for (const L of looks.values()) if (L.glass) glasses.push(L.glass); if (glasses.length) cosmos.sky.visible = !lens.draw(glasses, clock, cosmos.sky); rd.render(scene, cam); cosmos.sky.visible = true; if (under) ground.draw(rd); tune(dt);
   };
   G3D.ready = true;
 });
