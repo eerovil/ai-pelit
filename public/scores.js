@@ -131,6 +131,12 @@
       level: function () { return Math.max(1, saved('pulkkamaki', 'auki')); },
       levelText: function (n) { return n + (n === 1 ? ' mäki' : ' mäkeä') + ' auki'; },
     },
+    // Most euros earned in one shift, one list per shift ('vuoro-N'); level: shifts open ('taso').
+    taksikuski: {
+      order: 'high', score: function (s) { return fixed(s, 2) + ' €'; }, boards: true, boardPrefix: 'vuoro-', boardLast: 6,
+      level: function () { return Math.max(1, saved('taksikuski', 'taso')); },
+      levelText: function (n) { return n + (n === 1 ? ' vuoro' : ' vuoroa') + ' auki'; },
+    },
     // Matches won alone against the computer, all told (#478); level: floes open ('auki').
     jaalautta: {
       order: 'high', score: function (s) { return s + (s === 1 ? ' voitto' : ' voittoa'); },

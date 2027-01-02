@@ -271,6 +271,11 @@
       hint: 'Välilyönti pohjassa: vedä koukkuun · W: irrota · A D: kierre',
     },
     vuoristorata: { keys: { Space: '#vauhti', Up: '#vauhti', Down: '#jarru' }, hint: 'Välilyönti, W tai klikkaus: vauhtia · S: jarru' },
+    taksikuski: {
+      sticks: [{ at: function () { return mode === 'ajo' ? stickHome() : null; } }],
+      keys: { KeyP: { at: '#tauko, #jatka', click: true } }, hint: 'W: kaasu · S: jarru · A D: ohjaa · P: tauko' + mouse,
+      look: { on: function () { return mode === 'ajo'; }, mine: lookFinger },
+    },
     tahtipaja: {   // on the ground of a planet; elsewhere the mouse is enough
       keys: { Up: '#kavele', Space: '#hyppaa', Left: { at: standing, slide: [-300, 0] }, Right: { at: standing, slide: [300, 0] }, Mouse: { pick: function () { return null; } } }, hint: 'Planeetalla W: kävele · A D tai hiirellä vetäen: käänny · Välilyönti: hyppää',
     },
