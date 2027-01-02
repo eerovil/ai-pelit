@@ -168,7 +168,7 @@ window.THREE_LIB.then(T => {
       poles.push([x, z]); pole(k, x, z);
     }
     G.add(model(k.parts));
-    const crowds = Y.path ? [crowd(k => spruce(k, 0, 0, 1), trees), crowd(k => pole(k, 0, 0), poles)] : []; G.add(...crowds);
+    const crowds = Y.path ? [crowd(k => spruce(k, 0, 0, 1), trees), crowd(k => pole(k, 0, 0), poles)] : []; if (crowds.length) G.add(...crowds);
     // The snow: sheets of PART rows of cells each, whose points sit on the corners of the cells. On a long road they are
     // moved along with the camera, so that there are only as many as it sees.
     const nx = g.nx + 1, nz = g.nz + 1, all = Math.ceil(g.nz / PART);
