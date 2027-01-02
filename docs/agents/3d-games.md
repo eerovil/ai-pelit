@@ -194,6 +194,12 @@ game, and a local build is reached with `adb reverse tcp:8000 tcp:8000` (again b
 behind the menu, so a menu measurement is a drawing cost, not a round. Runs of the same setting vary by
 about ±5 frames a second.
 
+Mirrors that work (Taksikuski v2, #1166): a camera at the mirror's place looks back and draws the town into a small
+picture (320 × 201), its `uv` turned left to right; `shadowMap.autoUpdate` is off meanwhile. Draw one mirror a frame, only
+those in sight, and one in every third frame on a slow phone: the Huawei went from about 30 to 45 frames a second.
+From a seat, look down and up too: a cab with no floor and roofs with no underside let the street and sky show through.
+On an upright phone the view is about 40 degrees wide, so test that each mirror can be seen whole and clear of the meters.
+
 A crowd of dolls drawn with `InstancedMesh` still costs every triangle of every doll, in the shadow,
 in a mirror and off screen too. Kanttori (#1089) went from 18 to 46 frames a second on the Huawei
 by giving eyes, noses and hands 6 × 4 balls, drawing its mirror every third frame there, and setting

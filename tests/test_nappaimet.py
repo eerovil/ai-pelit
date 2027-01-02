@@ -479,6 +479,24 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
     ctx.close()
 
 
+@pytest.mark.parametrize("slug", [case("taksikuski")])
+def test_the_taxi_drivers_head_turns_back_when_the_mouse_rests(slug, site, browser):
+    page, errors = start(slug, site, browser)
+    page.mouse.move(640, 300)
+    page.mouse.click(640, 300)
+    page.wait_for_function(LOCKED, timeout=5000, polling=16)
+    assert page.evaluate("inside")
+    page.keyboard.down("KeyW")
+    page.wait_for_function("G.taxi.v > 3", timeout=5000, polling=16)
+    page.evaluate("for (let i = 0; i < 10; i++) document.dispatchEvent(new MouseEvent('mousemove', { movementX: -15 }))")
+    page.wait_for_function("view < -0.3", timeout=5000, polling=16)
+    page.wait_for_function("Math.abs(view) < 0.05", timeout=5000, polling=16)
+    assert page.evaluate("!!look && mode === 'ajo'"), "the mouse still holds its looking finger down"
+    page.keyboard.up("KeyW")
+    assert errors == []
+    page.context.close()
+
+
 @pytest.mark.parametrize("slug", [case("luontokuvaaja")])
 def test_the_nature_photographer_is_played_with_the_mouse_and_the_keys(slug, site, browser):
     page, errors = start(slug, site, browser)

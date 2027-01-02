@@ -1,4 +1,4 @@
-// Taksikuski v1: the player's taxi and the judge who watches how it is driven.
+// Taksikuski v2: the player's taxi and the judge who watches how it is driven.
 // The car: x, z, h heading, v metres a second forward, turn = how far the wheels are turned.
 'use strict';
 

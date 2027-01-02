@@ -1,4 +1,4 @@
-// Taksikuski v1: the pictures painted once at the start (signs, windows) and the builder that
+// Taksikuski v2: the pictures painted once at the start (signs, windows) and the builder that
 // gathers boxes and flat shapes into one piece, so a phone draws a whole block at once.
 'use strict';
 
@@ -28,6 +28,8 @@ class Pile {
     this.quad(e, c, C1, E1, colour, wall(uw)).quad(b, a, A1, B1, colour, wall(uw)).quad(c, b, B1, C1, colour, wall(ud)).quad(a, e, E1, A1, colour, wall(ud));
     return top === false ? this : this.quad(E1, C1, B1, A1, top || colour);
   }
+  // What is seen of it from below.
+  under(x, y, z, w, d, colour) { const X = w / 2, Z = d / 2; return this.quad([x - X, y, z - Z], [x + X, y, z - Z], [x + X, y, z + Z], [x - X, y, z + Z], colour); }
   mesh(material, shadow) {
     const g = new THREE.BufferGeometry();
     for (const [name, list, n] of [['position', this.pos, 3], ['color', this.col, 3], ['uv', this.uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));

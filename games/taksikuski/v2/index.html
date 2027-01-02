@@ -39,7 +39,7 @@
   @media (orientation: landscape) and (max-height: 560px) {
     .ruutu > div { max-width: 560px; padding: 10px 60px; } h1 { font-size: 34px; } .napit { grid-template-columns: 1fr 1fr; } #vuorot { grid-template-columns: repeat(3, 1fr); margin-top: 6px; gap: 8px; } #vuorot button { min-height: 66px; } #valikko p { margin: 4px; font-size: 14px; } #korttimerkki canvas { width: 72px; height: 72px; margin: 0; } #loppu .napit { grid-template-columns: repeat(3, 1fr); } #loppu .napit button { font-size: 15px; padding: 4px; } #lasku .tahdet, .iso { font-size: 28px; display: inline-block; margin: 0 8px; } #lasku ul { max-height: 84px; overflow-y: auto; }
     #opas { left: calc(var(--l) + 120px); top: calc(var(--t) + 6px); max-width: 38vw; } #viesti { left: calc(var(--l) + 120px); top: calc(var(--t) + 88px); max-width: 300px; }
-    #mittari { right: calc(var(--r) + 130px); top: calc(var(--t) + 64px); }
+    #mittari { right: calc(var(--r) + 130px); top: calc(var(--t) + 64px); } .sisalla #mittari { right: calc(var(--r) + 8px); top: calc(var(--t) + 184px); }
   }
 </style>
 </head>
@@ -60,12 +60,12 @@
   <div id="vuorot">Ladataan…</div>
 </div></section>
 <section id="kortti" class="ruutu" hidden><div>
-  <h2 id="korttinimi"></h2><div id="korttimerkki"></div><p id="korttiteksti"></p><p id="ohje">Vasen peukalo ajaa: ylös kaasu, sivulle ohjaus, alas jarru. Irrota, niin auto pysähtyy. Oikea peukalo kääntää kameraa.</p><p id="korttitavoite"></p>
+  <h2 id="korttinimi"></h2><div id="korttimerkki"></div><p id="korttiteksti"></p><p id="ohje">Vasen peukalo ajaa: ylös kaasu, sivulle ohjaus, alas jarru. Irrota, niin auto pysähtyy. <span id="ohjekatse"></span></p><p id="korttitavoite"></p>
   <div class="napit"><button id="aloita" type="button">Aja</button><button id="takaisin" type="button" class="toinen">Takaisin</button></div>
 </div></section>
 <section id="taukoruutu" class="ruutu" hidden><div>
   <h2>Tauko</h2>
-  <div class="napit"><button id="jatka" type="button">Jatka</button><button id="lopeta" type="button" class="toinen">Lopeta vuoro</button></div>
+  <div class="napit"><button id="jatka" type="button">Jatka</button><button id="nakyma" type="button" class="toinen"></button><button id="lopeta" type="button" class="toinen">Lopeta vuoro</button></div>
 </div></section>
 <section id="loppu" class="ruutu" hidden><div>
   <h2 id="loppunimi"></h2><div id="lasku"></div>
@@ -80,6 +80,7 @@
 <script src="kuski.js"></script>
 <script src="kuvat.js"></script>
 <script src="nakyma.js"></script>
+<script src="ohjaamo.js"></script>
 <script src="peli.js"></script>
 <script>import('../../../lib/three-r187/three.module.js').then(ready, broken);</script>
 <script src="../../../scores.js" data-game="taksikuski" data-order="high" data-corner="top-right"></script>

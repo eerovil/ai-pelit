@@ -1,4 +1,4 @@
-// Taksikuski v1: the town drawn in 3D with the site's shared three.js. Nothing here changes the game.
+// Taksikuski v2: the town drawn in 3D with the site's shared three.js. Nothing here changes the game.
 'use strict';
 
 let THREE = null, V = null;
@@ -16,7 +16,7 @@ function initView() {
   V.gfx = window.AiPelitGrafiikka ? AiPelitGrafiikka.setup(THREE, renderer, scene, { zenith: '#5b9bd6', bloom: false }) : null;
   V.plain = new THREE.MeshLambertMaterial({ vertexColors: true }); V.wall = new THREE.MeshLambertMaterial({ vertexColors: true, map: texture(windowPicture(), true) });
   V.paint = V.plain.clone();   // gfx.layer changes the material it is given, so the markings have their own
-  buildCars(); buildPeople(); buildGuide();
+  buildCars(); buildPeople(); buildGuide(); buildCab();
 }
 const lay = (mesh, rank) => { if (V.gfx) V.gfx.layer(mesh, rank); return mesh; };
 
@@ -62,6 +62,7 @@ function buildTown(town) {
       walls.box(along, 0, -back, wide, tall, deep, WALLS[Math.floor(roll() * WALLS.length)], false);
       const top = ROOFS[Math.floor(roll() * ROOFS.length)];
       if (tall < 8) roofs.box(along, tall, -back, wide + 0.8, 3, deep + 0.8, top, top, 0.1, deep / 2 + 0.3); else roofs.box(along, tall, -back, wide + 0.4, 0.5, deep + 0.4, top);
+      roofs.under(along, tall, -back, wide + 0.8 - (tall < 8 ? 0 : 0.4), deep + 0.8 - (tall < 8 ? 0 : 0.4), top);   // the eaves, seen from the street
       roofs.box(along, 0, -back - deep / 2 - 0.04, 1.4, 2.3, 0.12, 0x5b3b2a);
     }
     world.add(walls.mesh(V.wall, true), roofs.mesh(V.plain, true));
@@ -194,14 +195,16 @@ function followTaxi(c, dt, lift) {
 }
 function fitView() {
   const el = V.renderer.domElement, w = el.clientWidth, h = el.clientHeight; if (!w || !h || (w === V.w && h === V.h)) return;
-  V.w = w; V.h = h; V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.fov = w > h ? 52 : 70; V.camera.updateProjectionMatrix();
+  V.w = w; V.h = h; V.renderer.setSize(w, h, false); fov();
 }
+function fov() {
+  if (!V.h) return; for (const cam of [V.camera, V.cab.camera]) { cam.aspect = V.w / V.h; cam.fov = V.w > V.h ? 52 : inside ? 76 : 70; cam.updateProjectionMatrix(); } }
 function drawView(G, dt) {
   fitView(); const c = G.taxi, at = c.at;
   followTaxi(c, dt, !at.road || LEG - at.s < 27 || (at.road.zebra && at.s > 8 && at.s < ZEBRA) ? 1 : 0);
   drawLamps(G.T.t); drawCars(G.T, c, G.side, G.T.t); drawPeople(folk()); drawGuide(G.arrows, G.goal, c);
   const s = V.sun.target.position.set(c.x + Math.sin(c.h) * 20, 0, c.z - Math.cos(c.h) * 20); V.sun.position.set(s.x + 48, 75, s.z + 34);
-  V.renderer.render(V.scene, V.camera); tune(dt);
+  if (inside) drawInside(c); else V.renderer.render(V.scene, V.camera); tune(dt);
 }
 // A slow phone: fewer pixels first, then no shadows; a phone far behind drops the shadows at once (Ralli v2).
 const STEPS = [2, 1.5, 1.15, 1.15, 0.85];
