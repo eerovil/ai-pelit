@@ -8,10 +8,10 @@ import shutil
 import pytest
 
 from conftest import ROOT, turn
-from test_kirkkis_v16_sulava import phones
+from test_kirkkis_v17_sulava import phones
 
 pytestmark = pytest.mark.alone
-URL = "games/kirkkis/v16/"
+URL = "games/kirkkis/v17/"
 MAPS = ["piha", "koulu", "metsa", "kirkko"]
 UP, WIDE = {"width": 360, "height": 640}, {"width": 740, "height": 360}
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
