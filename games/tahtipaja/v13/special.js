@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: the list of special stars, which takes one to see them, and a star beside the Sun in their true sizes.
+// Tähtipaja v13: the list of special stars, which takes one to see them, and a star beside the Sun in their true sizes.
 
 // ---- The special stars ----
 // [name as on the chart, what is special, what to do there]. The stars themselves are in stars.js.

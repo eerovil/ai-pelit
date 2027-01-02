@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: the stars that nobody has listed, in the Milky Way and in every galaxy with a name. The galaxies are real; these stars
+// Tähtipaja v13: the stars that nobody has listed, in the Milky Way and in every galaxy with a name. The galaxies are real; these stars
 // are made up after what is known of stars, and the game says so. Nothing is stored: space is cut into cells, and a cell's stars come
 // from a seed made of the galaxy and the cell. So the same place always has the same stars, whichever way one comes.
 // A made-up star's number is a text: 'm' + galaxy.level.x.y.z.which. Each level is a class of stars: the rarer and brighter, the larger its cells.

@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v13: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -32,7 +32,7 @@ function save() {
 }
 
 // ---- Sound ----
-const S = window.AiPelitAanet; S?.load(['tomahdys', 'rajahdys', 'suhahdus', 'valinta', 'naksu', 'onnistui', 'nousu']);
+const S = window.AiPelitAanet; S?.load(['tomahdys', 'rajahdys', 'suhahdus', 'valinta', 'naksu', 'onnistui', 'nousu', 'sade', 'tuuli']);
 const last = {}; const sfx = (n, vol, rate = 1) => { if (clock - (last[n] ?? -9) < 0.12) return; last[n] = clock; S?.play(n, { vol, rate }); };
 
 // ---- One message at a time; a finished task waits for its turn and is never written over ----
@@ -101,7 +101,7 @@ function pick(id) { if (mark && mark.id !== id) dropMark(); picked = id; setPush
 function card(fresh) {
   const b = byId(world, picked); if (!b) { picked = 0; if (mark) dropMark(); } $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); $('kokoa').disabled = !!b.giant; put('laskeudu', mark ? 'Laskeudu tähän' : 'Laskeudu'); put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
+  $('laskeudu').disabled = !landable(b); $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); $('kokoa').disabled = !!b.giant; put('laskeudu', mark ? 'Laskeudu tähän' : 'Laskeudu'); put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
   if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
 }
 
@@ -217,7 +217,7 @@ $('kokoa').oninput = () => { const b = byId(world, picked); if (!b || sizing ===
 for (const e of ['change', 'pointerup', 'pointercancel']) $('kokoa').addEventListener(e, () => { sizing = null; });
 $('poista').onclick = () => { remember(); world.bodies = world.bodies.filter(b => b.id !== picked); world.touched = true; sfx('naksu', 0.3); pick(0); };
 $('kiinni').onclick = () => pick(0);
-$('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = world.view; else { closeUp(b); if (b.kind === 'rock' && !spotTold) { spotTold = true; tell('Napauta paikkaa, johon laskeudut'); } } awake = 2; } };
+$('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = world.view; else { closeUp(b); if (landable(b) && !spotTold) { spotTold = true; tell('Napauta paikkaa, johon laskeudut'); } } awake = 2; } };
 $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 0.3); card(true); awake = 2; };
 $('kumoa').disabled = true;
 let land = null;   // on the ground: see ground.js
@@ -244,11 +244,11 @@ function events() {
   for (const t of doneNow(world, done)) { done.push(t.id); store('tehtavat', JSON.stringify(done)); stars(); tell('⭐ ' + t.text, true); sfx('onnistui', 0.3); }
   for (const f of world.fx) {
     const s = f.size || 0.01, heavy = s / TRUE[(f.b || f.a || { kind: 'rock' }).kind], loud = clamp(0.12 + heavy * 0.12, 0.1, 0.4);
-    if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - heavy * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); }
+    if (f.what === 'hit') { G3D.flash(f.x, f.y, f.z, s * 2.4, [1, 0.6, 0.25]); sfx('tomahdys', loud, clamp(1.3 - heavy * 0.35, 0.5, 1.3)); if (f.b.kind === 'comet' && f.now.kind === 'rock') tell(f.now.name + ' sai vettä'); if (land?.id === f.now.id && f.now.kind === land.kind && byId(world, land.id)) struck(f); }
     if (f.what === 'shatter') { G3D.flash(f.x, f.y, f.z, s * 2.6, [1, 0.75, 0.45], 1.3); sfx('rajahdys', 0.3, 0.8); tell(f.a.name + ' ja ' + f.b.name + ' hajosivat'); }
-    if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
+    if (f.what === 'swallow') { G3D.flash(f.x, f.y, f.z, s * 3, f.a.kind === 'hole' ? [0.7, 0.5, 1] : [1, 0.8, 0.4]); sfx('tomahdys', loud, 0.6); if (f.torn && f.b.kind === 'star') { tell(f.b.name + ' tuli liian lähelle mustaa aukkoa ja repesi kaasuksi'); watchTear(f.now); } else if (big(f.b) || f.b.kind === 'star') tell(f.a.name + ' nielaisi: ' + f.b.name); }
     if (f.what === 'ignite') { G3D.flash(f.x, f.y, f.z, s * 3, [1, 0.5, 0.2], 1.6); sfx('nousu', 0.25, 0.7); tell(f.a.name + ' syttyi tähdeksi!'); }
-    if (f.what === 'nova') { noteLight(world, place, true); G3D.flash(f.x, f.y, f.z, 60, [0.9, 0.95, 1], 4); sfx('rajahdys', 0.4, 0.45); tell(f.a.name + ' räjähti supernovana!'); if (followee() === f.a) look.to = Math.max(look.to, world.view); }
+    if (f.what === 'nova') { noteLight(world, place, true); G3D.flash(f.x, f.y, f.z, 60, [0.9, 0.95, 1], 4); sfx('rajahdys', 0.4, 0.45); if (land && byId(world, land.id)) boom(f.x, f.y, f.z, 1); tell(f.a.name + ' räjähti supernovana!'); if (followee() === f.a) look.to = Math.max(look.to, world.view); }
     if (f.what === 'gone' && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ' tuhoutui');
     if (f.what in LIVES && (f.a.touched || f.a.home || f.a.id === picked)) tell(f.a.name + ': ' + LIVES[f.what]);
     if (f.what === 'collapse') { G3D.flash(f.x, f.y, f.z, s * 4, [0.8, 0.85, 1], 2.2); sfx('rajahdys', 0.35, 0.55); tell(f.a.name + ' romahti mustaksi aukoksi!'); }
@@ -257,7 +257,7 @@ function events() {
     if (f.b && f.now && f.b.id === picked) pick(f.now.id);
     if (f.what === 'shatter' && (f.a.id === picked || f.b.id === picked)) { pick(world.bodies.reduce((a, b) => gap(b, f) < gap(a, f) ? b : a).id); look.to *= 2; }
   }
-  world.fx = []; if (land && byId(world, land.id)?.kind !== 'rock') leaveGround();
+  world.fx = []; if (land && byId(world, land.id)?.kind !== land.kind) leaveGround();
 }
 
 // ---- Over the picture: names, the ring round the picked one, the throw ----
@@ -270,7 +270,7 @@ function overlay() {
   if (land && land.k < 1) return;   // no names in flight
   drawMark(); const thick = land && scapeOf(byId(world, land.id)).thick, used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    if (land && (!G3D.risen(b) || thick && b.kind !== 'star')) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked, hole = b.kind === 'hole';   // nothing is written over a hole seen near by
+    if (land && (!G3D.risen(b) || thick && b.kind !== 'star' || land.storm > 0.5)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked, hole = b.kind === 'hole';   // nothing is written over a hole seen near by
     if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < (hole ? 9 : 45)) cx.stroke(); }
     if (used.length > 11 || r > (hole ? 14 : 70) || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
     const up = !me && !massive(b) && byId(world, b.parent), q = up && !massive(up) && G3D.project(up.x, up.y, up.z); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14) continue;   // a moon not told from its planet here
@@ -303,6 +303,20 @@ function frame(now) {
   if (!sized) { sized = true; onResize(); }
   tickFrame(dt);
 }
+// A star is torn in a blink, in a place too small to see: time slows and the eye goes there, and both come back after a while or when
+// the player takes the speed in hand. watched: null, or { w (the world), pace, to, me, at (what to go back to: speed, distance, the picked body, the anchor), near, left (seconds) }.
+const SHOW = 20; let watched = null;
+function watchTear(hole) {
+  const q = world.torn.findLast(q => q.id === hole.id); if (!q || land || map || beside || !speed) return; const near = Math.hypot(...q.at) * 9;
+  const me = watched ? watched.me : picked, at = watched ? watched.at : anchor; pick(0);   // it also gives back the speed a marked spot had slowed
+  watched = { w: world, pace: watched ? watched.pace : pace, to: watched ? watched.to : look.to, me, at, near, left: SHOW }; anchor = hole.id; look.to = near; look.tilt = 0.8; setSpeed(Math.min(pace, SPEEDS[1])); q.t = world.t + speed * PACE * 1.2;   // it waits until the eye is there
+}
+const unwatch = () => { if (watched) { pace = watched.pace; watched = null; } };   // the player goes on to something that sets the speed itself
+function watchOn(dt) {
+  const o = watched; if (!o) return; if (o.w !== world || land || map || speed && speed !== SPEEDS[1]) { watched = null; if (o.w !== world && pace === SPEEDS[1]) { pace = o.pace; setSpeed(speed ? pace : 0); } return; }
+  if (!speed || (o.left -= dt) > 0) return; watched = null; setSpeed(o.pace); if (Math.abs(look.to / o.near - 1) > 0.01 || picked) return;
+  if (byId(world, o.me)) pick(o.me); else if (!o.me) anchor = o.at; look.to = o.to;
+}
 let drift = 0;   // the clouds' own clock: slow when the time is slow (the owner's wish), still when it stands
 function tickFrame(dt) {
   clock += dt; drift += dt * (speed && clamp(speed / 4, 0.1, 1)); tickNews(dt); if (G3D.lost()) { overlay(); return; }
@@ -311,7 +325,7 @@ function tickFrame(dt) {
   const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 64 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
-  moveCamera(dt); flyLand(dt); walk(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
+  watchOn(dt); moveCamera(dt); flyLand(dt); walk(dt); weatherTick(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
   const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(warmAt(byId(world, land.id), land.dir)) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
   const hint = !$('kortti').hidden || !$('lisays').hidden || land ? '' : lightHint() || guide || LESSONS[learned] || ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
   if ((saveT += dt) > 5) { saveT = 0; save(); }

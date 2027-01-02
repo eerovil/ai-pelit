@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: more real galaxies, the largest on the sky first, from the RC3 catalogue (de Vaucouleurs and others 1991, by way of NASA's
+// Tähtipaja v13: more real galaxies, the largest on the sky first, from the RC3 catalogue (de Vaucouleurs and others 1991, by way of NASA's
 // HEASARC), packed once by a script; there is no need to make it again. Their numbers go on from cosmos.js and are in players' saves: never
 // change the order. 12 bytes a galaxy: right ascension, declination, log of the millions of light years (16 bits each), log of the width, which
 // way its long axis lies, how narrow it looks, its number (18 bits), the list that is of (NGC, IC, UGC, PGC) and its kind (s, e, i, e without the roundness: a disc with no arms). Distances
