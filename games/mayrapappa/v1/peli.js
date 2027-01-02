@@ -5,15 +5,16 @@ const canvas = $('c'), ctx = canvas.getContext('2d');
 
 // ---- Saves (ai-pelit:mayrapappa:*) ----
 const KEY = 'ai-pelit:mayrapappa:';
-function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function load(k) { try { return Number(JSON.parse(localStorage.getItem(KEY + k))) || 0; } catch (e) { return 0; } }
 function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} }
-let best = Math.max(0, Number(load('ennatys', 0)) || 0);   // kilos
-let taught = Number(load('opastus', 0)) || 0;              // hints already learnt: 1 cast, 2 reel, 3 a big fish
+let best = Math.max(0, load('ennatys'));   // kilos
+let taught = load('opastus');              // hints already learnt: 1 cast, 2 reel, 3 a big fish
 
 // ---- Texts ----
 const kg = v => String(v).replace('.', ',');
+const bestText = () => best ? `Ennätyksesi on ${kg(best)} kg.` : '';
 let msgEnd = 0;
-function say(text, seconds = 2) { $('viesti').firstElementChild.textContent = text; msgEnd = performance.now() + seconds * 1000; }
+function say(text, seconds) { $('viesti').firstElementChild.textContent = text; msgEnd = performance.now() + seconds * 1000; }
 function learn(n) { if (taught < n) { taught = n; save('opastus', n); } }
 
 // ---- Sounds: quiet ones only (#337) ----
@@ -23,7 +24,7 @@ const sound = (name, vol, rate = 1) => A?.play(name, { vol, rate });
 let click = 0, creak = 0;
 function hum(dt) {
   if (reeling && phase === 'play' && lure.len > TUNE.minLine && (click -= dt) < 0) { click = 0.09; sound('naksu', 0.12, 1.3); }
-  if (strain > TUNE.unbroken * 0.6 && (creak -= dt) < 0) { creak = 0.5; sound('narina', 0.35); }
+  if (phase === 'play' && strain > TUNE.unbroken * 0.6 && (creak -= dt) < 0) { creak = 0.5; sound('narina', 0.35); }
 }
 
 // ---- What happened ----
@@ -53,10 +54,9 @@ function show() {
   $('menu').classList.toggle('hidden', phase !== 'menu');
   $('loppu').classList.toggle('hidden', phase !== 'end');
   $('kela').classList.toggle('hidden', phase !== 'play');
-  $('ennatys').textContent = best ? `Ennätyksesi on ${kg(best)} kg.` : '';
+  $('ennatys').textContent = bestText();
 }
 function start() {
-  letReelGo(); finger = null;
   startRound(); drops.length = 0; flash.t = 0; msgEnd = 0; acc = 0;
   if (taught < 1) say('Pidä KELAA pohjassa ja heilauta vapaa toisella sormella taakse ja eteen. Päästä nappi irti kesken heilautuksen!', 15);
   show();
@@ -68,7 +68,7 @@ function finish() {
   $('puhe').textContent = food ? `Hyvä pappa! Sait ${kg(total)} ${total === 1 ? 'kilon' : 'kiloa'} kalaa. Teen huomenna näistä ${food}.`
     : 'Voi pappa! Ei yhtään kalaa. Syödään sitten puuroa.';
   const list = Object.keys(KINDS).filter(count).map(k => `${KINDS[k].name.toLowerCase()} × ${count(k)}`).join(', ');
-  $('tulos').textContent = [list, record ? 'Uusi ennätys!' : best ? `Ennätyksesi on ${kg(best)} kg.` : ''].filter(Boolean).join('. ').replace('!.', '!');
+  $('tulos').textContent = [list, record ? 'Uusi ennätys!' : bestText()].filter(Boolean).join('. ');
   show();
   if (total > 0) window.AiPelitScores?.submit(total, true);   // no nickname form over mummi: the 🏆 chip asks it
 }
@@ -84,17 +84,13 @@ canvas.addEventListener('pointerdown', e => {
   started = true;
 });
 canvas.addEventListener('pointermove', e => {
-  if (!finger || e.pointerId !== finger.id) return;
+  if (e.pointerId !== finger?.id) return;
   const p = toWorld(e), h = hand(), x = finger.tx + (p.x - finger.x) * 1.2, y = finger.ty + (p.y - finger.y) * 1.2;
   let a = Math.atan2(h.x - x, h.y - y);
   if (a < -2.5) a += Math.PI * 2;   // straight down counts as far forward, not as far back
   rod.aim = clamp(a, -0.95, 1.8);
 });
-function lift(e) {
-  if (!finger || e.pointerId !== finger.id) return;
-  finger = null;
-}
-for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, lift);
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => { if (e.pointerId === finger?.id) finger = null; });
 
 const held = new Set();   // what holds the reel down: a pointer's id or the space bar
 function hold(id) { if (phase !== 'play') return; held.add(id); setReel(true); $('kela').classList.add('alas'); }

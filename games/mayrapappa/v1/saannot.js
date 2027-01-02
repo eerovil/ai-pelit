@@ -8,7 +8,7 @@
 // ---- Numbers that set the difficulty, all in one place ----
 const TUNE = {
   round: 180,            // seconds from nine to noon, from the first touch
-  late: 6,               // after noon the fish on the hook can still be landed
+  late: 6,               // seconds after noon in which a fish can still be landed
   rod: 92, minLine: 26, g: 700,
   stiff: 2,              // line tension per unit the rod bends
   reel: 110, strong: 70, // units/s, and the tension at which the reel gives no more
@@ -79,7 +79,7 @@ function stepFish(f, dt) {
     hook(f.kind);
   }
 }
-function hook(kind) { hooked = { kind, left: 1, to: null }; strain = 0; tell('bite', { kind }); }
+function hook(kind) { hooked = { kind, left: 1, to: null }; tell('bite', { kind }); }
 
 // ---- Rod and line ----
 // The reel is let go: a lure hanging from the rod flies as far as the swing was fast, or drops straight down.
@@ -92,7 +92,7 @@ function letGo() {
   lure.vx = -p * (from.x - 24) / t; lure.vy = (view.sy - from.y) / t - TUNE.g * t / 2;
   tell('cast');
 }
-function setReel(on) { const was = reeling; reeling = on; if (on) started = true; else if (was) letGo(); }
+function setReel(on) { if (on) started = true; else if (reeling) letGo(); reeling = on; }
 function resetLure() {
   const at = tip();
   Object.assign(lure, { x: at.x, y: at.y + TUNE.minLine, vx: 0, vy: 0, len: TUNE.minLine, wet: false, speed: 0 });
@@ -174,6 +174,6 @@ function step(dt) {
   if (started) T += dt = Math.min(dt, end - T);
   if (was < TUNE.round && T >= TUNE.round) tell('noon');
   stepRod(dt); stepLine(dt);
-  for (const f of [...fish]) stepFish(f, dt);
+  for (const f of fish) stepFish(f, dt);
   if (T >= end - 1e-6) { phase = 'end'; reeling = false; tell('end'); }
 }
