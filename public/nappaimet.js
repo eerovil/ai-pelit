@@ -84,13 +84,13 @@
   // ---- The keys of each game ----
   // hint: what the player is told. sticks: { at, reach (px a full push is), fast (px with Shift),
   // axis, slide (px a second: the finger goes on moving, for a game steered by dragging) }.
-  // keys: a place to hold, or { at, click | swipe: [dx, dy] | slide: [vx, vy] }, or
-  // { pick }, a function that returns one of those for the moment.
+  // keys: a place to hold, or { at, click | swipe: [dx, dy] | slide: [vx, vy] | range: how much
+  // a second a page slider moves }, or { pick }, a function that returns one of those for the moment.
   // look: { on, mine }: a click gives the game the mouse, and moving it turns the camera as the
   // looking finger does. on: the round runs and wants no pointer; mine: the game's own record of
-  // the looking finger; aim: a key whose finger the mouse moves instead while it is held. The key
-  // named Mouse is what a click does, then and in a game without look; unless a game names its own
-  // it is Space's button. A Space that is a spot on the canvas needs none: a click is a finger there.
+  // the looking finger; aim: a key whose finger the mouse moves instead while it is held; wheel: the
+  // page slider the mouse wheel moves. The key named Mouse is what a click does, then and in a game without look;
+  // unless a game names its own it is Space's button. A Space that is a spot on the canvas needs none: a click is a finger there.
   // when: the round shows the buttons it draws on its canvas; else they get no key labels (#1079).
   // layer: what the game lays over its canvas to take the fingers.
   // regrip: the game forgets the stick when another finger lifts, so it is taken again.
@@ -196,6 +196,17 @@
       hint: 'WASD: ohjaa · R F: kaasu · G: telineet · V: laipat · B: jarru · P: tauko · Raahaa hiirellä: katso',
     },
     lentopallo: { when: turn, keys: { Left: court('left'), Right: court('right'), Up: court('jump'), Space: court('jump') }, hint: 'A D: liiku · Välilyönti tai klikkaus: hyppää' },
+    luontokuvaaja: {
+      when: inPlay,
+      sticks: [{ at: LEFT, fast: 26 }],   // with Shift half a push: the game's sneaking
+      keys: {
+        // The shutter is there only while the camera is up; before that the same press lifts the camera.
+        Space: { pick: function () { return point('#laukaisin') ? '#laukaisin' : '#kamera'; } }, KeyE: '#kamera',
+        KeyQ: { at: '#zoomi', range: -90 }, KeyR: { at: '#zoomi', range: 90 }, KeyP: { at: '#tauko, #jatka', click: true },
+      },
+      look: { on: inPlay, mine: function () { return eye; }, wheel: '#zoomi' },
+      hint: 'WASD: kävele · Vaihto: hiivi · Välilyönti tai klikkaus: nosta kamera ja ota kuva · E: laske kamera · Q R tai rulla: zoomi · P: tauko' + mouse,
+    },
     mohkale: { sticks: stick, keys: { Space: '#dig', Enter: { at: '#leave', click: true } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: kaiva · Enter: lähde' },
     myrskysaari: { when: function () { return playing() && !me.out; }, sticks: stick, keys: jump.keys, hint: jump.hint, look: { on: function () { return playing(); }, mine: lookFinger } },
     'nelja-varia': {
@@ -330,7 +341,15 @@
       if (st.f && st.s.slide) { more = true; move(st.f, st.f.x + st.vx * st.s.slide * dt, st.f.y + st.vy * st.s.slide * dt); }
     });
     for (k in held) if (held[k].slide) { more = true; move(held[k].f, held[k].f.x + held[k].slide[0] * dt, held[k].f.y + held[k].slide[1] * dt); }
+    for (k in held) if (held[k].range) { more = true; held[k].v = setRange(held[k].range, held[k].v + held[k].by * dt); }
     if (more) frame = requestAnimationFrame(slide);
+  }
+  // No made-up finger moves the page's own slider, so its value is set and the game told of it.
+  function setRange(el, v) {
+    v = Math.min(+el.max, Math.max(+el.min, v));
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return v;
   }
   function binding(code) { return place(keys[code] || keys[SIDES[code]]); }
   function place(b) {
@@ -342,6 +361,7 @@
     held[code] = true;
     if (!at) return;
     if (b.click) { var on = document.elementFromPoint(at.x, at.y); if (at.el.contains(on)) at.el.click(); return; }
+    if (b.range) { held[code] = { range: at.el, v: +at.el.value, by: b.range }; run(); return; }
     var f = down(at);
     if (!f) return;
     if (b.swipe) { move(f, at.x + b.swipe[0], at.y + b.swipe[1]); up(f); return; }
@@ -360,10 +380,12 @@
     sticks.forEach(function (st) { if (st.f) up(st.f, true); st.f = null; });
   }
   function typing(el) { return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); }
+  // A slider the mouse last moved keeps the arrows, and the game the other keys.
+  function onSlider(e) { return e.target.type === 'range' && !/^Arrow/.test(e.code); }
   function used(code) { return !!(keys[code] || keys[SIDES[code]] || (sticks.length && SIDES[code])); }
   function onDown(e) {
     if (e.key === 'Tab') tabbed = true;
-    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !used(e.code) || typing(e.target)) return;
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !used(e.code) || (typing(e.target) && !onSlider(e))) return;
     if (tabbed && (e.code === 'Space' || e.code === 'Enter') && e.target.closest && e.target.closest('button, a')) return;
     e.preventDefault();   // no page scrolling, and no press of the button the mouse last clicked
     if (e.repeat && held[e.code]) steer();   // held down while a menu still lay over the stick
@@ -409,7 +431,7 @@
   // so it is given back whenever the round stops or something lies over the game, and taken again
   // when play goes on. After Esc it is the player's until the next click on the game or in a menu.
   if (line.look && PROTO.requestPointerLock) (function () {
-    var wanted = false, freed = false, finger = null, timer = 0;
+    var wanted = false, freed = false, moved = false, finger = null, timer = 0;
     function locked() { return !!document.pointerLockElement && document.pointerLockElement === canvas(); }
     function clear(x, y) { return document.elementFromPoint(innerWidth * x, innerHeight * y) === canvas(); }
     function free() { try { return !!line.look.on() && clear(0.5, 0.5) && clear(0.6, 0.35); } catch (e) { return false; } }
@@ -431,16 +453,25 @@
     }
     document.addEventListener('pointerlockchange', function () {
       if (locked()) return grip();
-      drop(); letGo('Mouse', true);
+      drop(); letGo('Mouse', true); moved = false;
       if (!freed) wanted = false;
       freed = false;
     });
     document.addEventListener('mousemove', function (e) {
-      if (!locked() || !free()) return;
+      if (!locked()) return;
+      // The first movement after the pointer is taken can be a false jump as long as the screen.
+      if (!moved) { moved = true; return; }
+      if (!free()) return;
       grip();
       var aim = line.look.aim && held[line.look.aim], f = aim && aim.f || finger;
       if (f) move(f, f.x + e.movementX, f.y + e.movementY);
     });
+    if (line.look.wheel) window.addEventListener('wheel', function (e) {
+      var at = locked() && free() && point(line.look.wheel);
+      var d = e.deltaY || e.deltaX;   // with Shift down the browser calls it sideways
+      // A mouse's notch is one step, a touchpad's many small movements are small ones.
+      if (at && d) setRange(at.el, +at.el.value - Math.sign(d) * (e.deltaMode ? 8 : Math.min(8, Math.max(1, Math.abs(d) * 0.08))));
+    }, { passive: true });
     window.addEventListener('pointerdown', function (e) {
       if (!e.isTrusted || e.pointerType !== 'mouse') return;
       if (locked()) { e.stopImmediatePropagation(); if (e.button === 0 && !held.Mouse) press('Mouse'); return; }

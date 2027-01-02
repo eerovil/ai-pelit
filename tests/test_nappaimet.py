@@ -88,6 +88,10 @@ CASES = {
         ("KeyF", "p.thr < 0.2", "thrHold.id === null"), ("KeyV", "BTNS[1].down != null", "p.flaps > 0")]),
     "lentopallo": ([GO], "state === 'serve' || state === 'play'", [
         ("KeyA", *held("left")), ("ArrowRight", *held("right")), ("Space", *held("jump")), ("KeyW", *held("jump"))]),
+    "luontokuvaaja": ([click("#paikat button")], "mode === 'play'", [
+        RIGHT, UP, ("Space", "up", None, "setCamera(false)"), ("Space", "trip.film < 12", None, "setCamera(true)"),
+        ("KeyR", "zoom > 2.4", None, "setCamera(true)"), ("KeyQ", "zoom < 1.5", None), ("KeyE", "!up", None),
+        ("KeyP", "mode === 'menu'", None), ("KeyP", "mode === 'play'", None)]),
     "mohkale": ([click("#new"), click("#lv-list button"), "flight.t = flight.T"], "mode === 'dive' && !flight", [
         ("KeyD", "ctl.sx > 0.9", "ctl.sx === 0"), ("KeyS", "ctl.sy > 0.9", "ctl.sy === 0"), ("Space", "ctl.dig", "!ctl.dig")]),
     "myrskysaari": ([GO], "playing()", [RIGHT, UP, ("Space", "jumpPtr !== null", "jumpPtr === null")]),
@@ -142,7 +146,7 @@ LABELS = {
     "jalkapallo": ["WASD", "Väli", "E"], "koiralenkki": ["Väli"], "kaahari": ["A ←", "D →", "Väli", "E · W ↑"],
     "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kanttori": ["Väli", "W · S"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
     "halkosavotta": [], "kotipuuhat": ["E"], "labyrintti": [], "lumikola": ["E", "Q · R"], "last-signal": ["WASD", "Väli", "Q"], "lattia-on-laavaa": ["Väli", "E"],
-    "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
+    "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "luontokuvaaja": ["Väli · E", "P"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
     "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],
     "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
@@ -323,7 +327,7 @@ def test_no_label_where_the_game_draws_no_button(slug, site, browser):
 
 
 # Where Space presses a button of the game, a click in the middle of the play area does the same.
-CLICKS = ["areena", "crossi", "jaalautta", "jalkapallo", "kaahari", "koiralenkki", "koulupako", "lattia-on-laavaa", "lentopallo", "mohkale",
+CLICKS = ["areena", "crossi", "jaalautta", "jalkapallo", "kaahari", "koiralenkki", "koulupako", "lattia-on-laavaa", "lentopallo", "luontokuvaaja", "mohkale",
           "myrskysaari", "orava", "pesis", "unohdetut", "vain-ylos", "vuoristorata"]
 
 
@@ -398,6 +402,7 @@ VIEWS = {
     "kirkkis": ("player.a", "phase = 'end'; endT = 99", "phase = 'count'; timer = 60"),
     "koulupako": ("game.yaw", "mode = 'menu'; document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true; mode = 'play'"),
     "labyrintti": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
+    "luontokuvaaja": ("trip.yaw", "pause()", "resume()"),
     "myrskysaari": ("me.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "seittisankari": ("cam.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
     "vain-ylos": ("game.yaw", "document.querySelector('#menu').hidden = false", "document.querySelector('#menu').hidden = true"),
@@ -449,6 +454,46 @@ def test_the_mouse_turns_the_view_and_a_menu_gets_the_pointer_back(slug, site, b
     turns()
     assert errors == []
     ctx.close()
+
+
+@pytest.mark.parametrize("slug", [case("luontokuvaaja")])
+def test_the_nature_photographer_is_played_with_the_mouse_and_the_keys(slug, site, browser):
+    page, errors = start(slug, site, browser)
+    page.mouse.move(640, 300)
+    page.mouse.click(640, 300)
+    page.wait_for_function(LOCKED, timeout=5000, polling=16)
+    page.wait_for_timeout(300)
+    assert page.evaluate("Math.abs(trip.yaw) + Math.abs(trip.pitch)") < 0.1    # taking the mouse turns nothing
+    page.keyboard.down("KeyW")
+    page.wait_for_function("trip.speed > SNEAK * 1.5", timeout=5000, polling=16)
+    page.keyboard.down("ShiftLeft")     # sneaks: the heart of the game
+    page.wait_for_function("trip.speed > SNEAK * 0.5 && trip.speed <= SNEAK * 1.01", timeout=5000, polling=16)
+    page.keyboard.up("ShiftLeft")
+    page.wait_for_function("trip.speed > SNEAK * 1.5", timeout=5000, polling=16)
+    page.keyboard.up("KeyW")
+    page.mouse.click(640, 300)
+    page.wait_for_function("up", timeout=5000, polling=16)
+    shows(page, ["Väli", "E", "P", "Q · R"])
+    page.keyboard.down("KeyW")      # walks while the picture is taken
+    was = page.evaluate("zoom")
+    page.mouse.wheel(0, -100)
+    page.wait_for_function("was => zoom > was", arg=was, timeout=5000, polling=16)
+    near = page.evaluate("zoom")
+    page.mouse.wheel(0, 100)
+    page.wait_for_function("near => zoom < near", arg=near, timeout=5000, polling=16)
+    page.mouse.click(640, 300)
+    page.wait_for_function("trip.film === 11", timeout=5000, polling=16)
+    page.wait_for_timeout(400)      # the print on the screen does not take the mouse away
+    assert page.evaluate(LOCKED) and page.evaluate("!!stick && !document.getElementById('vedos').hidden")
+    page.keyboard.up("KeyW")
+    page.evaluate("document.exitPointerLock()")     # as Esc does; then the slider by hand, and the keys again
+    page.wait_for_function(f"!({LOCKED})", timeout=5000, polling=16)
+    page.click("#zoomi")
+    page.keyboard.down("KeyD")
+    page.wait_for_function("stick && stick.x > stick.x0 + 40", timeout=5000, polling=16)
+    page.keyboard.up("KeyD")
+    assert errors == []
+    page.context.close()
 
 
 @pytest.fixture(autouse=True)
