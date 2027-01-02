@@ -59,7 +59,7 @@ function stepRide(dt) {
     say(`<small>${r.name}:</small>”${r.kind.says[Math.floor(G.T.roll() * r.kind.says.length)]}”`, '', 3.5);
   } else if (r.state === 'kyyti') {
     // Hard braking and sharp bends wear the passenger's mood, and so does being late.
-    if (Math.abs(c.acc) > 6.5 || Math.abs(c.yaw * c.v) > 5.4) { r.mood -= 0.6 * r.kind.tender * dt; if (!r.rough) { r.rough = true; say(`${r.name}: ”Hui, pehmeämmin!”`, '', 2); } }
+    if (Math.abs(c.acc) > 7 || Math.abs(c.yaw * c.v) > 5.4) { r.mood -= 0.6 * r.kind.tender * dt; if (!r.rough) { r.rough = true; say(`${r.name}: ”Hui, pehmeämmin!”`, '', 2); } }
     if (r.t > r.due) { r.mood -= 0.05 * dt; if (!r.late) { r.late = true; say(`${r.name}: ”Ehditäänköhän me?”`, '', 2); } }
     r.mood = clamp(r.mood, 1, 5);
     if (there) { const tip = Math.round(r.fare * r.kind.tip * (r.mood - 1) / 8 * 2) / 2; r.state = 'ulos'; r.t = 0; G.goal = null; G.done++; play('onnistui', 0.3); G.money += r.fare + tip; say(`+${euro(r.fare + tip)}<small>${'★'.repeat(Math.round(r.mood))}${'☆'.repeat(5 - Math.round(r.mood))} ${tip ? 'tippi ' + euro(tip) : 'ei tippiä'}</small>`, 'hyva', 3); }
