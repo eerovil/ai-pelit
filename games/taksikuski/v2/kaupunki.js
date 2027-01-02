@@ -1,4 +1,4 @@
-// Taksikuski v1 (#1166): the town in plain numbers. Streets run on a grid, x to the east and z to
+// Taksikuski v2 (#1166): the town in plain numbers. Streets run on a grid, x to the east and z to
 // the south. A direction d is 0 north, 1 east, 2 south, 3 west, and a heading is d * 90 degrees.
 // A leg { n, d } is the right-hand lane that leaves crossing n in direction d.
 'use strict';

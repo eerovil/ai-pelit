@@ -3,6 +3,7 @@
   "description": "Aja taksia kaupungissa: hae asiakkaat, vie heidät perille ja noudata liikennesääntöjä.",
   "category": "vauhti",
   "versions": [
-    { "n": 1, "date": "2027-01-02", "note": "Ensimmäinen versio.", "request": "Taksikuski peli. Seuraa liikennessäntöjä ja kuljeta ihmisiä", "issue": "eerovil/ai-pelit#1166" }
+    { "n": 1, "date": "2027-01-02", "note": "Ensimmäinen versio.", "request": "Taksikuski peli. Seuraa liikennessäntöjä ja kuljeta ihmisiä", "issue": "eerovil/ai-pelit#1166" },
+    { "n": 2, "date": "2027-01-02", "note": "Aja kuljettajan paikalta: käännä päätä, katso sivuille ja toimiviin peileihin.", "request": "Tehdään tähän First Person Mode kanssa. Niin kuin rallipelissä. Mutta siinä pitää pystyä kyllä katselemaan niihin reunoihin. Peilit pitää toimia hyvin. Eli periaatsa ei niin kuin rallipelissä ehkä kuitenkaan.", "issue": "eerovil/ai-pelit#1166" }
   ]
 }

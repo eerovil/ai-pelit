@@ -22,6 +22,17 @@ def rush(p):
     _shift(p, 6, 60)
 
 
+def seat(p):
+    """From the driver's seat: the head turns to each mirror and side window while the car drives."""
+    _shift(p, 4, 8)
+    for to in (.55, .9, 1.0, .35, .6):
+        p.hold("look", .75, .6)
+        p.hold("look", to, .6)
+        p.wait(2.5)
+        p.lift("look")
+        p.wait(2.5)
+
+
 def thumbs(p):
     p.tap("#vuorot button")
     p.wait(1)

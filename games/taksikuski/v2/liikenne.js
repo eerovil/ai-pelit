@@ -1,4 +1,4 @@
-// Taksikuski v1: the others on the streets, who all follow the rules. Cars drive from leg to leg,
+// Taksikuski v2: the others on the streets, who all follow the rules. Cars drive from leg to leg,
 // people walk over the pedestrian crossings. T is the traffic of one shift:
 // { t, cars, people, roll }. The player's car is `me` { x, z, h, v }.
 'use strict';

@@ -1,4 +1,4 @@
-// Taksikuski v1: the six shifts. Each has its own town (see makeTown) and brings one new rule, told
+// Taksikuski v2: the six shifts. Each has its own town (see makeTown) and brings one new rule, told
 // on a card with its sign. goal: euros that open the next shift. All the difficulty is in this file.
 'use strict';
 

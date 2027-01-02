@@ -1,4 +1,4 @@
-"""Taksikuski v1 (#1166): the two thumbs, every traffic rule, the licence, the six shifts, the saves and the
+"""Taksikuski v2 (#1166): the two thumbs, every traffic rule, the licence, the six shifts, the saves and the
 screens. A1-A12 are the acceptance cases on the issue."""
 
 import json
@@ -10,7 +10,7 @@ from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
 
-URL = "games/taksikuski/v1/"
+URL = "games/taksikuski/v2/"
 KEY = "ai-pelit:taksikuski:"
 SIZES = [(360, 640), (360, 740), (740, 360)]
 SHIFTS = 6
@@ -83,11 +83,120 @@ def test_the_left_thumb_drives_while_the_right_one_turns_the_camera_which_comes_
 
 
 def test_the_camera_is_behind_the_car(game):
-    page = game()
+    page = game(store={"nakyma": "0"})
     go(page)
     page.wait_for_timeout(500)
     behind = page.evaluate("(() => { const p = V.camera.position, c = G.taxi; return (p.x - c.x) * Math.sin(c.h) - (p.z - c.z) * Math.cos(c.h); })()")
     assert behind < -4
+
+
+# ---- B1-B8 (v2): the driver's seat, looking around and the mirrors that work (Eero's wish) ----
+def test_a_shift_opens_in_the_drivers_seat_and_the_picture_turns_only_as_the_car_does(game):
+    page = game()
+    go(page)
+    page.evaluate("() => { const c = G.taxi; c.acc = -8; c.yaw = 1; c.v = 9; drawView(G, 0); }")   # braking hard in a bend
+    x, y, z, turn, roll = page.evaluate("(() => { const p = V.camera.position, c = G.taxi, dx = p.x - c.x, dz = p.z - c.z, r = V.camera.rotation; return [dx * Math.cos(c.h) + dz * Math.sin(c.h), p.y, -dx * Math.sin(c.h) + dz * Math.cos(c.h), wrap(r.y + c.h), r.z]; })()")
+    assert -0.6 < x < -0.2 and 1 < y < 1.4 and -0.5 < z < 0.5 and turn == pytest.approx(0) and roll == 0
+
+
+def test_the_head_stays_turned_while_the_thumb_holds_it_and_comes_back(game):
+    page = game()
+    go(page)
+    page.evaluate("G.T.cars = []")
+    touch(page, "touchStart", (0, 96, 600))
+    touch(page, "touchMove", (0, 96, 570))
+    touch(page, "touchStart", (0, 96, 570), (1, 340, 500))
+    touch(page, "touchMove", (0, 96, 570), (1, 210, 500))
+    page.wait_for_function("G.taxi.v > 3")
+    page.wait_for_timeout(2000)
+    assert page.evaluate("view") < -1.4, "the left window, for as long as it is looked at"
+    touch(page, "touchEnd", (1, 210, 500))
+    page.wait_for_function("Math.abs(view) < 0.05")
+    touch(page, "touchEnd")
+
+
+# Red pixels in each mirror's own picture, and how far to its right they are (0-1), with a red car `back` metres
+# behind and `side` metres to the right of the taxi.
+REFLECTED = """([back, side]) => { const c = G.taxi, a = G.T.cars[0]; G.T.cars = [a]; G.T.people = [];
+    Object.assign(a, { x: c.x - Math.sin(c.h) * back + Math.cos(c.h) * side, z: c.z + Math.cos(c.h) * back + Math.sin(c.h) * side, h: c.h, colour: 0xff0000 }); V.world.visible = false;
+    return V.cab.mirrors.map(m => { drawCars(G.T, c, 0, 0); drawMirror(c, m); const w = m.target.width, h = m.target.height, px = new Uint16Array(w * h * 4); V.renderer.readRenderTargetPixels(m.target, 0, 0, w, h, px);
+        let n = 0, sum = 0; for (let i = 0; i < w * h; i++) { const [r, g, b] = [0, 1, 2].map(k => THREE.DataUtils.fromHalfFloat(px[i * 4 + k])); if (r > 0.1 && r > g * 4 && r > b * 4) { n++; sum += 1 - (i % w) / w; } }
+        return [n > 150, n ? sum / n : 0, n]; }); }"""
+
+
+def test_the_mirrors_show_what_is_behind_on_their_own_side(game):
+    page = game()
+    page.evaluate("newShift(1, 3); stepTaxi(G.town, G.taxi, { x: 0, y: 0 }, DT)")
+    look = lambda back, side: page.evaluate(REFLECTED, [back, side])
+    assert [m[0] for m in look(8, -3.6)[::2]] == [True, False]
+    assert [m[0] for m in look(8, 3.6)[::2]] == [False, True]
+    assert look(9, 0)[1][0] and look(9, 0)[1][1] == pytest.approx(0.5, abs=0.06), "right behind"
+    left, right = look(20, -3.6), look(20, 3.6)
+    assert left[1][1] < 0.45 < 0.55 < right[1][1], "a car on the left is on the left of the glass"
+    assert look(10, 0)[1][2] > 2 * look(25, 0)[1][2], "it grows as it comes closer"
+    assert not any(m[0] for m in look(-12, 0)), "a car ahead is in none"
+
+
+def test_the_mirrors_keep_up_while_driving(game):
+    page = game()
+    go(page)
+    page.evaluate("window.drawn = {}; drawMirror = (f => (c, m) => { const k = V.cab.mirrors.indexOf(m); drawn[k] = (drawn[k] || 0) + 1; f(c, m); })(drawMirror); 0")
+    counts = []
+    for angle in (-0.66, 0.55, 1.05):
+        page.evaluate("a => { drawn = {}; look = { id: 99 }; view = a; rest = 0; }", angle)
+        page.wait_for_timeout(1000)
+        counts.append(page.evaluate("drawn"))
+    assert counts[0].get("0", 0) > 5 and counts[1].get("1", 0) > 5 and counts[2].get("2", 0) > 5, counts
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_each_mirror_can_be_seen_whole_and_clear_of_the_meters(game, size):
+    page = game(size)
+    go(page)
+    page.wait_for_function("document.querySelector('#nopeus').textContent")
+    bad = page.evaluate("""() => { mode = 'koe'; const out = []; V.cab.mirrors.forEach((m, i) => { view = Math.atan2(m.def.at[0] - EYE.x, EYE.z - m.def.at[2]); drawView(G, 0);
+        const [w, h] = m.def.size, c = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => m.holder.localToWorld(new THREE.Vector3(a * w / 2, b * h / 2, 0)).project(V.cab.camera)).map(p => [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]);
+        const x = c.map(p => p[0]), y = c.map(p => p[1]), b = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+        if (b[0] < 0 || b[1] < 0 || b[2] > innerWidth || b[3] > innerHeight) out.push([i, 'outside', b]);
+        for (const id of ['kartta', 'nopeus', 'raja', 'rahat', 'kello', 'tauko', 'opas']) { const r = $(id).getBoundingClientRect(); if (r.left < b[2] && r.right > b[0] && r.top < b[3] && r.bottom > b[1]) out.push([i, id, b, [r.left, r.top, r.right, r.bottom]]); } }); return out; }""")
+    assert bad == []
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_lights_can_be_seen_from_the_stop_line(game, size):
+    page = game(size)
+    go(page)
+    page.wait_for_function("document.querySelector('#nopeus').textContent")
+    hidden = page.evaluate("""() => { mode = 'koe'; view = 0; const out = [], c = G.taxi, hud = ['kartta', 'mittari', 'opas', 'ylos'].map(id => $(id).getBoundingClientRect());
+        for (const a of G.town.nodes) for (let d = 0; d < 4; d++) { if (!allowed(a, d)) continue; const n = nextNode(a, d); if (n.kind !== 'valot') continue;
+            Object.assign(c, legPose(a, d, LEG - NOSE - 0.3)); drawView(G, 0);
+            if (!V.lamps.some(l => l.n === n && l.d === d && [4.45, 3.01].every(y => { const p = new THREE.Vector3(l.x, y, l.z).project(V.camera), x = (p.x + 1) / 2 * innerWidth, q = (1 - p.y) / 2 * innerHeight;
+                return p.z > 0 && p.z < 1 && Math.abs(p.x) < 0.97 && q > 0 && q < innerHeight && !hud.some(r => x > r.left && x < r.right && q > r.top && q < r.bottom); }))) out.push([n.x, n.z, d]); } return out; }""")
+    assert hidden == []
+
+
+def test_the_view_changes_in_the_pause_menu_and_is_remembered(game):
+    page = game()
+    go(page)
+    page.evaluate("G.money = 12.5")
+    page.tap("#tauko")
+    assert page.inner_text("#nakyma") == "Näkymä: kuljettajan paikalta"
+    page.tap("#nakyma")
+    assert page.inner_text("#nakyma") == "Näkymä: auton takaa" and saved(page, "nakyma") == 0
+    page.tap("#jatka")
+    page.wait_for_function("V.camera.position.y > 3")
+    assert page.evaluate("[mode, G.money]") == ["ajo", 12.5]
+    page.reload()
+    page.wait_for_selector("#vuorot button:not([disabled])")
+    assert page.evaluate("inside") is False
+    page.evaluate("document.querySelector('#nakyma').click()")
+    assert saved(page, "nakyma") == 1 and page.evaluate("inside") is True
+
+
+def test_version_1_saves_are_there(game):
+    page = game(store={"taso": "3", "parhaat": '{"1": 57.5}', "tahdet": '{"1": 3}'})
+    assert page.locator("#vuorot button:not([disabled])").count() == 3 and "57,50" in page.inner_text("#vuorot button")
+    assert page.evaluate("inside") is True
 
 
 # ---- A2: every breach is noticed, named and fined, and the passenger likes the ride less ----
@@ -252,7 +361,7 @@ def test_every_screen_fits(game, size):
     page.wait_for_function("document.querySelector('#nopeus').textContent")
     fits("#kartta", "#nopeus", "#rahat", "#kello", "#tauko", "#opas")
     page.tap("#tauko")
-    fits("#jatka", "#lopeta")
+    fits("#jatka", "#nakyma", "#lopeta")
     page.evaluate("document.querySelector('#jatka').click(); G.money = -5; G.fines = Object.keys(RULES).slice(0, 8); end('aika')")
     fits("#loppunimi", "#uudestaan", "#valikkoon")
 
@@ -302,7 +411,7 @@ def test_it_plays_without_the_shared_sounds_and_scores(game):
 
 @pytest.mark.parametrize("bad", ["{", "null", '"x"', "-4", "99", "[]"])
 def test_damaged_saves_still_open_the_menu(game, bad):
-    page = game(store={"taso": bad, "parhaat": bad, "tahdet": bad})
+    page = game(store={"taso": bad, "parhaat": bad, "tahdet": bad, "nakyma": bad})
     assert page.locator("#vuorot button:not([disabled])").count() == (6 if bad == "99" else 1)
     go(page)
 

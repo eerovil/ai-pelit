@@ -1,4 +1,4 @@
-// Taksikuski v1: the pictures painted once at the start (signs, windows) and the builder that
+// Taksikuski v2: the pictures painted once at the start (signs, windows) and the builder that
 // gathers boxes and flat shapes into one piece, so a phone draws a whole block at once.
 'use strict';
 
