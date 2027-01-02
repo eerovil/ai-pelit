@@ -10,7 +10,8 @@ import pytest
 from conftest import ROOT, turn
 
 URL = "games/alkulima/v2/"
-KEY = "ai-pelit:alkulima:olio"
+KEY = "ai-pelit:alkulima:olio2"
+OLD_KEY = "ai-pelit:alkulima:olio"  # version 1 saved here
 SAVE = {"koot": 2, "ruoka": 17, "paikat": [{"k": "leuka", "a": 0}, {"k": "siima", "a": 3.14}], "loydetyt": ["leuka", "siima", "piikki"],
         "hue": 222, "tilasto": {"leva": 3, "liha": 90, "kuoriutui": 1, "aika": 200}, "kaynyt": False}
 # Empty water round the player, who is not protected: each test puts in what it needs. tayta() would fill it again.
@@ -18,7 +19,7 @@ EMPTY = """() => { oliot = [P]; ruoat = []; pilvet = []; aukot = []; vedenAskel 
 STEPS = "(n) => { for (let i = 0; i < n && tila === 'peli'; i++) askel(1 / 60); }"
 
 
-def open_game(site, context, save=None, size=None):
+def open_game(site, context, save=None, size=None, key=KEY):
     site.build(ROOT / "games")
     page = context.new_page()
     page.errors = []
@@ -27,7 +28,7 @@ def open_game(site, context, save=None, size=None):
         page.set_viewport_size(size)
     page.goto(site.url + URL)
     if save is not None:
-        page.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, save if isinstance(save, str) else json.dumps(save)])
+        page.evaluate("([k, v]) => localStorage.setItem(k, v)", [key, save if isinstance(save, str) else json.dumps(save)])
         page.evaluate("tila = 'alku'")  # leaving the page saves only a round that runs
         page.reload()
     page.evaluate("requestAnimationFrame = () => 0")
@@ -545,15 +546,20 @@ def test_c5_a_vent_warns_then_burns_hunters_too(site, context):
 
 
 def test_c6_a_save_from_the_first_version_goes_on(site, context):
-    page = open_game(site, context, SAVE)
+    page = open_game(site, context, SAVE, key=OLD_KEY)
     page.click("#jatkaPeli")
     got = page.evaluate("({ keho: P.keho, s: P.paikat.map(p => p.s), m: P.muutokset, r: P.reitti.length, k: P.koot })")
     assert got == {"keho": [1] * 5, "s": [1, 1], "m": [], "r": 3, "k": 2} and page.errors == []
+    page.evaluate("P.ruoka = 20")
+    page.reload()
+    assert saved(page)["ruoka"] == 20 and json.loads(page.evaluate("k => localStorage.getItem(k)", OLD_KEY)) == SAVE  # the old one is left as it was
+    page.click("#jatkaPeli")
+    assert page.evaluate("P.ruoka") == 20
 
 
 def test_c1_parts_found_in_the_first_version_use_up_no_choices(site, context):
     parts = ["leuka", "siima", "siivila", "karvat", "piikki", "myrkky", "suihku", "sahko", "karsa"]
-    page = open_game(site, context, {**SAVE, "loydetyt": parts})
+    page = open_game(site, context, {**SAVE, "loydetyt": parts}, key=OLD_KEY)
     page.click("#jatkaPeli")
     page.evaluate(EMPTY)
     assert page.evaluate("() => { koteloAika = 0; kotelonAskel(0.1); return !!kotelo; }")

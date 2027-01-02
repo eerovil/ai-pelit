@@ -1,6 +1,6 @@
 'use strict';
 // The save, the start menu, and the end: the creature climbs onto land.
-const AVAIN = 'ai-pelit:alkulima:olio';
+const AVAIN = 'ai-pelit:alkulima:olio2', VANHA = 'ai-pelit:alkulima:olio'; // the first version cannot read this one's saves
 let talteen = 10, ranta = 0;
 
 function tallenna() {
@@ -12,7 +12,7 @@ function tallenna() {
 // The saved creature, or null when there is none or it is not whole.
 function lueTallennus() {
   try {
-    const v = JSON.parse(localStorage.getItem(AVAIN)), osa = k => Object.hasOwn(OSAT, k), luku = n => Number.isFinite(n) && n >= 0;
+    const v = JSON.parse(localStorage.getItem(AVAIN) ?? localStorage.getItem(VANHA)), osa = k => Object.hasOwn(OSAT, k), luku = n => Number.isFinite(n) && n >= 0;
     const ehja = Number.isInteger(v.koot) && v.koot >= 0 && v.koot <= VIIMEINEN && luku(v.ruoka) && luku(v.hue) && v.loydetyt.every(osa)
       && v.paikat.every(p => osa(p.k) && Number.isFinite(p.a)) && v.paikat.some(p => ONKO_SUU(p.k)) && ['leva', 'liha', 'kuoriutui', 'aika'].every(k => luku(v.tilasto[k]));
     if (!ehja) return null;
