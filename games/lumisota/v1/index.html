@@ -7,28 +7,50 @@
 <title>Lumisota</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#dbe8f3;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,sans-serif;color:#1d3350}
-  #wrap{position:fixed;left:0;top:0;right:0;bottom:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}   /* a fixed box, not 100dvh (#181) */
+  #wrap{position:fixed;overflow:hidden;left:0;top:0;right:0;bottom:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}   /* a fixed box, not 100dvh (#181) */
   canvas.koko{position:absolute;left:0;top:0;width:100%;height:100%}
   #c{touch-action:none}
   #ilta{position:absolute;inset:0;background:#16305f;opacity:0;pointer-events:none}   /* the evening comes as dinner nears */
-  #koe{position:fixed;left:calc(env(safe-area-inset-left,0px) + 74px);top:calc(env(safe-area-inset-top,0px) + 6px);z-index:9;padding:6px 9px;border-radius:11px;background:#ffd95e;font-weight:800;font-size:14px;box-shadow:0 2px 0 #c49a1c}
   .hidden{display:none !important}
   button{font:inherit;border:0;color:inherit;touch-action:manipulation;cursor:pointer}
-  #tiedot{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);display:flex;gap:6px;font-weight:800;font-size:15px;pointer-events:none}
-  #tiedot span{padding:5px 9px;border-radius:10px;background:#fffffff0;font-variant-numeric:tabular-nums}
-  #palkki{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);height:86px;display:flex;justify-content:center;gap:5px;padding:5px 6px;box-sizing:border-box;touch-action:none}
-  #palkki>div{display:flex;gap:5px;width:100%;max-width:430px}
-  #palkki button{position:relative;flex:1 1 0;min-width:0;height:76px;padding:0;border-radius:13px;background:#fff;box-shadow:0 2px 0 #9db4ca;font-weight:800;font-size:11px;line-height:13px;overflow:hidden}
-  #palkki button.ei{background:#d9e3ec;color:#62758a}
-  #palkki button.ei canvas{opacity:.5}
-  #palkki button.valittu{background:#ffd95e}
-  #palkki button canvas{display:block;margin:2px auto 0;width:44px;height:40px}
+  #maa,#sumu{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+  #tiedot{position:fixed;top:0;left:0;right:0;height:44px;padding:env(safe-area-inset-top,0px) calc(env(safe-area-inset-right,0px) + 8px) 0 0;display:flex;align-items:center;justify-content:flex-end;gap:11px;background:#1d3350;color:#fff;font-weight:800;font-size:15px;pointer-events:none;font-variant-numeric:tabular-nums}
+  #tiedot span{display:flex;align-items:center;gap:4px;white-space:nowrap}
+  #tiedot canvas{width:28px;height:26px}
+  #lumi{font-size:22px;color:#bfe3ff;transform-origin:100% 50%}
+  #palkki{position:fixed;left:0;right:0;bottom:0;height:92px;box-sizing:content-box;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#1d3350;touch-action:none}
+  #palkki>div{display:flex;gap:5px;height:100%;max-width:470px;margin:0 auto;padding:6px;box-sizing:border-box}
+  #palkki button{position:relative;flex:1 1 0;min-width:0;padding:0;border-radius:9px;background:#35557f;color:#fff;font-weight:600;font-size:12px;line-height:14px;white-space:nowrap;overflow:hidden}
+  #palkki button:active{background:#44689a}
+  #palkki button:first-child{background:#c98a1b}
+  #palkki button canvas{display:block;margin:3px auto 0;width:50px;height:45px}
   #palkki b{display:block;font-size:12.5px;line-height:15px;letter-spacing:-.2px}
-  #palkki i{position:absolute;left:0;bottom:0;height:4px;width:0;background:#2f6fd0}
-  #palkki u{position:absolute;right:4px;top:3px;min-width:16px;border-radius:8px;background:#2f6fd0;color:#fff;text-decoration:none;font-size:12px;line-height:16px}
+  #palkki button.ei{background:#2a4467;color:#a9bdd3}
+  #palkki button.ei canvas{opacity:.45}
+  #palkki button.ei span{font-size:11px;letter-spacing:-.3px}
+  #palkki button.koyha span{color:#ff9c8a;font-size:12px}
+  #palkki button.valittu{background:#ffd95e;color:#1d3350}
+  #palkki i{position:absolute;left:0;bottom:0;height:5px;width:0;background:#7fd0ff}
+  #palkki u{position:absolute;right:3px;top:3px;min-width:18px;border-radius:9px;background:#7fd0ff;color:#1d3350;font-weight:900;text-decoration:none;font-size:13px;line-height:18px}
   #palkki u:empty{display:none}
+  #kartta{position:fixed;left:calc(env(safe-area-inset-left,0px) + 6px);bottom:calc(env(safe-area-inset-bottom,0px) + 98px);width:72px;height:120px;border:2px solid #1d3350;border-radius:4px;touch-action:none}
+  #ryhmat{position:fixed;left:calc(env(safe-area-inset-left,0px) + 88px);bottom:calc(env(safe-area-inset-bottom,0px) + 98px);display:flex;gap:5px}
+  #ryhmat button{height:44px;min-width:50px;padding:0 7px 0 3px;border-radius:9px;background:#1d3350e6;color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;gap:2px}
+  #ryhmat button.valittu{background:#ff9d00;color:#1d3350}
+  #ryhmat canvas{width:33px;height:30px}
+  #ryhmat em{font-style:normal;font-size:14px;padding:0 3px 0 5px}
   #viesti{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 48px);text-align:center;pointer-events:none}
   #viesti span{display:inline-block;padding:7px 14px;border-radius:12px;background:#1d3350ee;color:#fff;font:700 15px/20px system-ui,sans-serif;max-width:330px;box-sizing:border-box}
+  #talot{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 98px);width:calc(100% - 12px);max-width:400px;margin:0 auto;padding:6px;box-sizing:border-box;border-radius:14px;background:#1d3350;display:flex;flex-direction:column;gap:5px}
+  #talot button{display:grid;grid-template-columns:62px 1fr auto;column-gap:8px;align-items:center;text-align:left;padding:4px 10px 5px 4px;min-height:58px;border-radius:10px;background:#35558a;color:#fff}
+  #talot button canvas{width:60px;height:54px;grid-row:1/3}
+  #talot b{font-size:16px;line-height:18px;align-self:end}
+  #talot small{grid-column:2;grid-row:2;font-size:13px;line-height:16px;align-self:start;color:#dbe8f3}
+  #talot span{grid-column:3;grid-row:1/3;font-weight:800;font-size:16px;white-space:nowrap}
+  #talot i,#talot u{display:none}
+  #talot button.koyha{background:#2a4467}
+  #talot button.koyha canvas{opacity:.5}
+  #talot button.koyha span{color:#ff9c8a}
   .panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:16px;background:#1d335066}
   .kortti{width:100%;max-width:330px;box-sizing:border-box;padding:18px;border-radius:18px;background:#fff;text-align:center;display:flex;flex-direction:column;gap:10px}
   h1{margin:0;font-size:32px;line-height:36px;color:#c4392b}
@@ -39,23 +61,32 @@
   .rivi button.valittu{background:#ffd95e}
   .iso{padding:13px;border-radius:14px;background:#c4392b;color:#fff;font-weight:900;font-size:20px;box-shadow:0 4px 0 #8c2318}
   .hilja{padding:8px;background:none;font-weight:800;font-size:16px;color:#2f5f9f}
+  @media (orientation:landscape){
+    #kartta{width:150px;height:90px}
+    #ryhmat{left:calc(env(safe-area-inset-left,0px) + 168px)}
+  }
   @media (orientation:landscape) and (max-height:500px){
-    #palkki{left:auto;top:0;bottom:0;height:auto;width:calc(86px + env(safe-area-inset-right,0px));right:0;padding:5px calc(6px + env(safe-area-inset-right,0px)) 5px 4px}
-    #palkki>div{flex-direction:column}
-    #palkki button{width:100%;height:auto}
-    #palkki button canvas{width:36px;height:33px;margin-top:0}
-    #palkki button b{font-size:12px;line-height:13px}
-    #palkki button{font-size:10px;line-height:11px;white-space:nowrap}
-    #tiedot{right:calc(env(safe-area-inset-right,0px) + 94px)}
+    #talot{left:auto;right:calc(env(safe-area-inset-right,0px) + 98px);bottom:calc(env(safe-area-inset-bottom,0px) + 6px);width:380px}
+    #tiedot{right:calc(env(safe-area-inset-right,0px) + 92px);padding-right:10px}
+    #palkki{left:auto;top:0;height:auto;width:92px;padding-left:0}
+    #palkki>div{flex-direction:column;padding:5px}
+    #palkki button{width:100%;font-size:11px;line-height:12px}
+    #palkki button canvas{width:38px;height:34px;margin-top:1px}
+    #palkki b{font-size:12px;line-height:13px}
+    #kartta{width:110px;height:66px;bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
+    #ryhmat{left:calc(env(safe-area-inset-left,0px) + 126px);bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
     #viesti{right:100px}
     .kortti{max-width:470px;padding:12px 18px;gap:8px}
   }
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="maa" class="koko"></canvas><canvas id="c" class="koko"></canvas><div id="ilta"></div></div>
-<div id="tiedot" class="hidden"><span id="lumi"></span><span id="joukot"></span><span id="aika"></span></div>
-<div id="palkki" class="hidden"><div id="napit"></div><div id="talot" class="hidden"></div></div>
+<div id="wrap"><canvas id="maa"></canvas><canvas id="sumu"></canvas><canvas id="c" class="koko"></canvas><div id="ilta"></div></div>
+<div id="tiedot" class="hidden"><span id="lumi">❄<b></b></span><span id="kerays"><b></b></span><span id="joukot"><b></b></span><span id="aika"></span></div>
+<div id="palkki" class="hidden"><div id="napit"></div></div>
+<canvas id="kartta" class="hidden"></canvas>
+<div id="ryhmat" class="hidden"></div>
+<div id="talot" class="hidden"></div>
 <div id="viesti" class="hidden"><span></span></div>
 <div id="menu" class="panel">
   <div class="kortti">
@@ -73,22 +104,12 @@
     <button id="valikkoon" class="hilja">Vaihda taso</button>
   </div>
 </div>
-<button id="koe">→ 3D</button>
 <script src="../../../lib/aanet-5/aanet.js"></script>
-<script src="../../../lib/grafiikka-3/grafiikka.js"></script>
-<script>window.loadThree = () => import('../../../lib/three-r187/three.module.js');</script>
 <script src="saannot.js"></script>
 <script src="tekoaly.js"></script>
 <script src="hahmot.js"></script>
 <script src="kuva2d.js"></script>
-<script src="kuva3d.js"></script>
 <script src="peli.js"></script>
-<script>   // only for the trial: the same war in both looks
-  $('koe').onclick = async () => { const three = look === Flat; $('koe').textContent = 'Ladataan…'; await setLook(three); $('koe').textContent = look === Flat ? '→ 3D' : '→ 2D'; };
-  // ?mittaa=2d or ?mittaa=3d: a big battle that goes on, for measuring on the phone
-  const koe = new URLSearchParams(location.search).get('mittaa');
-  if (koe) setLook(koe === '3d').then(() => { start(); taught = 9; setInterval(() => { for (const s of [0, 1]) { S.houses.find(h => h.side === s).hp = 2400; while (S.kids.filter(u => u.side === s).length < 28) { const u = addKid(S, s, TROOPS[Math.floor(Math.random() * 3)], 4 + Math.random() * 12, s ? 9 : 23); send(S, s, [u.id], 10, 16); } } }, 200); });
-</script>
 <script src="../../../lib/tausta-1/soitin.js"></script>
 <script>window.AiPelitTausta?.select(['../musiikki-1/talvi', 0.615], {});</script>
 <script src="../../../back.js"></script>

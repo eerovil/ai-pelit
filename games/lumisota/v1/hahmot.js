@@ -99,3 +99,7 @@ function drawPile(c, p) {
   const k = 0.35 + 0.65 * Math.sqrt(p.left / p.full), r = p.r;
   blob(c, 0, 0, r * 1.2, r * 0.62, '#9dbbd6'); blob(c, 0, -r * 0.2 * k, r * 1.05, r * 0.72 * k, '#dbe8f3'); blob(c, -r * 0.15, -r * 0.34 * k, r * 0.85, r * 0.62 * k, '#fff'); blob(c, r * 0.5, 0, r * 0.45, r * 0.34, '#fff');
 }
+function drawStore(c, n) {   // the snow in store: a heap of ready snowballs, five in the bottom row
+  blob(c, 0, 0.05, 0.95, 0.3, '#5d83a845');
+  for (let i = 0, row = 0, k = 0; i < n; i++) { const x = (k - (4 - row) / 2) * 0.34, y = -0.12 - row * 0.29; blob(c, x, y, 0.19, 0.19, '#9dbbd6'); blob(c, x - 0.01, y - 0.03, 0.16, 0.16, '#fff'); if (++k > 4 - row) { k = 0; row++; } }
+}

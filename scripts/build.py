@@ -86,7 +86,7 @@ def webp_size(data: bytes) -> tuple[int, int] | None:
 # public/nappaimet.js, or a mark here with what the mouse does. Mark a game only after playing a whole
 # round of it with a mouse at 1280 x 720; "one finger is enough" read from the code does not count.
 MOUSE_IS_ENOUGH = {
-    "lumisota": "click to send the troops or place a house, drag a circle to pick troops",
+    "lumisota": "drag to move the map, click to send the troops or place a house, hold and drag to pick troops",
     "dumpling": "hold the button to whine, click the shelf, drag to open and squeeze",
     "curling": "drag to throw, rub to sweep",
     "frisbeegolf": "drag to aim and throw",
