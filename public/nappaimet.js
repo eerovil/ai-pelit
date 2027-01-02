@@ -244,6 +244,12 @@
       hint: 'WASD: liiku · Välilyönti tai klikkaus: seitti · E: hyppää · Q: veto' + mouse,
     },
     skuutti: { keys: { Space: MIDDLE, Left: air(-60, 0), Right: air(60, 0), Up: air(0, -60), Down: air(0, 60) }, hint: 'Välilyönti pohjassa: kyykkyyn, irti: vauhtia · Ilmassa WASD: temput' },
+    // A click on the picture is the game's own: it picks a friend's character.
+    taival: {
+      sticks: [{ at: '#stick' }],
+      keys: { Space: { at: '#talk', click: true }, KeyE: { at: '#menu', click: true }, Mouse: { pick: function () { return null; } } },
+      hint: 'WASD: liiku · Välilyönti: tutki · E: valikko · Hiiri: napit',
+    },
     trampoliini: {
       keys: { Space: MIDDLE, Left: '#pad [data-act=taakse]', Right: '#pad [data-act=eteen]', Up: '#pad [data-act=kierre]' },
       hint: 'Välilyönti pohjassa: kyykkyyn · A D: voltti taakse tai eteen · W: kierre',
@@ -298,6 +304,7 @@
     moukari: { when: noEnding, keys: { ArrowLeft: pad(1), Space: pad(2) } },
     pituushyppy: { when: noEnding, keys: feet },
     seivashyppy: { when: noEnding, keys: feet },
+    sormiskeitti: {},   // Space does what a click does, and no button is drawn
   };
 
   var match = location.pathname.match(/\/games\/([^/]+)\/v\d+\//);

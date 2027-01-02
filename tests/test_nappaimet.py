@@ -12,8 +12,7 @@ from conftest import ROOT, game_page, make_game, wait_for_worker
 import build  # conftest puts scripts/ on the path
 
 SIZE = {"width": 1280, "height": 720}
-SLUGS = re.findall(r"^    '?([a-z][a-z-]*)'?: (?:\{|jump,)", (ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8")
-                   .split("var GAMES = {")[1].split("\n  };")[0], re.M)
+SLUGS = build.key_lines((ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8"), "GAMES")
 OWN_KEYS = {"aitajuoksu", "eukonkanto", "keihas", "korkeushyppy", "kuula", "moukari", "pituushyppy", "seivashyppy",
             "makihyppy", "sormiskeitti", "kaaosrata", "jaan-alla"}
 
@@ -33,6 +32,16 @@ UP = ("ArrowUp", "stick && stick.y < stick.y0 - 40", "!stick")
 
 def held(k):
     return f"Object.values(held).includes('{k}')", f"!Object.values(held).includes('{k}')"
+
+
+# Taival opens only with the player's own game file, so its own screen is run here on a made-up game.
+TAIVAL = """if (!window.keys) { window.keys = []; el('launch').hidden = true;
+  const fighter = () => ({ name: 'Pilvi', hp: 12, max: 18, level: 5, species: 1, moves: [] }), view = () => new DataView(new ArrayBuffer(0x40000));
+  const rom = view(), work = view(); work.setUint32(0x36dfc, 0x8000000, true); rom.setUint32(0, 24, true); rom.setUint32(4, 20, true);
+  playOpening({ work, rom, internal: view(), picture: new Uint32Array(240 * 160), tick(key) { keys.push(key); } },
+    { inspect: () => ({ field: true, group: 3, map: 0, actor: 0, x: 4, y: 3, stationary: true, free: true }), fighter, box: fighter, hideBoxes() {} },
+    { creature: () => document.createElement('canvas'), draw() {} }, () => true, () => [], fi => fi, () => {}); }"""
+LEAN = "parseFloat(document.querySelector('#stick').style.getPropertyValue('--%s') || 0)"
 
 
 # Each game: what starts a round, what tells that it runs, and for each key what is true while it is
@@ -117,6 +126,9 @@ CASES = {
     "seittisankari": ([click("#free")], "playing()", [
         RIGHT, UP, ("Space", "webPtr !== null", "webPtr === null"), ("KeyE", "jumpFlash > 0 || jumpQ", None), ("KeyQ", "pullPtr !== null", "pullPtr === null")]),
     "skuutti": ([GO], "phase === 'ride'", [("Space", "crouch", "!crouch")]),
+    "taival": ([TAIVAL], "!document.querySelector('#walk').hidden", [
+        ("KeyD", LEAN % "x" + " > 30", LEAN % "x" + " === 0"), ("ArrowUp", LEAN % "y" + " < -30", LEAN % "y" + " === 0"),
+        ("Space", "keys.includes('a')", None), ("KeyE", "keys.includes('start')", None)]),
     "trampoliini": ([GO], "phase === 'air' || phase === 'mat'", [
         ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
     "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
@@ -149,7 +161,7 @@ LABELS = {
     "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "luontokuvaaja": ["Väli · E", "P"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
     "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],
-    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
+    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "taival": ["WASD", "Väli", "E"], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
     "unohdetut": ["Väli"], "ralli": ["A D", "W S", "Väli", "P"], "vain-ylos": ["Väli"], "voimistelu": [], "vuoristorata": ["Väli · W ↑", "S ↓"],
     "yliaani": [], "yoajo": ["WASD", "L"],
 }
