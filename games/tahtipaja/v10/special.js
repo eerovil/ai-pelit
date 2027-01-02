@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: the list of special stars, which takes one to see them, and a star beside the Sun in their true sizes.
+// Tähtipaja v10: the list of special stars, which takes one to see them, and a star beside the Sun in their true sizes.
 
 // ---- The special stars ----
 // [name as on the chart, what is special, what to do there]. The stars themselves are in stars.js.
@@ -19,6 +19,8 @@ const SPECIAL = [
   ['Algol', 'Paholaisen tähti, joka himmenee joka kolmas päivä', 'Hidasta aikaa ja katso matalalta: tähdet menevät toistensa eteen.'],
   ['Capella', 'Näyttää yhdeltä tähdeltä, mutta niitä on neljä', 'Kaksi kiertää tässä toisiaan. Loitonna ja etsi vielä Capella H ja L.'],
   ['Cygnus X‑1', 'Ensimmäinen taivaalta löydetty musta aukko', 'Napauta mustaa aukkoa ja mene lähelle.'],
+  ['Sagittarius A*', 'Jättimäinen musta aukko oman galaksimme keskellä', 'Katso mustaa aukkoa läheltä. Loitonna sitten ja nopeuta aikaa: tähdet kiertävät sitä oikeilla radoillaan.'],
+  ['M87*', 'Musta aukko, josta otettiin ensimmäinen valokuva', 'Näin iso se oikeasti on: Maan rata mahtuisi siihen yli sata kertaa vierekkäin.'],
   ['Pohjantähti', 'Näyttää aina pohjoiseen', BESIDE],
   ['η Carinae', 'Melkein räjähti 1840-luvulla', BESIDE],
 ];
@@ -34,7 +36,7 @@ function specialList() {
   }));
 }
 function goSee(name) {
-  $('lehti').hidden = true; if (!map || map.fly) return; const n = CHART.findIndex(s => s.name === name);
+  $('lehti').hidden = true; if (!map || map.fly) return; const n = Object.entries(HOLE_NAMES).filter(h => h[1] === name).map(h => centreOf(GALAXIES.find(g => g.name === h[0])).n)[0] ?? CHART.findIndex(s => s.name === name);
   if (n === place && !map.at) { look.to = world.view; closeMap(); guideTo(n); } else fly(n);
 }
 $('erikoiset').onclick = () => { if (map && !map.fly) specialList(); };

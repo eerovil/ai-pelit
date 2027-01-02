@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
+// Tähtipaja v10: the system of each star of the sky (sky.js). A star's number decides everything, so the same star is
 // always the same. Number 0 is the player's home, then come the systems of REAL. No planet is invented (the owner's wish): a star
 // has the planets NASA's Exoplanet Archive knew on 2027-01-01, or one that is seriously suspected and told to be so; the rest stand alone.
 // Distances, masses, sizes and light are true, 40 being the Earth's distance (see world.js).
@@ -94,7 +94,8 @@ function startStar(n) {
     if (hot != null) { p.warm = 0; p.warm = hot - warmth(w, p); } w.view = Math.min(EDGE, a * 3.8 + w.bodies[0].r * 4);
   };
   const pair = (apart, o) => { at(w, 'tahti', apart, 0, { ...o, name: info.name + ' B' }); for (const b of w.bodies) rounds(w, b); w.view = Math.min(EDGE, apart * 4 + w.bodies[0].r * 4); };
-  if (real) {
+  if (info.hole) fillCentre(w, info, R, shine);
+  else if (real) {
     sun(shine(real.star)); if (real.twin) pair(real.apart, shine(real.twin));
     for (const p of real.planets) put(...p);
   } else if (info.kind === 'synty') SCENES.synty.make(w, R, { like: info.like, lum: (info.like / 2000) ** -1.5, name: info.name });

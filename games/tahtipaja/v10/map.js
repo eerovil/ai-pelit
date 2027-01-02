@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: the star map, which is the system one is in seen from farther and farther off: first the night sky round its star, then
+// Tähtipaja v10: the star map, which is the system one is in seen from farther and farther off: first the night sky round its star, then
 // the stars at their true distances, the Milky Way and the other galaxies (cosmos.js). Also the flight to another star or galaxy.
 // map: null, or { to: null | { yaw, pitch } the eye (look, see ui.js) eases towards, back (how far one was), picked (a star's number),
 // galaxy: null | the galaxy picked, con (constellation in the middle), fly: null | the flight, at: null | the galaxy one has flown to }.
@@ -28,7 +28,7 @@ function choosestar(n) {
   const s = starAt(n); map.picked = n; map.galaxy = null; map.scale = null; if (!n) { scaleCard(); return; }
   card2(s.name + ' · ' + (s.made ? s.galaxy.name : s.away), (n === place && !map.at ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + oldLight(n) + s.about + (s.worlds || s.made ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.'), n !== place);
 }
-function choosegalaxy(g) { if (g === GALAXIES[0] && hostNow() === g && !map.at) { choosestar(0); return; } map.picked = 0; map.galaxy = g; map.scale = null; card2(g.name + ' · ' + distance(long(g)), (g === map.at ? 'Olet täällä. Napauta galaksia mistä tahansa: siellä on tähti, jonne voit lentää. ' : '') + g.about, g !== map.at); }
+function choosegalaxy(g) { if (g === GALAXIES[0] && hostNow() === g && !map.at) { choosestar(0); return; } map.picked = 0; map.galaxy = g; map.scale = null; card2(g.name + ' · ' + distance(long(g)), (g === map.at ? 'Olet täällä. Napauta galaksia mistä tahansa: siellä on tähti, jonne voit lentää. ' : '') + g.about + (centreOf(g) ? '' : HOLES[g.name] === 0 || !g.listed ? ' Mustaa aukkoa ei ole löydetty.' : ' Peli ei tiedä, onko siinä mustaa aukkoa.'), g !== map.at); }
 // Nothing picked: the card tells what one sees at this scale.
 function scaleCard() {
   if (map.picked || map.galaxy || map.fly) return; const far = outside(), home = !starAt(place).made, g = hostNow(), s = (home || far > 4e5 ? SCALES : g.scales ||= [[2e4, g.name, 'Näiden tähtien paikat ja planeetat on arvottu oikean näköisesti. Napauta mitä tahansa tähteä ja lennä sen luo.'], [4e5, g.name, 'Napauta mitä kohtaa tahansa: siellä on tähti, jonne voit lentää.']]).find(s => far < s[0]); if (map.scale === s) return; map.scale = s; card2(s[1], s[2], false);
@@ -41,12 +41,24 @@ function mapTap(x, y) {
   if (map.fly) return; let best = null, top = 30; const far = outside(), host = hostNow(), low = W > H ? H : $('tahtikortti').offsetTop, try_ = (p, bonus, what) => { const d = p && p[1] < low ? Math.hypot(p[0] - x, p[1] - y) - bonus : 99; if (d < top) { top = d; best = what; } };
   if (far < 2e4 && long(G3D.eye) < 3e4) for (const s of CHART) if (s.n !== place && (s.n || place)) { const p = G3D.sky(s); if (p && Math.abs(p[0] - x) < 40 && Math.abs(p[1] - y) < 40) try_(p, s.known ? 7 : clamp(7 - 2 * magnitude(s.n), 0, 7), () => choosestar(s.n)); }
   if (far < 2e4) for (const s of G3D.madeStars()) { const p = s.id !== place && G3D.sky(s), m = p && Math.hypot(p[0] - x, p[1] - y) < 37 ? magnitude(s.id) : 99; if (m < 7) try_(p, clamp(7 - 2 * m, 0, 7), () => choosestar(s.id)); }
-  if (far > 2e4) for (const g of GALAXIES) if (shown(g, far) && g !== host) try_(G3D.sky(g), apart(host, G3D.eye) < host.wide * 4 ? -14 : 0, () => choosegalaxy(g));
+  if (far > 2e4) for (const g of GALAXIES) if (shown(g, far) && g !== host && (!g.listed || apart(host, G3D.eye) > host.wide * 4 || front.includes(g))) try_(G3D.sky(g), apart(host, G3D.eye) < host.wide * 4 ? -14 : 0, () => choosegalaxy(g));
+  const k = centreOf(host); if (k && k.n !== place && apart(k, G3D.eye) < host.wide * 3) try_(G3D.sky(k), far > 2e3 ? -16 : 7, () => choosestar(k.n));
   const p = !look.eye && middle(); if (p && Math.hypot(p[0] - x, p[1] - y) < Math.min(top, 24)) best = () => choosestar(place);
   if (!best && far > 2e3 && y < low && apart(host, G3D.eye) < host.wide * 40) { let n = null; const m = G3D.sky(host) || [x, y], off = Math.hypot(m[0] - x, m[1] - y) || 1; for (const near of [0, 9, 18, 27]) n ||= starUnder(host, x + (m[0] - x) * Math.min(1, near / off), y + (m[1] - y) * Math.min(1, near / off)); if (n) best = () => choosestar(n); }
   if (best) { best(); sfx('valinta', 0.25); }
 }
 const shown = (g, far) => long(g) * 9 > far || g === GALAXIES[0] || g === hostNow();   // the near galaxies are one with ours when one sees much farther
+// The galaxies that may get a label: those with a name of their own, then the largest as seen from here. Looked up now and then: there are thousands.
+let front = [], frontAge = 0, centreNow = null;
+function foremost(far) {
+  if (--frontAge < 0) { frontAge = 15; const e = G3D.eye, host = hostNow(); front = GALAXIES.map((g, i) => [g, i < NAMED ? 9 : g.wide / apart(g, e)]).filter(g => g[0] === host || g[0] === GALAXIES[0] || g[1] > 0.002 && long(g[0]) * 9 > far && (!g[0].listed || far > 1e6)).sort((a, b) => b[1] - a[1]).slice(0, 150).map(g => g[0]); }
+  return map.galaxy && !front.includes(map.galaxy) ? [map.galaxy, ...front] : front;
+}
+// The button to the black hole stays as long as one looks at a galaxy, so that the card keeps its height and the picture stands still.
+function centreRow(far, k) {
+  centreNow = map.fly ? null : starAt(map.picked)?.hole ? starAt(map.picked) : map.galaxy ? centreOf(map.galaxy) : map.at || far > 2e3 && far < 4e5 ? k : null; const e = $('keskusta'), on = !!centreNow, there = on && map.picked === centreNow.n;
+  if (e.hidden === on) e.hidden = !on; if ($('aukkoon').disabled !== there) $('aukkoon').disabled = there;
+}
 const middle = () => { const b = heaviest(world) || { x: 0, y: 0, z: 0 }; return G3D.project(b.x, b.y, b.z); };
 function nextShape(by) { if (map.fly || map.at) return; if (look.to > LY) look.to = farthest() * 3; const s = SHAPES[map.con = (map.con + by + SHAPES.length) % SHAPES.length]; map.to = facing(s.x, s.y, s.z); map.to.yaw = nearTurn(look.yaw, map.to.yaw); map.going = 1.2; sfx('valinta', 0.2); }
 // The flight to a star (its number) or a galaxy: the eye turns to it and goes straight there, ever slower in light years but by even powers of ten, so that
@@ -56,7 +68,7 @@ function fly(what) {
   const s = what.axis ? what : starAt(what); if (map.fly || what === (map.at || place)) return;
   const from = { ...G3D.eye }, way = { x: s.x - from.x, y: s.y - from.y, z: s.z - from.z }, d = Math.max(long(way), 1e-9), f = facing(way.x, way.y, way.z);
   if (s.axis) choosegalaxy(s); else choosestar(what); map.at = null; look.goal = null; if (!what) card2('Matkalla kotiin', CHART[0].about, false);
-  map.fly = { s, way, d, end: Math.min(d, s.axis ? s.wide * (W > H ? 1.45 : H / W) : ARRIVE), from: { yaw: look.yaw, pitch: look.pitch }, yaw: nearTurn(look.yaw, f.yaw), pitch: clamp(f.pitch, -1.5, 1.5), long: 3 + Math.log10(1 + d) * 0.25, t: 0 };
+  map.fly = { s, way, d, end: Math.min(d, s.axis ? s.wide * (W > H ? 1.45 : H / W) : s.hole ? Math.max(ARRIVE, holeR(s.hole) * 110 / LY) : ARRIVE), from: { yaw: look.yaw, pitch: look.pitch }, yaw: nearTurn(look.yaw, f.yaw), pitch: clamp(f.pitch, -1.5, 1.5), long: 3 + Math.log10(1 + d) * 0.25, t: 0 };
   $('lenna').hidden = $('kotiin').hidden = true; controls(); sfx('suhahdus', 0.35, 0.5);
 }
 function flyOn(dt) {
@@ -111,15 +123,18 @@ function mapOverlay(dt) {
     if (me || near && !/^H[RID]/.test(CHART[n].name) || kept.includes(n) && host === GALAXIES[0] || n < KNOWN && CHART[n].known && far < 300 && long(e) < 3e4) add(n, n < KNOWN ? at[n] : G3D.sky(CHART[n]), me ? -9 : kept.includes(n) ? -7 : CHART[n].known && far < 300 ? CHART[n].mag / 9 - 4 : magnitude(n));
   }
   if (map.picked && map.picked !== place || stars) for (const n of new Set([map.picked, map.fly?.s.n, ...stars ? kept : []])) if (typeof n === 'string' && n !== place && apart(starAt(n), e) < 3e5) add(n, G3D.sky(starAt(n)), n === map.picked ? -9 : -7);
+  const k = centreOf(host); if (k && k.n !== place && k.n !== map.picked && !map.fly && apart(k, e) < host.wide * 3) add(k.n, G3D.sky(k), -6);   // the black hole in the galaxy's middle
+  centreRow(far, k);
   for (const [s, p] of list.sort((a, b) => a[2] - b[2]).slice(0, 60)) {
     const here = s.n === place && !look.eye, me = s.n === map.picked && (s.n || here) || map.fly && s === map.fly.s; if (me) ring(p);
     label(here ? (!stars ? host.name : s.n ? s.name : home) + ' (olet täällä)' : s.n ? s.name : 'Aurinko', p, 13, me ? '#ffd45e' : 'rgba(214,226,250,.85)', me ? 29 : 22);
   }
-  if (far > 2e4) for (const g of GALAXIES.filter(g => shown(g, far)).map(g => [g, G3D.sky(g)]).filter(g => g[1] && (g[0] !== host || look.eye)).sort((a, b) => (b[0] === map.galaxy) - (a[0] === map.galaxy) || b[0].wide / b[1][2] - a[0].wide / a[1][2])) {
+  if (far > 2e4) for (const g of foremost(far).map(g => [g, G3D.sky(g)]).filter(g => g[1] && (g[0] !== host || look.eye)).sort((a, b) => (b[0] === map.galaxy) - (a[0] === map.galaxy) || b[0].wide / b[1][2] - a[0].wide / a[1][2])) {
     const me = g[0] === map.galaxy, r = clamp(g[0].wide / g[1][2] * H * 0.45, 0, 60); if (me && r < 14) ring(g[1]); label(g[0].name, g[1], 13, me ? '#ffd45e' : 'rgba(214,226,250,.85)', (me ? 29 : 18) + r * 0.5);
   }
   if (!map.fly && lines > 0.5) for (const s of SHAPES) { const p = s !== now && toSky(s); if (p) label(s.name.toUpperCase(), p, 12, 'rgba(140,170,235,.7)', 4); }
 }
 const toSky = s => G3D.sky({ x: G3D.eye.x + s.x, y: G3D.eye.y + s.y, z: G3D.eye.z + s.z });   // a direction
 $('kartta').onclick = () => openMap(); $('takaisin').onclick = () => { if (map.fly) return; if (look.eye) fly(place); else { look.to = map.back; closeMap(); } }; $('edellinen').onclick = () => nextShape(-1); $('seuraava').onclick = () => nextShape(1);
+$('aukkoon').onclick = () => { if (centreNow) { choosestar(centreNow.n); sfx('valinta', 0.25); } };
 $('lenna').onclick = () => fly(map.galaxy || map.picked); $('kotiin').onclick = () => fly(0);
