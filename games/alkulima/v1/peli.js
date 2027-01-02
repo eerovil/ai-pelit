@@ -275,7 +275,7 @@ function syo(n, x, y, hue, liha) {
   if (P.ruoka < NALKA[P.koot]) return;
   if (P.koot === VIIMEINEN) { P.ruoka = NALKA[VIIMEINEN]; if (!kaynyt) maalle(); return; }
   P.koot++; P.ruoka = 0; paivitaPelaaja(); P.hp = P.max; P.suoja = 3;
-  soi('onnistui', 0.5); roiske(P.x, P.y, 50, 24, P.r);
+  soi('onnistui', 0.3); roiske(P.x, P.y, 50, 24, P.r);
   kerro(KASVOIT[P.koot], 3.5); avaaKohta = 1.5; koteloAika = Math.min(koteloAika, 5); tallenna();
 }
 
@@ -292,7 +292,7 @@ function kotelonAskel(dt) {
   const r = koko(P.koot);
   if (et(kotelo, kam) > nako() * 4) { kotelo = null; koteloAika = 1; return; }
   if (P.kuollut || et(kotelo, P) > P.r + r * 1.1) return;
-  P.loydetyt.push(kotelo.k); soi('onnistui', 0.5, 1.2); roiske(kotelo.x, kotelo.y, 50, 18, r);
+  P.loydetyt.push(kotelo.k); soi('onnistui', 0.3, 1.2); roiske(kotelo.x, kotelo.y, 50, 18, r);
   kerro('Löysit osan: ' + OSAT[kotelo.k].nimi + '! Laita se paikalleen.', 4); $('muokkaa').classList.add('uusi');
   kotelo = null; koteloAika = 22; tallenna();
 }

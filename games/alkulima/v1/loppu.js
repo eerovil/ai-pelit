@@ -42,7 +42,7 @@ function naytaLoppu() {
   $('tilasto').textContent = `Matka kesti ${min} min. ` + (s.kuoriutui ? `Kuoriuduit uudelleen ${s.kuoriutui} ${s.kuoriutui === 1 ? 'kerran' : 'kertaa'}.` : 'Kukaan ei syönyt sinua kertaakaan!');
   kaynyt = true; tallenna();
   tila = 'loppu'; $('loppu').classList.remove('hidden');
-  soi('onnistui', 0.5);
+  soi('onnistui', 0.3);
 }
 const RANTA_KESTO = 7;
 function piirraRanta(dt) {
