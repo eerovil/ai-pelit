@@ -48,6 +48,8 @@ LEAN = "parseFloat(document.querySelector('#stick').style.getPropertyValue('--%s
 # down and what is true once it is up again (None: the press did something that stays), and what is
 # set up before the press, if the key needs it.
 CASES = {
+    "alkulima": ([click("#levansyoja"), "P.paikat.push({ k: 'suihku', a: 3.14 }); paivitaPelaaja(); tayta = () => {}; oliot = [P]"], "tila === 'peli'", [
+        ("KeyD", "tatti && tatti.dx > 40", "!tatti"), ("Space", "P.suihkuLepo > 0", None), ("KeyE", "tila === 'muokkaus'", None)]),
     "areena": ([GO], "state === 'fight'", [
         ("KeyD", "pad.id !== null && pad.x > pad.ox + 40", "pad.id === null"), ("Space", "held.sword != null", "held.sword == null"),
         ("KeyE", "held.bow != null", "held.bow == null"), ("ShiftLeft", "held.dash != null", "held.dash == null")]),
@@ -156,6 +158,7 @@ CASES = {
 # that open straight into play (AT_ONCE). Empty: it draws no
 # button there, so its keys are told by the hint only.
 LABELS = {
+    "alkulima": ["Väli", "E"],
     "areena": ["WASD", "Väli", "E", "Vaihto"], "crossi": ["A ←", "D →", "W ↑ · Väli", "S ↓", "P"], "hiihto": ["V"], "jaalautta": ["Väli"],
     "jalkapallo": ["WASD", "Väli", "E"], "koiralenkki": ["Väli"], "kaahari": ["A ←", "D →", "Väli", "E · W ↑"],
     "kameleontti": ["Väli", "E", "R", "T", "Enter"], "kanttori": ["Väli", "W · S"], "kirjasto": [], "kirkkis": [], "koipeliini": ["A ←", "D →"], "koulupako": ["Väli"],
