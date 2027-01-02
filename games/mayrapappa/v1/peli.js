@@ -64,7 +64,7 @@ function start() {
 function finish() {
   const total = kilos(), food = dish(total), record = total > best, count = k => caught.filter(c => c === k).length;
   if (record) { best = total; save('ennatys', best); }
-  letReelGo(); finger = null; msgEnd = 0;
+  letReelGo(); finger = null;
   $('puhe').textContent = food ? `Hyvä pappa! Sait ${kg(total)} ${total === 1 ? 'kilon' : 'kiloa'} kalaa. Teen huomenna näistä ${food}.`
     : `Voi pappa! ${caught.length ? 'Pelkkä saapas.' : 'Ei yhtään kalaa.'} Syödään sitten puuroa.`;
   const list = Object.keys(KINDS).filter(count).map(k => `${KINDS[k].name.toLowerCase()} × ${count(k)}`).join(', ');

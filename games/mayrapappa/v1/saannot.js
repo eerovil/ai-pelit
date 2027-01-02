@@ -41,9 +41,9 @@ const depth = () => view.H - 16 - view.sy;
 const bankX = y => view.edge - Math.max(0, y - view.sy) * 0.32;
 const ground = x => x > view.edge ? view.sy - 20 * Math.min(1, (x - view.edge) / 30) : Math.min(view.H - 16, view.sy + (view.edge - x) / 0.32);
 const hand = () => ({ x: view.W - 90, y: view.sy - 62 });
-const tip = (a = rod.a) => ({ x: hand().x - Math.sin(a) * TUNE.rod, y: hand().y - Math.cos(a) * TUNE.rod });
+const tip = () => ({ x: hand().x - Math.sin(rod.a) * TUNE.rod, y: hand().y - Math.cos(rod.a) * TUNE.rod });
 const kilos = () => caught.reduce((sum, k) => sum + KINDS[k].kg, 0);
-const dish = kg => (DISHES.find(d => kg >= d[0]) || [])[1];
+const dish = kg => DISHES.find(d => kg >= d[0])?.[1];
 const tell = (type, data) => events.push({ type, ...data });
 
 function setView(W, H) {
@@ -94,8 +94,8 @@ function hook(kind) {
   strain = 0;
   tell('bite', { kind });
 }
-// Another swims in from the far side, so the pond never empties.
-function replace(kind) { fish.push({ ...newFish(kind, -between(40, 120)), shy: 2 }); }
+// What leaves the hook has a place in the pond again, so the pond never empties.
+function backToPond(kind, x, more) { if (kind === 'saapas') boot = newBoot(); else fish.push({ ...newFish(kind, x), ...more }); }
 
 // ---- Rod and line ----
 // The finger lets go: a lure hanging in the air flies as far as the swing was fast, or drops straight down.
@@ -173,14 +173,13 @@ function land() {
   const { kind } = hooked;
   caught.push(kind);
   tell('catch', { kind });
-  if (kind === 'saapas') boot = newBoot(); else replace(kind);
+  backToPond(kind, -between(40, 120), { shy: 2 });   // another one, from the far side
   resetLure();
 }
 function lose() {
   const { kind } = hooked;
   tell('lost', { kind });
-  if (kind === 'saapas') boot = newBoot();
-  else fish.push({ ...newFish(kind, lure.x), y: Math.max(view.sy + 8, lure.y), shy: 5 });
+  backToPond(kind, lure.x, { y: Math.max(view.sy + 8, lure.y), shy: 5 });
   hooked = null; strain = 0;
 }
 

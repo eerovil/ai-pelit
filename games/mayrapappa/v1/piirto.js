@@ -4,7 +4,8 @@
 const INK = '#3b2616';
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const rgb = c => `rgb(${c})`;
-function shape(c, fill, build, line = 1.6) { c.beginPath(); build(c); if (fill) { c.fillStyle = fill; c.fill(); } if (line) { c.lineWidth = line; c.strokeStyle = INK; c.stroke(); } }
+function shape(c, fill, build, line = 1.6, colour = INK) { c.beginPath(); build(c); if (fill) { c.fillStyle = fill; c.fill(); } if (line) { c.lineWidth = line; c.strokeStyle = colour; c.stroke(); } }
+function gradient(c, x0, y0, x1, y1, ...stops) { const g = c.createLinearGradient(x0, y0, x1, y1); for (const [at, colour] of stops) g.addColorStop(at, colour); return g; }
 const oval = (c, fill, x, y, rx, ry, a = 0, line = 1.6) => shape(c, fill, p => p.ellipse(x, y, rx, ry, a, 0, 7), line);
 // The same "random" numbers on every painting, so nothing jumps when the light changes.
 function steady(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -20,15 +21,13 @@ function drawFish(c, kind, size, wag = 0) {
   if (kind === 'monni') shape(c, fin, p => { p.moveTo(-L * 0.45, h * 0.6); p.quadraticCurveTo(-L * 0.7, h * 1.5, -L * 0.88, h * 0.3); p.closePath(); }, line);
   const at = kind === 'hauki' ? 0.68 : 0.36;
   shape(c, fin, p => { p.moveTo(-L * (at - 0.1), -h * 0.8); p.lineTo(-L * (at + 0.04), -h * 1.8); p.lineTo(-L * (at + 0.18), -h * 0.6); p.closePath(); }, line);
-  const g = c.createLinearGradient(0, -h, 0, h); g.addColorStop(0, back); g.addColorStop(0.55, back); g.addColorStop(1, belly);
-  shape(c, g, p => {
+  shape(c, gradient(c, 0, -h, 0, h, [0, back], [0.55, back], [1, belly]), p => {
     p.moveTo(0, h * 0.15); p.bezierCurveTo(-L * 0.08, -h * 1.1, -L * 0.45, -h * 1.5, -L * 0.84, -h * 0.25 + tail * 0.4);
     p.lineTo(-L * 0.84, h * 0.25 + tail * 0.4); p.bezierCurveTo(-L * 0.45, h * 1.5, -L * 0.1, h * 1.1, 0, h * 0.15);
   }, line);
-  c.strokeStyle = '#2c3a1e99'; c.lineWidth = size * 0.045;
-  if (kind === 'ahven') for (const s of [0.3, 0.44, 0.58, 0.7]) { c.beginPath(); c.moveTo(-L * s, -h * 0.85); c.lineTo(-L * s, h * 0.25); c.stroke(); }
+  if (kind === 'ahven') for (const s of [0.3, 0.44, 0.58, 0.7]) shape(c, null, p => { p.moveTo(-L * s, -h * 0.85); p.lineTo(-L * s, h * 0.25); }, size * 0.045, '#2c3a1e99');
   if (kind === 'hauki') { c.fillStyle = '#dfe2a6aa'; for (let i = 0; i < 9; i++) c.fillRect(-L * (0.25 + i * 0.062), (i % 3 - 1) * h * 0.4, 2.6, 1.5); }
-  if (kind === 'monni') for (const s of [-1, 1]) { c.strokeStyle = INK; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-2, s * 2); c.quadraticCurveTo(6, s * 9 + 3, -5, s * 13 + 5); c.stroke(); }
+  if (kind === 'monni') for (const s of [-1, 1]) shape(c, null, p => { p.moveTo(-2, s * 2); p.quadraticCurveTo(6, s * 9 + 3, -5, s * 13 + 5); }, 1.1);
   oval(c, '#fff', -L * 0.13, -h * 0.3, size * 0.035 + 0.9, size * 0.035 + 0.9, 0, 0.7);
   oval(c, INK, -L * 0.125, -h * 0.3, size * 0.018 + 0.5, size * 0.018 + 0.5, 0, 0);
 }
@@ -47,9 +46,8 @@ let stillKey = '';
 function cottage(c, x, y, s) {
   c.save(); c.translate(x, y); c.scale(s, s);
   shape(c, '#7d3b2a', p => p.rect(14, -84, 12, 24));
-  const wall = c.createLinearGradient(-34, 0, 34, 0); wall.addColorStop(0, '#f6cf58'); wall.addColorStop(1, '#d99f2e');
-  shape(c, wall, p => p.rect(-34, -46, 68, 48));
-  c.strokeStyle = '#b57f2255'; c.lineWidth = 1; for (let i = -28; i < 34; i += 7) { c.beginPath(); c.moveTo(i, -45); c.lineTo(i, 1); c.stroke(); }
+  shape(c, gradient(c, -34, 0, 34, 0, [0, '#f6cf58'], [1, '#d99f2e']), p => p.rect(-34, -46, 68, 48));
+  for (let i = -28; i < 34; i += 7) shape(c, null, p => { p.moveTo(i, -45); p.lineTo(i, 1); }, 1, '#b57f2255');
   shape(c, '#4f7f86', p => { p.moveTo(-43, -43); p.lineTo(0, -82); p.lineTo(43, -43); p.closePath(); });
   oval(c, '#fff6e0', 0, -56, 7, 7);
   for (const wx of [-22, 12]) { shape(c, '#fff', p => p.rect(wx - 2, -34, 16, 18)); shape(c, '#9fd3e6', p => { p.rect(wx, -32, 5, 14); p.rect(wx + 7, -32, 5, 14); }, 0.8); }
@@ -62,14 +60,15 @@ function sunflower(c, x, y, s) {
   oval(c, '#6b3d17', x, y - 19 * s, 2.7 * s, 2.7 * s, 0, 0);
 }
 function hill(c, x, y, w, h, top, low) {
-  const g = c.createLinearGradient(0, y - h, 0, y + 10); g.addColorStop(0, top); g.addColorStop(1, low);
-  shape(c, g, p => { p.moveTo(x - w, y + 30); p.bezierCurveTo(x - w * 0.5, y - h * 1.3, x + w * 0.5, y - h * 1.3, x + w, y + 30); }, 0);
+  shape(c, gradient(c, 0, y - h, 0, y + 10, [0, top], [1, low]), p => { p.moveTo(x - w, y + 30); p.bezierCurveTo(x - w * 0.5, y - h * 1.3, x + w * 0.5, y - h * 1.3, x + w, y + 30); }, 0);
 }
 function paintScenery(c, noon) {
   const { W, H, sy, edge } = view, r = steady(41);
-  const sky = c.createLinearGradient(0, 0, 0, sy);   // a pink morning turns into a blue noon
-  sky.addColorStop(0, rgb(mix([92, 112, 168], [62, 146, 222], noon))); sky.addColorStop(0.65, rgb(mix([240, 176, 160], [160, 211, 242], noon))); sky.addColorStop(1, rgb(mix([255, 217, 170], [222, 241, 250], noon)));
-  c.fillStyle = sky; c.fillRect(0, 0, W, sy);
+  // A pink morning turns into a blue noon
+  c.fillStyle = gradient(c, 0, 0, 0, sy, [0, rgb(mix([92, 112, 168], [62, 146, 222], noon))],
+    [0.65, rgb(mix([240, 176, 160], [160, 211, 242], noon))],
+    [1, rgb(mix([255, 217, 170], [222, 241, 250], noon))]);
+  c.fillRect(0, 0, W, sy);
   const sun = { x: W * (0.12 + 0.4 * noon), y: sy * (0.62 - 0.4 * noon) }, glow = c.createRadialGradient(sun.x, sun.y, 5, sun.x, sun.y, 80);
   glow.addColorStop(0, '#fff7d0'); glow.addColorStop(0.2, '#ffeeb0aa'); glow.addColorStop(1, '#ffeeb000');
   c.fillStyle = glow; c.fillRect(0, 0, W, sy);
@@ -81,16 +80,15 @@ function paintScenery(c, noon) {
   for (let i = 0; i < W / 32; i++) sunflower(c, W * 0.03 + r() * W * 0.24, sy - 10 - r() * 22, 0.7 + r() * 0.3);
   c.fillStyle = '#4b8433'; c.fillRect(0, sy - 12, W, 13);
 
-  const water = c.createLinearGradient(0, sy, 0, H);
-  water.addColorStop(0, rgb(mix([66, 128, 160], [58, 150, 190], noon))); water.addColorStop(0.35, '#1f6490'); water.addColorStop(1, '#0c2c4c');
-  c.fillStyle = water; c.fillRect(0, sy, W, H - sy);
+  c.fillStyle = gradient(c, 0, sy, 0, H, [0, rgb(mix([66, 128, 160], [58, 150, 190], noon))], [0.35, '#1f6490'], [1, '#0c2c4c']);
+  c.fillRect(0, sy, W, H - sy);
   for (let i = 0; i < W / 70; i++) {   // the light in the water
-    const x = i * 80 + r() * 30, g = c.createLinearGradient(0, sy, 0, H); g.addColorStop(0, '#ffffff1f'); g.addColorStop(0.8, '#ffffff00');
-    c.fillStyle = g; c.beginPath(); c.moveTo(x, sy); c.lineTo(x + 26, sy); c.lineTo(x - 30, H); c.lineTo(x - 90, H); c.fill();
+    const x = i * 80 + r() * 30;
+    c.fillStyle = gradient(c, 0, sy, 0, H, [0, '#ffffff1f'], [0.8, '#ffffff00']);
+    c.beginPath(); c.moveTo(x, sy); c.lineTo(x + 26, sy); c.lineTo(x - 30, H); c.lineTo(x - 90, H); c.fill();
   }
   // The bottom and the bank are one piece of earth.
-  const earth = c.createLinearGradient(edge, sy, W, H); earth.addColorStop(0, '#6e4526'); earth.addColorStop(1, '#3a2212');
-  shape(c, earth, p => { p.moveTo(0, H); p.lineTo(0, H - 14); for (let x = 0; x <= bankX(H - 16); x += 14) p.lineTo(x, H - 15 - Math.sin(x * 0.09) * 2); p.lineTo(edge, sy); p.lineTo(edge + 30, sy - 20); p.lineTo(W, sy - 22); p.lineTo(W, H); }, 2);
+  shape(c, gradient(c, edge, sy, W, H, [0, '#6e4526'], [1, '#3a2212']), p => { p.moveTo(0, H); p.lineTo(0, H - 14); for (let x = 0; x <= bankX(H - 16); x += 14) p.lineTo(x, H - 15 - Math.sin(x * 0.09) * 2); p.lineTo(edge, sy); p.lineTo(edge + 30, sy - 20); p.lineTo(W, sy - 22); p.lineTo(W, H); }, 2);
   for (let i = 0; i < 90; i++) { const y = sy + r() * (H - sy), x = bankX(y) + 8 + r() * (W - bankX(y)); c.fillStyle = r() < 0.5 ? '#8a5c3566' : '#24150b77'; c.beginPath(); c.ellipse(x, y, 1 + r() * 3.5, 1 + r() * 2, r() * 3, 0, 7); c.fill(); }
   for (let i = 0; i < W / 75; i++) { const x = 12 + r() * (bankX(H) - 24), s = 6 + r() * 9; oval(c, '#77716c', x, H - 15, s * 1.3, s * 0.8, 0, 1.2); oval(c, '#ffffff25', x - s * 0.3, H - 18, s * 0.5, s * 0.25, 0, 0); }
   // The grass over the bank.
@@ -147,10 +145,10 @@ function drawRod(c) {
   // A loose line hangs in an arc, a tight one is straight.
   const slack = lure.free ? 22 : clamp(lure.len - d, 0, 40);
   c.quadraticCurveTo((end.x + lure.x) / 2, (end.y + lure.y) / 2 + slack, lure.x, lure.y); c.stroke();
-  for (const [w, col] of [[5, INK], [2.6, '#c98d45']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(butt.x, butt.y); c.quadraticCurveTo(mid.x, mid.y, end.x, end.y); c.stroke(); }
+  for (const [w, col] of [[5, INK], [2.6, '#c98d45']]) shape(c, null, p => { p.moveTo(butt.x, butt.y); p.quadraticCurveTo(mid.x, mid.y, end.x, end.y); }, w, col);
   oval(c, '#cfd3d8', h.x + 4, h.y + 9, 5.5, 5.5); const spin = lure.len * 0.16; shape(c, null, p => { p.moveTo(h.x + 4, h.y + 9); p.lineTo(h.x + 4 + Math.cos(spin) * 8, h.y + 9 + Math.sin(spin) * 8); }, 2);
   const s = { x: view.W - 66, y: view.sy - 60 };
-  for (const [w, col] of [[11, INK], [8, '#b8402a']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(s.x, s.y); c.quadraticCurveTo(s.x - 9, s.y + 9, h.x + 3, h.y + 1); c.stroke(); }
+  for (const [w, col] of [[11, INK], [8, '#b8402a']]) shape(c, null, p => { p.moveTo(s.x, s.y); p.quadraticCurveTo(s.x - 9, s.y + 9, h.x + 3, h.y + 1); }, w, col);
   oval(c, '#4c4f57', h.x, h.y, 5.5, 5);
 }
 function drawLure(c, now) {
@@ -168,27 +166,26 @@ function drawLure(c, now) {
 function drawWatch(c) {
   const x = view.W - 47, y = view.sy + 42, R = 27, t = 9 + T / TUNE.round * 3, hour = t / 12 * Math.PI * 2, minute = t % 1 * Math.PI * 2;
   shape(c, null, p => p.ellipse(x, y - R - 7, 5, 6, 0, 0, 7), 2.6);
-  const g = c.createLinearGradient(x - R, y - R, x + R, y + R); g.addColorStop(0, '#ffe9a3'); g.addColorStop(0.5, '#d9a43a'); g.addColorStop(1, '#8f6318');
-  oval(c, g, x, y, R, R); oval(c, '#fffaf0', x, y, R - 5, R - 5, 0, 1);
+  oval(c, gradient(c, x - R, y - R, x + R, y + R, [0, '#ffe9a3'], [0.5, '#d9a43a'], [1, '#8f6318']), x, y, R, R); oval(c, '#fffaf0', x, y, R - 5, R - 5, 0, 1);
   // The time that is left, up to noon.
   c.fillStyle = TUNE.round - T < 20 ? '#e2392a66' : '#f2b63255'; c.beginPath(); c.moveTo(x, y); c.arc(x, y, R - 6, hour - Math.PI / 2, Math.PI * 1.5); c.fill();
   for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, l = i % 3 ? 3 : 5; shape(c, null, p => { p.moveTo(x + Math.sin(a) * (R - 7), y - Math.cos(a) * (R - 7)); p.lineTo(x + Math.sin(a) * (R - 7 - l), y - Math.cos(a) * (R - 7 - l)); }, i % 3 ? 1 : 2); }
   for (const [a, l, w] of [[hour, 11, 3], [minute, 17, 1.8]]) shape(c, null, p => { p.moveTo(x, y); p.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); }, w);
   oval(c, INK, x, y, 2, 2, 0, 0);
 }
-function text(c, s, x, y, size, align = 'center') { c.font = `900 ${size}px system-ui,sans-serif`; c.textAlign = align; c.lineJoin = 'round'; c.lineWidth = size / 4; c.strokeStyle = '#3b2616'; c.strokeText(s, x, y); c.fillStyle = '#fff6e0'; c.fillText(s, x, y); }
+function text(c, s, x, y, size) { c.font = `900 ${size}px system-ui,sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size / 4; c.strokeStyle = INK; c.strokeText(s, x, y); c.fillStyle = '#fff6e0'; c.fillText(s, x, y); }
 function drawCatch(c) {   // the catch hangs on a line across the sky, as many as there are
   const y = 52, right = view.W - 16, gap = Math.min(24, (right - 30) / Math.max(1, caught.length));
-  if (caught.length) { c.strokeStyle = INK; c.lineWidth = 1.4; c.beginPath(); c.moveTo(8, y); c.lineTo(Math.min(right, 24 + gap * caught.length), y); c.stroke(); }
+  if (caught.length) shape(c, null, p => { p.moveTo(8, y); p.lineTo(Math.min(right, 24 + gap * caught.length), y); }, 1.4);
   caught.forEach((k, i) => { c.save(); c.translate(22 + gap * i, y); c.rotate(-Math.PI / 2); drawFish(c, k, KINDS[k].size * 0.72); c.restore(); });
   text(c, kg(kilos()) + ' kg', view.W / 2, 34, 22);
 }
 
 function drawEnd(c) {
   const { W, H } = view, wide = W > H, floor = wide ? H * 0.8 : H * 0.66, x = wide ? W * 0.68 : W * 0.5, s = wide ? 1.7 : 1.75;
-  const sky = c.createLinearGradient(0, 0, 0, floor); sky.addColorStop(0, '#3e92de'); sky.addColorStop(1, '#def1fa'); c.fillStyle = sky; c.fillRect(0, 0, W, H);
+  c.fillStyle = gradient(c, 0, 0, 0, floor, [0, '#3e92de'], [1, '#def1fa']); c.fillRect(0, 0, W, H);
   hill(c, W * 0.15, floor, W * 0.6, 120, '#8fb56a', '#5f8f45'); hill(c, W * 0.9, floor, W * 0.6, 90, '#86ad60', '#55853d');
-  const g = c.createLinearGradient(0, floor - 20, 0, H); g.addColorStop(0, '#5c9c3e'); g.addColorStop(1, '#2f5f22'); c.fillStyle = g; c.fillRect(0, floor - 18, W, H);
+  c.fillStyle = gradient(c, 0, floor - 20, 0, H, [0, '#5c9c3e'], [1, '#2f5f22']); c.fillRect(0, floor - 18, W, H);
   cottage(c, x - 20, floor - 12, s * 1.35);
   for (const [fx, fs] of [[-150, 1.6], [-128, 1.2], [140, 1.5], [118, 1.1]]) sunflower(c, x + fx, floor + 6, fs);
   c.save(); c.translate(x - 58, floor + 26); c.scale(s, s); mummi(c); c.restore();
