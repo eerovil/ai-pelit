@@ -17,42 +17,61 @@ const ONKO_SUU = k => k === 'siivila' || k === 'leuka' || k === 'karsa';
 const KASVU = 1.9; // how much bigger each size is than the one before
 const koko = t => 10 * Math.pow(KASVU, t);
 
-function reuna(a) {
-  return { x: 1.12 * Math.cos(a), y: 0.86 * Math.sin(a) * (1 + 0.12 * Math.cos(a)) };
+// keho: how far the edge is pulled at the nose, the front side, the side, the back side and the tail; 1 is the plain egg.
+const KEHO = [1, 1, 1, 1, 1], KEHO_MIN = 0.7, KEHO_MAX = 1.4;
+function venytys(keho, a) {
+  if (!keho) return 1;
+  const t = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / (Math.PI / 4), i = Math.min(3, Math.floor(t)), u = (1 - Math.cos((t - i) * Math.PI)) / 2;
+  return keho[i] + (keho[i + 1] - keho[i]) * u;
 }
+function reuna(a, keho) {
+  const v = venytys(keho, a);
+  return { x: 1.12 * Math.cos(a) * v, y: 0.86 * Math.sin(a) * (1 + 0.12 * Math.cos(a)) * v };
+}
+// How far a creature's edge is from its middle towards a point in the water. The others count as round.
+function sade(c, p) {
+  if (!c.keho) return c.r;
+  const k = Math.atan2(p.y - c.y, p.x - c.x) - c.h, e = reuna(Math.atan2(Math.sin(k) / 0.86, Math.cos(k) / 1.12), c.keho);
+  return c.r * Math.hypot(e.x, e.y);
+}
+// A part's size s is 1, 2 or 3: that many times the strength, and that many places taken.
+const MAX_S = 3, mitta = s => 1 + 0.28 * ((s || 1) - 1);
 // A part near the nose or the tail is one; on the side it comes as a pair, and counts as one.
 const keskella = a => Math.abs(Math.sin(a)) < 0.26;
 function levita(paikat) {
   const out = [];
   for (const p of paikat) {
-    if (keskella(p.a)) out.push({ k: p.k, a: Math.cos(p.a) > 0 ? 0 : Math.PI });
-    else out.push({ k: p.k, a: p.a }, { k: p.k, a: -p.a });
+    if (keskella(p.a)) out.push({ k: p.k, s: p.s || 1, a: Math.cos(p.a) > 0 ? 0 : Math.PI });
+    else out.push({ k: p.k, s: p.s || 1, a: p.a }, { k: p.k, s: p.s || 1, a: -p.a });
   }
   return out;
 }
-function ominaisuudet(osat) {
+function ominaisuudet(osat, keho = KEHO) {
   let veto = 0, karvat = 0, hyokkays = 0;
   for (const o of osat) {
-    if (o.k === 'siima') veto += 0.25 + 0.75 * Math.max(0, -Math.cos(o.a));
-    if (o.k === 'karvat') karvat++;
-    if (o.k === 'piikki') hyokkays += 1.3;
-    if (o.k === 'leuka' || o.k === 'sahko') hyokkays += 0.9;
-    if (o.k === 'karsa') hyokkays += 0.6;
+    if (o.k === 'siima') veto += o.s * (0.25 + 0.75 * Math.max(0, -Math.cos(o.a)));
+    if (o.k === 'karvat') karvat += o.s;
+    if (o.k === 'piikki') hyokkays += 1.3 * o.s;
+    if (o.k === 'leuka' || o.k === 'sahko') hyokkays += 0.9 * o.s;
+    if (o.k === 'karsa') hyokkays += 0.6 * o.s;
   }
-  return { vauhti: 4.4 + 3.6 * (1 - Math.exp(-veto * 0.6)) + 0.15 * karvat, kaanto: 3.4 + 1.3 * karvat, hyokkays };
+  // Long is fast, wide is tough, and a big body turns slowly.
+  const pituus = (keho[0] + keho[4]) / 2, leveys = (keho[1] + keho[2] + keho[3]) / 3;
+  return { vauhti: (4.4 + 3.6 * (1 - Math.exp(-veto * 0.6)) + 0.15 * karvat) * Math.pow(pituus / leveys, 0.45), kaanto: (3.4 + 1.3 * karvat) / (leveys * Math.sqrt(pituus)), kesto: leveys * Math.sqrt(pituus), hyokkays };
 }
 // muoto: 1 is the plain egg, more is longer and thinner.
 function karki(c, o) { // where a part's tip is in the water
-  const e = reuna(o.a), m = 1 + OSAT[o.k].len / Math.hypot(e.x, e.y);
+  const e = reuna(o.a, c.keho), m = 1 + OSAT[o.k].len * mitta(o.s) / Math.hypot(e.x, e.y);
   const x = e.x * m * c.r * c.muoto, y = e.y * m * c.r / c.muoto, s = Math.sin(c.h), k = Math.cos(c.h);
   return { x: c.x + x * k - y * s, y: c.y + x * s + y * k };
 }
 
-function piirraOsa(g, o, aika, hue, auki) {
-  const e = reuna(o.a);
+function piirraOsa(g, o, aika, hue, auki, keho) {
+  const e = reuna(o.a, keho), koko = mitta(o.s);
   g.save();
   g.translate(e.x * 0.94, e.y * 0.94);
   g.rotate(Math.atan2(e.y, e.x));
+  g.scale(o.k === 'siima' ? 1 : koko, o.k === 'siima' ? koko * koko : koko); // a strong tail is thicker, not longer
   g.lineCap = g.lineJoin = 'round';
   if (o.k === 'siima') {
     g.lineWidth = 0.13; g.strokeStyle = `hsl(${hue} 60% 78%)`;
@@ -104,10 +123,10 @@ function piirraOsa(g, o, aika, hue, auki) {
 function piirraOlio(g, c, aika) {
   const t = aika + c.vaihe;
   g.scale(c.muoto, 1 / c.muoto);
-  for (const o of c.osat) piirraOsa(g, o, t, c.hue, c.auki || 0);
+  for (const o of c.osat) piirraOsa(g, o, t, c.hue, c.auki || 0, c.keho);
   g.beginPath();
   for (let i = 0; i <= 28; i++) {
-    const a = i / 28 * Math.PI * 2, e = reuna(a), w = 1 + 0.025 * Math.sin(a * 3 + t * 2.6) + 0.018 * Math.sin(a * 5 - t * 3.4);
+    const a = i / 28 * Math.PI * 2, e = reuna(a, c.keho), w = 1 + 0.025 * Math.sin(a * 3 + t * 2.6) + 0.018 * Math.sin(a * 5 - t * 3.4);
     i ? g.lineTo(e.x * w, e.y * w) : g.moveTo(e.x * w, e.y * w);
   }
   g.closePath();
@@ -133,10 +152,11 @@ function piirraOlio(g, c, aika) {
   for (const [x, y, r] of [[-0.1, 0.48, 0.1], [-0.72, -0.28, 0.08], [0.05, -0.52, 0.07]]) {
     g.beginPath(); g.arc(x + 0.03 * Math.sin(t * 1.3 + r * 50), y, r, 0, 7); g.fill();
   }
+  const sx = c.keho ? Math.min(1.15, c.keho[0]) : 1, sy = c.keho ? Math.min(1.15, c.keho[1]) : 1; // the eyes stay on a body of any shape
   const raps = (t % 4.3) < 0.13 ? 0.12 : 1, kx = Math.cos(c.katse || 0) * 0.08, ky = Math.sin(c.katse || 0) * 0.08;
   for (const s of [-1, 1]) {
-    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0.48, s * 0.33, 0.21 * raps, 0.21, 0, 0, 7); g.fill();
-    if (raps === 1) { g.fillStyle = '#14202b'; g.beginPath(); g.arc(0.5 + kx, s * 0.33 + ky, 0.115, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0.48 * sx, s * 0.33 * sy, 0.21 * raps, 0.21, 0, 0, 7); g.fill();
+    if (raps === 1) { g.fillStyle = '#14202b'; g.beginPath(); g.arc(0.5 * sx + kx, s * 0.33 * sy + ky, 0.115, 0, 7); g.fill(); }
     if (c.peto) { g.strokeStyle = `hsl(${c.hue} 70% 22%)`; g.lineWidth = 0.1; g.beginPath(); g.moveTo(0.66, s * 0.12); g.lineTo(0.7, s * 0.5); g.stroke(); }
   }
   if (c.valahdys > 0) { g.globalAlpha *= c.valahdys; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, 0, 1.12, 0.88, 0, 0, 7); g.fill(); }

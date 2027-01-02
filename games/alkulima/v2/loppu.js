@@ -6,8 +6,8 @@ let talteen = 10, ranta = 0;
 function tallenna() {
   talteen = 10;
   if (!P.paikat.some(p => ONKO_SUU(p.k))) return; // halfway in the editor: the save from before it stays
-  const { koot, ruoka, paikat, loydetyt, hue, tilasto } = P;
-  try { localStorage.setItem(AVAIN, JSON.stringify({ koot, ruoka, paikat, loydetyt, hue, tilasto, kaynyt })); } catch (e) {}
+  const { koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti } = P;
+  try { localStorage.setItem(AVAIN, JSON.stringify({ koot, ruoka, paikat, loydetyt, hue, tilasto, kaynyt, keho, muutokset, reitti })); } catch (e) {}
 }
 // The saved creature, or null when there is none or it is not whole.
 function lueTallennus() {
@@ -15,21 +15,28 @@ function lueTallennus() {
     const v = JSON.parse(localStorage.getItem(AVAIN)), osa = k => Object.hasOwn(OSAT, k), luku = n => Number.isFinite(n) && n >= 0;
     const ehja = Number.isInteger(v.koot) && v.koot >= 0 && v.koot <= VIIMEINEN && luku(v.ruoka) && luku(v.hue) && v.loydetyt.every(osa)
       && v.paikat.every(p => osa(p.k) && Number.isFinite(p.a)) && v.paikat.some(p => ONKO_SUU(p.k)) && ['leva', 'liha', 'kuoriutui', 'aika'].every(k => luku(v.tilasto[k]));
-    return ehja ? v : null;
+    if (!ehja) return null;
+    // A save from the first version has none of these, and a broken one starts them afresh.
+    const lista = (l, n, f) => Array.isArray(l) && (!n || l.length === n) && l.every(f);
+    if (!lista(v.keho, 5, n => n >= KEHO_MIN && n <= KEHO_MAX)) v.keho = [...KEHO];
+    if (!lista(v.muutokset, 0, k => Object.hasOwn(MUUTOKSET, k))) v.muutokset = [];
+    if (!lista(v.reitti, 2, k => Object.hasOwn(VEDET, k))) v.reitti = arvoReitti();
+    for (const p of v.paikat) if (!(p.s >= 1 && p.s <= MAX_S && Number.isInteger(p.s))) p.s = 1;
+    return v;
   } catch (e) { return null; }
 }
-function palauta({ koot, ruoka, paikat, loydetyt, hue, tilasto }) {
-  Object.assign(P, { koot, ruoka, paikat, loydetyt, hue, tilasto, t: koot, r: koko(koot) });
+function palauta({ koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti }) {
+  Object.assign(P, { koot, ruoka, paikat, loydetyt, hue, tilasto, keho, muutokset, reitti, t: koot, r: koko(koot) });
   paivitaPelaaja(); P.hp = P.max;
 }
 function naytaMenu(uusi) {
   const vanha = !uusi && lueTallennus();
   tila = 'alku';
-  for (const k of ['loppu', 'hud', 'muokkaa', 'suihku', 'viesti']) $(k).classList.add('hidden');
+  for (const k of ['loppu', 'hud', 'muokkaa', 'suihku', 'viesti', 'tarjous']) $(k).classList.add('hidden');
   $('menu').classList.remove('hidden');
   $('jatkot').classList.toggle('hidden', !vanha); $('alut').classList.toggle('hidden', !!vanha);
 }
-for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { paastaIrti(); if (tila === 'peli' || tila === 'muokkaus') tallenna(); });
+for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { paastaIrti(); if (tila === 'peli' || tila === 'muokkaus' || tila === 'valinta') tallenna(); });
 
 function maalle() {
   tila = 'ranta'; ranta = 0; tatti = null; tallenna();
