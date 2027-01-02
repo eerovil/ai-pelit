@@ -191,11 +191,10 @@ function chooseList() { if (window.AiPelitScores) AiPelitScores.board('vuoro-' +
 // The card before a shift: its new rule and the sign.
 function card(n) {
   const def = SHIFTS[n - 1]; newShift(n); buildTown(G.town); navigate();
-  $('korttinimi').textContent = `${n}. vuoro: ${def.name}`; $('korttiteksti').textContent = def.text; $('korttitavoite').textContent = `Ansaitse ${def.goal} € · aikaa ${Math.floor(def.time / 60)}.${String(def.time % 60).padStart(2, '0')}`;
+  $('korttinimi').textContent = `${n}. vuoro: ${def.name}`; $('korttiteksti').textContent = def.text; $('ohje').hidden = n > 1 || !navigator.maxTouchPoints; $('korttitavoite').textContent = `Ansaitse ${def.goal} € · aikaa ${Math.floor(def.time / 60)}.${String(def.time % 60).padStart(2, '0')}`;
   $('korttimerkki').textContent = ''; if (def.sign) $('korttimerkki').append(signCanvas(...def.sign)); show('kortti');
 }
-const help = () => say('Vasen peukalo: aja<small>Ylös: kaasu, sivulle: ohjaus, irti: auto pysähtyy, alas: jarru</small>Oikea peukalo: käännä kameraa', '', 7);
-$('aloita').onclick = () => { $('viesti').textContent = ''; sayT = 0; if (G.n === 1 && navigator.maxTouchPoints) help(); show('ajo'); };
+$('aloita').onclick = () => { $('viesti').textContent = ''; sayT = 0; show('ajo'); };
 $('uudestaan').onclick = () => card(G.n); $('seuraava').onclick = () => card(G.n + 1);
 $('jatka').onclick = () => show('ajo'); $('tauko').onclick = () => { if (mode === 'ajo') show('tauko'); };
 $('lopeta').onclick = $('valikkoon').onclick = $('takaisin').onclick = () => show('valikko');
