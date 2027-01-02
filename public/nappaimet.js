@@ -313,6 +313,7 @@
     korkeushyppy: { when: noEnding, keys: feet },
     kuula: { when: noEnding, keys: feet },
     makihyppy: { when: noEnding, keys: feet },
+    mayrapappa: { keys: { Space: '#kela' } },   // the mouse is the rod, so a click must not reel
     moukari: { when: noEnding, keys: { ArrowLeft: pad(1), Space: pad(2) } },
     pituushyppy: { when: noEnding, keys: feet },
     seivashyppy: { when: noEnding, keys: feet },
