@@ -110,12 +110,25 @@ def test_three_noes_end_the_shopping_and_keep_the_packs(site, context):   # B1, 
     assert page.evaluate("phase") == "bill" and saved(page)["packs"] == [0, 0]
 
 
-def test_no_packs_leads_to_a_new_try(site, context):   # B6
+def test_a_whine_held_past_the_till_is_worth_as_much_as_one_let_go_in_time(site, context):   # B1
     page = open_game(site, context)
+    early, held = page.evaluate("""() => [true, false].map(letGo => { const t = newTrip(0);
+      t.stop = TUNE.stops; t.stopT = TUNE.tillTime - 1.5; t.mood = 'lukee'; t.next = null; t.moodT = 99; startWhine(t);
+      for (let i = 0; i < 88; i++) stepTrip(t, 1 / 60);
+      if (letGo) letGoWhine(t);
+      while (!t.over) stepTrip(t, 1 / 60);
+      return t.yes; })""")
+    assert 0 < early <= held < early * 1.1
+
+
+@pytest.mark.parametrize("waiting", [[], [0]])   # also with a box from an earlier trip still unopened
+def test_no_packs_leads_to_a_new_try(site, context, waiting):   # B6
+    page = open_game(site, context, {"have": {}, "packs": waiting, "trips": 1, "last": None})
     page.click("#kauppaan")
     page.evaluate("endTrip(trip); shopEvents(); billT = -1e9; 0")
     page.click("#laskuOk")
     assert page.evaluate("[phase, trip.packs, trip.stop]") == ["shop", 0, 0]
+    assert saved(page)["packs"] == waiting
 
 
 def test_a_finger_still_whining_does_not_press_the_bill(site, context):   # B6

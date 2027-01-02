@@ -21,8 +21,8 @@ function newTrip(lvl = 0) {
 }
 const atTill = t => t.stop === TUNE.stops;
 function nextStop(t) {
+  if (atTill(t)) { endTrip(t); return; }   // still at the till, so a whine held to the end keeps its bonus
   t.stop++; t.stopT = 0; t.got = false;
-  if (t.stop > TUNE.stops) { endTrip(t); return; }
   const list = [...TAVARAT].sort(() => Math.random() - 0.5);
   t.want = atTill(t) ? null : list.find(i => i !== t.want);
   t.items = atTill(t) ? [] : [t.want, ...list.filter(i => i !== t.want).slice(0, 3)].sort(() => Math.random() - 0.5);

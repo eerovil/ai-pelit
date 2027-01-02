@@ -42,7 +42,7 @@ function go(p) {
   phase = p; document.body.style.color = ''; soft.dents = []; soft.squash = soft.vs = 0; fingers.clear();
   for (const id of ['menu', 'hud', 'hinku', 'lasku', 'kokoelma', 'vihje', 'nimi', 'hyllyyn']) $(id).hidden = !SCREENS[p].includes(id);
   if (p === 'menu') {
-    $('menuTxt').textContent = save.trips ? `Löydetty ${found()} / ${NYYTIT.length}. ${found() === NYYTIT.length ? 'Kaikki löytyi!' : 'Mitä seuraavasta rasiasta löytyy?'}` : 'Hinku äidiltä dumplingeja kaupassa. Kotona selviää, mitä rasioissa on.';
+    $('menuTxt').textContent = save.trips ? `Löydetty ${found()} / ${NYYTIT.length}. ${found() === NYYTIT.length ? 'Kaikki löytyi!' : 'Mitä seuraavasta rasiasta löytyy?'}` : 'Hingu äidiltä dumplingeja kaupassa. Kotona selviää, mitä rasioissa on.';
     $('avaa').hidden = !save.packs.length; $('avaa').textContent = `Avaa ${save.packs.length} ${save.packs.length === 1 ? 'rasia' : 'rasiaa'}`;
     $('kokoelmaan').textContent = `Kokoelma ${found()} / ${NYYTIT.length}`; $('kokoelmaan').hidden = !found();
   }
@@ -74,7 +74,7 @@ function endShop() {
   save.packs.push(...packs); save.trips++; store();
   $('laskuOts').textContent = packs.length ? `${packs.length} ${packs.length === 1 ? 'rasia' : 'rasiaa'}!` : 'Ei yhtään rasiaa';
   $('laskuTxt').textContent = (trip.no >= TUNE.maxNo ? 'Kolme kertaa ei: äiti lähti kassalle. ' : '') +
-    (!packs.length ? 'Hinku pitkään, kun äiti on puhelimessa, ja päästä irti ennen kuin hermot menevät.' : gold ? 'Autoit niin paljon, että yksi rasia on kultainen: siinä ei ole tavallista!' : `Auta äitiä ${TUNE.goldHelp} kertaa, niin yksi rasia on kultainen. Nyt autoit ${trip.helped}.`);
+    (!packs.length ? 'Hingu pitkään, kun äiti on puhelimessa, ja päästä irti ennen kuin hermot menevät.' : gold ? 'Autoit niin paljon, että yksi rasia on kultainen: siinä ei ole tavallista!' : `Auta äitiä ${TUNE.goldHelp} kertaa, niin yksi rasia on kultainen. Nyt autoit ${trip.helped}.`);
   $('laskuOk').textContent = packs.length ? 'Kotiin avaamaan' : 'Uudestaan';
   billT = performance.now();
   go('bill');
@@ -191,7 +191,7 @@ $('hinku').addEventListener('pointerup', quiet); $('hinku').addEventListener('po
 const press = (id, fn) => $(id).addEventListener('click', () => { lastT = performance.now(); fn(); });
 press('kauppaan', startShop); press('avaa', nextPack); press('kokoelmaan', () => go('album'));
 // A finger still whining as the card comes up does not press its button.
-press('laskuOk', () => { if (performance.now() - billT > 400) save.packs.length ? nextPack() : startShop(); });
+press('laskuOk', () => { if (performance.now() - billT > 400) trip.packs ? nextPack() : startShop(); });
 press('hyllyyn', () => phase === 'look' ? go('album') : nextPack());
 press('takaisin', () => { fresh.clear(); go('menu'); }); press('vaihda', () => { if (swapSpares()) nextPack(); });
 
