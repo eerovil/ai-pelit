@@ -45,6 +45,7 @@ const sinker = (id, x0, z0, x1, z1, h, c) => box(x0, z0, x1, z1, 0, h, c, { id, 
 const PLANKS = 9, GAP = 3;
 const planks = () => Array.from({ length: PLANKS }, (_, i) => box(-0.7, -GAP - (i + 1) * 0.8, 0.7, -GAP - i * 0.8, -0.12, 0, COL.blue, { id: 'lankku' + i, kind: 'gone', s: 1 }));
 const sign = (t, x, y, z, a, w) => ({ t, x, y, z, a, w: w || 2.2 });
+const over = (t, d) => sign(t, 0, 3.03, 0.02 - d, NORTH, 3);   // over the door of the far wall, in sight from the start
 
 // The hall. Its front door leads to itself. The way out is the little house in the middle.
 room('eteinen', 'Eteinen', 11, 11, {
@@ -67,7 +68,7 @@ const lit = g => Object.keys(g.lamps).length;
 room('ujo', 'Ujo ovi', 5, 8, {
   doors: { s: { to: 'eteinen.w', c: COL.blue }, n: { to: 'silta.s', c: COL.blue } },
   items: [sinker('ovi', -0.75, -7.99, 0.75, -7.85, 2.45, COL.blue)],
-  signs: [sign('Tuijottamalla ei mikään aukea.', -2.48, 1.7, -4.2, WEST)],
+  signs: [over('Tuijottamalla ei mikään aukea.', 8)],
   tick: g => shy(g, 'ujo'),
 });
 // Shut in a blink when seen, open when not. It never shuts on someone standing in the doorway.
@@ -81,7 +82,7 @@ function shy(g, id) {
 room('silta', 'Silta', 6, 13, {
   pit: [[0, -GAP], [-GAP - PLANKS * 0.8, -13]],
   doors: { s: { to: 'ujo.n', c: COL.blue }, n: { to: 'kehys0.s', c: COL.blue } },
-  items: planks(), signs: [sign('Katso, mihin astut.', -2.98, 1.7, -1.6, WEST, 1.9)],
+  items: planks(), signs: [over('Katso, mihin astut.', 13)],
   tick: g => bridge(g, 'silta'),
 });
 // A plank is there only while some of it is seen.
@@ -90,13 +91,13 @@ function bridge(g, id) {
 }
 // Three rooms alike but for the bridge. A frame shows the next one, and walking through it is how one gets there.
 ['', 'L', 'R'].forEach((side, n) => {
-  const x = side === 'L' ? -2.6 : 2.6, R = room('kehys' + n, 'Kehykset', 9, 13, {
+  const x = side === 'L' ? -1.45 : 1.45, R = room('kehys' + n, 'Kehykset', 9, 13, {
     pit: [[0, -5], [-10, -13]],
     doors: { s: { to: 'silta.n', c: COL.blue }, n: { to: 'valo-blue.s', c: COL.blue } },
-    signs: [sign('Kaikki riippuu siitä, mistä katsoo.', -4.48, 1.7, -2.4, WEST, 2)],
+    signs: [over('Kaikki riippuu siitä, mistä katsoo.', 13)],
   });
   if (side) R.boxes.push(box(x - 0.7, side === 'L' ? -7.6 : -10, x + 0.7, -5, -0.14, 0, COL.blue));
-  for (const [fx, to] of [[-2.6, 'kehys1'], [2.6, 'kehys2']]) {
+  for (const [fx, to] of [[-1.45, 'kehys1'], [1.45, 'kehys2']]) {
     const key = fx < 0 ? 'vasen' : 'oikea';
     for (const s of [-1, 1]) R.boxes.push(box(fx + s * 0.78 - 0.06, -3.66, fx + s * 0.78 + 0.06, -3.54, 0, 2.5, COL.blue));
     R.boxes.push(box(fx - 0.84, -3.66, fx + 0.84, -3.54, 2.4, 2.52, COL.blue));
@@ -122,7 +123,7 @@ const SIDES = { s: [NORTH, 'red', 'n'], n: [SOUTH, 'green', 's'], w: [EAST, 'blu
 const ORDER = ['blue', 'green', 'red'];
 for (let n = 0; n <= 3; n++) {
   const R = room('laatikko' + n, 'Laatikko', 11, 11, {
-    floorC: n < 3 ? COL[ORDER[n]] : COL.white, signs: [sign(n < 3 ? 'Sama laatikko, monta sisusta.' : 'Perillä!', -5.48, 1.7, -2.6, WEST)],
+    floorC: n < 3 ? COL[ORDER[n]] : COL.white, signs: [sign(n < 3 ? 'Sama laatikko, monta sisusta.' : 'Perillä!', 0, 3.22, -4.05, NORTH, 2.4)],
     doors: Object.assign({ s: { to: 'rengas3.s', c: COL.yellow } }, n === 3 ? { e: { to: 'portaat0.s', c: COL.yellow } } : {}),
   });
   const z = -5.5, r = 1.3, at = { s: [0, z + r], n: [0, z - r], w: [-r, z], e: [r, z] };
@@ -139,7 +140,7 @@ for (let n = 0; n <= 3; n++) {
 for (const n of [0, 1]) {
   room('portaat' + n, 'Portaat', 7, 5, {
     doors: Object.assign({ s: { to: 'laatikko3.e', c: COL.yellow }, ylos: { side: 'n', at: -1.8, to: 'askelmat.s' }, alas: { side: 'n', at: 1.8, to: 'askelmat.n' } }, n ? { e: { to: 'valo-yellow.s', c: COL.yellow } } : {}),
-    signs: [sign('Joskus on viisasta kääntyä kesken matkan.', -3.48, 1.7, -2.5, WEST)],
+    signs: [over('Joskus on viisasta kääntyä kesken matkan.', 5)],
   });
 }
 const FLIGHT = 14, RISE = 0.2, RUN = 0.34;
@@ -157,7 +158,7 @@ room('koko', 'Suppilo', 8, 8, {
     s: { to: 'eteinen.e', c: COL.red }, w: { at: -4, w: 2.2, h: 2.6, to: 'suppilo.s', c: COL.red }, e: { at: -4, w: HOLE.w, h: HOLE.h, to: 'suppilo.n', c: COL.red },
     n: { at: 2, w: 1.4 * TINY, h: 2.4 * TINY, k: 1 / TINY, to: 'hauras.s', c: COL.red },
   },
-  signs: [sign('Pieni pääsee sinne, minne iso ei.', -1.6, 1.7, -7.98, NORTH)],
+  signs: [sign('Pieni pääsee sinne, minne iso ei.', -0.5, 1.9, -7.98, NORTH, 2.4)],
 });
 { // The passage narrows, and whoever walks it shrinks at the same rate, so it seems to go on as it was.
   const L = 7, R = room('suppilo', 'Suppilo', 2.2, L, { floorC: COL.red });
@@ -181,7 +182,7 @@ const TILE = 1.4;
 room('hauras', 'Hauras lattia', 7, 14, {
   pit: [[0, -2.8], [-2.8 - 6 * TILE, -14]],
   doors: { s: { to: 'koko.n', k: TINY, c: COL.red }, n: { to: 'odotus.s', c: COL.red } },
-  signs: [sign('Hiljaa hyvä tulee.', -3.48, 1.7, -1.5, WEST, 1.9)],
+  signs: [over('Hiljaa hyvä tulee.', 14)],
   items: Array.from({ length: 30 }, (_, i) => { const x = -3.5 + i % 5 * TILE, z = -2.8 - Math.floor(i / 5) * TILE; return box(x, z - TILE, x + TILE, z, -0.16, 0, (i + Math.floor(i / 5)) % 2 ? COL.red : COL.white, { id: 'laatta' + i, kind: 'fall', s: 0 }); }),
   // A tile gives way under quick feet: a crack first, then it drops. A slow step lets it settle again.
   tick(g) {
@@ -197,7 +198,7 @@ room('hauras', 'Hauras lattia', 7, 14, {
 room('odotus', 'Odotus', 5, 9, {
   doors: { s: { to: 'hauras.n', c: COL.red }, n: { to: 'valo-red.s', c: COL.red } },
   items: [sinker('seina', -2.5, -5.4, 2.5, -4.8, 3.6, COL.red)],
-  signs: [sign('Malta hetki.', -2.48, 1.7, -2.6, WEST, 1.6)],
+  signs: [sign('Malta hetki.', 0, 2.6, -4.6, NORTH, 1.8)],
   // The wall sinks for someone who stands still, and comes back up for anyone who does not. Once down it stays down.
   tick(g) {
     const it = ROOMS.odotus.items[0], was = it.s;
@@ -220,7 +221,7 @@ room('loppu', 'Viimeinen huone', 6, 12.2, {
   pit: [[0, -GAP], [-GAP - PLANKS * 0.8, -12.2]],
   doors: { s: { to: 'eteinen.talo', k: TINY, c: COL.green }, n: { to: 'piha.ovi', c: COL.green } },
   items: [...planks(), sinker('ovi', -0.75, -12.19, 0.75, -12.05, 2.45, COL.green)],
-  signs: [sign('Tiedät jo, miten.', -2.98, 1.7, -1.6, WEST, 1.9)],
+  signs: [over('Tiedät jo, miten.', 12.2)],
   tick(g) { bridge(g, 'loppu'); shy(g, 'loppu'); },
 });
 // Outside the whole house is a hut. The yard has no walls, only an edge one cannot pass.

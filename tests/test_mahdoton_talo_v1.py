@@ -38,7 +38,7 @@ function face(g, c) { round(g, WAY[c]); go(g, 0, -5.5); go(g, 0, -8); return g.r
 const wings = {
   blue(g) {
     go(g, -4, -5.5); go(g, -6, -5.5); go(g, 0, -6.9, { look: 'back' }); wait(g, 0.6); go(g, 0, -9, { look: 'back' });
-    go(g, 0, -14, { pitch: DOWN }); go(g, 2.6, -2); go(g, 2.6, -4.5); go(g, 2.6, -11); go(g, 0, -12); go(g, 0, -14); return take(g);
+    go(g, 0, -14, { pitch: DOWN }); go(g, 1.45, -2); go(g, 1.45, -4.5); go(g, 1.45, -11); go(g, 0, -12); go(g, 0, -14); return take(g);
   },
   yellow(g) {
     go(g, -2.5, -3); go(g, -2.5, -9); go(g, 0, -10); go(g, 0, -12);
@@ -118,8 +118,8 @@ def test_m3_the_bridge_holds_only_for_one_who_looks_at_it(site, context, size):
 def test_m4_the_frames(page):
     assert rules(page, """
       const over = (x0, x) => { const g = at('kehys0'); go(g, x0, -2); go(g, x, -4.6); const r = g.room; go(g, x, -11.5); return [r, g.room]; };
-      const back = at('kehys0'); go(back, -2.6, -2); go(back, -2.6, -4.5); go(back, -2.6, -2);
-      return [over(0, 0), over(-2.6, -2.6), over(2.6, 2.6), back.room];""") == [["kehys0", "kellari"], ["kehys1", "kellari"], ["kehys2", "kehys2"], "kehys0"]
+      const back = at('kehys0'); go(back, -1.45, -2); go(back, -1.45, -4.5); go(back, -1.45, -2);
+      return [over(0, 0), over(-1.45, -1.45), over(1.45, 1.45), back.room];""") == [["kehys0", "kellari"], ["kehys1", "kellari"], ["kehys2", "kehys2"], "kehys0"]
 
 
 def test_m5_three_times_round_either_way_and_a_lap_undone(page):

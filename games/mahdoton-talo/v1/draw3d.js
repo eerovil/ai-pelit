@@ -97,7 +97,7 @@ window.THREE_LIB.then(T => {
     for (const X of [X0, X1]) plainQuad(s, [[X, Y0, Z0], [X, Y0, Z1], [X, Y1, Z1], [X, Y1, Z0]], b.c, 0.88);
   }
   function signMesh(q) {
-    const cv = document.createElement('canvas'), x = cv.getContext('2d'), wide = 512, font = px => `700 ${px}px system-ui,sans-serif`;
+    const cv = document.createElement('canvas'), x = cv.getContext('2d'), wide = Math.round(q.w * 232), font = px => `700 ${px}px system-ui,sans-serif`;
     const lines = []; let line = '', size = q.t.length < 9 ? 110 : 54; x.font = font(size);
     for (const word of q.t.split(' ')) { if (line && x.measureText(line + ' ' + word).width > wide - 60) { lines.push(line); line = word; } else line = line ? line + ' ' + word : word; }
     lines.push(line);
