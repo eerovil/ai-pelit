@@ -103,6 +103,11 @@ pointer comes back for every menu, and after Esc (Eero's choice).
 
 - A new game with a stick, or with two things done at once, gets a line in `GAMES` there and a case
   in `tests/test_nappaimet.py`. A game played with one finger needs nothing: the mouse is enough.
+  Nothing fails when the line is missing: Luontokuvaaja v1 (#1138) went out with dead keys, and Eero
+  found it. Before Ready, play a new game once at 1280 × 720 with the keys and the mouse. A key pushes
+  the stick all the way: where a gentle push matters (sneaking), give Shift a short push with `fast`.
+- A page slider (`<input type="range">`) takes no made-up finger: give its keys `range`, and with
+  `look` name it in `wheel`.
 - A new version that moves, renames or adds a control: keep its line right, and run
   `python3 -m pytest -q tests/test_nappaimet.py -k <slug>`.
 - The line reads the game's own layout (`buttons()`, `jumpBtn()`), so keep those at the top level of
