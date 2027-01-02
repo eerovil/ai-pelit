@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: the ten tasks. Each looks at what just happened (f, see w.fx in world.js) or at the world now,
+// Tähtipaja v10: the ten tasks. Each looks at what just happened (f, see w.fx in world.js) or at the world now,
 // and counts only in a world the player has touched.
 const big = b => !little(b) && (b.kind === 'rock' || b.kind === 'gas'), met = f => f.what === 'hit' || f.what === 'shatter';
 const TASKS = [

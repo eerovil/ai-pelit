@@ -1270,6 +1270,7 @@ test('Taival checks the whole record, held items and unlocks before trading',asy
 for (const fault of ['none','preview','salt']) {
   test('Taival resets approval on changes and verifies both reveals privately, fault '+fault,async t=>{
     const {town,players:[a,b,c]} = await battleTown(t);
+    clearInterval(town.timer);   // positions go out every 0.1 s, and a busy machine takes longer than that here
     const {bindTrade,exchange} = await import('../../rooms/trading.js');
     a.say('invite',1,'trade',1,2,1);
     assert.equal(a.sent.at(-1)[1],'busy');

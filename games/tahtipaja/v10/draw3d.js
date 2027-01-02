@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v10: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -206,22 +206,23 @@ window.THREE_LIB.then(T => {
 
   // ---- The camera: look = { x, y, z (looked at), yaw, pitch, dist, up (px the middle is raised) } ----
   // look.eye: a place among the stars (light years) where the camera itself is; else it looks at look.x, y, z from look.dist away.
+  let edge = EDGE;
   function place(look) {
     const c = Math.cos(look.pitch), at = look.eye, s = starAt(look.here || 0), x = Math.sin(look.yaw) * c, y = Math.sin(look.pitch), z = Math.cos(look.yaw) * c;
-    cam.near = clamp(look.eye ? 6 : look.dist * 0.08, 1e-5, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;
+    cam.near = clamp(look.eye ? 6 : look.dist * 0.08, 1e-5, 6 * edge / EDGE); cam.far = Math.max(1e6, edge * 15); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;
     cam.position.set(0, 0, 0); cam.lookAt(-x, -y, -z); if (at) cam.position.set((at.x - s.x) * LY, (at.y - s.y) * LY, (at.z - s.z) * LY); else cam.position.set(look.x + x * look.dist, look.y + y * look.dist, look.z + z * look.dist);
     cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   // The sky round the camera. Returns how much of the system one is in can still be told from a star: 1 in it, 0 far off.
   function heavens(look, light) {
-    const s = starAt(look.here || 0), p = cam.position, off = Math.max(p.length(), 1), gone = ramp(off, 5e4, 2.5e5), to = look.goal;
+    const s = starAt(look.here || 0), p = cam.position, off = Math.max(p.length(), 1), gone = ramp(off, edge > EDGE ? edge * 4 : 5e4, edge > EDGE ? edge * 16 : 2.5e5), to = look.goal;
     if (look.eye) Object.assign(EYE, look.eye); else for (const k of ['x', 'y', 'z']) EYE[k] = s[k] + p[k] / LY;
     if (to) cosmos.draw(H, pr, light, look.sky || 0.5, to.n ?? -1, to, 1); else cosmos.draw(H, pr, light, look.sky || 0.5, s.n, { x: -p.x / LY, y: -p.y / LY, z: -p.z / LY }, gone); return 1 - gone;
   }
   // Where a point is on the screen: [x, y, pixels for one unit there], or null when it is behind.
   G3D.project = (x, y, z) => { V.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -V.z; if (d < 1e-6) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, H / 2 / Math.tan(cam.fov * Math.PI / 360) / d]; };
   // Where a finger meets the level y.
-  G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < 30000 ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
+  G3D.ground = (sx, sy, y) => { const a = cam.position; V.set(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).applyMatrix4(cam.projectionMatrixInverse).applyMatrix4(cam.matrixWorld).sub(a).normalize(); const k = (y - a.y) / V.y; return k > 0 && k < Math.max(30000, edge) ? { x: a.x + V.x * k, z: a.z + V.z * k } : null; };
   G3D.resize = (w, h) => { W = w; H = h; rd.setPixelRatio(pr); rd.setSize(w, h, false); dustM.uniforms.uS.value = h * pr; dotM.uniforms.uP.value = pr; };
   G3D.lost = () => rd.getContext().isContextLost();
 
@@ -243,7 +244,7 @@ window.THREE_LIB.then(T => {
   G3D.size = id => looks.get(id)?.root.scale.x;   // how large a body is drawn
 
   G3D.draw = (w, look, dt, clock, land) => {
-    const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
+    edge = edgeOf(w); const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
     if (under) ground.stand(cam, under, land, turnOf(under, w), W / H); else { place(look); if (at0) ground.dive(cam, at0, land, turnOf(at0, w), look, land.k * 2); }
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(seems(s)), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }

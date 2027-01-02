@@ -342,6 +342,14 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   cell size (dwarfs in small cells, giants in large ones): a few thousand near ones then give a whole sky in a few
   milliseconds. Tell the card's numbers from the star one is at, not from the Sun. Say what is real and what is made up, keep
   made-up stars out of where the real ones are all known, and draw planets from how often they have really been found.
+- **Real sizes that differ a million times in one world** (Tähtipaja v10, a galaxy's black hole): give the world its own
+  edge (`edgeOf(w)`) and take every limit from it: how far bodies may go, the camera's near and far, the shortest step. Put
+  the sky at the far plane in the shader (`p.z = p.w * 0.9999999`, but `1e-7` under `USE_REVERSED_DEPTH_BUFFER`: the wrong one draws the stars in front of
+  everything, and only a test that reads the dark pixels sees it), not at a fixed distance, or a large body ends up
+  behind the stars. Check the pull against a measured orbit (S2: 16 years, 120 au).
+- **Thousands of things to tap on a map**: what is small and faint must not win a tap over what one is beside, and only
+  what is large in sight gets a name. A button in a card keeps its room when it has nothing to do: a card that changes
+  its height moves the picture under the finger.
 - **A wish said with "maybe"** is tried first: Eero asked for "maybe free flying" in Tähtipaja v5, tried it in the
   prototype and found it needless. The flights to a chosen star were enough.
 - **A test that starts from a random world** fails once in a while by chance: seed `Math.random` in it.

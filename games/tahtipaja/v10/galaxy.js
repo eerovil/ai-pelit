@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: the stars that nobody has listed, in the Milky Way and in every galaxy with a name. The galaxies are real; these stars
+// Tähtipaja v10: the stars that nobody has listed, in the Milky Way and in every galaxy with a name. The galaxies are real; these stars
 // are made up after what is known of stars, and the game says so. Nothing is stored: space is cut into cells, and a cell's stars come
 // from a seed made of the galaxy and the cell. So the same place always has the same stars, whichever way one comes.
 // A made-up star's number is a text: 'm' + galaxy.level.x.y.z.which. Each level is a class of stars: the rarer and brighter, the larger its cells.
@@ -40,10 +40,39 @@ function starsIn(gi, l, X, Y, Z) {
 // Near the Sun every star is known, and so is every star that the eye can see from the Earth: none is made up there.
 function known(g, o) { const d = Math.hypot(o.x + long(g), o.y, o.z); return d < 100 || o.abs + 5 * Math.log10(d / 32.616) < 6.6; }
 
+// ---- The black hole in a galaxy's middle ----
+// What it weighs (Suns), as measured; 0: none has been found. The others have an estimate by the galaxy's size, and the small and the shapeless none.
+const HOLES = { 'Linnunrata': 4.3e6, 'Andromedan galaksi': 1.4e8, 'Kolmion galaksi': 0, 'M32': 2.5e6, 'M110': 0, 'NGC 300': 0, 'M81': 7e7, 'M82': 3e7, 'Centaurus A': 5.5e7, 'M94': 6.8e6, 'M64': 1.6e6, 'M106': 3.9e7, 'M104': 6.6e8,
+  'M66': 8.5e6, 'M96': 7.7e6, 'NGC 1300': 7.6e7, 'M77': 8.4e6, 'M49': 2.5e9, 'M87': 6.5e9, 'NGC 1275': 8e8, 'NGC 4889': 2.1e10, 'IC 1101': 4e10, '3C 273': 3e8, 'M84': 9.3e8, 'M60': 4.7e9, 'M59': 3.9e8, 'M105': 4.2e8, 'NGC 3115': 9e8 }, GUESSED = ['M82', 'IC 1101'];
+const HOLE_NAMES = { 'Linnunrata': 'Sagittarius A*', 'M87': 'M87*' }, sunsOf = m => { const [v, word] = m < 1e9 ? [m / 1e6, 'miljoonaa'] : [m / 1e9, 'miljardia']; return NUMBERS.format(+v.toPrecision(2)) + ' ' + word; };
+const holeOf = g => HOLES[g.name] ?? (g.kind === 'i' || g.wide < 3e4 ? 0 : g.kind === 'e' ? 4e8 * (g.wide / 1e5) ** 2 : 1.5e7 * (g.wide / 1e5) ** 1.5), holeR = m => m * 1.58e-6;   // the radius it is drawn with (two Schwarzschild radii), which is its true one
+// The middle as a place to go to. Its number is 'm' + galaxy + '.c'.
+function centreOf(g) {
+  if (g?.centre !== undefined || !g) return g?.centre || null; const hole = holeOf(g); if (!hole) return g.centre = null;
+  const gi = GALAXIES.indexOf(g), n = 'm' + gi + '.c', wide = holeR(hole) / AU, sure = HOLES[g.name] && !GUESSED.includes(g.name), times = v => NUMBERS.format(+v.toPrecision(2)) + ' kertaa ';
+  return g.centre = MADE[n] = { n, id: n, x: g.x, y: g.y, z: g.z, name: HOLE_NAMES[g.name] || 'Musta aukko', made: true, galaxy: g, hole, kind: 'aukko', seed: gi + 1, like: 7000, abs: -7, mag: 9, R: 5, known: false, planets: [], worlds: true, away: distance(long(g)),
+    about: 'Jättimäinen musta aukko galaksin keskellä. Se painaa ' + (sure ? '' : 'arviolta ') + 'yhtä paljon kuin ' + sunsOf(hole) + ' Aurinkoa ja on ' + (wide < 1 ? times(wide * 107.5) + 'Auringon' : times(wide / 2) + 'Maan radan') + ' levyinen. ' + (gi ? 'Tähdet sen ympärillä on arvottu.' : 'Oikeat tähdet kiertävät sitä mitatuilla radoillaan.') };
+}
+// The stars nearest to the Milky Way's: [name, half the long axis (Earth's distances), eccentricity, inclination, node, pericentre (degrees), year when nearest], Gillessen and others 2017.
+const NEAREST = [['S2', 1034, 0.884, 134.2, 226.9, 65.5, 2018.38], ['S55', 892, 0.721, 150.1, 325.5, 331.5, 2009.34], ['S38', 1172, 0.82, 171.1, 101.1, 18, 2003.19], ['S13', 2186, 0.425, 24.7, 74.5, 245.2, 2004.86], ['S12', 2472, 0.888, 33.6, 230.1, 317.9, 1995.59]];
+// Puts the hole and its stars into w. They go round it as their elements say, seen from the Sun as from the Earth's sky: north, east and away.
+function fillCentre(w, s, R, shine) {
+  const M = s.hole * 2000, hole = makeBody(w, 'aukko', { m: M, big: holeR(s.hole) / radius('hole', M), name: s.name, giant: true }), g = s.galaxy, far = long(g), ra = Math.atan2(-g.z, g.x) * 360 / TAU, dec = Math.asin(g.y / far) * 360 / TAU;
+  const axes = [toward(ra, dec + 90), toward(ra + 90, 0), toward(ra, dec)], real = g === GALAXIES[0], least = Math.max(14 * hole.r, AU * Math.cbrt(9 * s.hole)) / AU; w.bodies.push(hole); let most = 0;
+  for (const [name, a, e, i, node, peri, near] of real ? NEAREST : [1, 1.5, 2.2, 3.2].map((k, j) => ['Tähti ' + (j + 1), least * k, R() * 0.35, Math.acos(R() * 2 - 1) * 360 / TAU, R() * 360, R() * 360, 2027 - R() * 1e3])) {
+    const year = Math.sqrt(a ** 3 / s.hole), mean = (2027 - near) / year % 1 * TAU, [I, O, P] = [i, node, peri].map(v => v * TAU / 360); let E = mean; for (let k = 0; k < 60; k++) E -= (E - e * Math.sin(E) - mean) / (1 - e * Math.cos(E));
+    const r = a * AU * (1 - e * Math.cos(E)), t = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2)), k = Math.sqrt(G * M / (a * AU * (1 - e * e)));
+    const way = (c, d) => { const q = [Math.cos(O) * c - Math.sin(O) * d * Math.cos(I), Math.sin(O) * c + Math.cos(O) * d * Math.cos(I), d * Math.sin(I)], o = {}; for (const x of ['x', 'y', 'z']) o[x] = axes.reduce((sum, v, j) => sum + v[x] * q[j], 0); return o; };
+    const at = way(r * Math.cos(t + P), r * Math.sin(t + P)), v = way(-k * (Math.sin(t + P) + e * Math.sin(P)), k * (Math.cos(t + P) + e * Math.cos(P)));
+    w.bodies.push(makeBody(w, 'tahti', { ...at, vx: v.x, vy: v.y, vz: v.z, name, ...shine(name === 'S2' ? { m: 6500, like: 7000, R: 5.5, L: 2e4 } : { m: 6000, like: 6500, R: 4, L: 4000 }) })); most = Math.max(most, a * AU * (1 + e));
+  }
+  w.view = hole.r * 14; w.edge = Math.max(EDGE * 1.01, most * 4);
+}
+
 // ---- One star ----
 const MADE = {}, CLASSES = ['Punainen kääpiötähti', 'Auringon kaltainen tähti', 'Aurinkoa kirkkaampi tähti', 'Jättiläistähti', 'Kirkas jättiläistähti', 'Ylijättiläinen'];
 function madeStar(id) {
-  if (MADE[id]) return MADE[id]; const m = /^m(\d+)\.(\d)\.(-?\d+)\.(-?\d+)\.(-?\d+)\.(\d+)$/.exec(id); if (!m) return null; const [gi, l, X, Y, Z] = m.slice(1).map(Number), g = GALAXIES[gi];
+  if (MADE[id]) return MADE[id]; const middle = /^m(\d+)\.c$/.exec(id); if (middle) return centreOf(GALAXIES[+middle[1]]); const m = /^m(\d+)\.(\d)\.(-?\d+)\.(-?\d+)\.(-?\d+)\.(\d+)$/.exec(id); if (!m) return null; const [gi, l, X, Y, Z] = m.slice(1).map(Number), g = GALAXIES[gi];
   const o = g && LEVELS[l] && starsIn(gi, l, X, Y, Z).find(o => o.id === id); if (!o) return null;
   const v = fromGalaxy(g, o), R = rng(o.seed), ABC = 'ABCDEFGHJKLMNPRSTUVXYZ', letter = () => ABC[Math.floor(R() * ABC.length)], name = letter() + letter() + '‑' + (1000 + Math.floor(R() * 9000)), planets = planetsOf(o, l, R), at = { x: g.x + v.x, y: g.y + v.y, z: g.z + v.z };
   return MADE[id] = { ...o, ...at, n: id, name, made: true, galaxy: g, m: clamp(o.m * 2000, 160, 6500), away: distance(long(at)), known: false, mag: 9, planets, worlds: planets.length > 0,

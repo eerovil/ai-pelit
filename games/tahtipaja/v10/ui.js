@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v9: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v10: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -51,7 +51,7 @@ let anchor = 0, map = null; const followee = () => byId(world, picked) || byId(w
 const nearest = () => { const b = followee(); return b ? b.r * 2.7 : 8; };
 // The outermost planet fits in, and a little past that the star map begins: the same view goes on (the owner's wish), with the stars
 // of the sky named and to be tapped, as far as outermost(), the edge of what there is to see.
-const farthest = () => { const all = heaviest(world), f = followee(), top = f && gap(f, all) > EDGE ? f : all; return clamp(3.5 * world.bodies.reduce((d, b) => little(b) || gap(b, top) > EDGE ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), EDGE); };
+const farthest = () => { const all = heaviest(world), f = followee(), top = f && gap(f, all) > edgeOf(world) ? f : all; return clamp(3.5 * world.bodies.reduce((d, b) => little(b) || gap(b, top) > edgeOf(world) ? d : Math.max(d, gap(b, top)), 0), Math.max(900, world.view), edgeOf(world)); };
 const outermost = () => EDGE_LY * LY;
 function moveCamera(dt) {
   if (!byId(world, anchor)) anchor = 0;
@@ -88,19 +88,20 @@ const ICE = -18, BOIL = 100;
 function state(b, T = b.T) {
   if (b.kind === 'star') return 'Tähti, pinta ' + fi(T) + ' °C';
   if (b.kind === 'neutron') return 'Neutronitähti: räjähdyksen ydin';
+  if (b.giant) return 'Jättimäinen musta aukko: ' + sunsOf(b.m / 2000) + ' Aurinkoa';
   if (b.kind === 'hole') return 'Musta aukko: mikään ei pääse pois';
   const deg = fi(T) + ' °C';
   if (b.kind === 'gas') return deg + ' · kaasujätti' + (b.m > IGNITE * 0.4 ? ', melkein tähti' : '');
   if (b.kind === 'comet') return deg + ' · jäätä ja pölyä';
   return deg + ' · ' + (T > 700 ? 'pinta on laavaa' : b.water < 0.02 ? 'kuiva' : T > BOIL ? 'meret kiehuvat pois' : T < ICE ? 'meret jäässä' : 'meret sulina') + (b.life >= CITY ? ', kaupunkeja' : b.life >= GREEN ? ', elämää' : '');
 }
-const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: [500, 20000] })[b.kind];
+const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: b.giant ? [b.m / 2, b.m * 2] : [500, 20000] })[b.kind];
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
 function pick(id) { picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
 function card(fresh) {
   const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
+  $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); $('kokoa').disabled = !!b.giant; put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
   if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
 }
 
@@ -159,7 +160,7 @@ function finishAim() {
 function startMove(b, x, y) { const g = G3D.ground(x, y, b.y); if (!g) return; remember(); held = { id: b.id, dx: b.x - g.x, dz: b.z - g.z, moons: moonsOf(world, b).map(o => o.id), moved: false }; }
 function moveTo(x, y) {
   const b = byId(world, held.id), g = b && G3D.ground(x, y, b.y); if (!g) return;
-  const nx = g.x + held.dx, nz = g.z + held.dz; if (Math.hypot(nx - look.x, nz - look.z) > EDGE / 2) return;
+  const nx = g.x + held.dx, nz = g.z + held.dz; if (Math.hypot(nx - look.x, nz - look.z) > edgeOf(world) / 2) return;
   carry(world, b, nx, b.y, nz, held.moons.map(id => byId(world, id))); held.moved = true;
 }
 function endMove(cancel) {
