@@ -110,7 +110,6 @@ MOUSE_IS_ENOUGH = {
     "saappaanheitto": "circle the mouse, let go to throw",
     "sanamatka": "clicks on the answers",
     "shakki": "clicks or drags on the pieces",
-    "tahtipaja": "drag turns, the wheel zooms, clicks on the rest",
     "tikka": "hold to aim, let go to throw",
     "torni": "a click drops the floor",
     "vauvan-syotto": "drag the spoon",

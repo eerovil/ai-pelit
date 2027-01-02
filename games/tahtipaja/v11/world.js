@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v10: the world and its rules, without any drawing. Sizes, distances and pulls are true to each other (the
+// Tähtipaja v11: the world and its rules, without any drawing. Sizes, distances and pulls are true to each other (the
 // owner's wish): 40 units is the Earth's distance from the Sun, mass 2000 the Sun, 2 the Earth and 4 Jupiter (see PULL).
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 9000;
 const edgeOf = w => w.edge || EDGE;   // how far from its middle a world goes: farther round the black hole of a galaxy
@@ -236,9 +236,9 @@ function pull(w, reach = 0) {
   for (let i = 0; i < n; i++) {
     const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
     for (let j = i + 1; j < n; j++) {
-      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], q = Math.max(x * x + y * y + z * z, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j], t = c / (mi + mj);
+      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], d = x * x + y * y + z * z, q = Math.max(d, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j], t = c / (mi + mj);
       ax += x * fj; ay += y * fj; az += z * fj; AX[j] -= x * fi; AY[j] -= y * fi; AZ[j] -= z * fi;
-      if (t < tight) tight = t; if (q < R * R) near = true;
+      if (t < tight) tight = t; if (d < R * R) near = true;
     }
     const b = B[i]; b.ax = ax; b.ay = ay; b.az = az;
   }

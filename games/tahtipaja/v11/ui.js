@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v10: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v11: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -14,7 +14,7 @@ if (!Array.isArray(done)) done = [];
 // A world of versions 1-3 keeps its distances and pulls if the player has built there; an untouched one starts again with the true ones.
 function openPlace(n) { const w = unpack(rawText(placeKey(n))); return w && (w.touched || !w.heavy || newWorld(w.scene).heavy) ? w : n ? startStar(n) : startScene(w?.scene || 'aurinko'); }
 function rawText(k) { try { return localStorage.getItem(KEY + k); } catch (e) { return null; } }
-let W = 0, H = 0, DPR = 1, tool = null, toolM = 1, picked = 0, aim = null, held = null, awake = 2, clock = 0;
+let W = 0, H = 0, DPR = 1, tool = null, toolM = 1, picked = 0, mark = null, aim = null, held = null, awake = 2, clock = 0;
 const undo = [];
 const remember = () => { world.fx = []; undo.push(structuredClone(world)); if (undo.length > 12) undo.shift(); $('kumoa').disabled = false; };
 const takeBack = () => { world = undo.pop(); $('kumoa').disabled = !undo.length; };
@@ -97,11 +97,11 @@ function state(b, T = b.T) {
 }
 const range = b => ({ rock: [0.002, 12], comet: [0.002, 0.02], gas: [0.05, 400], star: [160, 12000], neutron: [500, COLLAPSE], hole: b.giant ? [b.m / 2, b.m * 2] : [500, 20000] })[b.kind];
 const toSlide = (m, [a, z]) => Math.round(Math.log(m / a) / Math.log(z / a) * 1000), fromSlide = (v, [a, z]) => a * (z / a) ** (v / 1000);
-function pick(id) { picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
+function pick(id) { if (mark && mark.id !== id) dropMark(); picked = id; setPush(false); if (id) { shutTool(); learn(1); guide = ''; } card(true); awake = 2; }
 function card(fresh) {
-  const b = byId(world, picked); if (!b) picked = 0; $('kortti').hidden = !b; if (!b) return;
+  const b = byId(world, picked); if (!b) { picked = 0; if (mark) dropMark(); } $('kortti').hidden = !b; if (!b) return;
   const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-  $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); $('kokoa').disabled = !!b.giant; put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
+  $('laskeudu').disabled = b.kind !== 'rock'; $('laskeudu').hidden = b.kind === 'star'; $('vertaa').hidden = b.kind !== 'star'; $('vertaa').disabled = !comparable(b); $('kokoa').disabled = !!b.giant; put('laskeudu', mark ? 'Laskeudu tähän' : 'Laskeudu'); put('nimi', b.name); put('tila', state(b)); put('lahelle', look.to < b.r * 9 ? 'Kauas' : 'Lähelle');
   if (fresh || !sizing) $('kokoa').value = toSlide(b.m, range(b));
 }
 
@@ -170,7 +170,7 @@ function endMove(cancel) {
 }
 
 // ---- Fingers ----
-const fingers = new Map(); let gesture = null;
+const fingers = new Map(); let spotTold = false; let gesture = null;
 function bodyAt(x, y, slack) {
   let best = null, top = Infinity;
   for (const b of world.bodies) { const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const d = Math.hypot(p[0] - x, p[1] - y) - p[2] * b.r, s = d - Math.log(b.m + 1) * 1.5; if (d < slack && s < top) { top = s; best = b; } }
@@ -186,6 +186,7 @@ c.addEventListener('pointerdown', e => {
 c.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId); if (!f || !gesture) return; const [x, y] = spot(e), dx = x - f.x, dy = y - f.y; awake = 2;
   if (gesture.pinch) {
+    if (land && [...fingers.keys()].some(k => k >= 9000)) { f.x = x; f.y = y; landTurn(dx, dy); return; }   // a key of nappaimet.js turns, and the mouse too
     const two = [...fingers.values()], wide = () => Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y), was = two.length > 1 ? wide() : 0; f.x = x; f.y = y;
     if (two.length > 1) { if (was > 8 && wide() > 8) { if (land) landZoom(was / wide()); else { zoom(was / wide()); if (!look.eye && !look.calm) look.dist = look.to; } } (map ? mapTurn : land ? landTurn : turn)(dx / 2, dy / 2); learn(0); } return;
   }
@@ -203,7 +204,7 @@ function lift(e) {
   if (map) { if (e.type === 'pointerup' && g.far <= 10) mapTap(...spot(e)); return; }
   if (land || beside) return;
   if (e.type === 'pointercancel') { aim = null; G3D.ahead(world, null); endMove(true); return; }
-  if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
+  if (aim) finishAim(); else if (held) endMove(); else if (g.far <= 10 && !tool && e.timeStamp - g.t < 600) { const b = bodyAt(...spot(e), 26); if (markSpot(b, ...spot(e))) return; if (mark) dropMark(); if (b) sfx('valinta', 0.25); pick(b ? b.id : 0); }
 }
 c.addEventListener('pointerup', lift); c.addEventListener('pointercancel', lift);
 // A button tapped while another finger drags a body: the move ends there first, so undo and delete see a whole world. A push is dropped.
@@ -216,7 +217,7 @@ $('kokoa').oninput = () => { const b = byId(world, picked); if (!b || sizing ===
 for (const e of ['change', 'pointerup', 'pointercancel']) $('kokoa').addEventListener(e, () => { sizing = null; });
 $('poista').onclick = () => { remember(); world.bodies = world.bodies.filter(b => b.id !== picked); world.touched = true; sfx('naksu', 0.3); pick(0); };
 $('kiinni').onclick = () => pick(0);
-$('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = world.view; else closeUp(b); awake = 2; } };
+$('lahelle').onclick = () => { const b = byId(world, picked); if (b) { if (look.to < b.r * 9) look.to = world.view; else { closeUp(b); if (b.kind === 'rock' && !spotTold) { spotTold = true; tell('Napauta paikkaa, johon laskeudut'); } } awake = 2; } };
 $('kumoa').onclick = () => { if (!undo.length) return; takeBack(); sfx('naksu', 0.3); card(true); awake = 2; };
 $('kumoa').disabled = true;
 let land = null;   // on the ground: see ground.js
@@ -267,9 +268,9 @@ function overlay() {
   if (G3D.lost()) { text('Kuva katosi hetkeksi. Maailma odottaa.', W / 2, H * 0.4, 16, '#fff'); return; }
   if (fade) { const s = 1 + (1 - fade) * (land?.to ? 0.25 : 0); cx.globalAlpha = fade * fade * (3 - 2 * fade); cx.drawImage(before, W / 2 * (1 - s), H / 2 * (1 - s), W * s, H * s); cx.globalAlpha = 1; }
   if (land && land.k < 1) return;   // no names in flight
-  const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
+  drawMark(); const thick = land && scapeOf(byId(world, land.id)).thick, used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked, hole = b.kind === 'hole';   // nothing is written over a hole seen near by
+    if (land && (!G3D.risen(b) || thick && b.kind !== 'star')) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked, hole = b.kind === 'hole';   // nothing is written over a hole seen near by
     if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < (hole ? 9 : 45)) cx.stroke(); }
     if (used.length > 11 || r > (hole ? 14 : 70) || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
     const up = !me && !massive(b) && byId(world, b.parent), q = up && !massive(up) && G3D.project(up.x, up.y, up.z); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14) continue;   // a moon not told from its planet here
@@ -298,7 +299,7 @@ let prevT = 0, saveT = 0, sized = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = clamp(now / 1000 - prevT, 0, 0.1); prevT = now / 1000;
   if (G3D.failed) { $('vika').hidden = false; for (const id of ['yla', 'ala', 'vuosi', 'neuvo']) $(id).hidden = true; return; }
-  if (!G3D.ready || window.HOLD) return;
+  if (!G3D.ready || window.HOLD || document.readyState === 'loading') return;   // over a slow connection the last files are still on their way
   if (!sized) { sized = true; onResize(); }
   tickFrame(dt);
 }
@@ -310,8 +311,8 @@ function tickFrame(dt) {
   const still = aim || held || land && land.k !== land.to || !$('lehti').hidden; if (speed && !still) { advance(dt, speed > 64 ? 14 : 8); awake = 2; }
   if ((awake -= dt) < 0) return;   // a stopped world is not drawn again and again
   if (aim && aim.dirty) { aim.dirty = false; foreseeAim(); }
-  moveCamera(dt); flyLand(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
-  const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(byId(world, land.id).T) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
+  moveCamera(dt); flyLand(dt); walk(dt); G3D.draw(world, look, dt, clock, land); overlay(); card();
+  const year = (place ? starInfo(place).name + ' · ' : '') + 'Vuosi ' + (Math.floor(world.t / YEAR) + 1) + (land ? ' · ' + byId(world, land.id).name + ', ' + fi(warmAt(byId(world, land.id), land.dir)) + ' °C' : ''); if ($('vuosi').textContent !== year) $('vuosi').textContent = year;
   const hint = !$('kortti').hidden || !$('lisays').hidden || land ? '' : lightHint() || guide || LESSONS[learned] || ''; if (hint && $('neuvo').textContent !== hint) $('neuvo').textContent = hint; $('neuvo').className = hint ? 'nakyy' : '';
   if ((saveT += dt) > 5) { saveT = 0; save(); }
 }

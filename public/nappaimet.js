@@ -97,7 +97,7 @@
   /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, layout, mode, L,
      G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D, pipePush, beatSpot, knob, pads,
      matchFriends, turnFriends, trackFriends, winterFriends, padHome, stickHome, btnTop, safeB, race, world, me, game, onRoad, P, K, R,
-     p, net, state, Stage, SAFE_L, SAFE_R, SAFE_B, AiPelitRooms */
+     p, net, land, state, Stage, SAFE_L, SAFE_R, SAFE_B, AiPelitRooms */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
   function first() {
@@ -120,6 +120,7 @@
   var stick = [{ at: LEFT }], mouse = ' · Klikkaa peliä: hiiri katsoo, Esc vapauttaa';
   // The middle of a control the game only shows, while the finger goes to the layer over it.
   function over(selector) { return function () { var p = point(selector); return p && { cx: p.x, cy: p.y, w: p.rx * 2, h: p.ry * 2 }; }; }
+  function standing() { return land ? [W / 2, H * 0.4] : null; }
   function inPlay() { return mode === 'play'; }
   function thumb(x) { return { cx: x, cy: H - SAFE_B - 60, w: 70, h: 44 }; }   // Yöajo's hint for each thumb
   function free() { return playing(); }
@@ -266,6 +267,9 @@
       hint: 'Välilyönti pohjassa: vedä koukkuun · W: irrota · A D: kierre',
     },
     vuoristorata: { keys: { Space: '#vauhti', Up: '#vauhti', Down: '#jarru' }, hint: 'Välilyönti, W tai klikkaus: vauhtia · S: jarru' },
+    tahtipaja: {   // on the ground of a planet; elsewhere the mouse is enough
+      keys: { Up: '#kavele', Space: '#hyppaa', Left: { at: standing, slide: [-300, 0] }, Right: { at: standing, slide: [300, 0] }, Mouse: { pick: function () { return null; } } }, hint: 'Planeetalla W: kävele · A D tai hiirellä vetäen: käänny · Välilyönti: hyppää',
+    },
     yliaani: { sticks: [{ at: MIDDLE, slide: 500 }], hint: 'WASD: ohjaa' },
     yoajo: {
       when: function () { return mode === 'drive'; },

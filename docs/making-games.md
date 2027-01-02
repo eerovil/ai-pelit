@@ -342,6 +342,9 @@ pointer comes back for every menu, and after Esc (Eero's choice).
   cell size (dwarfs in small cells, giants in large ones): a few thousand near ones then give a whole sky in a few
   milliseconds. Tell the card's numbers from the star one is at, not from the Sun. Say what is real and what is made up, keep
   made-up stars out of where the real ones are all known, and draw planets from how often they have really been found.
+- **A camera's near limit hides what is close (#1143).** Tähtipaja stood on the Moon with `near` at 0.15, and the Earth,
+  0.10 away, was never drawn from version 3 to 10, though its name was. Set `near` from the nearest thing that must be seen, and
+  test by reading the picture where the thing should be, not only its place on the screen.
 - **Real sizes that differ a million times in one world** (Tähtipaja v10, a galaxy's black hole): give the world its own
   edge (`edgeOf(w)`) and take every limit from it: how far bodies may go, the camera's near and far, the shortest step. Put
   the sky at the far plane in the shader (`p.z = p.w * 0.9999999`, but `1e-7` under `USE_REVERSED_DEPTH_BUFFER`: the wrong one draws the stars in front of

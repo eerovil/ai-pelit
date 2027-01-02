@@ -72,6 +72,13 @@
       "note": "Viisituhatta uutta oikeaa galaksia, ja galaksien keskeltä löytyy jättimäinen musta aukko. Linnunradan aukkoa kiertävät oikeat tähdet.",
       "request": "Maybe do that next yes. And make sure we can find the supermassive black hole in galaxy center",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 11,
+      "date": "2027-01-02",
+      "note": "Laskeutuminen parani: jokainen maailma on omannäköisensä, pinnalla voi kävellä ja hypätä, ja laskeutumispaikan voi valita.",
+      "request": "Seuraavaksi parannellaan \"laskeudu\" keksi siihen parannuksia",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

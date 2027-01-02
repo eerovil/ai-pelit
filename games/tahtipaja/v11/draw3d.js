@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v10: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v11: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -9,7 +9,7 @@ const HEATS = [[160, [1, 0.3, 0.12]], [900, [1, 0.58, 0.28]], [2000, [1, 0.86, 0
 function starColour(m) { const i = m >= 8000 ? 4 : Math.max(HEATS.findIndex(h => h[0] > m), 1), [m0, a] = HEATS[i - 1], [m1, b] = HEATS[i]; return mixed(a, b, clamp((m - m0) / (m1 - m0), 0, 1)); }
 const ROCKS = [[[0.3, 0.13, 0.07], [0.78, 0.38, 0.2]], [[0.33, 0.24, 0.15], [0.8, 0.66, 0.44]], [[0.2, 0.2, 0.22], [0.62, 0.6, 0.58]], [[0.22, 0.16, 0.14], [0.6, 0.48, 0.4]], [[0.16, 0.2, 0.2], [0.5, 0.6, 0.56]], [[0.24, 0.17, 0.24], [0.62, 0.5, 0.6]]];
 const GASES = [[[0.55, 0.33, 0.2], [0.93, 0.83, 0.68]], [[0.66, 0.5, 0.3], [0.96, 0.87, 0.66]], [[0.3, 0.5, 0.34], [0.75, 0.88, 0.7]], [[0.34, 0.62, 0.68], [0.74, 0.92, 0.93]], [[0.1, 0.22, 0.62], [0.42, 0.62, 0.97]], [[0.4, 0.2, 0.46], [0.86, 0.66, 0.85]]];
-const shades = b => b.kind === 'gas' ? GASES[Math.floor(b.hue * 6) % 6] : b.m < PLANET && b.hue > 0.15 || b.kind === 'comet' ? ROCKS[2] : ROCKS[Math.floor(b.hue * 6) % 6];
+const shades = b => WORLDS[b.name]?.a && b.kind === 'rock' ? [WORLDS[b.name].a, WORLDS[b.name].b] : b.kind === 'gas' ? GASES[Math.floor(b.hue * 6) % 6] : b.m < PLANET && b.hue > 0.15 || b.kind === 'comet' ? ROCKS[2] : ROCKS[Math.floor(b.hue * 6) % 6];
 function colour(b) { return b.kind === 'star' ? starColour(seems(b)) : b.kind === 'hole' ? [0.75, 0.55, 1] : b.kind === 'neutron' ? [0.7, 0.85, 1] : b.T > 700 ? [1, 0.45, 0.15] : b.kind === 'comet' ? [0.7, 0.9, 1] : b.water > 0.1 ? (b.T < -20 ? [0.8, 0.92, 1] : [0.35, 0.65, 1]) : shades(b)[1]; }
 const css = c => 'rgb(' + c.map(v => Math.round(clamp(v, 0, 1) ** 0.8 * 255)) + ')';
 
@@ -241,22 +241,29 @@ window.THREE_LIB.then(T => {
   }
   const turnOf = (b, w) => new T.Quaternion().setFromEuler(new T.Euler(0, turned(b), b.tilt, 'ZYX')); let ground = null;
   G3D.risen = b => ground.risen(b);
+  // Where on a body the finger is: the direction from its middle, or null beside it.
+  G3D.touch = (b, x, y) => {
+    const d = V.set(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(cam).sub(cam.position).normalize(), o = [cam.position.x - b.x, cam.position.y - b.y, cam.position.z - b.z], m = o[0] * d.x + o[1] * d.y + o[2] * d.z, q = m * m - o[0] ** 2 - o[1] ** 2 - o[2] ** 2 + b.r * b.r;
+    if (q < 0) return null; const t = -m - Math.sqrt(q); return t < 0 ? null : [(o[0] + d.x * t) / b.r, (o[1] + d.y * t) / b.r, (o[2] + d.z * t) / b.r];
+  };
+  G3D.faces = (b, d) => (cam.position.x - b.x) * d.x + (cam.position.y - b.y) * d.y + (cam.position.z - b.z) * d.z > b.r;   // that side of it is seen
   G3D.size = id => looks.get(id)?.root.scale.x;   // how large a body is drawn
 
   G3D.draw = (w, look, dt, clock, land) => {
-    edge = edgeOf(w); const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
-    if (under) ground.stand(cam, under, land, turnOf(under, w), W / H); else { place(look); if (at0) ground.dive(cam, at0, land, turnOf(at0, w), look, land.k * 2); }
+    edge = edgeOf(w); const at0 = land && byId(w, land.id), under = at0 && land.k >= 0.5 ? at0 : null; if (at0) G3D.soil = ground ||= makeGround(T, { uN, uLp, uLc, uDark, cam });   // at0: flown to, under: stood on
+    if (under) ground.stand(cam, under, land, turnOf(under, w), W / H, w.bodies.reduce((a, o) => o === under ? a : Math.min(a, gap(o, under) - o.r), 1)); else { place(look); if (at0) ground.dive(cam, at0, land, turnOf(at0, w), look, land.k * 2); }
     const suns = w.bodies.filter(b => b.kind === 'star').sort((a, b) => light(b) - light(a)).slice(0, 3), all = suns.reduce((s, b) => s + Math.sqrt(light(b)), 0);
     for (let i = 0; i < 3; i++) { const s = suns[i]; if (s) { uLp.value[i].set(s.x, s.y, s.z); uLc.value[i].set(...mixed(starColour(seems(s)), [1, 1, 1], 0.5)).multiplyScalar(1.12 * Math.sqrt(light(s)) / all); } else { uLp.value[i].set(0, 1e4, 0); uLc.value[i].set(0, 0, 0); } }
     uDark.value = (suns.length ? 0 : 0.35) + flashes.reduce((a, f) => Math.max(a, f.size > 20 ? 1.2 * (1 - f.t / f.long) ** 2 : 0), 0); drawShells(w);   // an exploding star lights up every side
-    const dark = under ? ground.light(under, clock) : 1, here = heavens(look, dark); dotM.uniforms.uL.value = here; dust.visible = here > 0;
+    const dark = under ? ground.light(under, clock, land, hostOf(w, under)) : 1, here = heavens(look, dark); dotM.uniforms.uL.value = here; dust.visible = here > 0;
     if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
     if (!here) { for (const L of looks.values()) L.root.visible = L.line.visible = false; dots.geometry.setDrawRange(0, 0); drawShells({ t: 0, blasts: [] }); flare(dt); rd.render(scene, cam); tune(dt); return; }
+    const thick = under && scapeOf(under).thick;
     for (const body of w.bodies) {
       const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
-      L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
+      L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under && !(thick && b.kind !== 'star'); if (under) { L.line.visible = false; if (!L.root.visible) continue; }
       const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = L.glass ? clamp(3 - wide, 0, 1) : clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
       if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, w.bare ? 2 : little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
     }

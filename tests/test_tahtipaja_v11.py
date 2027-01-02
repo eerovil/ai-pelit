@@ -1,5 +1,6 @@
 """Tähtipaja v9 (#1143): a 3D planet sandbox. The rules (world.js, tasks.js) are plain functions and run on
 worlds of the test's own; the rest is played with fingers. A1... are the acceptance cases on the issue."""
+import time
 import json
 import math
 import shutil
@@ -9,7 +10,7 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/tahtipaja/v10/"
+URL = "games/tahtipaja/v11/"
 KEY = "ai-pelit:tahtipaja:"
 FINGER = """([t, id, x, y]) => document.getElementById('c').dispatchEvent(new PointerEvent(t,
   { pointerId: id, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }))"""
@@ -292,6 +293,13 @@ def test_a6_crashes_keep_mass_and_momentum(page, a, ma, b, mb, x, v, what, n):
     assert got["n"] == n if n else got["n"] > 2
     for p, q in zip(got["was"], got["now"]):
         assert q == pytest.approx(p, rel=1e-6, abs=1e-6 * max(1, abs(v) * mb))
+
+
+@pytest.mark.parametrize("dt", [1e-5, 1e-4, 1e-3])
+def test_a6_a_crash_is_a_crash_in_slow_time_too(page, dt):
+    got = rules(page, """const w = newWorld('aurinko'); w.bodies.push(makeBody(w, 'tahti', { m: 2000 })); const a = put(w, 'kivi', { m: 2, x: 40 }); orbit(w, a);
+      put(w, 'kivi', { m: .01, x: 40 + a.r * 4, vx: a.vx - 5, vz: a.vz }); for (let t = 0; t < .004; t += %g) step(w, %g); return [w.bodies.length, a.pits.length];""" % (dt, dt))
+    assert got == [2, 1]
 
 
 def test_a6_a_crater_glows_and_cools(page):
@@ -1102,7 +1110,7 @@ def test_d1_one_flies_down_and_up(page, name, pace):
     assert all(b["big"] > a["big"] for a, b in zip(space, space[1:])) and space[-1]["big"] > space[0]["big"] * 3
     assert all(abs(f["x"] - 180) < 3 and 200 < f["y"] < 373 for f in space) and abs(space[-1]["y"] - 370) < 6
     assert all(f["still"] for f in down if f["k"] < 1)                                            # the Sun waits
-    x, y = page.evaluate("(() => { const b = byId(world, 1); return G3D.project(b.x, b.y, b.z); })()")[:2]
+    x, y = page.evaluate("n => { const b = byId(world, n === 'Kuu' ? 4 : 1); return G3D.project(b.x, b.y, b.z); }", name)[:2]   # the Sun, and on the Moon the Earth (K3)
     assert 0 < x < 360 and 0 < y < 480
     page.click("#nouse")
     up = page.evaluate("() => { const f = " + state + ", out = []; for (let i = 0; i < 110; i++) out.push(f()); return out; }")
@@ -2128,3 +2136,293 @@ def test_j5_the_ring_stays_smooth_for_hours(page):
         v = page.evaluate(PICTURE, line)
         rough.append(sum(abs(2 * v[i] - v[i - 1] - v[i + 1]) for i in range(1, len(v) - 1) if i % 50 not in (0, 49)) / len(v))
     assert max(rough) < rough[0] * 1.6 + 1, rough
+
+
+# ---- Version 11: landing gets better (K) ----
+DOWN = "n => { if (land) leaveGround(); setSpeed(0); landOn(world.bodies.find(b => b.name === n)); frames72(3.5); }"
+SOLAR = ["Merkurius", "Venus", "Maa", "Mars", "Kuu", "Io", "Europa", "Ganymedes", "Kallisto", "Titan"]
+PIXEL = """(at) => { const g = document.getElementById('g'), x = Object.assign(document.createElement('canvas'), { width: g.width, height: g.height }).getContext('2d', { willReadFrequently: true }); awake = 2; tickFrame(1e-4); x.drawImage(g, 0, 0);
+  return at.map(([u, v]) => { const d = x.getImageData(Math.round(u * g.width) - 8, Math.round(v * g.height) - 8, 16, 16).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) s[i % 4] += d[i] / 256; return s; }); }"""
+
+
+def test_k1_the_worlds_look_like_themselves(page):
+    hold(page)
+    got = {}
+    for name in ["Mars", "Titan", "Io", "Europa", "Maa"]:
+        page.evaluate(DOWN, name)
+        page.evaluate("land.yaw += 1.2; land.pitch = .05")
+        got[name] = page.evaluate(PIXEL, [[0.5, 0.2], [0.5, 0.8]])
+    (sky, soil), (fog, mud), (night, sulphur), (_, ice), (blue, grass) = (got[n] for n in ["Mars", "Titan", "Io", "Europa", "Maa"])
+    assert sky[0] > sky[2] * 1.3 and sky[1] > 60 and soil[0] > soil[2] * 2                   # a dusty yellowish sky, red ground
+    assert fog[0] > fog[1] * 1.2 and fog[1] > fog[2] * 2 and max(fog) > 90                  # orange fog
+    assert max(night) < 40 and sulphur[0] > sulphur[2] * 1.5 and sulphur[1] > sulphur[2] * 1.3    # no air, yellow ground
+    assert max(ice) < min(ice) * 1.6                                                       # white to grey ice
+    assert blue[2] > blue[0] and grass[1] > grass[2]
+    assert page.evaluate("world.bodies.filter(b => scapeOf(b).fire).map(b => b.name).includes('Io')")
+
+
+def test_k2_every_spot_has_hills_of_its_own_and_keeps_them(page):
+    hold(page)
+    hills = """([n, x, y]) => { const b = world.bodies.find(b => b.name === n); if (land) leaveGround(); pick(b.id); mark = { id: b.id, dir: { x, y, z: Math.sqrt(1 - x * x - y * y) } }; landOn(b); return [20, 60, 120, 200].flatMap(r => [0, 1, 2, 3].map(a => G3D.soil.floor(Math.cos(a) * r, Math.sin(a) * r))); }"""
+    seen = [page.evaluate(hills, at) for at in [["Mars", 0, 0], ["Mars", 0.5, 0], ["Mars", 0, 0.5], ["Kuu", 0, 0], ["Maa", 0, 0], ["Mars", 0, 0]]]
+    assert seen[0] == seen[5]
+    for i in range(5):
+        for j in range(i):
+            assert max(abs(a - b) for a, b in zip(seen[i], seen[j])) > 0.5, (i, j)
+
+
+def test_k2_made_up_worlds_differ(page):
+    hold(page)
+    got = page.evaluate("""() => { const out = []; for (let i = 0; i < 40; i++) { const b = makeBody(world, 'kivi', { m: i % 2 ? 2 : .02, seed: i * .618 % 1, hue: i * .381 % 1 }); b.T = -60; const s = scapeOf(b); out.push([i % 2, s.air, s.craters, !!s.fire, s.low.join()]); } return out; }""")
+    small, large = [g for g in got if not g[0]], [g for g in got if g[0]]
+    assert all(g[1] == 0 and g[2] > 0 for g in small) and all(0.3 < g[1] < 0.9 for g in large)
+    assert 3 < sum(g[3] for g in got) < 20 and len({g[4] for g in large}) > 3
+
+
+@pytest.mark.parametrize("moon,host", [("Kuu", "Maa"), ("Io", "Jupiter"), ("Europa", "Jupiter"), ("Ganymedes", "Jupiter"), ("Kallisto", "Jupiter")])
+def test_k3_the_planet_of_a_moon_is_in_its_sky(page, moon, host):
+    hold(page)
+    page.evaluate(DOWN, moon)
+    x, y, r = page.evaluate("n => { const b = world.bodies.find(b => b.name === n), p = G3D.project(b.x, b.y, b.z); return [p[0] / W, p[1] / H, p[2] * b.r]; }", host)
+    assert 0.05 < x < 0.95 and 0.1 < y < 0.6 and r > 6
+    # It is drawn: nothing so near was before version 11.
+    w = page.evaluate("[W, H]")
+    spots = [[x + dx * r * 0.5 / w[0], y + dy * r * 0.5 / w[1]] for dx, dy in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]]
+    lit = page.evaluate(PIXEL.replace("- 8", "- 2").replace("16, 16", "4, 4").replace("/ 256", "/ 16"), spots)
+    assert max(max(c) for c in lit) > 25
+
+
+def test_k3_titan_has_no_saturn_in_its_fog(page):
+    hold(page)
+    page.evaluate(DOWN, "Titan")
+    assert page.evaluate("[hostOf(world, byId(world, land.id)), G3D.risen(world.bodies[0])]") == [None, True]
+
+
+def held(page, button, down):
+    page.evaluate("([b, d]) => document.getElementById(b).dispatchEvent(new PointerEvent(d ? 'pointerdown' : 'pointerup', { pointerId: 5, bubbles: true }))", [button, down])
+
+
+def test_k4_one_walks_where_one_looks(page):
+    hold(page)
+    page.evaluate(DOWN, "Mars")
+    held(page, "kavele", True)
+    page.evaluate("frames72(2)")
+    x, z, yaw = page.evaluate("[land.x, land.z, land.yaw]")
+    assert math.hypot(x, z) == pytest.approx(9, abs=1.2) and math.atan2(-x, -z) == pytest.approx(yaw, abs=0.3)
+    page.evaluate("([x, y]) => { const at = (t, x) => document.getElementById('c').dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: x, clientY: y, bubbles: true })); at('pointerdown', x); for (let i = 1; i < 9; i++) at('pointermove', x + i * 10); at('pointerup', x + 80); }", [150, 250])
+    assert page.evaluate("land.yaw") < yaw - 0.1 and page.evaluate("going") is True        # the other thumb looks round meanwhile
+    held(page, "kavele", False)
+    was = page.evaluate("frames72(.1), [land.x, land.z]")
+    assert page.evaluate("frames72(1), [land.x, land.z]") == was
+
+
+@pytest.mark.parametrize("name", ["Maa", "Mars", "Kuu", "Io"])
+def test_k4_the_edge_stones_and_the_sea_stop_one(page, name):
+    hold(page)
+    page.evaluate(DOWN, name)
+    got = page.evaluate("""() => { const out = { far: 0, inStone: 0, deep: 0, under: 0 }; going = true;
+      for (let turn = 0; turn < 8; turn++) { land.x = land.z = 0; land.alt = null; G3D.draw(world, look, 0, clock, land); land.yaw = turn * TAU / 8;
+        for (let i = 0; i < 1800; i++) { walk(1 / 30); out.far = Math.max(out.far, Math.hypot(land.x, land.z)); out.inStone += !!G3D.soil.blocks(land.x, land.z, land.alt); const s = G3D.soil.sea() - G3D.soil.floor(land.x, land.z); out.deep = Math.max(out.deep, s); out.under = Math.max(out.under, G3D.soil.floor(land.x, land.z) - land.alt); } }
+      going = false; return out; }""")
+    assert 150 < got["far"] <= 216 and got["inStone"] == 0 and got["under"] < 0.01
+    assert got["deep"] < 0.5
+
+
+def test_k4_one_goes_round_a_stone(page):
+    hold(page)
+    page.evaluate(DOWN, "Mars")
+    got = page.evaluate("""() => { const out = []; going = true; for (let i = 0; i < 72; i++) { const a = i / 72 * TAU; let o = null; for (let r = 4; r < 60 && !o; r += .2) o = G3D.soil.blocks(Math.cos(a) * r, Math.sin(a) * r, -99); if (!o) continue;
+      const d = Math.hypot(o.x, o.y); land.x = o.x - o.x / d * (o.r + 2); land.z = o.y - o.y / d * (o.r + 2); land.alt = G3D.soil.floor(land.x, land.z); land.yaw = Math.atan2(-o.x, -o.y); const from = [land.x, land.z]; for (let t = 0; t < 180; t++) walk(1 / 30); out.push((land.x - from[0]) * o.x / d + (land.z - from[1]) * o.y / d > 2 * o.r + 3); } going = false; return out; }""")
+    assert len(got) > 8 and sum(got) >= len(got) * 0.9, got
+
+
+def test_k4_ice_carries(page):
+    hold(page)
+    page.evaluate(DOWN, "Maa")
+    got = page.evaluate("""() => { const b = byId(world, land.id), out = []; for (const T of [15, -60]) { b.T = T; land.x = land.z = 0; G3D.draw(world, look, 0, clock, land); going = true; land.yaw = -Math.PI / 2; for (let i = 0; i < 1500; i++) walk(1 / 30); out.push([land.x, land.alt - G3D.soil.sea()]); } going = false; return out; }""")
+    assert got[0][0] < got[1][0] - 20 and got[1][1] >= 0
+
+
+@pytest.mark.parametrize("name,high", [("Maa", 0.5), ("Kuu", 3.02), ("Mars", 1.32), ("Io", 2.73), ("Titan", 3.63)])
+def test_k5_a_jump_is_as_high_as_the_world_lets(page, name, high):
+    hold(page)
+    page.evaluate(DOWN, name)
+    got = page.evaluate("""() => [1 / 60, 1 / 20].map(dt => { leap(); let top = 0, n = 0; const a = land.alt; do { leap(); walk(dt); top = Math.max(top, land.alt - a); } while (land.air && ++n < 2000); return top; })""")
+    assert got == pytest.approx([high, high], rel=0.03)
+
+
+def test_k5_a_heavier_world_pulls_harder(page):
+    hold(page)
+    a, b = page.evaluate("() => { const b = world.bodies.find(b => b.name === 'Mars'), g = gravityOf(b); resize(world, b, b.m * 8); return [g, gravityOf(b)]; }")
+    assert a == pytest.approx(3.72, abs=0.05) and b > a * 1.3
+
+
+def test_k5_the_button_jumps_once(page):
+    hold(page)
+    page.evaluate(DOWN, "Kuu")
+    held(page, "hyppaa", True)
+    assert page.evaluate("frames72(1), [land.air, land.alt > G3D.soil.floor(0, 0) + 2]") == [True, True]
+    assert page.evaluate("frames72(4), land.air") is False
+
+
+def test_k7_a_tap_on_the_globe_chooses_the_spot(page):
+    hold(page)
+    page.evaluate("setSpeed(0); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    x, y, r = page.evaluate("(() => { const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z); return [p[0], p[1], p[2] * b.r]; })()")
+    assert page.inner_text("#laskeudu") == "Laskeudu"
+    tap(page, x - r * 0.5, y - r * 0.4)
+    assert page.inner_text("#laskeudu") == "Laskeudu tähän"
+    back = page.evaluate("(() => { const b = byId(world, 4), d = outward(b, mark.dir); return G3D.project(b.x + d[0] * b.r, b.y + d[1] * b.r, b.z + d[2] * b.r); })()")
+    assert back[:2] == pytest.approx([x - r * 0.5, y - r * 0.4], abs=1.5)
+    was = page.evaluate("mark.dir")
+    page.evaluate("byId(world, 4).way += 1; frames72(.1)")                                # the planet turns: the spot stays on its ground
+    page.click("#laskeudu")
+    assert page.evaluate("frames72(3.5), land.dir") == pytest.approx(was, abs=1e-6)
+    page.click("#nouse")
+    page.evaluate("frames72(5)")
+    assert page.inner_text("#laskeudu") == "Laskeudu"
+    tap(page, x - r * 0.5, y - r * 0.4)
+    assert page.inner_text("#laskeudu") == "Laskeudu tähän"
+    tap(page, x + r + 60, y - r)                                                         # beside it
+    assert page.evaluate("mark") is None
+    for off in [8, 15, 24]:                                                              # just beside it too, where a tap still finds the planet
+        page.evaluate("pick(4)")
+        tap(page, x - r * 0.5, y - r * 0.4)
+        assert page.evaluate("!!mark")
+        tap(page, x - r - off, y)
+        assert page.evaluate("[mark, picked]") == [None, 4], off
+    page.evaluate("pick(4)")
+    assert page.inner_text("#laskeudu") == "Laskeudu"
+
+
+def test_k7_a_sunny_spot_is_still_sunny_when_one_is_down(page):
+    hold(page)
+    page.evaluate("setSpeed(1); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    up = "(d => { const b = byId(world, 4), s = world.bodies[0], g = gap(s, b), n = outward(b, d); return ((s.x - b.x) * n[0] + (s.y - b.y) * n[1] + (s.z - b.z) * n[2]) / g; })"
+    page.evaluate("() => { const b = byId(world, 4), s = world.bodies[0], g = gap(s, b), was = G3D.touch; G3D.touch = () => [(s.x - b.x) / g, (s.y - b.y) / g, (s.z - b.z) / g]; const p = G3D.project(b.x, b.y, b.z); markSpot(b, p[0], p[1]); G3D.touch = was; }")
+    page.evaluate("frames72(4)")                                                          # one looks for the button a while
+    page.click("#laskeudu")
+    page.evaluate("frames72(3.5)")
+    assert page.evaluate(up + "(land.dir)") > 0.5 and page.evaluate("speed > REALTIME")     # and the day goes on
+    page.click("#nouse")
+    assert page.evaluate("frames72(5), [speed, mark]") == [1, None]                       # and the old speed comes back
+
+
+def test_k7_the_speed_comes_back_when_the_spot_is_left(page):
+    hold(page)
+    page.evaluate("setSpeed(16); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    page.evaluate("(() => { const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z); markSpot(b, p[0], p[1]); })()")
+    assert page.evaluate("speed") < 1
+    page.evaluate("pick(0)")
+    assert page.evaluate("[speed, mark]") == [16, None]
+
+
+def test_k7_the_speed_comes_back_when_the_marked_planet_is_gone(page):
+    hold(page)
+    page.evaluate("setSpeed(16); pick(4); closeUp(byId(world, 4)); frames72(3)")
+    page.evaluate("(() => { const b = byId(world, 4), p = G3D.project(b.x, b.y, b.z); markSpot(b, p[0], p[1]); })()")
+    assert page.evaluate("speed") < 1
+    page.evaluate("world.bodies = world.bodies.filter(b => b.id !== 4); frames72(.2)")
+    assert page.evaluate("[speed, mark, picked]") == [16, None, 0]
+
+
+def test_k9_the_phone_is_turned_while_walking(page):
+    hold(page)
+    page.evaluate(DOWN, "Mars")
+    held(page, "kavele", True)
+    page.evaluate("frames72(1)")
+    page.set_viewport_size({"width": 740, "height": 360})
+    page.wait_for_function("W === 740")
+    far = page.evaluate("Math.hypot(land.x, land.z)")
+    assert page.evaluate("frames72(1), [!!land, going, Math.hypot(land.x, land.z) > %f + 2]" % far) == [True, True, True]
+    for button in ["#kavele", "#hyppaa", "#nouse"]:
+        b = page.locator(button).bounding_box()
+        assert b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= 740 and b["y"] + b["height"] <= 360
+
+
+@pytest.mark.parametrize("dir", [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]])
+def test_k7_one_can_land_anywhere(page, dir):
+    hold(page)
+    page.evaluate("""d => { const b = byId(world, 4); setSpeed(0); pick(4); closeUp(b); frames72(2); const was = G3D.touch; G3D.touch = () => outward(b, { x: d[0], y: d[1], z: d[2] }); markSpot(b, 100, 100); G3D.touch = was; document.getElementById('laskeudu').click(); frames72(3.5); going = true; frames72(1); going = false; }""", dir)
+    got = page.evaluate("[land.k, land.yaw, land.x, land.z, land.alt].map(Number.isFinite)")
+    assert got == [True] * 5 and page.evaluate("Math.hypot(land.x, land.z)") > 2
+
+
+def test_k8_cold_by_the_pole_and_a_crash_leaves_a_crater(page):
+    hold(page)
+    assert page.evaluate("[0, 1].map(y => Math.round(warmAt(byId(world, 4), { x: 1 - y, y, z: 0 })))") == [27, -31]
+    drop = page.evaluate("""() => { const b = world.bodies.find(b => b.name === 'Kuu'); pick(b.id); const at = a => { mark = { id: b.id, dir: { x: Math.cos(a), y: 0, z: Math.sin(a) } }; landOn(b); let low = 1e9; for (let i = 0; i < 24; i++) low = Math.min(low, G3D.soil.floor(Math.cos(i) * 220, Math.sin(i) * 220)); const h = G3D.soil.floor(0, 0); leaveGround(); return h - low; };
+      const before = at(.36); b.pits = [{ x: 1, y: 0, z: 0, s: .4, h: 0 }]; return [before, at(.36)]; }""")
+    assert drop[1] > drop[0] + 15
+
+
+IN_PIT = """(pits, water) => { setSpeed(0); const b = byId(world, 4); b.pits = pits.map(a => ({ x: Math.cos(a), y: 0, z: Math.sin(a), s: .4, h: 0 })); b.water = water;
+  pick(4); mark = { id: 4, dir: { x: 1, y: 0, z: 0 } }; landOn(b); frames72(3.5); }"""
+
+
+@pytest.mark.parametrize("pits", [[0], [0.1, -0.1, 0.05, 0, 0.02, -0.05], [0.4]])
+def test_k8_a_crater_on_a_world_with_a_sea_is_dry(page, pits):
+    hold(page)
+    page.evaluate("([p, w]) => (" + IN_PIT + ")(p, w)", [pits, 0.65])
+    assert page.evaluate("G3D.soil.sea()") > -3
+    assert page.evaluate("land.alt - G3D.soil.sea()") > 1
+    if pits == [0.4]:                                                                    # on the crater's edge: the ring of hills is still there
+        assert page.evaluate("land.alt") > 15
+    held(page, "kavele", True)
+    page.evaluate("frames72(8)")
+    assert page.evaluate("land.alt - G3D.soil.sea()") > -0.4
+
+
+def test_k8_the_sea_comes_back_while_one_is_in_a_crater(page):
+    hold(page)
+    page.evaluate("([p, w]) => (" + IN_PIT + ")(p, w)", [[0], 0])
+    assert page.evaluate("land.alt") < -50                                               # a dry world: a deep hole
+    page.evaluate("byId(world, 4).water = .65; frames72(.3)")
+    assert page.evaluate("land.alt - G3D.soil.sea()") > 1
+
+
+def test_k8_a_real_crash_on_the_earth_leaves_dry_ground(page):
+    hold(page)
+    page.evaluate("""() => { const b = byId(world, 4); world.bodies = world.bodies.filter(o => o.name !== 'Kuu'); pick(0);
+      world.bodies.push(makeBody(world, 'kivi', { m: .01, x: b.x + .1, y: b.y, z: b.z, vx: b.vx - 10, vy: b.vy, vz: b.vz })); }""")
+    page.evaluate("for (let i = 0; i < 4000 && !byId(world, 4).pits.length; i++) step(world, .002, STEP)")
+    dir = page.evaluate("(() => { const p = byId(world, 4).pits[0]; return p && { x: p.x, y: p.y, z: p.z }; })()")
+    assert dir
+    page.evaluate("byId(world, 4).water = .65; byId(world, 4).T = 14")                    # it has cooled, as it does in a while
+    page.evaluate("d => { const b = byId(world, 4); setSpeed(0); pick(4); mark = { id: 4, dir: d }; landOn(b); frames72(3.5); }", dir)
+    assert page.evaluate("land.alt > G3D.soil.sea()")
+
+
+def test_k9_the_planet_is_destroyed_under_a_walker(page):
+    hold(page)
+    page.evaluate(DOWN, "Maa")
+    held(page, "kavele", True)
+    page.evaluate("setSpeed(1); leap(); frames72(.2); world.bodies = world.bodies.filter(b => b.id !== 4); frames72(.5)")
+    assert page.evaluate("[land, going, document.body.className]") == [None, False, ""]
+
+
+def test_k9_bodies_are_thrown_as_before_after_a_landing(page):
+    hold(page)
+    page.evaluate(DOWN, "Maa")
+    page.evaluate("leaveGround()")
+    assert page.evaluate("typeof G3D.ground(W / 2, H * .6, 0)?.x") == "number"
+
+
+def test_k9_by_day_no_galaxy_shines_through(page):
+    hold(page)
+    # The spot is chosen from where the sun is, not by its longitude: how far Mars has turned hangs on how long the page took to load.
+    x, y = page.evaluate("""(() => { setSpeed(0); const b = world.bodies.find(b => b.name === 'Mars'), s = world.bodies.find(b => b.name === 'Aurinko'), noon = Math.atan2(s.z - b.z, s.x - b.x), g = GALAXIES.find(g => g.name.startsWith('Pieni Mag'));
+      pick(b.id); mark = { id: b.id, dir: toLocal(world, b, Math.cos(noon) * .8, -.6, Math.sin(noon) * .8) }; landOn(b); frames72(3.5); land.pitch = -.05;
+      for (let i = 0; i < 24; i++) { land.yaw = i * Math.PI / 12; awake = 2; tickFrame(1e-4); const p = G3D.sky(g); if (p && p[0] > W * .2 && p[0] < W * .8) return [p[0] / W, p[1] / H]; } return [0, 0]; })()""")
+    assert 0.1 < x < 0.9 and 0.1 < y < 0.35                                                   # well above the hills
+    cloud, beside = page.evaluate(PIXEL, [[x, y], [x, y - 0.06]])
+    assert cloud == pytest.approx(beside, abs=12)
+
+
+def test_k10_a_slow_file_breaks_no_picture(site, context):
+    """Over a slow connection the first pictures came before the last script file."""
+    def late(route):
+        time.sleep(1.5)
+        route.continue_()
+    context.route("**/light.js*", late)
+    assert open_game(site, context).errors == []

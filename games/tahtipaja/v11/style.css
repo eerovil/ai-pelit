@@ -69,12 +69,17 @@ h2{margin:0 0 8px;font-size:21px}
 #lista .nahty i{color:#f2b632}
 .tahtirivi small{display:block;font-weight:500;font-size:13px;line-height:1.25;color:#b9c8e6}
 #nouse{display:none;background:#f2b632;color:#241a02;font-size:16px}
-.maassa #nouse{display:block}
+.maassa #nouse{display:block;width:174px;font-size:15px;padding:0 4px}
+#kavele,#hyppaa{display:none;position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:80px;height:96px;border-radius:20px;padding:0;font-size:15px;background:rgba(24,34,58,.85);touch-action:none}
+#kavele{left:calc(env(safe-area-inset-left,0px) + 10px)}#hyppaa{right:calc(env(safe-area-inset-right,0px) + 10px)}
+#kavele.valittu{background:#5b7fd6}
+.maassa #kavele,.maassa #hyppaa{display:block}
 .maassa #yla,.maassa #kortti,.maassa #neuvo,.maassa #lisaa,.maassa #kumoa{display:none!important}
 .maassa #vuosi{color:#fff}
 .maassa #palkki{justify-content:center}
 @media(orientation:landscape){
   #ala{left:auto;width:min(344px,48vw);padding-left:0}
+  .maassa #ala{left:0;right:0;width:auto;padding-right:0}
   #tahtikortti{left:auto;right:calc(env(safe-area-inset-right,0px) + 12px);transform:none;width:min(332px,46vw)}
   #neuvo{left:28%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);max-width:44vw}
   #viesti{left:34%;top:calc(env(safe-area-inset-top,0px) + 62px);max-width:44vw}
