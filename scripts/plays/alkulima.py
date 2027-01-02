@@ -11,6 +11,14 @@ WAY = """(() => { const near = l => l.sort((a, b) => et(a, P) - et(b, P))[0], ha
 def _swim(p, seconds):
     p.hold("thumb", 0.5, 0.75)
     for _ in range(int(seconds / 0.2)):
+        if p.js("tila") == "valinta":
+            p.lift("thumb")
+            p.wait(1.5)
+            p.tap("#kortit .valinta")
+            p.wait(1)
+            if p.js("tila") == "muokkaus":
+                p.tap("#valmis")
+            p.hold("thumb", 0.5, 0.75)
         if p.js("tila") != "peli":
             break
         p.hold("thumb", *p.js(WAY))
@@ -29,7 +37,7 @@ def alku(p):
 
 def muokkaus(p):
     p.tap("#levansyoja")
-    _grown(p, 1, "[{k:'siivila',a:0},{k:'siima',a:3.14}]")
+    _grown(p, 1, "[{k:'siivila',a:0,s:1},{k:'siima',a:3.14,s:1}]")
     _swim(p, 3)
     p.tap("#muokkaa")
     p.wait(1)
@@ -46,13 +54,13 @@ def muokkaus(p):
 
 def iso(p):
     p.tap("#lihansyoja")
-    _grown(p, 3, "[{k:'leuka',a:0},{k:'siima',a:3.14},{k:'piikki',a:.8},{k:'sahko',a:1.8},{k:'suihku',a:2.6}]")
+    _grown(p, 3, "[{k:'leuka',a:0,s:1},{k:'siima',a:3.14,s:1},{k:'piikki',a:.8,s:1},{k:'sahko',a:1.8,s:1},{k:'suihku',a:2.6,s:1}]")
     _swim(p, 14)
 
 
 def maalle(p):
     p.tap("#levansyoja")
-    _grown(p, 4, "[{k:'siivila',a:0},{k:'siima',a:3.14},{k:'piikki',a:.8},{k:'karvat',a:1.6}]")
+    _grown(p, 4, "[{k:'siivila',a:0,s:1},{k:'siima',a:3.14,s:1},{k:'piikki',a:.8,s:1},{k:'karvat',a:1.6,s:1}]")
     p.js("(() => { P.ruoka = NALKA[4] - 3; return 0; })()")
     _swim(p, 12)
     p.wait(9)

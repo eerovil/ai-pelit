@@ -8,9 +8,13 @@ const OSAT = {
   siima: { nimi: 'Siima', paikka: Math.PI, len: 1.1, kuvaus: 'Lisää vauhtia. Paras takana.' },
   karvat: { nimi: 'Värekarvat', paikka: 1.6, len: 0.2, kuvaus: 'Käännyt nopeammin.' },
   piikki: { nimi: 'Piikki', paikka: 0.7, len: 0.55, kuvaus: 'Pistää siitä kohdasta, johon sen laitat.' },
+  kilpi: { nimi: 'Kilpi', paikka: 0.9, len: 0.14, kuvaus: 'Torjuu iskut siltä puolelta, jolla se on.' },
   myrkky: { nimi: 'Myrkkyrakko', paikka: 2.5, len: 0.22, kuvaus: 'Jättää perääsi myrkkypilviä.', alku: 1 },
   suihku: { nimi: 'Suihku', paikka: Math.PI, len: 0.2, kuvaus: 'Saat napin, josta syöksyt eteenpäin.', alku: 1 },
+  valo: { nimi: 'Lyhty', paikka: 0.5, len: 0.4, kuvaus: 'Rauhalliset oliot uivat valoasi kohti. Valaisee myös pimeän.', alku: 1 },
+  silma: { nimi: 'Tähystin', paikka: 1.2, len: 0.35, kuvaus: 'Näet kauemmas joka suuntaan.', alku: 1 },
   sahko: { nimi: 'Sähkö', paikka: 1.9, len: 0.2, kuvaus: 'Iskee itsestään siihen, joka koskee. Latautuu hetken.', alku: 2 },
+  lonkero: { nimi: 'Lonkero', paikka: 0.5, len: 0.8, kuvaus: 'Kiskoo edessään olevia luoksesi.', alku: 2 },
   karsa: { nimi: 'Imukärsä', paikka: 0, len: 0.65, kuvaus: 'Suu, joka imee ravintoa elävistä olioista.', alku: 2 },
 };
 const ONKO_SUU = k => k === 'siivila' || k === 'leuka' || k === 'karsa';
@@ -102,6 +106,21 @@ function piirraOsa(g, o, aika, hue, auki, keho) {
   } else if (o.k === 'karsa') {
     g.strokeStyle = '#f7a8d8'; g.lineWidth = 0.15; g.beginPath(); g.moveTo(-0.05, 0); g.lineTo(0.5 + auki * 0.1, Math.sin(aika * 5) * 0.04); g.stroke();
     g.strokeStyle = '#8c2f6b'; g.lineWidth = 0.05; g.beginPath(); g.arc(0.56 + auki * 0.1, Math.sin(aika * 5) * 0.04, 0.1, 0, 7); g.stroke();
+  } else if (o.k === 'kilpi') {
+    g.fillStyle = '#c99a5b'; g.strokeStyle = '#5f3f1c'; g.lineWidth = 0.05;
+    g.beginPath(); g.ellipse(0.02, 0, 0.15, 0.46, 0, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); for (const y of [-0.2, 0, 0.2]) { g.moveTo(-0.08, y); g.lineTo(0.14, y); } g.stroke();
+  } else if (o.k === 'valo') {
+    g.strokeStyle = `hsl(${hue} 60% 78%)`; g.lineWidth = 0.07; g.beginPath(); g.moveTo(-0.05, 0); g.quadraticCurveTo(0.2, 0.12, 0.36, 0); g.stroke();
+    g.fillStyle = '#fff6b055'; g.beginPath(); g.arc(0.42, 0, 0.27 + 0.03 * Math.sin(aika * 4), 0, 7); g.fill();
+    g.fillStyle = '#fff3a0'; g.strokeStyle = '#d99a1c'; g.lineWidth = 0.04; g.beginPath(); g.arc(0.42, 0, 0.13, 0, 7); g.fill(); g.stroke();
+  } else if (o.k === 'silma') {
+    g.strokeStyle = `hsl(${hue} 60% 78%)`; g.lineWidth = 0.1; g.beginPath(); g.moveTo(-0.05, 0); g.lineTo(0.22, 0); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(0.3, 0, 0.17, 0, 7); g.fill(); g.fillStyle = '#14202b'; g.beginPath(); g.arc(0.35, 0.04 * Math.sin(aika * 2), 0.09, 0, 7); g.fill();
+  } else if (o.k === 'lonkero') {
+    const y = i => Math.sin(aika * 4 - i * 0.7) * 0.03 * i;
+    g.strokeStyle = '#d9739b'; g.lineWidth = 0.17; g.beginPath(); g.moveTo(-0.05, 0); for (let i = 1; i <= 8; i++) g.lineTo(i * 0.1, y(i)); g.stroke();
+    g.fillStyle = '#ffd3e2'; for (let i = 1; i <= 8; i += 2) { g.beginPath(); g.arc(i * 0.1, y(i), 0.045, 0, 7); g.fill(); }
   } else if (o.k === 'suihku') {
     g.fillStyle = '#8fd6e8'; g.strokeStyle = '#1f6077'; g.lineWidth = 0.05;
     g.beginPath(); g.moveTo(-0.08, -0.13); g.lineTo(0.22, -0.21); g.lineTo(0.22, 0.21); g.lineTo(-0.08, 0.13); g.closePath(); g.fill(); g.stroke();

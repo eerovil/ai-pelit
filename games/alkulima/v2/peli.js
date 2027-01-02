@@ -27,13 +27,13 @@ function mitat() {
   skaala = 2.1 * Math.sqrt(W * H) / Math.sqrt(360 * 740);
 }
 addEventListener('resize', mitat); mitat();
-const nako = () => Math.hypot(W, H) / 2 / skaala * Math.pow(KASVU, kam.t); // from the middle to a corner, in the water
+const nako = () => Math.hypot(W, H) / 2 / skaala * (P.kauko || 1) * Math.pow(KASVU, kam.t); // from the middle to a corner, in the water
 
 // ---- creatures. alku: the smallest size it lives at; vesi: the only water it lives in
 function luoOlio(x, y, t, paikat, lisa) {
   const osat = levita(paikat);
   return Object.assign({ x, y, vx: 0, vy: 0, h: satu(0, 7), t, r: koko(t), osat, ...ominaisuudet(osat), hue: 190, muoto: 1, kuvio: 0, vaihe: satu(0, 9),
-    auki: 0, valahdys: 0, suoja: 0, osui: new Map(), hp: 1, max: 1, wx: 0, wy: 0, jahti: 0, lepo: 0, hidas: 0, potku: 0, suihkuLepo: 0, sahkoLepo: 0, salama: 0, myrkkyAika: 0, suunta: satu(0, 7) }, lisa);
+    auki: 0, valahdys: 0, suoja: 0, osui: new Map(), hp: 1, max: 1, wx: 0, wy: 0, jahti: 0, lepo: 0, hidas: 0, potku: 0, huuma: 0, saikky: 0, myrkytys: 0, suihkuLepo: 0, sahkoLepo: 0, salama: 0, myrkkyAika: 0, suunta: satu(0, 7) }, lisa);
 }
 const LAJIT = [
   { n: 'laiduntaja', alku: 0, paino: 4, kuvio: 1, hue: [212, 235], p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }] },
@@ -53,13 +53,22 @@ const LAJIT = [
   // The deep: one that lights the dark, and one whose light looks like food.
   { n: 'lyhty', vesi: 'syvyys', alku: 0, paino: 3.5, hue: [165, 200], hohto: true, p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }, { k: 'siima', a: 2.5 }] },
   { n: 'krotti', vesi: 'syvyys', alku: 0, paino: 1.6, kuvio: 2, hue: [275, 290], peto: true, viehe: true, nako: 0.45, rynnii: 1.5, muoto: 0.95, p: [{ k: 'leuka', a: 0, s: 2 }, { k: 'siima', a: Math.PI }] },
+  // The whirlpools: one drifts and is a big meal, one is quick but tires soon.
+  { n: 'ajelehtija', vesi: 'virta', alku: 0, paino: 3, kuvio: 1, hue: [245, 262], muoto: 0.88, antaa: 8, p: [{ k: 'siivila', a: 0 }, { k: 'karvat', a: 0.9 }, { k: 'karvat', a: 2.2 }] },
+  { n: 'nuoli', vesi: 'virta', alku: 0, paino: 1.5, kuvio: 2, hue: [330, 345], peto: true, rynnii: 1.3, jaksaa: 2.2, muoto: 1.28, p: [{ k: 'leuka', a: 0 }, { k: 'siima', a: Math.PI, s: 2 }] },
+  // Under the ice: one behind shields, and one whose bite chills.
+  { n: 'kilpikko', vesi: 'jaa', alku: 0, paino: 3, kuvio: 1, hue: [150, 170], muoto: 0.92, p: [{ k: 'siivila', a: 0 }, { k: 'kilpi', a: 1.2 }, { k: 'siima', a: Math.PI }] },
+  { n: 'huurrepeto', vesi: 'jaa', alku: 0, paino: 1.5, kuvio: 2, hue: [350, 360], peto: true, kylma: true, p: [{ k: 'leuka', a: 0 }, { k: 'piikki', a: 2.2 }, { k: 'siima', a: Math.PI }] },
+  // The weeds: one spiky grazer, and one that waits in the thicket.
+  { n: 'lehtio', vesi: 'metsa', alku: 0, paino: 3, kuvio: 2, hue: [48, 60], muoto: 1.05, p: [{ k: 'siivila', a: 0 }, { k: 'piikki', a: 2.4 }, { k: 'siima', a: Math.PI }] },
+  { n: 'vaanija', vesi: 'metsa', alku: 0, paino: 1.7, kuvio: 1, hue: [0, 12], peto: true, vaanii: true, nako: 0.6, rynnii: 1.35, jaksaa: 3, p: [{ k: 'leuka', a: 0, s: 2 }, { k: 'siima', a: 2.6 }] },
 ];
 function uusiOlio(x, y, t) {
   const sopii = LAJIT.filter(l => l.alku <= Math.max(0, t) && (!l.vesi || l.vesi === vesiNyt()));
   let s = Math.random() * sopii.reduce((n, l) => n + l.paino, 0);
   const l = sopii.find(l => (s -= l.paino) < 0) || sopii[0];
   const tt = t + satu(-0.1, 0.25), max = KESTO[l.peto ? 'peto' : 'rauhaisa'] * Math.pow(2, tt);
-  return luoOlio(x, y, tt, l.p, { muoto: l.muoto || 1, kuvio: l.kuvio || 0, hue: satu(...l.hue), peto: l.peto, laji: l.n, kuuma: l.kuuma, hohto: l.hohto, viehe: l.viehe, nako: l.nako || 1, rynnii: l.rynnii || 1, hp: max, max });
+  return luoOlio(x, y, tt, l.p, { muoto: l.muoto || 1, kuvio: l.kuvio || 0, hue: satu(...l.hue), peto: l.peto, laji: l.n, kuuma: l.kuuma, hohto: l.hohto, viehe: l.viehe, antaa: l.antaa, jaksaa: l.jaksaa, kylma: l.kylma, vaanii: l.vaanii, nako: l.nako || 1, rynnii: l.rynnii || 1, hp: max, max });
 }
 const VARIT = [36, 96, 176, 222, 285, 340];
 function uusiPelaaja(suu) {
@@ -72,6 +81,7 @@ function paivitaPelaaja() {
   const osuus = P.hp / P.max; // a tougher body is not hurt by becoming it
   P.max = KESTO.pelaaja * Math.pow(2, P.koot) * P.kesto * (on('kuori') ? 1.4 : 1); P.hp = P.max * Math.min(1, osuus);
   if (on('kuori')) P.vauhti *= 0.93;
+  P.kauko = 1 + 0.14 * suurin(P, 'silma');
 }
 
 // ---- keeping the water around the player full
@@ -106,7 +116,7 @@ function askel(dt) {
   for (const o of oliot) liikuta(o, dt);
   vedenAskel(dt);
   tormaykset();
-  syominen(dt); parvenAskel(dt); ruoat = ruoat.filter(r => !r.syoty);
+  syominen(dt); omatAskel(dt); ruoat = ruoat.filter(r => !r.syoty);
   for (const p of pilvet) { p.ika += dt; p.r += p.kasvu * dt; }
   pilvet = pilvet.filter(p => p.ika < 3.2);
   for (const h of hiput) { h.ika += dt; h.x += h.vx * dt; h.y += h.vy * dt; h.vx *= 1 - 2 * dt; h.vy *= 1 - 2 * dt; }
@@ -137,21 +147,25 @@ function ajattele(o, dt) {
   if (o.peto && o.lepo <= 0) for (const m of oliot) {
     if (m === o || m.peto || m.kuollut || m.suoja > 0 || m.r > o.r * 1.5 || m.r < o.r * 0.3) continue;
     const d = et(o, m) - m.r;
-    if (d < o.r * 7 * o.nako * (VEDET[vesiNyt()].nako || 1) * (m.pelaaja && on('haamu') ? 0.5 : 1) && d < paras) { paras = d; kohde = m; }
+    if (d < o.r * 7 * o.nako * (VEDET[vesiNyt()].nako || 1) * (m.pelaaja && on('haamu') ? 0.5 : 1) * (tiheikossa(m) ? 0.25 : 1) && d < paras) { paras = d; kohde = m; }
   }
   if (!o.peto) for (const m of oliot) {
-    if (m === o || m.kuollut || !m.hyokkays || m.r < o.r * 0.6 || (!m.peto && !m.pelaaja)) continue;
+    if (m === o || m.kuollut || !m.hyokkays || m.r < o.r * 0.6 || (!m.peto && !m.pelaaja) || (m.pelaaja && suurin(P, 'valo'))) continue;
     const d = et(o, m) - m.r;
     if (d < o.r * 3.6 && d < paras) { paras = d; pako = m; }
   }
   let voima = 0.42;
   if (kohde) {
     o.suunta = Math.atan2(kohde.y - o.y, kohde.x - o.x); voima = PETO_VAUHTI * o.rynnii; o.jahti += dt;
-    if (o.jahti > PETO_JAKSAA) { o.jahti = 0; o.lepo = PETO_LEPAA; o.suunta += Math.PI; }
+    if (o.jahti > (o.jaksaa || PETO_JAKSAA)) { o.jahti = 0; o.lepo = PETO_LEPAA; o.suunta += Math.PI; }
   } else if (pako) { o.suunta = Math.atan2(o.y - pako.y, o.x - pako.x); voima = 0.8; } else {
     o.jahti = Math.max(0, o.jahti - dt); o.suunta += Math.sin(aika * 0.7 + o.vaihe * 5) * dt * 0.9;
   }
-  const muu = kohde || pako;
+  const muu = kohde || pako, valoon = !muu && !o.peto && suurin(P, 'valo');
+  if (valoon && !P.kuollut && et(o, P) < P.r * (5 + 2 * valoon)) { o.suunta = Math.atan2(P.y - o.y, P.x - o.x); voima = 0.5; }
+  if (o.vaanii && !muu && aukot.length) { // back to the nearest thicket, to wait
+    const a = aukot.reduce((a, b) => et(a, o) < et(b, o) ? a : b); o.suunta = Math.atan2(a.y - o.y, a.x - o.x); voima = et(a, o) < a.r * 0.4 ? 0.03 : 0.5;
+  }
   if (muu && Math.random() < dt) syoksy(o);
   o.katse = muu ? kulma(Math.atan2(muu.y - o.y, muu.x - o.x) - o.h) : 0;
   o.wx = Math.cos(o.suunta) * voima; o.wy = Math.sin(o.suunta) * voima;
@@ -165,7 +179,7 @@ function liikuta(o, dt) {
   let ero = 0;
   if (m > 0.02) { ero = kulma(Math.atan2(o.wy, o.wx) - o.h); o.h += Math.max(-o.kaanto * dt, Math.min(o.kaanto * dt, ero)); }
   // A big creature is not as much faster as it is bigger, or nobody could flee from it.
-  const yks = koko(P.koot + (o.pelaaja ? 0 : 0.4 * (o.t - P.koot))), v = o.vauhti * (o.hidas > 0 ? 0.4 : 1) * (vimmassa(o) ? 1.35 : 1) * yks * m * Math.max(0.3, Math.cos(ero)), k = Math.min(1, dt * 3.4);
+  const yks = koko(P.koot + (o.pelaaja ? 0 : 0.4 * (o.t - P.koot))), v = o.vauhti * (o.hidas > 0 ? 0.4 : 1) * (vimmassa(o) ? 1.35 : 1) * (o.saikky > 0 ? 1.45 : 1) * yks * m * Math.max(0.3, Math.cos(ero)), k = Math.min(1, dt * (vesiNyt() === 'jaa' ? 1.1 : 3.4)); // ice water is slippery
   o.vx += (Math.cos(o.h) * v - o.vx) * k; o.vy += (Math.sin(o.h) * v - o.vy) * k;
   o.x += o.vx * dt; o.y += o.vy * dt;
   const rakko = suurin(o, 'myrkky');
@@ -178,7 +192,7 @@ const suurin = (o, k) => o.osat.reduce((n, p) => p.k === k ? Math.max(n, p.s) : 
 const SUIHKU_LEPO = 2.5, SAHKO_LEPO = 4;
 function syoksy(o) { // one push straight ahead; the drag in liikuta() ends it
   if (o.kuollut || o.suihkuLepo > 0 || !suurin(o, 'suihku')) return false;
-  o.suihkuLepo = SUIHKU_LEPO / mitta(suurin(o, 'suihku'));
+  o.suihkuLepo = SUIHKU_LEPO / mitta(suurin(o, 'suihku')) / (o.pelaaja && on('tupla') ? 2 : 1);
   if (o.pelaaja && on('potku')) { o.potku = 0.6; o.suoja = Math.max(o.suoja, 0.6); }
   const v = 20 * mitta(suurin(o, 'suihku')) * koko(P.koot);
   o.vx += Math.cos(o.h) * v; o.vy += Math.sin(o.h) * v;
@@ -188,7 +202,11 @@ function syoksy(o) { // one push straight ahead; the drag in liikuta() ends it
 function vahingoita(o, kuka, maara, avain) {
   if (o.suoja > 0 || o.kuollut || (o.osui.get(avain) || 0) > aika) return false;
   o.osui.set(avain, aika + 0.5);
+  for (const q of o.osat) if (q.k === 'kilpi' && Math.abs(kulma(Math.atan2(kuka.y - o.y, kuka.x - o.x) - o.h - q.a)) < 0.45 + 0.15 * q.s) { maara *= [0, 0.45, 0.25, 0.1][q.s]; break; }
   o.hp -= maara; o.valahdys = 0.8;
+  if (kuka === P) o.syyllinen = P;
+  if (kuka.kylma) o.hidas = 1.2;
+  if (o.pelaaja && on('pako')) P.saikky = 1.5;
   if (o.pelaaja && kuka.osat && on('nahka')) vahingoita(kuka, { x: o.x, y: o.y }, 1.3 * Math.pow(2, o.t), 'nahka');
   if (o.pelaaja) { punainen = 1; osumaSuunta = Math.atan2(kuka.y - o.y, kuka.x - o.x); pysahdys = 0.05; soi('osuma', 0.5); navigator.vibrate && navigator.vibrate(25); }
   return true;
@@ -201,6 +219,7 @@ function tormaykset() {
     if (d > vali + (a.r + b.r) * 0.9) continue;
     iske(a, b); iske(b, a);
     if (d < vali) {
+      for (const [x, y] of [[a, b], [b, a]]) if (x.pelaaja && on('kylma')) y.hidas = 1.5;
       for (const [x, y] of [[a, b], [b, a]]) if (x.potku > 0 && vahingoita(y, x, 2.4 * Math.pow(2, x.t), 'potku')) { soi('litsahdus', 0.45, 0.8); pysahdys = 0.04; }
       const nx = (b.x - a.x) / d, ny = (b.y - a.y) / d, ma = a.r * a.r, mb = b.r * b.r, yli = vali - d;
       a.x -= nx * yli * mb / (ma + mb); a.y -= ny * yli * mb / (ma + mb);
@@ -220,18 +239,20 @@ function iske(a, b) {
   }
   for (let i = 0; i < a.osat.length; i++) {
     const o = a.osat[i];
-    if (!(o.k in VOIMA)) continue;
+    const voima = o.k === 'siima' && a.pelaaja && on('hanta') ? 0.7 : VOIMA[o.k];
+    if (!voima) continue;
     const k = karki(a, o);
     if (et(k, b) > sade(b, k) * 1.02) continue;
     if (o.k === 'leuka') {
       a.auki = 1;
       if (b.r < a.r * 0.62 * mitta(o.s) / mitta(1) && !(b.suoja > 0)) { b.hp = 0; b.nielty = a; return; }
     }
-    if (!vahingoita(b, a, VOIMA[o.k] * o.s * (vimmassa(a) ? 1.8 : 1) * Math.pow(2, a.t), a.vaihe + ':' + i)) continue;
+    if (!vahingoita(b, a, voima * o.s * (vimmassa(a) ? 1.8 : 1) * Math.pow(2, a.t), a.vaihe + ':' + i)) continue;
     if (o.k === 'karsa') { a.auki = 1; if (a.pelaaja) syo(1.2 * o.s, k.x, k.y, b.hue, true); else a.hp = Math.min(a.max, a.hp + a.max * 0.05); } else {
       const n = Math.atan2(b.y - a.y, b.x - a.x), v = 5 * koko(P.koot);
       b.vx += Math.cos(n) * v; b.vy += Math.sin(n) * v;
     }
+    if (a.pelaaja && o.k === 'piikki' && on('mato')) b.myrkytys = 3;
     if (a.pelaaja && o.k === 'piikki' && on('ahmatti')) syo(1, k.x, k.y, b.hue, true);
     roiske(k.x, k.y, b.hue, 5, a.r);
     if (a.pelaaja) { soi('litsahdus', 0.45, 1.1); pysahdys = 0.035; }
@@ -242,6 +263,7 @@ function roiske(x, y, hue, n, r) {
 }
 function kuole(o) {
   if (o.kuollut) return;
+  if (o.pelaaja && on('henki') && P.henki !== P.koot) { P.henki = P.koot; P.hp = P.max * 0.5; P.suoja = 2.5; soi('kuplat', 0.5); kerro('Toinen henki pelasti sinut!', 2.5); return; }
   roiske(o.x, o.y, o.hue, 14, o.r);
   if (o.pelaaja) {
     o.kuollut = 1.6; o.tilasto.kuoriutui++; avaaKohta = 0; tatti = null; soi('pop', 0.6, 0.7); kerro('Tulit syödyksi! Kuoriudut uudelleen…', 2.2);
@@ -249,9 +271,10 @@ function kuole(o) {
   }
   oliot.splice(oliot.indexOf(o), 1);
   if (o.laji === 'kuplari' && !o.nielty && samaMaailma(o)) { pilvet.push({ x: o.x, y: o.y, r: o.r * 1.2, kasvu: o.r * 1.1, ika: 1.4, kuka: { t: o.t, osat: [] }, teho: 1.2 * Math.pow(2, o.t), kuuma: true }); if (et(o, P) < nako()) soi('pop', 0.5, 0.6); }
+  if (on('jano') && (o.syyllinen === P || o.nielty === P || o.myrkytys > 0)) P.huuma = 4;
   if (o.nielty) { if (o.nielty === P) syo(2, o.x, o.y, o.hue, true); return; }
   if (et(o, P) < nako()) soi('pop', 0.4);
-  const n = o.r > P.r * 1.1 ? 6 : 4;
+  const n = o.antaa || (o.r > P.r * 1.1 ? 6 : 4);
   for (let i = 0; i < n; i++) uusiRuoka(o.x + satu(-0.7, 0.7) * o.r, o.y + satu(-0.7, 0.7) * o.r, P.koot, true);
 }
 function kuoriudu() {
@@ -277,7 +300,7 @@ function syominen(dt) {
         if (r.syoty) continue;
         const d = et(r, k);
         if (d > o.r * (o.pelaaja && on('imu') ? 3 : 1.1) * mitta(s.s) + r.r) continue;
-        if (r.liha !== liha) { if (o.pelaaja && d < o.r * 0.4 && !o.osat.some(x => x.k === (r.liha ? 'leuka' : 'siivila'))) neuvoKerran('vaara' + r.liha, r.liha ? 'Siivilä ei syö lihaa. Etsi vihreää levää.' : 'Leuat eivät syö levää. Etsi lihaa tai pure muita.'); continue; }
+        if (r.liha !== liha && !(o.pelaaja && on('kaikki'))) { if (o.pelaaja && d < o.r * 0.4 && !o.osat.some(x => x.k === (r.liha ? 'leuka' : 'siivila'))) neuvoKerran('vaara' + r.liha, r.liha ? 'Siivilä ei syö lihaa. Etsi vihreää levää.' : 'Leuat eivät syö levää. Etsi lihaa tai pure muita.'); continue; }
         if (o.pelaaja) { o.auki = Math.max(o.auki, 0.7); r.vx += (k.x - r.x) * 9 * dt; r.vy += (k.y - r.y) * 9 * dt; }
         if (d < o.r * 0.34 * mitta(s.s) + r.r) { r.syoty = true; o.auki = 1; if (o.pelaaja) syo(r.liha ? 1.5 : 1, r.x, r.y, r.liha ? 5 : 110, r.liha); }
       }
@@ -295,7 +318,7 @@ function syo(n, x, y, hue, liha) {
   if (P.koot === VIIMEINEN) { P.ruoka = NALKA[VIIMEINEN]; if (!kaynyt) maalle(); return; }
   P.koot++; P.ruoka = 0; paivitaPelaaja(); P.hp = P.max; P.suoja = 3;
   soi('onnistui', 0.3); roiske(P.x, P.y, 50, 24, P.r);
-  kerro(KASVOIT[P.koot], 3.5); if (P.koot === VAIHTUU) kerroKohta = 2.5; avaaKohta = 1.5; koteloAika = Math.min(koteloAika, 5); tallenna();
+  kerro(KASVOIT[P.koot], 3.5); if (VAIHTUU.includes(P.koot)) kerroKohta = 2.5; avaaKohta = 1.5; koteloAika = Math.min(koteloAika, 5); tallenna();
 }
 
 // ---- shells with a new part inside
@@ -322,10 +345,10 @@ function neuvoKerran(k, t) { if (!neuvottu[k]) { neuvottu[k] = true; kerro(t, 3.
 
 // ---- drawing
 function piirra() {
-  const z = skaala / Math.pow(KASVU, kam.t), sx = x => (x - kam.x) * z + W / 2, sy = y => (y - kam.y) * z + H / 2;
+  const z = skaala / P.kauko / Math.pow(KASVU, kam.t), sx = x => (x - kam.x) * z + W / 2, sy = y => (y - kam.y) * z + H / 2;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const vesi = VEDET[vesiNyt()], savy = vesi.savy, v = g.createLinearGradient(0, 0, 0, H);
-  v.addColorStop(0, `hsl(${savy} ${vesi.kylla}% ${28 + kam.t * 2}%)`); v.addColorStop(1, `hsl(${savy + vesi.ero} ${vesi.kylla + 6}% 11%)`);
+  v.addColorStop(0, `hsl(${savy} ${vesi.kylla}% ${28 + kam.t * 2 + (vesi.valo || 0)}%)`); v.addColorStop(1, `hsl(${savy + vesi.ero} ${vesi.kylla + 6}% ${11 + (vesi.valo || 0)}%)`);
   g.fillStyle = v; g.fillRect(0, 0, W, H);
   // Three layers of dust; the nearer ones drift past faster.
   for (let l = 0; l < 3; l++) {
@@ -337,7 +360,7 @@ function piirra() {
       g.beginPath(); g.arc(px, py, l === 0 ? 14 + i % 5 * 7 : 1 + (i % 3) * (l * 0.6), 0, 7); g.fill();
     }
   }
-  piirraTausta(z); piirraAukot(z, sx, sy);
+  piirraTausta(z); piirraAukot(z, sx, sy, false);
   const nakyy = (o, r) => { const x = sx(o.x), y = sy(o.y), q = r * z; return x > -q && y > -q && x < W + q && y < H + q; };
   const olio = o => {
     if (o.kuollut || !nakyy(o, o.r * 2.4)) return;
@@ -364,6 +387,7 @@ function piirra() {
   for (const p of pilvet) if (nakyy(p, p.r)) { g.fillStyle = `rgba(${p.kuuma ? '255,150,60' : '190,225,50'},${(p.kuuma ? 0.7 : 0.32) * (1 - p.ika / 3.2)})`; g.beginPath(); g.arc(sx(p.x), sy(p.y), p.r * z, 0, 7); g.fill(); }
   for (const o of jarj) if (samaMaailma(o)) olio(o);
   for (const p of poikaset) { g.save(); g.translate(sx(p.x), sy(p.y)); g.rotate(p.h); g.scale(P.r * 0.34 * z, P.r * 0.34 * z); piirraOlio(g, { osat: [{ k: 'siima', a: Math.PI, s: 1 }], hue: P.hue, vaihe: p.i * 2, muoto: 1, kuvio: 0 }, aika); g.restore(); }
+  piirraAukot(z, sx, sy, true);
   if (vesiNyt() === 'syvyys') piirraPimeys(z, sx, sy);
   if (kotelo) piirraKotelo(sx(kotelo.x), sy(kotelo.y), koko(P.koot) * z);
   for (const h of hiput) { g.fillStyle = `hsla(${h.hue} 85% 75% / ${1 - h.ika / h.kesto})`; g.beginPath(); g.arc(sx(h.x), sy(h.y), Math.max(1, h.r * z), 0, 7); g.fill(); }

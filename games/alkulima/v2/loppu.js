@@ -20,7 +20,7 @@ function lueTallennus() {
     const lista = (l, n, f) => Array.isArray(l) && (!n || l.length === n) && l.every(f);
     if (!lista(v.keho, 5, n => n >= KEHO_MIN && n <= KEHO_MAX)) v.keho = [...KEHO];
     if (!lista(v.muutokset, 0, k => Object.hasOwn(MUUTOKSET, k))) v.muutokset = [];
-    if (!lista(v.reitti, 2, k => Object.hasOwn(VEDET, k))) v.reitti = arvoReitti();
+    if (!lista(v.reitti, VAIHTUU.length + 1, k => Object.hasOwn(VEDET, k))) v.reitti = arvoReitti();
     for (const p of v.paikat) if (!(p.s >= 1 && p.s <= MAX_S && Number.isInteger(p.s))) p.s = 1;
     return v;
   } catch (e) { return null; }

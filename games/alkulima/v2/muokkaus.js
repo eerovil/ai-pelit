@@ -30,7 +30,7 @@ function avaaMuokkaus() {
 function muutaKoko(n) {
   const p = !veto && P.paikat[valittuPaikka];
   if (!p || p.s + n < 1 || p.s + n > MAX_S) return;
-  if (n > 0 && maaraNyt() >= PAIKKOJA[P.koot]) { muutos = 1; soi('virhe', 0.25); return; }
+  if (n > 0 && maaraNyt() >= paikkoja()) { muutos = 1; soi('virhe', 0.25); return; }
   p.s += n; soi('pop', 0.35, n > 0 ? 0.9 : 1.4);
 }
 $('isommaksi').onclick = () => muutaKoko(1);
@@ -57,7 +57,7 @@ function muokkausAlas(e) {
   const l = A.laatat.find(l => p.x > l.x - 3 && p.x < l.x + l.w + 3 && p.y > l.y - 3 && p.y < l.y + l.h + 3);
   if (l) {
     valittu = l.k; valittuPaikka = -1; soi('valinta', 0.25);
-    if (maaraNyt() >= PAIKKOJA[P.koot]) { muutos = 1; return; }
+    if (maaraNyt() >= paikkoja()) { muutos = 1; return; }
     veto = { id: e.pointerId, k: l.k, s: 1, a: null, uusi: true, ...p, x0: p.x, y0: p.y };
     return;
   }
@@ -109,9 +109,9 @@ function piirraMuokkaus() {
     for (const q of levita([valittuna])) { const r = ruudulla(A, q.a, 1 + OSAT[q.k].len * mitta(q.s) * 0.4); g.beginPath(); g.arc(r.x, r.y, A.R * 0.3 * mitta(q.s), 0, 7); g.stroke(); }
   }
   // The places: one dot for each, filled when taken.
-  const paikkoja = PAIKKOJA[P.koot], kaytossa = maaraNyt(), px = A.sivu ? W * 0.5 + 14 : W - 14, varoitus = muutos > 0;
+  const kaikkiaan = paikkoja(), kaytossa = maaraNyt(), px = A.sivu ? W * 0.5 + 14 : W - 14, varoitus = muutos > 0;
   g.font = '700 13px system-ui,sans-serif'; g.textAlign = 'right'; g.fillStyle = varoitus ? '#ffb199' : '#fff'; g.fillText(varoitus ? 'Täynnä! Pienennä tai poista osa' : 'Paikkoja', px, 18); g.textAlign = 'center';
-  for (let i = 0; i < paikkoja; i++) { g.beginPath(); g.arc(px - 6 - (paikkoja - 1 - i) * 16, 37, 5.5, 0, 7); g.fillStyle = i < kaytossa ? (varoitus ? '#ff8a70' : '#ffd95e') : '#0006'; g.fill(); g.strokeStyle = '#ffffff88'; g.lineWidth = 1.5; g.stroke(); }
+  for (let i = 0; i < kaikkiaan; i++) { g.beginPath(); g.arc(px - 6 - (kaikkiaan - 1 - i) * 16, 37, 5.5, 0, 7); g.fillStyle = i < kaytossa ? (varoitus ? '#ff8a70' : '#ffd95e') : '#0006'; g.fill(); g.strokeStyle = '#ffffff88'; g.lineWidth = 1.5; g.stroke(); }
   // One line of words, or the chosen part's buttons in its place.
   const suuton = !osat.some(x => ONKO_SUU(x.k));
   $('osanKoko').classList.toggle('hidden', !valittuna);
@@ -137,7 +137,7 @@ function piirraMuokkaus() {
     if (v.hue === P.hue) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); }
   }
   for (const l of A.laatat) {
-    g.fillStyle = kaytossa >= paikkoja ? '#124a56' : '#1c7380'; g.beginPath(); g.roundRect(l.x, l.y, l.w, l.h, 14); g.fill();
+    g.fillStyle = kaytossa >= kaikkiaan ? '#124a56' : '#1c7380'; g.beginPath(); g.roundRect(l.x, l.y, l.w, l.h, 14); g.fill();
     g.save(); g.translate(l.x + l.w / 2 - 11, l.y + l.h * 0.38); g.scale(32, 32); g.translate(-1.05, 0); piirraOsa(g, { k: l.k, a: 0 }, aika, 50, 0.5); g.restore();
     g.fillStyle = '#fff'; g.font = '700 12px system-ui,sans-serif'; g.fillText(OSAT[l.k].nimi, l.x + l.w / 2, l.y + l.h - 11, l.w - 6);
   }

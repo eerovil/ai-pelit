@@ -175,9 +175,9 @@ def test_b2_no_way_out_of_the_editor_without_a_mouth(site, context):
 def test_b3_every_part_can_be_found_and_none_too_early(site, context):
     page = open_game(site, context)
     start(page)
-    found = page.evaluate("""() => { const out = []; for (let s = 0; s < 5; s++) { P.koot = s; for (let i = 0; i < 40; i++) { const t = arvoTarjous(), k = t.find(k => OSAT[k]); if (!t.length) break;
+    found = page.evaluate("""() => { const out = []; for (let s = 0; s < 5; s++) { P.koot = s; for (let i = 0; i < 60; i++) { const t = arvoTarjous(), k = t.find(k => OSAT[k]); if (!t.length) break;
       if (k && (OSAT[k].alku || 0) > s) out.push('early ' + k); k ? P.loydetyt.push(k) : P.muutokset.push(t[0]); } out.push(P.loydetyt.length); } return [out, P.muutokset.length, Object.keys(MUUTOKSET).length]; }""")
-    assert found[0] == [5, 7, 9, 9, 9] and found[1] == found[2]
+    assert found[0] == [6, 10, 13, 13, 13] and found[1] == found[2]
 
 
 def test_b3_the_arrow_is_explained_once(site, context):
@@ -251,7 +251,7 @@ def test_b5_a_broken_save_opens_the_start_menu(site, context, bad):
 
 
 @pytest.mark.parametrize("size", [{"width": 360, "height": 740}, {"width": 360, "height": 640}, {"width": 740, "height": 360}])
-@pytest.mark.parametrize("parts", [2, 9])
+@pytest.mark.parametrize("parts", [2, 10])
 def test_b6_everything_fits(site, context, size, parts):
     page = open_game(site, context, size=size)
     start(page)
@@ -321,6 +321,7 @@ def test_c1_a_shell_offers_three_and_gives_one(site, context):
     cards = page.locator("#kortit .valinta")
     assert cards.count() == 3 and page.evaluate("tila") == "valinta"
     assert page.evaluate("new Set(tarjolla).size") == 3
+    assert page.evaluate("getComputedStyle(document.querySelector('#kortit .valinta')).pointerEvents") == "none"  # the steering thumb's next tap chooses nothing
     assert page.evaluate("() => { const a = P.x, n = aika; tatti = { dx: 50, dy: 0 }; kehys(1000); tatti = null; return P.x === a; }")  # the water waits
     page.evaluate("() => { tarjolla = ['piikki', 'kuori', 'imu']; naytaValinta(); }")
     page.click("[data-k=kuori]")
@@ -350,13 +351,24 @@ def test_c1_a_round_gives_eight_choices_at_most(site, context):
 CHANGES = {
     "kuori": ("P.max", lambda a, b: b == pytest.approx(a * 1.4)),
     "imu": ("(() => { uusiRuoka(P.x + P.r * 3.8, P.y, 0, false); syominen(1 / 60); return -ruoat[0].vx; })()", lambda a, b: a == 0 and b > 0),
-    "haamu": ("(() => { const o = uusiOlio(P.x + P.r * 5, P.y, 0); Object.assign(o, { peto: true, nako: 1, rynnii: 1, lepo: 0, hyokkays: 1, r: P.r }); P.reitti = ['lahde', 'lahde']; oliot = [P, o]; ajattele(o, 0.01); return o.jahti; })()", lambda a, b: a > 0 and b == 0),
+    "haamu": ("(() => { const o = uusiOlio(P.x + P.r * 5, P.y, 0); Object.assign(o, { peto: true, nako: 1, rynnii: 1, lepo: 0, hyokkays: 1, r: P.r }); P.reitti = ['lahde', 'lahde', 'lahde']; oliot = [P, o]; ajattele(o, 0.01); return o.jahti; })()", lambda a, b: a > 0 and b == 0),
     "nahka": ("(() => { const o = uusiOlio(50, 0, 0); oliot = [P, o]; vahingoita(P, o, 1, 'x'); return o.max - o.hp; })()", lambda a, b: a == 0 and b > 0),
     "vimma": ("(() => { P.hp = P.max * 0.2; P.vx = P.vy = 0; P.h = 0; P.wx = 1; P.wy = 0; liikuta(P, 0.1); return P.vx; })()", lambda a, b: b > a * 1.3),
     "tahma": ("(() => { const o = uusiOlio(200, 0, 0); oliot = [P, o]; pilvet = [{ x: 200, y: 0, r: 20, kasvu: 0, ika: 0, kuka: P, teho: 0.1 }]; o.osat = []; tormaykset(); return o.hidas; })()", lambda a, b: a == 0 and b > 0),
     "ketju": ("(() => { P.paikat.push({ k: 'sahko', a: 3, s: 1 }); paivitaPelaaja(); const l = [[1.9, 0], [3.5, 2], [3.5, -2], [5, 0]].map(([x, y]) => Object.assign(uusiOlio(P.r * x, P.r * y, 0), { osat: [], hp: 99, max: 99, r: 10 })); oliot = [P, ...l]; tormaykset(); return l.filter(o => o.hp < 99).length; })()", lambda a, b: [a, b] == [1, 3]),
     "potku": ("(() => { P.paikat.push({ k: 'suihku', a: 3.1, s: 1 }); paivitaPelaaja(); const o = Object.assign(uusiOlio(P.x + P.r * 1.2, P.y, 0), { osat: [], hp: 99, max: 99, r: 10 }); oliot = [P, o]; syoksy(P); tormaykset(); return 99 - o.hp; })()", lambda a, b: a == 0 and b > 0),
     "ahmatti": ("(() => { P.paikat.push({ k: 'piikki', a: 0, s: 1 }); paivitaPelaaja(); P.h = 0; const o = Object.assign(uusiOlio(P.r * 2, 0, 0), { osat: [], hp: 99, max: 99, r: 10 }); oliot = [P, o]; tormaykset(); return P.ruoka; })()", lambda a, b: [a, b] == [0, 1]),
+    "jano": ("(() => { const o = uusiOlio(P.x + 50, P.y, 0); oliot = [P, o]; vahingoita(o, P, 999, 'x'); kuole(o); return vimmassa(P); })()", lambda a, b: [a, b] == [False, True]),
+    "henki": ("(() => { const out = []; for (const k of [0, 0, 1]) { P.koot = k; P.kuollut = 0; P.hp = 0; kuole(P); out.push(!!P.kuollut); } return out; })()", lambda a, b: [a, b] == [[True] * 3, [False, True, False]]),
+    "kaikki": ("(() => { const k = karki(P, P.osat[0]); uusiRuoka(k.x, k.y, 0, true); syominen(1 / 60); return P.ruoka; })()", lambda a, b: a == 0 and b > 0),
+    "kylma": ("(() => { const o = Object.assign(uusiOlio(P.x + P.r, P.y, 0), { osat: [] }); oliot = [P, o]; tormaykset(); return o.hidas; })()", lambda a, b: a == 0 and b > 0),
+    "hanta": ("(() => { const o = Object.assign(uusiOlio(P.x - P.r * 2.4, P.y, 0), { osat: [], hp: 99, max: 99, r: P.r }); oliot = [P, o]; tormaykset(); return 99 - o.hp; })()", lambda a, b: a == 0 and b > 0),
+    "pako": ("(() => { vahingoita(P, { x: 0, y: 0 }, 0.1, 'x'); P.vx = P.vy = 0; P.h = 0; P.wx = 1; P.wy = 0; liikuta(P, 0.1); return P.vx; })()", lambda a, b: b > a * 1.4),
+    "koti": ("(() => { purkaudu({ x: P.x, y: P.y, r: 40, ika: 5 }, 0.01, 0); kohmeta({ x: P.x + 10, y: P.y, r: 20 }); return [P.hp < P.max, P.hidas > 0]; })()", lambda a, b: [a, b] == [[True, True], [False, False]]),
+    "aarre": ("arvoTarjous().length", lambda a, b: [a, b] == [3, 4]),
+    "tilaa": ("paikkoja()", lambda a, b: [a, b] == [3, 5]),
+    "tupla": ("(() => { P.paikat.push({ k: 'suihku', a: 3.1, s: 1 }); paivitaPelaaja(); syoksy(P); return P.suihkuLepo; })()", lambda a, b: b == a / 2),
+    "mato": ("(() => { P.paikat.push({ k: 'piikki', a: 0, s: 1 }); paivitaPelaaja(); const o = Object.assign(uusiOlio(P.x + P.r * 2, P.y, 0), { osat: [], hp: 99, max: 99, r: 10 }); oliot = [P, o]; tormaykset(); const h = o.hp; omatAskel(1); return h - o.hp; })()", lambda a, b: a == 0 and b > 0),
     "parvi": ("(() => { uusiRuoka(P.x - P.r * 4, P.y, 0, false); for (let i = 0; i < 120; i++) parvenAskel(1 / 60); return P.ruoka; })()", lambda a, b: [a, b] == [0, 0.5]),
 }
 
@@ -454,21 +466,68 @@ def test_c4_a_bigger_part_is_stronger_and_takes_more_places(site, context):
     assert hit[1] == pytest.approx(3 * hit[0])
 
 
-def test_c5_each_round_has_two_waters_with_their_own_creatures(site, context):
+OWN = {"lahde": {"kuplari", "hehkupeto"}, "syvyys": {"lyhty", "krotti"}, "virta": {"ajelehtija", "nuoli"}, "jaa": {"kilpikko", "huurrepeto"}, "metsa": {"lehtio", "vaanija"}}
+
+
+def test_c5_each_round_draws_three_of_five_waters_with_their_own_creatures(site, context):
     page = open_game(site, context)
-    got = page.evaluate("""() => { const reitit = new Set(), lajit = {}; for (let i = 0; i < 60; i++) { aloita('siivila'); reitit.add(P.reitti.join()); }
-      for (const v of Object.keys(VEDET)) { P.reitti = [v, v]; lajit[v] = new Set(); for (let i = 0; i < 400; i++) lajit[v].add(uusiOlio(0, 0, 0).laji); lajit[v] = [...lajit[v]]; }
-      P.reitti = ['lahde', 'syvyys']; const koot = [0, 1, 2, 3, 4].map(k => { P.koot = k; return vesiNyt(); }); return { n: reitit.size, lajit, koot }; }""")
-    assert got["n"] == 2 and got["koot"] == ["lahde", "lahde", "syvyys", "syvyys", "syvyys"]
-    assert {"kuplari", "hehkupeto"} <= set(got["lajit"]["lahde"]) and not {"lyhty", "krotti"} & set(got["lajit"]["lahde"])
-    assert {"lyhty", "krotti"} <= set(got["lajit"]["syvyys"]) and not {"kuplari", "hehkupeto"} & set(got["lajit"]["syvyys"])
+    got = page.evaluate("""() => { const reitit = []; for (let i = 0; i < 200; i++) reitit.push(arvoReitti()); const lajit = {};
+      for (const v of Object.keys(VEDET)) { P.reitti = [v, v, v]; lajit[v] = new Set(); for (let i = 0; i < 600; i++) lajit[v].add(uusiOlio(0, 0, 0).laji); lajit[v] = [...lajit[v]]; }
+      P.reitti = ['lahde', 'syvyys', 'jaa']; const koot = [0, 1, 2, 3, 4].map(k => { P.koot = k; return vesiNyt(); }); return { reitit, lajit, koot }; }""")
+    assert all(len(set(r)) == 3 for r in got["reitit"]) and len({tuple(r) for r in got["reitit"]}) > 30
+    assert got["koot"] == ["lahde", "lahde", "syvyys", "syvyys", "jaa"]
+    everyone = set().union(*OWN.values())
+    for water, own in OWN.items():
+        assert set(got["lajit"][water]) & everyone == own
+
+
+def test_c5_a_whirlpool_pulls_hurts_in_its_eye_and_lets_a_swimmer_out(site, context):
+    page = open_game(site, context)
+    start(page)
+    got = page.evaluate("""() => { const a = { x: 0, y: 0, r: P.r * 6 }, aja = (x, ui) => { P.x = x; P.y = 0; P.vx = P.vy = 0; P.hp = P.max; for (let i = 0; i < 600; i++) { aika += 1 / 60; P.wx = ui * P.x / (Math.hypot(P.x, P.y) || 1); P.wy = ui * P.y / (Math.hypot(P.x, P.y) || 1); liikuta(P, 1 / 60); ime(a, 1 / 60); } return [Math.hypot(P.x, P.y), P.hp < P.max]; };
+      return [aja(a.r * 0.8, 0), aja(a.r * 0.5, 1), a.r]; }""")
+    (still, hurt), (swam, _), r = got
+    assert still < r * 0.3 and hurt and swam > r
+
+
+def test_c5_ice_is_solid_and_the_water_slippery(site, context):
+    page = open_game(site, context)
+    start(page)
+    got = page.evaluate("""() => { const liuku = v => { P.reitti = [v, v, v]; P.h = 0; P.vx = 100; P.vy = P.wx = P.wy = 0; liikuta(P, 0.1); return P.vx; }, l = [liuku('lahde'), liuku('jaa')];
+      P.x = 15; P.y = 0; kohmeta({ x: 0, y: 0, r: 30 }); return [...l, P.x, P.hidas]; }""")
+    assert got[1] > got[0] * 1.2 and got[2] > 30 and got[3] > 0
+
+
+def test_c5_a_thicket_hides_the_player(site, context):
+    page = open_game(site, context)
+    start(page)
+    chased = page.evaluate("""() => [[], [{ x: 0, y: 0, r: 60, vesi: 'metsa' }]].map(l => { aukot = l; P.reitti = ['metsa', 'metsa', 'metsa']; P.x = P.y = 0; const o = uusiOlio(P.r * 5, 0, 0);
+      Object.assign(o, { peto: true, vaanii: false, nako: 1, rynnii: 1, lepo: 0, hyokkays: 1, r: P.r }); oliot = [P, o]; ajattele(o, 0.01); return o.jahti > 0; })""")
+    assert chased == [True, False]
+
+
+def test_c2_a_shield_stops_what_comes_from_its_side(site, context):
+    page = open_game(site, context)
+    start(page)
+    lost = page.evaluate("""() => { P.paikat.push({ k: 'kilpi', a: 1.57, s: 1 }); paivitaPelaaja(); P.h = 0; return [[0, 50], [50, 0]].map(([x, y], i) => { const h = P.hp; vahingoita(P, { x: P.x + x, y: P.y + y }, 1, 'k' + i); return h - P.hp; }); }""")
+    assert lost[0] < 0.5 and lost[1] == pytest.approx(1)
+
+
+def test_c2_a_scope_a_lantern_and_a_tentacle(site, context):
+    page = open_game(site, context)
+    start(page)
+    got = page.evaluate("""() => { const a = nako(), osa = (k, a) => { P.paikat = [{ k: 'leuka', a: 0, s: 1 }, { k, a, s: 1 }]; paivitaPelaaja(); P.h = 0; P.x = P.y = 0; }, out = [];
+      osa('silma', 1); out.push(nako() > a * 1.1);
+      const o = Object.assign(uusiOlio(P.r * 4, 0, 0), { peto: false }); oliot = [P, o]; ajattele(o, 0.01); const pois = Math.hypot(1, 0) && o.wx; osa('valo', 1); ajattele(o, 0.01); out.push(pois, o.wx);
+      osa('lonkero', 0); Object.assign(o, { x: P.r * 3, y: 0, vx: 0, vy: 0, r: 5 }); omatAskel(0.1); out.push(o.vx); return out; }""")
+    assert got[0] is True and got[2] < 0 and got[3] < 0
 
 
 def test_c5_a_vent_warns_then_burns_hunters_too(site, context):
     page = open_game(site, context)
     page.click("#levansyoja")
-    got = page.evaluate("""() => { P.reitti = ['lahde', 'syvyys']; P.suoja = 0; const o = Object.assign(uusiOlio(10, 0, 0), { hp: 9, max: 9, kuuma: false }); oliot = [P, o]; kam.x = kam.y = P.x = P.y = 0;
-      const a = { x: 0, y: 0, t: 0, r: 40, ika: 0 }; aukot = [a]; const at = [0, 0]; for (let i = 0; i < 300 && !at[1]; i++) { vedenAskel(1 / 60); if (!at[0] && aukonVaihe(a) === 1) at[0] = i; if (P.hp < P.max) at[1] = i; } return [at[1] - at[0], o.hp < 9]; }""")
+    got = page.evaluate("""() => { P.reitti = ['lahde', 'syvyys', 'jaa']; P.suoja = 0; const o = Object.assign(uusiOlio(10, 0, 0), { hp: 9, max: 9, kuuma: false }); oliot = [P, o]; kam.x = kam.y = P.x = P.y = 0;
+      const a = { x: 0, y: 0, t: 0, r: 40, ika: 0, vesi: 'lahde' }; aukot = [a]; const at = [0, 0]; for (let i = 0; i < 300 && !at[1]; i++) { vedenAskel(1 / 60); if (!at[0] && aukonVaihe(a) === 1) at[0] = i; if (P.hp < P.max) at[1] = i; } return [at[1] - at[0], o.hp < 9]; }""")
     assert got[0] >= 85 and got[1]
 
 
@@ -476,11 +535,11 @@ def test_c6_a_save_from_the_first_version_goes_on(site, context):
     page = open_game(site, context, SAVE)
     page.click("#jatkaPeli")
     got = page.evaluate("({ keho: P.keho, s: P.paikat.map(p => p.s), m: P.muutokset, r: P.reitti.length, k: P.koot })")
-    assert got == {"keho": [1] * 5, "s": [1, 1], "m": [], "r": 2, "k": 2} and page.errors == []
+    assert got == {"keho": [1] * 5, "s": [1, 1], "m": [], "r": 3, "k": 2} and page.errors == []
 
 
 def test_c6_shape_sizes_changes_and_waters_come_back(site, context):
-    save = {**SAVE, "keho": [1.2, 1, 0.8, 1, 1], "muutokset": ["parvi"], "reitti": ["syvyys", "lahde"], "paikat": [{"k": "leuka", "a": 0, "s": 2}]}
+    save = {**SAVE, "keho": [1.2, 1, 0.8, 1, 1], "muutokset": ["parvi"], "reitti": ["syvyys", "lahde", "jaa"], "paikat": [{"k": "leuka", "a": 0, "s": 2}]}
     page = open_game(site, context, save)
     page.click("#jatkaPeli")
     page.reload()
@@ -506,12 +565,12 @@ def test_c7_the_choice_and_the_editor_buttons_fit(site, context, size):
 def test_b9_a_simple_player_reaches_land(site, context, diet):
     page = open_game(site, context)
     page.click("#" + diet)
-    end = page.evaluate("""() => { const angle = { piikki: 0.7, siima: 3.14, karvat: 1.6, myrkky: 2.4, leuka: 0.4, siivila: 0.4, suihku: 3.14, sahko: 1.9, karsa: 0.9 };
+    end = page.evaluate("""() => { const angle = { piikki: 0.7, siima: 3.14, karvat: 1.6, myrkky: 2.4, leuka: 0.4, siivila: 0.4, suihku: 3.14, sahko: 1.9, karsa: 0.9, kilpi: 1.2, valo: 0.6, silma: 1.3, lonkero: 0.5 };
       for (let i = 0; i < 60 * 1200 && tila !== 'ranta'; i++) {
         if (tila === 'valinta') valitse(tarjolla[0]);
         if (tila === 'muokkaus') { tila = 'peli'; }
         if (i % 12 === 0 && !P.kuollut) {
-          for (const k of P.loydetyt) if (!P.paikat.some(q => q.k === k) && maaraNyt() < PAIKKOJA[P.koot]) { P.paikat.push({ k, a: angle[k], s: 1 }); paivitaPelaaja(); }
+          for (const k of P.loydetyt) if (!P.paikat.some(q => q.k === k) && maaraNyt() < paikkoja()) { P.paikat.push({ k, a: angle[k], s: 1 }); paivitaPelaaja(); }
           const near = l => l.sort((a, b) => et(a, P) - et(b, P))[0], has = k => P.osat.some(o => o.k === k);
           const foe = near(oliot.filter(o => o.peto && samaMaailma(o) && o.r > P.r * 0.8 && et(o, P) < o.r + P.r * 3.5)), to = foe || kotelo || near(ruoat.filter(r => has(r.liha ? 'leuka' : 'siivila')));
           if (to) { const d = (et(to, P) || 1) * (foe ? -1 : 1); tatti = { id: 1, x: 0, y: 0, dx: (to.x - P.x) / d * 50, dy: (to.y - P.y) / d * 50 }; }
