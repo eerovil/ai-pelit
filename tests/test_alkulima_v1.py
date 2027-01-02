@@ -109,15 +109,36 @@ def test_a3_eating_grows_and_the_shadows_become_real(site, context):
     r = page.evaluate("""() => { const o = uusiOlio(5, 0, 2); o.t = 2; oliot.push(o); tormaykset(); const shadow = [P.x, P.y, P.hp === P.max];
       syo(NALKA[0] - 1, 0, 0, 1); const small = P.koot; syo(1, 0, 0, 1); P.suoja = 0; o.x = P.x + 5; tormaykset(); return { shadow, small, koot: P.koot, pushed: P.x !== 0 }; }""")
     assert r == {"shadow": [0, 0, True], "small": 0, "koot": 1, "pushed": True}
+    page.evaluate("oliot = [P]")  # a hunter there would eat the player before the editor opens
     page.evaluate(STEPS, 120)
     assert page.evaluate("tila") == "muokkaus"  # growing opens the editor
+
+
+def test_a3_a_shadows_poison_touches_nobody(site, context):
+    page = open_game(site, context)
+    start(page)
+    cloud = "t => { const o = uusiOlio(500, 0, t); o.t = t; pilvet = [{ x: P.x, y: P.y, r: 20, kasvu: 0, ika: 0, kuka: o, teho: 1 }]; tormaykset(); return P.max - P.hp; }"
+    assert page.evaluate(cloud, 2) == 0 and page.evaluate(cloud, 1) == 1
+
+
+def test_a3_one_bite_of_food_counts_once(site, context):
+    page = open_game(site, context)
+    start(page)
+    assert page.evaluate("() => { P.paikat = [{ k: 'siivila', a: 0.3 }]; paivitaPelaaja(); const k = karki(P, { k: 'siivila', a: 0 }); uusiRuoka(k.x, k.y, 0, false); syominen(1 / 60); return P.ruoka; }") == 1
+
+
+def test_a1_eating_in_the_step_of_being_eaten_does_not_save(site, context):
+    page = open_game(site, context)
+    start(page)
+    assert page.evaluate("() => { P.hp = 0; const k = karki(P, P.osat[0]); uusiRuoka(k.x, k.y, 0, false); askel(1 / 60); return [P.kuollut > 0, P.ruoka]; }") == [True, 0]
 
 
 def test_b1_land_then_on_swimming_or_a_new_one(site, context):
     page = open_game(site, context)
     start(page, "lihansyoja")
-    page.evaluate("() => { P.koot = VIIMEINEN; P.ruoka = NALKA[VIIMEINEN] - 1; syo(2, 0, 0, 1, true); }")
-    assert page.evaluate("tila") == "ranta"
+    page.evaluate("() => { P.koot = VIIMEINEN; P.paikat.push({ k: 'suihku', a: 3 }); paivitaPelaaja(); ruoat = []; P.ruoka = NALKA[VIIMEINEN] - 1; askel(1 / 60); syo(2, 0, 0, 1, true); }")
+    page.evaluate("kehys(0)")
+    assert page.evaluate("tila") == "ranta" and not page.is_visible("#suihku")
     page.evaluate("for (let i = 0; i < 60 * 8; i++) piirraRanta(1 / 60)")
     assert "Lihansyöjä" in page.inner_text("#laji") and page.is_visible("#loppu")
     page.click("#jatka")
@@ -159,6 +180,13 @@ def test_b3_every_part_is_found_at_its_size(site, context):
     assert found == [5, 7, 9, 9, 9]
 
 
+def test_b3_the_arrow_is_explained_once(site, context):
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("() => { koteloAika = 0; kotelonAskel(0.1); }")
+    assert "keltaista nuolta" in page.inner_text("#viesti")
+
+
 def test_b4_the_jet_has_a_button_and_a_rest(site, context):
     page = open_game(site, context)
     start(page)
@@ -195,6 +223,24 @@ def test_b5_asking_for_a_new_one_does_not_lose_the_old_yet(site, context):
     page = open_game(site, context, SAVE)
     page.click("#uusi")
     assert page.is_visible("#levansyoja") and saved(page) == SAVE
+
+
+def test_b5_closing_without_a_mouth_keeps_the_progress(site, context):
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("() => { P.ruoka = 21; avaaMuokkaus(); P.paikat = []; }")
+    page.reload()
+    assert saved(page)["ruoka"] == 21 and page.is_visible("#jatkaPeli")
+
+
+def test_b5_closing_on_the_beach_does_not_miss_the_landing(site, context):
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("() => { P.koot = VIIMEINEN; P.ruoka = NALKA[VIIMEINEN]; syo(1, 0, 0, 1); }")
+    page.reload()
+    page.click("#jatkaPeli")
+    page.evaluate("syo(1, 0, 0, 1)")
+    assert page.evaluate("tila") == "ranta"
 
 
 @pytest.mark.parametrize("bad", ["{", "null", "[]", json.dumps({**SAVE, "koot": 9}), json.dumps({**SAVE, "paikat": [{"k": "toString", "a": 0}]}),
@@ -237,7 +283,21 @@ def test_b7_the_water_stands_still_in_the_editor(site, context):
     assert still
 
 
-@pytest.mark.parametrize("lose", ["dispatchEvent(new PointerEvent('pointercancel', { pointerId: 5 }))", "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))", "dispatchEvent(new Event('blur'))"])
+HIDDEN = ["document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))", "dispatchEvent(new Event('blur'))"]
+
+
+@pytest.mark.parametrize("lose", HIDDEN)
+def test_b8_a_lost_finger_puts_the_part_back(site, context, lose):
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("""() => { avaaMuokkaus(); const A = asettelu(), p = ruudulla(A, 0, 1.1); document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 5, clientX: p.x, clientY: p.y, bubbles: true }));
+      dispatchEvent(new PointerEvent('pointermove', { pointerId: 5, clientX: 2, clientY: 2 })); }""")
+    assert page.evaluate("P.paikat.length") == 1
+    page.evaluate(lose)
+    assert page.evaluate("[veto, P.paikat.map(p => p.k).sort()]") == [None, ["siima", "siivila"]]
+
+
+@pytest.mark.parametrize("lose", ["dispatchEvent(new PointerEvent('pointercancel', { pointerId: 5 }))", *HIDDEN])
 def test_b8_a_lost_finger_lets_go(site, context, lose):
     page = open_game(site, context)
     start(page)

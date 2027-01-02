@@ -11,12 +11,20 @@ function asettelu() {
   const vx = sivu ? W * 0.5 : W - 28;
   return { R, cx, cy, sivu, varit: VARIT.map((hue, i) => ({ hue, x: vx, y: Math.max(66, cy - 90) + i * 36 })), laatat: Object.keys(OSAT).map((k, i) => ({ k, x: (sivu ? x0 : (W - n * rw - 16) / 2) + (i % n) * (rw + 8), y: y0 + Math.floor(i / n) * (rh + 8), w: rw, h: rh })) };
 }
+// The fingers are gone (the page was hidden, a button took over): a part in the air goes back where it was.
+function paastaIrti() {
+  tatti = null;
+  if (veto && !veto.uusi) P.paikat.push({ k: veto.k, a: veto.alku });
+  veto = null;
+}
 function avaaMuokkaus() {
+  tallenna();
   tila = 'muokkaus'; tatti = null; veto = null; valittu = P.loydetyt[P.loydetyt.length - 1];
   document.body.classList.add('muokkaa'); $('muokkaa').classList.remove('uusi'); $('viesti').classList.add('hidden'); neuvo = avaaKohta = 0;
   soi('valinta', 0.4);
 }
 $('valmis').onclick = () => {
+  paastaIrti();
   if (!P.paikat.some(p => ONKO_SUU(p.k))) { muutos = 1; soi('virhe', 0.3); return; }
   paivitaPelaaja(); tallenna(); P.suoja = 2; tila = 'peli'; document.body.classList.remove('muokkaa'); soi('kupla', 0.5);
 };
@@ -38,7 +46,7 @@ function muokkausAlas(e) {
   P.paikat.forEach((q, n) => { for (const o of levita([q])) { const d = et(ruudulla(A, o.a, 1 + OSAT[q.k].len * 0.5), p); if (d < paras) { paras = d; i = n; } } });
   if (i < 0) return;
   const [q] = P.paikat.splice(i, 1);
-  valittu = q.k; veto = { id: e.pointerId, k: q.k, a: q.a, ...p };
+  valittu = q.k; veto = { id: e.pointerId, k: q.k, a: q.a, alku: q.a, ...p };
 }
 function muokkausSiirra(e) {
   if (!veto || veto.id !== e.pointerId) return;

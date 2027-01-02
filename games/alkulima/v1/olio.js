@@ -100,7 +100,7 @@ function piirraOsa(g, o, aika, hue, auki) {
   g.restore();
 }
 
-// c: {osat, hue, vaihe, muoto, kuvio, auki 0..1, valahdys 0..1, vihainen, katse (angle from the nose)}
+// c: {osat, hue, vaihe, muoto, kuvio, auki 0..1, valahdys 0..1, peto, katse (angle from the nose)}
 function piirraOlio(g, c, aika) {
   const t = aika + c.vaihe;
   g.scale(c.muoto, 1 / c.muoto);
@@ -137,7 +137,7 @@ function piirraOlio(g, c, aika) {
   for (const s of [-1, 1]) {
     g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0.48, s * 0.33, 0.21 * raps, 0.21, 0, 0, 7); g.fill();
     if (raps === 1) { g.fillStyle = '#14202b'; g.beginPath(); g.arc(0.5 + kx, s * 0.33 + ky, 0.115, 0, 7); g.fill(); }
-    if (c.vihainen) { g.strokeStyle = `hsl(${c.hue} 70% 22%)`; g.lineWidth = 0.1; g.beginPath(); g.moveTo(0.66, s * 0.12); g.lineTo(0.7, s * 0.5); g.stroke(); }
+    if (c.peto) { g.strokeStyle = `hsl(${c.hue} 70% 22%)`; g.lineWidth = 0.1; g.beginPath(); g.moveTo(0.66, s * 0.12); g.lineTo(0.7, s * 0.5); g.stroke(); }
   }
   if (c.valahdys > 0) { g.globalAlpha *= c.valahdys; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, 0, 1.12, 0.88, 0, 0, 7); g.fill(); }
 }

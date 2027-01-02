@@ -5,6 +5,7 @@ let talteen = 10, ranta = 0;
 
 function tallenna() {
   talteen = 10;
+  if (!P.paikat.some(p => ONKO_SUU(p.k))) return; // halfway in the editor: the save from before it stays
   const { koot, ruoka, paikat, loydetyt, hue, tilasto } = P;
   try { localStorage.setItem(AVAIN, JSON.stringify({ koot, ruoka, paikat, loydetyt, hue, tilasto, kaynyt })); } catch (e) {}
 }
@@ -28,10 +29,10 @@ function naytaMenu(uusi) {
   $('menu').classList.remove('hidden');
   $('jatkot').classList.toggle('hidden', !vanha); $('alut').classList.toggle('hidden', !!vanha);
 }
-for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { tatti = null; if (tila === 'peli' || tila === 'muokkaus') tallenna(); });
+for (const t of ['pagehide', 'visibilitychange']) addEventListener(t, () => { paastaIrti(); if (tila === 'peli' || tila === 'muokkaus') tallenna(); });
 
 function maalle() {
-  kaynyt = true; tila = 'ranta'; ranta = 0; tatti = null; veto = null; tallenna();
+  tila = 'ranta'; ranta = 0; tatti = null; tallenna();
   for (const k of ['hud', 'muokkaa', 'suihku', 'viesti']) $(k).classList.add('hidden');
   soi('loiskis', 0.4);
 }
@@ -39,6 +40,7 @@ function naytaLoppu() {
   const s = P.tilasto, osuus = s.liha / ((s.liha + s.leva) || 1), min = Math.max(1, Math.round(s.aika / 60));
   $('laji').textContent = osuus > 0.8 ? 'Lihansyöjä nousi maalle!' : osuus < 0.2 ? 'Kasvinsyöjä nousi maalle!' : 'Kaikkiruokainen nousi maalle!';
   $('tilasto').textContent = `Matka kesti ${min} min. ` + (s.kuoriutui ? `Kuoriuduit uudelleen ${s.kuoriutui} ${s.kuoriutui === 1 ? 'kerran' : 'kertaa'}.` : 'Kukaan ei syönyt sinua kertaakaan!');
+  kaynyt = true; tallenna();
   tila = 'loppu'; $('loppu').classList.remove('hidden');
   soi('onnistui', 0.5);
 }
