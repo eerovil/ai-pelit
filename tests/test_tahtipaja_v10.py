@@ -2028,6 +2028,28 @@ def test_j5_true_masses_and_sizes(page):
     assert page.evaluate("centreOf(GALAXIES.find(g => g.name === 'NGC 7331')).about.includes('arviolta')")
     page.evaluate("openMap(); choosegalaxy(GALAXIES[4])")
     assert "ei ole löydetty" in page.locator("#tahdesta").inner_text()
+    # Nobody has told the game of this one: it does not say that none is there (one is, a small one).
+    page.evaluate("choosegalaxy(GALAXIES.find(g => g.name === 'NGC 4395'))")
+    assert "Peli ei tiedä" in page.locator("#tahdesta").inner_text() and "löydetty" not in page.locator("#tahdesta").inner_text()
+
+
+@pytest.mark.parametrize("name,says", [("Kolmion galaksi", "ei ole löydetty"), ("NGC 4395", "Peli ei tiedä")])
+def test_j5_the_card_tells_of_no_hole_on_arrival_too(page, name, says):
+    page.set_viewport_size({"width": 360, "height": 640})
+    to_galaxy(page, name)
+    page.evaluate("frames72(.3)")
+    card = page.locator("#tahtikortti").bounding_box()
+    assert says in page.locator("#tahdesta").inner_text() and not page.locator("#aukkoon").is_visible()
+    assert card["y"] > 320 and card["y"] + card["height"] <= 640     # the galaxy keeps the upper half
+
+
+@pytest.mark.parametrize("far", [1.2e5, 4e6])
+def test_j4_the_button_stays_with_the_hole_it_picked(page, far):
+    hold(page)
+    page.evaluate("far => { openMap(); look.to = look.dist = far * LY; frames72(1); choosegalaxy(GALAXIES[3]); frames72(.3); }", far)
+    page.tap("#aukkoon")
+    page.evaluate("frames72(.3)")
+    assert page.evaluate("map.picked") == "m3.c" and page.locator("#aukkoon").is_visible() and page.locator("#aukkoon").is_disabled()
 
 
 def test_j6_real_stars_on_their_measured_paths(page):

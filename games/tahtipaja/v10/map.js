@@ -28,7 +28,7 @@ function choosestar(n) {
   const s = starAt(n); map.picked = n; map.galaxy = null; map.scale = null; if (!n) { scaleCard(); return; }
   card2(s.name + ' · ' + (s.made ? s.galaxy.name : s.away), (n === place && !map.at ? 'Olet täällä. ' : '') + (kept.includes(n) ? 'Olet muokannut tätä. ' : '') + oldLight(n) + s.about + (s.worlds || s.made ? '' : ' Planeettoja ei ole löydetty, mutta voit tehdä sille omia.'), n !== place);
 }
-function choosegalaxy(g) { if (g === GALAXIES[0] && hostNow() === g && !map.at) { choosestar(0); return; } map.picked = 0; map.galaxy = g; map.scale = null; card2(g.name + ' · ' + distance(long(g)), (g === map.at ? 'Olet täällä. Napauta galaksia mistä tahansa: siellä on tähti, jonne voit lentää. ' : '') + g.about + (centreOf(g) || g === map.at ? '' : ' Mustaa aukkoa sen keskeltä ei ole löydetty.'), g !== map.at); }
+function choosegalaxy(g) { if (g === GALAXIES[0] && hostNow() === g && !map.at) { choosestar(0); return; } map.picked = 0; map.galaxy = g; map.scale = null; card2(g.name + ' · ' + distance(long(g)), (g === map.at ? 'Olet täällä. Napauta galaksia mistä tahansa: siellä on tähti, jonne voit lentää. ' : '') + g.about + (centreOf(g) ? '' : HOLES[g.name] === 0 || !g.listed ? ' Mustaa aukkoa ei ole löydetty.' : ' Peli ei tiedä, onko siinä mustaa aukkoa.'), g !== map.at); }
 // Nothing picked: the card tells what one sees at this scale.
 function scaleCard() {
   if (map.picked || map.galaxy || map.fly) return; const far = outside(), home = !starAt(place).made, g = hostNow(), s = (home || far > 4e5 ? SCALES : g.scales ||= [[2e4, g.name, 'Näiden tähtien paikat ja planeetat on arvottu oikean näköisesti. Napauta mitä tahansa tähteä ja lennä sen luo.'], [4e5, g.name, 'Napauta mitä kohtaa tahansa: siellä on tähti, jonne voit lentää.']]).find(s => far < s[0]); if (map.scale === s) return; map.scale = s; card2(s[1], s[2], false);
@@ -56,7 +56,7 @@ function foremost(far) {
 }
 // The button to the black hole stays as long as one looks at a galaxy, so that the card keeps its height and the picture stands still.
 function centreRow(far, k) {
-  centreNow = map.fly ? null : map.galaxy ? centreOf(map.galaxy) : map.at || far > 2e3 && far < 4e5 ? k : null; const e = $('keskusta'), on = !!centreNow, there = on && map.picked === centreNow.n;
+  centreNow = map.fly ? null : starAt(map.picked)?.hole ? starAt(map.picked) : map.galaxy ? centreOf(map.galaxy) : map.at || far > 2e3 && far < 4e5 ? k : null; const e = $('keskusta'), on = !!centreNow, there = on && map.picked === centreNow.n;
   if (e.hidden === on) e.hidden = !on; if ($('aukkoon').disabled !== there) $('aukkoon').disabled = there;
 }
 const middle = () => { const b = heaviest(world) || { x: 0, y: 0, z: 0 }; return G3D.project(b.x, b.y, b.z); };
