@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: the star map, which is the system one is in seen from farther and farther off: first the night sky round its star, then
+// Tähtipaja v12: the star map, which is the system one is in seen from farther and farther off: first the night sky round its star, then
 // the stars at their true distances, the Milky Way and the other galaxies (cosmos.js). Also the flight to another star or galaxy.
 // map: null, or { to: null | { yaw, pitch } the eye (look, see ui.js) eases towards, back (how far one was), picked (a star's number),
 // galaxy: null | the galaxy picked, con (constellation in the middle), fly: null | the flight, at: null | the galaxy one has flown to }.

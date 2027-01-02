@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: the world and its rules, without any drawing. Sizes, distances and pulls are true to each other (the
+// Tähtipaja v12: the world and its rules, without any drawing. Sizes, distances and pulls are true to each other (the
 // owner's wish): 40 units is the Earth's distance from the Sun, mass 2000 the Sun, 2 the Earth and 4 Jupiter (see PULL).
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 9000;
 const edgeOf = w => w.edge || EDGE;   // how far from its middle a world goes: farther round the black hole of a galaxy
@@ -34,7 +34,7 @@ const NAMES = ['Tuike', 'Usva', 'Halla', 'Roihu', 'Kaiku', 'Sumu', 'Pouta', 'Rou
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 function newWorld(scene = 'tyhja') {
-  return { scene, heavy: hazy(scene), view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], blasts: [], fx: [], beat: 0,
+  return { scene, heavy: hazy(scene), view: SCENES[scene].view, t: 0, next: 1, touched: false, bodies: [], blasts: [], torn: [], fx: [], beat: 0,
     dust: { n: 0, at: new Float32Array(DUST * 3), v: new Float32Array(DUST * 3), age: new Float32Array(DUST), life: new Float32Array(DUST), heat: new Float32Array(DUST) } };
 }
 function makeBody(w, type, o = {}) {
@@ -128,7 +128,7 @@ function burst(w, b, n, speed, life, size = b.r) {
 // of time would be too long for two so heavy and so near, and fling them apart. wide: what a
 // player throws or pushes hits what it was aimed at on the screen, though that is smaller than a dot there; until its first round.
 const hazy = scene => scene === 'synty' || scene === 'galaksit';
-const reachOf = (w, a, b) => Math.max(a.r + b.r, Math.min(plump(a) + plump(b), hazy(w.scene) ? 99 : Math.max(a.wide || 0, b.wide || 0))) * 0.92;
+const reachOf = (w, a, b) => Math.max(tearAt(w, a, b), Math.max(a.r + b.r, Math.min(plump(a) + plump(b), hazy(w.scene) ? 99 : Math.max(a.wide || 0, b.wide || 0))) * 0.92);
 // Which pair met first during the last h. A body just made by a crash has no past to look back on.
 function firstHit(w, h) {
   let best = null; const B = w.bodies;
@@ -136,12 +136,13 @@ function firstHit(w, h) {
     const a = B[i], b = B[j], R = reachOf(w, a, b), x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, u = b.vx - a.vx, v = b.vy - a.vy, s = b.vz - a.vz, q = u * u + v * v + s * s;
     const far = R + Math.sqrt(q) * h; if (x * x + y * y + z * z > far * far) continue;
     const back = a.fresh || b.fresh || !q ? 0 : clamp((x * u + y * v + z * s) / q, 0, h);   // how long ago they were nearest
-    if (Math.hypot(x - u * back, y - v * back, z - s * back) < R && (!best || back > best.back)) best = { a, b, back };
+    if (Math.hypot(x - u * back, y - v * back, z - s * back) < R && (!best || back > best.back)) best = { a, b, back, h };
   }
   return best;
 }
-function crash(w, { a, b, back }) {
+function crash(w, { a, b, back, h }) {
   if (weight(w, b) > weight(w, a) || weight(w, b) === weight(w, a) && b.id < a.id) [a, b] = [b, a];
+  if (b.kind === 'hole' && soft(a)) [a, b] = [b, a]; if (a.kind === 'hole' && soft(b)) { tear(w, a, b, h); return; }
   const A = weight(w, a), B = weight(w, b), all = A + B, M = a.m * all / A, was = { a: { ...a }, b: { ...b } }, at = {}, mix = {};
   for (const [k, v] of [['x', 'vx'], ['y', 'vy'], ['z', 'vz']]) { at[k] = (b[k] - b[v] * back) - (a[k] - a[v] * back); mix[k] = (a[k] * A + b[k] * B) / all; mix[v] = (a[v] * A + b[v] * B) / all; }
   const len = Math.hypot(at.x, at.y, at.z) || 1, speed = Math.hypot(a.vx - b.vx, a.vy - b.vy, a.vz - b.vz), flee = Math.sqrt(2 * G * all / (w.heavy ? plump(a) + plump(b) : a.r + b.r));
@@ -196,7 +197,7 @@ function toLocal(w, b, x, y, z) {   // world direction to the surface's own; und
 }
 
 // ---- Time ----
-const X = new Float64Array(MAX + 1), Y = X.slice(), Z = X.slice(), M = X.slice(), AX = X.slice(), AY = X.slice(), AZ = X.slice(), SIZES = X.slice();
+const X = new Float64Array(MAX + 1), Y = X.slice(), Z = X.slice(), M = X.slice(), AX = X.slice(), AY = X.slice(), AZ = X.slice(), SIZES = X.slice(), EATS = X.slice(), TORN = X.slice();
 // ---- Life: grows while the seas are liquid, dies within two years when they are not, at once on lava; in between it waits ----
 function live(w, b, years) {
   const was = b.life, wet = b.kind === 'rock' && b.water > 0.1;
@@ -232,11 +233,11 @@ function scorch(w, b, q, d) {
 // any pair is within `reach` of touching. Plain number arrays: on a phone this is most of the work.
 function pull(w, reach = 0) {
   const B = w.bodies, n = B.length, wide = hazy(w.scene) || B.some(b => b.wide); let tight = Infinity, near = false;
-  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = weight(w, b); SIZES[i] = (wide ? plump(b) : b.r) + reach / 2; AX[i] = AY[i] = AZ[i] = 0; }
+  for (let i = 0; i < n; i++) { const b = B[i]; X[i] = b.x; Y[i] = b.y; Z[i] = b.z; M[i] = weight(w, b); SIZES[i] = (wide ? plump(b) : b.r) + reach / 2; EATS[i] = b.kind === 'hole' ? Math.cbrt(M[i]) : 0; TORN[i] = soft(b) ? TEAR * bulk(w, b) / Math.cbrt(M[i]) : 0; AX[i] = AY[i] = AZ[i] = 0; }
   for (let i = 0; i < n; i++) {
     const xi = X[i], yi = Y[i], zi = Z[i], mi = M[i], ri = SIZES[i]; let ax = AX[i], ay = AY[i], az = AZ[i];
     for (let j = i + 1; j < n; j++) {
-      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], d = x * x + y * y + z * z, q = Math.max(d, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j], t = c / (mi + mj);
+      const x = X[j] - xi, y = Y[j] - yi, z = Z[j] - zi, mj = M[j], d = x * x + y * y + z * z, q = Math.max(d, 1e-4), c = q * Math.sqrt(q), f = G / c, fi = f * mi, fj = f * mj, R = ri + SIZES[j] + EATS[i] * TORN[j] + EATS[j] * TORN[i], t = c / (mi + mj);
       ax += x * fj; ay += y * fj; az += z * fj; AX[j] -= x * fi; AY[j] -= y * fi; AZ[j] -= z * fi;
       if (t < tight) tight = t; if (d < R * R) near = true;
     }
@@ -255,7 +256,7 @@ function step(w, dt, longest = STEP) {
     if (now.near) { let n = 0; for (; n < MAX && (hit = firstHit(w, h)); n++) crash(w, hit); if (n) ({ tight } = pull(w)); }
   }
   if (w.scene === 'galaksit') drag(w, dt);
-  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { spinOn(w, b, dt); climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < edgeOf(w) || w.bodies.some(o => o.far && gap(o, b) < EDGE)); }
+  if (!w.ghost) { moveDust(w, dt); if (w.blasts.length) shock(w); cool(w); const count = dt > 0.03 || (w.beat = (w.beat + 1) % 3) === 0; for (const b of w.bodies) { spinOn(w, b, dt); climate(w, b, dt); if (count) rounds(w, b); } const top = heaviest(w); if (top) w.bodies = w.bodies.filter(b => gap(b, top) < edgeOf(w) || w.bodies.some(o => o.far && gap(o, b) < EDGE)); }
   return spent;
 }
 // Two galaxies brake in each other's stars, which weigh nothing here, and so end as one.
@@ -310,13 +311,14 @@ function moonSpot(w, b) {
 // ---- Saving: everything but the passing dust ----
 function pack(w) {
   const d = w.dust, stars = []; for (let i = 0; i < d.n; i++) if (d.life[i] === Infinity) stars.push(...d.at.subarray(i * 3, i * 3 + 3), ...d.v.subarray(i * 3, i * 3 + 3));
-  return JSON.stringify({ scene: w.scene, heavy: w.heavy, view: w.view, edge: w.edge, t: w.t, next: w.next, touched: w.touched, bodies: w.bodies, blasts: w.blasts, stars: stars.map(v => Math.round(v * 10) / 10) }, (k, v) => typeof v === 'number' ? +v.toPrecision(8) : v);
+  return JSON.stringify({ scene: w.scene, heavy: w.heavy, view: w.view, edge: w.edge, t: w.t, next: w.next, touched: w.touched, bodies: w.bodies, blasts: w.blasts, torn: w.torn, stars: stars.map(v => Math.round(v * 10) / 10) }, (k, v) => typeof v === 'number' ? +v.toPrecision(8) : v);
 }
 function unpack(text) {
   try {
     const s = JSON.parse(text), w = newWorld(s.scene), num = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'm', 'r', 'T', 'water', 'warm', 'seed', 'hue', 'spin', 'tilt', 'id'];
     if (!SCENES[s.scene] || !isFinite(s.t) || !(s.next > 0) || s.bodies.length > MAX || s.bodies.some(b => !(b.kind in SIZE) || !(b.m > 0) || !Array.isArray(b.pits) || num.some(k => !Number.isFinite(b[k])))) return null;
-    Object.assign(w, { heavy: s.heavy !== false, view: s.view > 0 ? +s.view : w.view, edge: s.edge > EDGE ? Math.min(+s.edge, 1e8) : undefined, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies, blasts: (Array.isArray(s.blasts) ? s.blasts : []).filter(q => q && ['x', 'y', 'z', 't', 'm'].every(k => Number.isFinite(q[k]))) });
+    Object.assign(w, { heavy: s.heavy !== false, view: s.view > 0 ? +s.view : w.view, edge: s.edge > EDGE ? Math.min(+s.edge, 1e8) : undefined, t: s.t, next: s.next, touched: !!s.touched, bodies: s.bodies, blasts: (Array.isArray(s.blasts) ? s.blasts : []).filter(q => q && ['x', 'y', 'z', 't', 'm'].every(k => Number.isFinite(q[k]))),
+      torn: (Array.isArray(s.torn) ? s.torn : []).filter(q => q && ['id', 't', 'R', 'M', 'seed', 'like', 'm', 'share'].every(k => Number.isFinite(q[k])) && [q.at, q.v].every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))).slice(-4) });
     for (const b of w.bodies) b.r = girth(b);   // saved when bodies were larger
     for (const b of w.bodies) if (!Number.isFinite(b.life)) b.life = b.home && b.water > 0.1 && b.T > 0 && b.T < 60 ? OLD : 0;   // saved before there was life
     for (const b of w.bodies) if (!Number.isFinite(b.way)) { const p = byId(w, b.parent); b.way = b.seed * TAU; b.lock = p && !massive(p) ? p.id : 0; b.spin = spins(b.home ? 0.997 : b.kind === 'star' ? 25 : b.kind === 'gas' ? 0.45 : 0.5 + b.seed); }   // saved when days were months long
@@ -354,6 +356,9 @@ const SCENES = {
       const b = makeBody(w, 'aukko', { m, x, z, vx, vz, name: x < 0 ? 'Linnunrata' : 'Andromeda' }), R = rng(m); w.bodies.push(b);
       for (let i = 0; i < 1300; i++) { const d = 4 + 48 * Math.pow(R(), 1.25), a = Math.floor(R() * 2) * Math.PI + d * 0.09 + (R() - 0.5) * 1.3, v = Math.sqrt(G * m / d), c = Math.cos(lean), s = Math.sin(lean), px = Math.cos(a) * d, pz = Math.sin(a) * d, ux = Math.sin(a) * v, uz = -Math.cos(a) * v, h = (R() - 0.5) * 2; puff(w, x + px * c - h * s, px * s + h * c, z + pz, vx + ux * c, ux * s, vz + uz, Infinity, 0); }
     }
+  } },
+  repeama: { name: 'Musta aukko repii tähden', icon: '🕳️', view: 70, make(w) {   // the star comes too near in a few seconds
+    w.bodies.push(makeBody(w, 'aukko', { m: 20000 })); at(w, 'kivi', 48, 2); at(w, 'vesi', 66, 4); w.bodies.push(makeBody(w, 'tahti', { m: 2000, x: 6, z: -30, vz: 60 }));
   } },
   tyhja: { name: 'Tyhjä avaruus', icon: '✨', view: 120, make() {} },
   tahti: { view: 190 },   // a system of the star map (stars.js); not in the menu

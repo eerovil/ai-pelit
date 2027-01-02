@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v11: what each world looks like to one who stands on it, and how hard it pulls. Made from the body alone, so worlds of
+// Tähtipaja v12: what each world looks like to one who stands on it, and how hard it pulls. Made from the body alone, so worlds of
 // old saves get it too. a, b: the soil's dark and light colour (the globe has the same); air 0..1; low, top: the sky's colour by
 // the horizon and overhead; dusk: where the sun sets; fog: metres; thick: only a sun is seen through the air; mnt: how high the
 // mountains are; craters, dunes, ice: how much of each; fire: a volcano; g: what the pull is multiplied by to be the true one.
@@ -19,6 +19,7 @@ const gravityOf = b => clamp(9.81 * b.m / b.r ** 2 / EARTHLY * (WORLDS[b.name]?.
 // How warm it is at a spot, dir in the body's own directions: as the globe is painted, warm at the equator and cold by the poles.
 const warmAt = (b, dir) => b.water > 0.015 ? b.T + 12 - 58 * dir.y ** 2 : b.T;
 function scapeOf(b) {
+  if (b.kind === 'gas') { const [a, c] = shades(b); return { air: 1, low: c.map(v => v * 0.8), top: a.map((v, i) => v * 0.45 + [0.02, 0.06, 0.14][i]), dusk: [1, 0.42, 0.14], fog: 2400, mnt: 0, craters: 0, dunes: 0, ice: 0 }; }
   const own = WORLDS[b.name] || (b.air ? WORLDS.Venus : null), wet = b.water > 0.1, R = rng(Math.floor(b.seed * 1e6) + 7), d = [R(), R(), R(), R()];
   const s = { air: clamp(b.water * 3, 0, 1) * clamp((b.T + 120) / 80, 0.3, 1), low: [0.42, 0.6, 0.85], top: [0.05, 0.16, 0.5], dusk: [1.1, 0.36, 0.08], fog: 1500, mnt: 0.5 + 1.3 * d[0], craters: 0, dunes: 0, ice: 0 };
   if (wet) return own ? { ...s, mnt: own.mnt ?? 1, fire: own.fire } : s;   // a sea makes the sky blue, whatever the world was

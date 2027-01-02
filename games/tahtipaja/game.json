@@ -79,6 +79,13 @@
       "note": "Laskeutuminen parani: jokainen maailma on omannäköisensä, pinnalla voi kävellä ja hypätä, ja laskeutumispaikan voi valita.",
       "request": "Seuraavaksi parannellaan \"laskeudu\" keksi siihen parannuksia",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 12,
+      "date": "2027-01-02",
+      "note": "Musta aukko repii tähden hehkuvaksi kaasuvirraksi, planeetoilla on säätä, revontulia ja tähdenlentoja, ja kaasujättien pilviin voi sukeltaa.",
+      "request": "Black holes tear stars, weather and sky events, dive into gas giants",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }

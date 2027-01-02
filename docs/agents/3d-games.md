@@ -53,6 +53,8 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   `import('../../../lib/three-r187/three.module.js').then(m => …)`. Put the WebGL canvas under the
   game's own canvas (`pointer-events:none` on it) and keep drawing the menus and HUD on the 2D one,
   cleared each frame. Vertex colours are linear: fill them from `new THREE.Color('#hex')`.
+- A surface made of noise (clouds, hills): work out its height and its slope in the vertex shader, not per pixel. Tähtipaja v12's
+  clouds of Jupiter went from 39 to 52 frames a second on the Huawei, and looked softer (#1143).
 - A cheap phone is short of pixels, not of shapes: on a 2017 Huawei P8 lite, shadows and the pixel
   ratio decided the frame rate, a thousand instanced spruces hardly did. Measure the first seconds of
   play and step the pixel ratio down, then the shadows off (`tune()` in Hiihto v7).
