@@ -50,6 +50,12 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **Points teach the player how to play.** Whatever scores is what people do, so score the fun and
   skilful way. Yöajo v4: nothing rewarded the high beams and a dangerous overtake gave points, so
   one was ignored and the other paid off. Look for the dullest way to win and close it.
+- **Let a script play the lazy and the greedy way before you draw anything.** Mäyräpappa kalassa v1: holding the reel
+  down all the time earned as much as reeling with care, and a lure left lying on the bottom three quarters of it. The
+  rules stood alone in `saannot.js`, so 60 rounds of each way of playing took seconds and showed which number to change.
+- **"Like that old game" means its mechanics, so read its rules before you choose yours.** Mäyräpappa kalassa v1 was first
+  built from descriptions and screenshots, and cast, bite and losing a fish all worked differently. The 2001 program was
+  in the Web Archive: decompiled and only read (never run, no code copied), it gave the real rules in an hour.
 - **Aim while moving: a second stick, not a button that steps.** Lumikola v6: Eero wanted the snow blower's pipe turned
   steplessly while driving. The stick points where the snow flies on the screen, its bright half shows what is allowed.
 - **An optional job pays on the round's bill, not at once.** Lumikola v5: brushing a car takes seconds, so paid
@@ -65,6 +71,9 @@ that comes to mind if the shelf already has its like. Pick the one whose five li
 - **A tool never does another tool's job, not even in two passes.** Kotipuuhat v2: the mop turned crumbs into stains and
   then took the stains, so Eero never needed the vacuum. A small cost (a star, a warning shown once) does not close such
   a way round. Test each tool alone over everything, twice, and see that the other tool's work is still there.
+- **A hold that is worth more the longer it lasts needs a thing that ends it.** Dumplingjahti v1: a long whine beats many
+  short ones, and Mum's nerves or a cross turn (shown by "!" first) lose it whole. Simulated, holding all the time and quick
+  tapping both win nothing. Keep the sign that says "let go" clear of what the hold itself draws: the whine's bubble hid Mum's phone.
 - **Give a control its full range.** Minigolf v3: a really soft putt could not be hit at all.
 
 ## The first 30 seconds

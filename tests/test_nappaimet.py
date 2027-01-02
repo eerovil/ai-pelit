@@ -14,7 +14,7 @@ import build  # conftest puts scripts/ on the path
 SIZE = {"width": 1280, "height": 720}
 SLUGS = build.key_lines((ROOT / "public" / "nappaimet.js").read_text(encoding="utf-8"), "GAMES")
 OWN_KEYS = {"aitajuoksu", "eukonkanto", "keihas", "korkeushyppy", "kuula", "moukari", "pituushyppy", "seivashyppy",
-            "makihyppy", "sormiskeitti", "kaaosrata", "jaan-alla"}
+            "makihyppy", "mayrapappa", "sormiskeitti", "kaaosrata", "jaan-alla"}
 
 
 def newest(slug):
