@@ -210,7 +210,7 @@ window.THREE_LIB.then(T => {
   // look.eye: a place among the stars (light years) where the camera itself is; else it looks at look.x, y, z from look.dist away.
   function place(look) {
     const c = Math.cos(look.pitch), at = look.eye, s = charted()[look.here || 0], x = Math.sin(look.yaw) * c, y = Math.sin(look.pitch), z = Math.cos(look.yaw) * c;
-    cam.near = clamp(look.eye ? (look.near || 30) * 0.2 : look.dist * 0.08, 1e-5, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;
+    cam.near = clamp(look.eye ? 6 : look.dist * 0.08, 1e-5, 6); cam.fov = W > H ? 42 : 58; cam.aspect = W / H;
     cam.position.set(0, 0, 0); cam.lookAt(-x, -y, -z); if (at) cam.position.set((at.x - s.x) * LY, (at.y - s.y) * LY, (at.z - s.z) * LY); else cam.position.set(look.x + x * look.dist, look.y + y * look.dist, look.z + z * look.dist);
     cam.setViewOffset(W, H, look.side || 0, look.up || 0, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }

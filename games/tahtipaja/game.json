@@ -34,7 +34,7 @@
     {
       "n": 5,
       "date": "2027-01-02",
-      "note": "Tähtikartta on nyt avaruus oikeine etäisyyksineen: kaikki silmin näkyvät tähdet, loitonnus Linnunradan ohi maailmankaikkeuden reunalle ja vapaa lentäminen.",
+      "note": "Tähtikartta on nyt avaruus oikeine etäisyyksineen: kaikki silmin näkyvät tähdet, loitonnus Linnunradan ohi maailmankaikkeuden reunalle ja lennot tähtiin ja muihin galakseihin.",
       "request": "Kun tuo on julkaistu niin parannellaan tähtikarttaa vielä. Onko tähdet 3d sijoitettu?\n\nYeah id like realistic distances. And could we include all visible stars?\n\nAnd like infinite zoom and maybe free flying",
       "issue": "eerovil/ai-pelit#1143"
     }

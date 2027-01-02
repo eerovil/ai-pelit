@@ -1310,39 +1310,32 @@ def test_e3_a_galaxy_can_be_flown_to_and_home_again(page):
     assert page.locator("#tahti").inner_text().startswith("Andromedan galaksi · 2,5 milj. valovuotta")
     page.click("#lenna")
     page.evaluate("frames72(6)")
-    off, v = page.evaluate("[Math.hypot(GALAXIES[3].x - G3D.eye.x, GALAXIES[3].y - G3D.eye.y, GALAXIES[3].z - G3D.eye.z), map.free.v]")
-    assert off == pytest.approx(167200, rel=.01) and v == 0
+    off, at = page.evaluate("[Math.hypot(GALAXIES[3].x - G3D.eye.x, GALAXIES[3].y - G3D.eye.y, GALAXIES[3].z - G3D.eye.z), map.at === GALAXIES[3]]")
+    assert off == pytest.approx(167200, rel=.01) and at
+    assert not page.locator("#lenna").is_visible() and not page.locator("#matka").is_visible() and page.locator("#tahdesta").inner_text().startswith("Olet täällä.")
     page.click("#takaisin")
     page.evaluate("frames72(8)")
     assert page.evaluate("[map, place, world.bodies.length]") == [None, 0, 15] and page.evaluate("look.dist") < 1000
 
 
-def test_e4_flying_by_oneself(page):
+def test_e4_no_steering_by_oneself(page):
+    """Eero, 2.1.2027: "Ehkä toi vapaa lento on vähän turha"."""
     hold(page)
     page.click("#kartta")
     page.evaluate("frames72(1)")
-    page.click("#vapaa")
-    at = lambda: page.evaluate("({ ...G3D.eye })")
-    page.evaluate("$('kauko').value = 0; $('kauko').dispatchEvent(new Event('input')); frames72(.1)")
-    a = at()
-    page.evaluate("frames72(1)")
-    assert at() == a                                                 # the slider at the left: one stands still
-    yaw, pitch = page.evaluate("[look.yaw, look.pitch]")
-    touch(page, ("pointerdown", 1, 150, 300), ("pointermove", 1, 200, 300), ("pointermove", 1, 230, 340), ("pointerup", 1, 230, 340))
-    assert page.evaluate("look.yaw") < yaw and page.evaluate("look.pitch") > pitch   # the eye goes the way the finger goes: right and down
-    page.evaluate("const s = CHART.find(s => s.name === 'Sirius'), e = G3D.eye, f = facing(s.x - e.x, s.y - e.y, s.z - e.z); Object.assign(look, f); $('kauko').value = 1000; $('kauko').dispatchEvent(new Event('input')); window.near72 = 9")
-    for _ in range(40):                                              # straight at Sirius: it is not shot past
-        if page.evaluate("place") == 0:
-            page.evaluate("() => { const s = CHART.find(s => s.name === 'Sirius'), e = G3D.eye; if (Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) > .2) Object.assign(look, facing(s.x - e.x, s.y - e.y, s.z - e.z)); frames72(.5); }")
-    assert page.evaluate("CHART[place].name") == "Sirius" and "Sirius" in page.locator("#tahdesta").inner_text()
-    page.click("#takaisin")
-    page.evaluate("frames72(8)")
-    assert page.evaluate("[map, CHART[place].name, look.eye]") == [None, "Sirius", None]
+    assert page.locator("#kauko").is_visible() and "Ohjaa itse" not in page.locator("body").inner_text()
+
+
+def test_e3_from_one_galaxy_to_another(page):
+    hold(page)
+    got = page.evaluate("""() => { openMap(); frames72(1); fly(GALAXIES[3]); frames72(7); const yaw = look.yaw; mapTurn(50, 0); const turned = look.yaw > yaw; choosegalaxy(GALAXIES[0]); const go = !$('lenna').hidden; $('lenna').click(); frames72(7);
+      return [turned, go, map.at === GALAXIES[0], !!map.fly, $('tahdesta').textContent.startsWith('Olet täällä.'), place]; }""")
+    assert got == [True, True, True, False, True, 0]
 
 
 def test_e5_a_changed_world_is_kept_when_one_flies_into_another(page):
     hold(page)
-    page.evaluate("add(world, 'vesi', 1, 30, 0, 0, null); world.touched = true; openMap(); frames72(.5); setFree(true); const s = CHART[1]; Object.assign(look.eye, { x: s.x + .01, y: s.y, z: s.z }); frames72(.2)")
+    page.evaluate("add(world, 'vesi', 1, 30, 0, 0, null); world.touched = true; openMap(); frames72(.5); fly(1); frames72(8)")
     assert page.evaluate("place") == 1
-    page.evaluate("fly(0); frames72(8)")
+    page.evaluate("openMap(); frames72(.5); fly(0); frames72(8)")
     assert page.evaluate("[place, world.bodies.length, world.touched]") == [0, 16, True]

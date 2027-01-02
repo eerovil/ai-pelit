@@ -33,7 +33,6 @@ p{margin:0}
 #lenna{flex:1;background:#f2b632;color:#241a02;font-size:17px}
 .kartalla #ala,.kartalla #yla,.kartalla #neuvo{display:none}
 #matka{padding:0 0 8px}
-#vapaa{white-space:nowrap}
 #kumoa{font-size:20px;background:rgba(24,34,58,.9)}
 #lisaa{flex:1;background:#f2b632;color:#241a02;font-size:17px;white-space:nowrap}
 #lajit{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
