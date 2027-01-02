@@ -26,7 +26,7 @@ const LENS_V = 'varying vec2 vQ; varying vec3 vE; void main() { vQ = position.xy
 // The disk's streaks, painted once: round it across, from its inner edge to the outer one upward. The glass turns them, the inner ones faster.
 const STREAKS = `uniform samplerCube uN; varying vec2 vQ; void main() { float a = vQ.x * ${Math.PI}, d = 1.5 + (vQ.y * 0.5 + 0.5) * 3.5;
   gl_FragColor = vec4(textureCube(uN, vec3(cos(a), d * 1.7 - 5.0, sin(a))).b * 0.6 + textureCube(uN, vec3(cos(a) * 0.3, d * 4.0 - 10.0, sin(a) * 0.3)).a * 0.4, 0.0, 0.0, 1.0); }`;
-const LENS_F = `uniform sampler2D uRays, uBack, uSides, uDisk; uniform mat4 uSee, uAll; uniform vec3 uHole, uUp, uX, uY; uniform float uTime, uFar, uFine, uBeside; varying vec2 vQ; varying vec3 vE;
+const LENS_F = `uniform sampler2D uRays, uBack, uSides, uDisk; uniform mat4 uSee, uAll; uniform vec3 uHole, uUp, uX, uY; uniform float uTime, uFar, uFine, uBeside, uShine; varying vec2 vQ; varying vec3 vE;
 vec2 rays(float b, float turn) { float s = b < ${DEEPEST} ? -sqrt(max(1.0 - b / ${DEEPEST}, 0.0)) : sqrt((b - ${DEEPEST}) / ${FARTHEST - DEEPEST}); return texture2D(uRays, vec2((s * 0.5 + 0.5) * ${1 - 1 / RAYS} + ${0.5 / RAYS}, turn * ${(1 - 1 / TURNS) / TURN} + ${0.5 / TURNS})).rg; }
 // The inner streaks go faster, and would wind up finer and finer until they ripple: so two sets take turns, each let go after 8 seconds while the other is the one seen.
 float streak(float turn, float d) { return textureLod(uDisk, vec2(turn * ${0.5 / Math.PI}, (d - 1.5) / 3.5), uFine).r; }
@@ -34,7 +34,7 @@ float streak(float turn, float d) { return textureLod(uDisk, vec2(turn * ${0.5 /
 vec4 disk(vec3 p, float d, vec3 way) {
   float slow = inversesqrt(d), turn = atan(dot(p, uY), dot(p, uX)), speed = 40.0 * slow * slow * slow, now = fract(uTime / 8.0), then = fract(now + 0.5);
   float body = smoothstep(1.5, 1.9, d) * smoothstep(5.0, 2.4, d) * (0.3 + 1.3 * mix(streak(turn + (then - 0.5) * speed, d), streak(turn + (now - 0.5) * speed, d), 1.0 - abs(now * 2.0 - 1.0))), side = (1.0 + 0.9 * dot(cross(p, uUp), way) * slow) * body;
-  return vec4(mix(vec3(1.0, 0.28, 0.06), vec3(1.6, 1.25, 0.95), smoothstep(3.8, 1.6, d)) * side * side * 0.8, clamp(body * 0.8, 0.0, 0.9));
+  return vec4(mix(vec3(1.0, 0.28, 0.06), vec3(1.6, 1.25, 0.95), smoothstep(3.8, 1.6, d)) * side * side * 0.8 * uShine, clamp(body * 0.8, 0.0, 0.9) * min(uShine, 1.0));
 }
 void main() {
   float wide = length(vQ); if (wide > ${GLASS.toFixed(1)}) discard;
@@ -47,7 +47,7 @@ void main() {
     for (int i = 0; i < 3; i++) {
       if (first > last) break;                                                             // away before that
       float u = rays(b, first).r; if (u > 1.0) break;                                       // fallen in
-      if (u > 0.09 && u < 0.4) { vec4 d = disk(p, 0.5 / u, go); col += d.rgb * left; left *= 1.0 - d.a; }
+      if (u > 0.09 && u < 0.4 && uShine > 0.0) { vec4 d = disk(p, 0.5 / u, go); col += d.rgb * left; left *= 1.0 - d.a; }
       first += ${Math.PI}; p = -p; go = -go;
     }
   }
@@ -83,7 +83,7 @@ function makeLens(T, { rd, scene, cam, uN }) {
     bake,
     // The glass of one hole, a part of its look.
     glass() {
-      const u = { uDisk: { value: streaks.texture }, uX: { value: X }, uY: { value: Y }, uRays: { value: table }, uBack: { value: null }, uSides: { value: null }, uBeside: { value: 0 }, uAll: { value: new T.Matrix4() }, uSee: { value: new T.Matrix4() }, uHole: { value: new T.Vector3() }, uUp: { value: UP }, uTime: { value: 0 }, uFar: { value: 1 }, uFine: { value: 0 } };
+      const u = { uDisk: { value: streaks.texture }, uX: { value: X }, uY: { value: Y }, uRays: { value: table }, uBack: { value: null }, uSides: { value: null }, uBeside: { value: 0 }, uAll: { value: new T.Matrix4() }, uSee: { value: new T.Matrix4() }, uHole: { value: new T.Vector3() }, uUp: { value: UP }, uTime: { value: 0 }, uShine: { value: 0 }, uFar: { value: 1 }, uFine: { value: 0 } };
       const m = new T.Mesh(flat, new T.ShaderMaterial({ uniforms: u, side: T.DoubleSide, vertexShader: LENS_V, fragmentShader: LENS_F })); m.frustumCulled = false; return m;
     },
     // Before the picture itself. all: the glasses in the scene, their places up to date. Returns whether one covers the whole screen: then the sky is in its picture already.

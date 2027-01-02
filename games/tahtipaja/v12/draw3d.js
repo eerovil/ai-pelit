@@ -97,6 +97,9 @@ const SHELL_F = `uniform samplerCube uN; uniform float uAge; varying vec3 vL, vW
   gl_FragColor = vec4(col * thread * (0.22 + 1.1 * e * e * e) * (0.6 + 1.2 * exp(-uAge / 6.0)) * clamp(1.0 - uAge / ${CLOUD.toFixed(1)}, 0.0, 1.0), 1.0);` + END;
 const BEAM_F = 'varying vec3 vL, vW, vP, vE; void main() { float e = abs(dot(normalize(vW), normalize(vE))), k = 1.0 - vL.y / 14.0; gl_FragColor = vec4(vec3(0.5, 0.8, 1.4) * k * k * e * 1.6, 1.0);' + END;
 const DUST_V = 'attribute vec4 tint; uniform float uS; varying vec4 vC; void main() { vC = tint; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = clamp(uS * abs(tint.a) / -p.z, uS * 0.0016, uS * 0.014); }';
+// Gas of a torn star: soft puffs, as wide as the gas has spread.
+const GAS_V = 'attribute vec4 tint; uniform float uS; varying vec4 vC; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; float s = uS * tint.a / -p.z, k = clamp(s, uS * 0.004, uS * 0.11); vC = tint * clamp(s / k, 0.25, 1.0); gl_PointSize = k; }';
+const GAS_F = 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * max(exp(-d * d * 4.5) - 0.011, 0.0), 1.0);' + END;
 const DUST_F = 'varying vec4 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * smoothstep(1.0, 0.15, d), 1.0);' + END;
 const DOT_V = 'attribute vec4 tint; uniform float uP, uL; varying vec4 vC; void main() { vC = tint * uL; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uP * tint.a; }';
 
@@ -124,6 +127,7 @@ window.THREE_LIB.then(T => {
   G3D.starlight = (s, total, ink) => { const abs = -2.5 * Math.log10(Math.max(total, 1e-12)); const rgb = !ink ? ink === 0 ? inkOf(s) : [0, 0, 0] : ink.length ? ink : starColour(ink); if (s.made) { s.now = { rgb, abs }; cosmos.retint(s); return; } cosmos.tint(s.n, rgb, abs); seenFrom()[s.n * 4 + 3] = 32.616 ** 2 * 10 ** (-0.4 * abs); };
   const points = (count, mat, to = scene) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(count * 3), 3)); g.setAttribute('tint', new T.BufferAttribute(new Float32Array(count * 4), 4)); const p = new T.Points(g, mat); p.frustumCulled = false; to.add(p); return p; };
   const dustM = new T.ShaderMaterial({ uniforms: { uS: { value: 1 } }, vertexShader: DUST_V, fragmentShader: DUST_F, ...add2 }), dust = points(DUST, dustM);
+  const GAS = BITS * 4, gasM = new T.ShaderMaterial({ uniforms: dustM.uniforms, vertexShader: GAS_V, fragmentShader: GAS_F, ...add2 }), gas = points(GAS, gasM), spotNow = [0, 0, 0];
   const dotM = new T.ShaderMaterial({ uniforms: { uP: { value: pr }, uL: { value: 1 } }, vertexShader: DOT_V, fragmentShader: DUST_F, ...add2 }), dots = points(MAX, dotM);
   // Where a place among the stars is on the screen: [x, y, how far], or null when it is behind.
   G3D.sky = s => { V.set(s.x - EYE.x, s.y - EYE.y, s.z - EYE.z); const d = V.length() || 1e-12; V.transformDirection(cam.matrixWorldInverse); if (V.z > -1e-3) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, d]; };
@@ -149,7 +153,7 @@ window.THREE_LIB.then(T => {
       for (const turn of [0, Math.PI]) { const m = part(BEAM, keep(shader(BEAM_F, {}, { ...add2, side: T.DoubleSide }))); m.rotation.z = turn; beams.add(m); }
       L.tick = (b, t) => { beams.rotation.set(0, t * 2.4, 0.7, 'YXZ'); L.glow.position.copy(root.position); L.glow.scale.setScalar(b.r * 9); L.glow.material.color.setRGB(0.3, 0.45, 0.8); };
     } else if (b.kind === 'hole') {
-      L.glass = lens.glass(); root.add(L.glass); keep(L.glass.material);
+      L.glass = lens.glass(); root.add(L.glass); keep(L.glass.material); L.tick = (b, t, w) => { L.shine = L.glass.material.uniforms.uShine.value = shineOf(w, b); };
     } else {
       const [a, c] = shades(b), pits = [0, 1, 2, 3, 4, 5].map(() => new T.Vector4()), heat = [0, 0, 0, 0, 0, 0], sun = new T.Vector3(), gas = b.kind === 'gas';
       const u = { uN, uTown: { value: towns.cube.texture }, uM, uLp, uLc, uDark, uA: { value: vec(a) }, uB: { value: vec(c) }, uSun: { value: sun }, uPit: { value: pits }, uHeat: { value: heat }, uGas: { value: +gas }, uIce: { value: b.kind === 'comet' ? 0.8 : 0 }, uWater: { value: 0 }, uT: { value: 0 }, uAir: { value: b.air || 0 }, uTime: { value: 0 }, uLife: { value: 0 }, uGlow: { value: 0 } };
@@ -239,6 +243,19 @@ window.THREE_LIB.then(T => {
     while (shells.length < w.blasts.length) { const uAge = { value: 0 }, m = new T.Mesh(BALL, shader(SHELL_F, { uN, uAge }, { ...add2, side: T.DoubleSide })); scene.add(m); shells.push({ m, uAge }); }
     shells.forEach(({ m, uAge }, i) => { const q = w.blasts[i]; if (!(m.visible = !!q)) return; uAge.value = w.t - q.t; m.position.set(q.x, q.y, q.z); m.scale.setScalar(Math.max(shell(uAge.value), 0.01)); });
   }
+  // The gas of torn stars: each bit where its path has taken it by now. Hot and white near the hole, in the star's own colour farther off.
+  function drawGas(w) {
+    const at = gas.geometry.attributes.position.array, tint = gas.geometry.attributes.tint.array; let n = 0;
+    for (const q of w.torn) {
+      const a = byId(w, q.id), t = w.t - q.t; if (!a || t < 0) continue; const own = q.like ? starColour(q.like) : [1, 0.6, 0.35], old = 1 / (1 + (t / 1.5) ** 2), start = Math.hypot(...q.at); if (old < 0.01) continue;
+      for (const b of bitsOf(q, a.r)) {
+        if (t >= b.end) continue; bitAt(q, b, t, spotNow); const d = Math.hypot(...spotNow); if (d < a.r * 0.9 || !(d < 1e5)) continue;
+        const hot = clamp(1.6 - d / start, 0, 1), k = old * (0.16 + 0.5 * hot) * clamp(1.3 - d / start / 4, 0.2, 1); at.set([a.x + spotNow[0], a.y + spotNow[1], a.z + spotNow[2]], n * 3);
+        for (let i = 0; i < 3; i++) tint[n * 4 + i] = k * (own[i] * (1 - hot * 0.6) + [0.85, 0.95, 1.2][i] * hot * 0.6); tint[n * 4 + 3] = q.R * (0.5 + 0.35 * d / start); n++;
+      }
+    }
+    gas.geometry.setDrawRange(0, n); gas.visible = n > 0; if (n) gas.geometry.attributes.position.needsUpdate = gas.geometry.attributes.tint.needsUpdate = true;
+  }
   const turnOf = (b, w) => new T.Quaternion().setFromEuler(new T.Euler(0, turned(b), b.tilt, 'ZYX')); let ground = null;
   G3D.risen = b => ground.risen(b);
   // Where on a body the finger is: the direction from its middle, or null beside it.
@@ -259,19 +276,19 @@ window.THREE_LIB.then(T => {
     if (w !== shown) { shown = w; looks.forEach(undress); looks.clear(); }   // undo or a new world: old trails would join the new places
     for (const [id, L] of looks) { const b = byId(w, id); if (!b || b.kind !== L.kind || b.ring !== L.ring || L.seed !== b.seed) { undress(L); looks.delete(id); } }
     const at = dots.geometry.attributes.position.array, tint = dots.geometry.attributes.tint.array; let n = 0;
-    if (!here) { for (const L of looks.values()) L.root.visible = L.line.visible = false; dots.geometry.setDrawRange(0, 0); drawShells({ t: 0, blasts: [] }); flare(dt); rd.render(scene, cam); tune(dt); return; }
+    if (!here) { gas.visible = false; for (const L of looks.values()) L.root.visible = L.line.visible = false; dots.geometry.setDrawRange(0, 0); drawShells({ t: 0, blasts: [] }); flare(dt); rd.render(scene, cam); tune(dt); return; }
     const thick = under && scapeOf(under).thick;
     for (const body of w.bodies) {
       const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
       L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under && !(thick && b.kind !== 'star'); if (under) { L.line.visible = false; if (!L.root.visible) continue; }
       const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = L.glass ? clamp(3 - wide, 0, 1) : clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
-      if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, w.bare ? 2 : little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
+      if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : L.glass ? 0.3 + Math.min(L.shine, 1) : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, w.bare ? 2 : little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
     }
     dots.geometry.setDrawRange(0, n); dots.geometry.attributes.position.needsUpdate = dots.geometry.attributes.tint.needsUpdate = true;
     const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));
     for (let i = 0; i < d.n; i++) { const k = d.life[i] === Infinity ? 1 : 1 - d.age[i] / d.life[i], h = d.heat[i], o = i * 4; if (h > 0) { dt4[o] = 1.6 * k; dt4[o + 1] = 0.95 * k * k; dt4[o + 2] = 0.5 * k * k * k; dt4[o + 3] = 0.16; } else if (h < 0) { dt4[o] = 0.16 * k; dt4[o + 1] = 0.3 * k; dt4[o + 2] = 0.42 * k; dt4[o + 3] = 0.35; } else { const b = i % 7 / 7; dt4[o] = 0.6 - b * 0.28; dt4[o + 1] = 0.5; dt4[o + 2] = 0.48 + b * 0.5; dt4[o + 3] = 1.15; } }
     dust.geometry.setDrawRange(0, d.n); dust.geometry.attributes.position.needsUpdate = dust.geometry.attributes.tint.needsUpdate = true;
-    flare(dt); const glasses = []; for (const L of looks.values()) if (L.glass) glasses.push(L.glass); if (glasses.length) cosmos.sky.visible = !lens.draw(glasses, clock, cosmos.sky); rd.render(scene, cam); cosmos.sky.visible = true; if (under) ground.draw(rd); tune(dt);
+    drawGas(w); flare(dt); const glasses = []; for (const L of looks.values()) if (L.glass) glasses.push(L.glass); if (glasses.length) cosmos.sky.visible = !lens.draw(glasses, clock, cosmos.sky); rd.render(scene, cam); cosmos.sky.visible = true; if (under) ground.draw(rd); tune(dt);
   };
   G3D.ready = true;
 });
