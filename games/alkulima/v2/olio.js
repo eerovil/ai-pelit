@@ -1,24 +1,24 @@
 'use strict';
 const $ = id => document.getElementById(id);
 // A creature's body and its parts. Everything here is in body units: radius 1, +x is forward.
-// alku: the size at which the part is first found.
+// alku: the size at which the part is first found; paikka: where it goes when it is tapped on.
 const OSAT = {
-  siivila: { nimi: 'Siivilä', len: 0.3, kuvaus: 'Suu, joka syö vihreää levää. Sen pitää osua ruokaan.' },
-  leuka: { nimi: 'Leuat', len: 0.3, kuvaus: 'Suu, joka syö lihaa ja puree muita.' },
-  siima: { nimi: 'Siima', len: 1.1, kuvaus: 'Lisää vauhtia. Paras takana.' },
-  karvat: { nimi: 'Värekarvat', len: 0.2, kuvaus: 'Käännyt nopeammin.' },
-  piikki: { nimi: 'Piikki', len: 0.55, kuvaus: 'Pistää siitä kohdasta, johon sen laitat.' },
-  myrkky: { nimi: 'Myrkkyrakko', len: 0.22, kuvaus: 'Jättää perääsi myrkkypilviä.', alku: 1 },
-  suihku: { nimi: 'Suihku', len: 0.2, kuvaus: 'Saat napin, josta syöksyt eteenpäin.', alku: 1 },
-  sahko: { nimi: 'Sähkö', len: 0.2, kuvaus: 'Iskee itsestään siihen, joka koskee. Latautuu hetken.', alku: 2 },
-  karsa: { nimi: 'Imukärsä', len: 0.65, kuvaus: 'Suu, joka imee ravintoa elävistä olioista.', alku: 2 },
+  siivila: { nimi: 'Siivilä', paikka: 0, len: 0.3, kuvaus: 'Suu, joka syö vihreää levää. Sen pitää osua ruokaan.' },
+  leuka: { nimi: 'Leuat', paikka: 0, len: 0.3, kuvaus: 'Suu, joka syö lihaa ja puree muita.' },
+  siima: { nimi: 'Siima', paikka: Math.PI, len: 1.1, kuvaus: 'Lisää vauhtia. Paras takana.' },
+  karvat: { nimi: 'Värekarvat', paikka: 1.6, len: 0.2, kuvaus: 'Käännyt nopeammin.' },
+  piikki: { nimi: 'Piikki', paikka: 0.7, len: 0.55, kuvaus: 'Pistää siitä kohdasta, johon sen laitat.' },
+  myrkky: { nimi: 'Myrkkyrakko', paikka: 2.5, len: 0.22, kuvaus: 'Jättää perääsi myrkkypilviä.', alku: 1 },
+  suihku: { nimi: 'Suihku', paikka: Math.PI, len: 0.2, kuvaus: 'Saat napin, josta syöksyt eteenpäin.', alku: 1 },
+  sahko: { nimi: 'Sähkö', paikka: 1.9, len: 0.2, kuvaus: 'Iskee itsestään siihen, joka koskee. Latautuu hetken.', alku: 2 },
+  karsa: { nimi: 'Imukärsä', paikka: 0, len: 0.65, kuvaus: 'Suu, joka imee ravintoa elävistä olioista.', alku: 2 },
 };
 const ONKO_SUU = k => k === 'siivila' || k === 'leuka' || k === 'karsa';
 const KASVU = 1.9; // how much bigger each size is than the one before
 const koko = t => 10 * Math.pow(KASVU, t);
 
 // keho: how far the edge is pulled at the nose, the front side, the side, the back side and the tail; 1 is the plain egg.
-const KEHO = [1, 1, 1, 1, 1], KEHO_MIN = 0.7, KEHO_MAX = 1.4;
+const KEHO = [1, 1, 1, 1, 1], KEHO_MIN = 0.6, KEHO_MAX = 1.5;
 function venytys(keho, a) {
   if (!keho) return 1;
   const t = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / (Math.PI / 4), i = Math.min(3, Math.floor(t)), u = (1 - Math.cos((t - i) * Math.PI)) / 2;

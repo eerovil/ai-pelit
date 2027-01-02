@@ -251,13 +251,15 @@ def test_b5_a_broken_save_opens_the_start_menu(site, context, bad):
 
 
 @pytest.mark.parametrize("size", [{"width": 360, "height": 740}, {"width": 360, "height": 640}, {"width": 740, "height": 360}])
-def test_b6_everything_fits(site, context, size):
+@pytest.mark.parametrize("parts", [2, 9])
+def test_b6_everything_fits(site, context, size, parts):
     page = open_game(site, context, size=size)
     start(page)
+    page.evaluate("n => { P.loydetyt = Object.keys(OSAT).slice(0, n); }", parts)
     w, h = size["width"], size["height"]
     page.evaluate("avaaMuokkaus()")
     r = page.evaluate("""() => { const A = asettelu(), b = document.getElementById('valmis').getBoundingClientRect(); return { tiles: A.laatat.map(l => [l.x, l.y, l.x + l.w, l.y + l.h]), colours: A.varit.map(v => [v.x, v.y]),
-      body: [A.cx - A.R * 1.5, A.cy - A.R * 1.75, A.cx + A.R * 1.5, A.cy + A.R * 2.2], button: [b.left, b.top, b.right, b.bottom] }; }""")
+      body: [A.cx - A.R * 1.5, A.cy - A.R * 1.75, A.cx + A.R * 1.4, A.cy + A.R * 2.2], button: [b.left, b.top, b.right, b.bottom] }; }""")
     boxes = [r["body"], r["button"], *r["tiles"]]
     for i, a in enumerate(boxes):
         assert a[0] >= 0 and a[1] >= 0 and a[2] <= w and a[3] <= h, a
@@ -374,24 +376,52 @@ def test_c2_every_change_does_what_it_says(site, context, change):
     assert page.errors == []
 
 
-def test_c3_the_body_is_shaped_by_its_edge(site, context):
+PULL = """([a, k]) => { const A = asettelu(), q = ruudulla(A, a, 0.9); return [q.x, q.y, A.cx + (q.x - A.cx) * k, A.cy + (q.y - A.cy) * k]; }"""
+
+
+def pull(page, angle, k):
+    a = page.evaluate(PULL, [angle, k])
+    page.mouse.move(a[0], a[1]); page.mouse.down(); page.mouse.move(a[2], a[3], steps=4); page.mouse.up()
+
+
+def test_c3_the_body_is_pulled_into_shape(site, context):
     page = open_game(site, context)
     start(page)
     page.evaluate("avaaMuokkaus()")
-    page.click("#kehoon")
-    before = page.evaluate("P.keho")
-
-    def pull(n, k):
-        a = page.evaluate("([n, k]) => { const A = asettelu(), q = kahvat(A)[n]; return [q.x, q.y, A.cx + (q.x - A.cx) * k, A.cy + (q.y - A.cy) * k]; }", [n, k])
-        page.mouse.move(a[0], a[1]); page.mouse.down(); page.mouse.move(a[2], a[3], steps=4); page.mouse.up()
-
-    pull(2, 1.3)  # one side takes the other with it
-    assert page.evaluate("P.keho") == [1, 1, pytest.approx(1.3, abs=0.02), 1, 1] and before == [1] * 5
-    pull(0, 3)
-    pull(4, 0.1)
-    assert page.evaluate("[P.keho[0], P.keho[4]]") == [1.4, 0.7]
+    pull(page, 1.5708, 1.3)  # both sides move, and what is beside them comes along less
+    nose, front, side, rear, tail = page.evaluate("P.keho")
+    assert side > 1.2 and 1 < front < side and 1 < rear < side and nose == tail == 1
+    pull(page, 0, 3)  # the nose, though the mouth sits there; never past the limit
+    assert page.evaluate("P.keho[0]") == 1.5
+    pull(page, 3.14159, 0.05)
+    assert page.evaluate("P.keho[4]") == 0.6
+    assert page.evaluate("P.paikat.map(p => p.a)") == [0, pytest.approx(3.1416, abs=0.001)]  # no part moved
     page.click("#valmis")
     assert page.evaluate("[tila, P.paikat.length]") == ["peli", 2] and page.errors == []
+
+
+def test_c3_a_lost_finger_puts_the_shape_back(site, context):
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("avaaMuokkaus()")
+    a = page.evaluate(PULL, [1.5708, 1.3])
+    page.mouse.move(a[0], a[1]); page.mouse.down(); page.mouse.move(a[2], a[3])
+    assert page.evaluate("P.keho[2]") > 1.2
+    page.evaluate("dispatchEvent(new Event('blur'))")
+    assert page.evaluate("P.keho") == [1] * 5
+
+
+def test_c4_a_tap_in_the_tray_puts_a_part_on_and_a_button_takes_it_off(site, context):
+    page = open_game(site, context)
+    start(page)
+    page.evaluate("() => { P.koot = 1; P.loydetyt.push('piikki'); avaaMuokkaus(); }")
+    tile = page.evaluate("() => { const l = asettelu().laatat.find(l => l.k === 'piikki'); return [l.x + l.w / 2, l.y + l.h / 2]; }")
+    page.mouse.click(*tile); page.mouse.click(*tile)
+    spots = page.evaluate("P.paikat.filter(p => p.k === 'piikki').map(p => p.a)")
+    assert len(spots) == 2 and abs(spots[0] - spots[1]) > 0.35  # each in a place of its own
+    page.evaluate("piirraMuokkaus()")
+    page.click("#poista")
+    assert page.evaluate("P.paikat.map(p => p.k)") == ["siivila", "siima", "piikki"] and page.errors == []
 
 
 def test_c3_long_is_fast_and_wide_is_tough_but_slow_to_turn(site, context):
@@ -465,12 +495,11 @@ def test_c7_the_choice_and_the_editor_buttons_fit(site, context, size):
     boxes = [page.locator("#kortit .valinta").nth(i).bounding_box() for i in range(3)]
     page.click("[data-k=parvi]")
     page.evaluate("() => { avaaMuokkaus(); valittuPaikka = 0; piirraMuokkaus(); }")
-    buttons = [page.locator(s).bounding_box() for s in ("#osiin", "#kehoon", "#isommaksi", "#pienemmaksi")]
+    buttons = [page.locator(s).bounding_box() for s in ("#isommaksi", "#pienemmaksi", "#poista")]
     for b in boxes + buttons:
         assert b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["width"] <= size["width"] and b["y"] + b["height"] <= size["height"]
-    assert buttons[1]["y"] + buttons[1]["height"] <= buttons[2]["y"]
-    body = page.evaluate("(() => { const A = asettelu(); return A.cx - A.R * 1.5; })()")
-    assert all(b["x"] + b["width"] <= body for b in buttons[2:])
+    a = page.evaluate("(() => { const A = asettelu(); return { tray: A.laatat[0].y, bars: A.sivu ? A.mitat + 17 : 0, low: A.sivu ? A.laatat[0].y : A.mitat - 7 }; })()")
+    assert all(b["y"] >= a["bars"] and b["y"] + b["height"] <= a["low"] <= a["tray"] for b in buttons)
 
 
 @pytest.mark.parametrize("diet", ["levansyoja", "lihansyoja"])

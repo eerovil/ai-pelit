@@ -1,33 +1,32 @@
 'use strict';
-// The editor: the creature stands nose up, and parts are dragged from the tray onto its edge.
-// On the other tab the body's own edge is pulled: keho has one number for each handle.
-let veto = null, valittu = null, muutos = 0, valittuPaikka = -1, keholla = false;
-const maaraNyt = () => P.paikat.reduce((n, p) => n + (p.s || 1), 0) + (veto && veto.a !== null && !veto.kahva ? veto.s : 0);
+// The editor: the creature stands nose up. Its body is pulled into shape, its parts are dragged along the edge,
+// and a part in the tray is tapped or dragged on. No tabs, no handles: what the finger lands on is what moves.
+let veto = null, valittu = null, muutos = 0, valittuPaikka = -1, lahto = null; // lahto: what the creature could do when the editor opened
+const maaraNyt = () => P.paikat.reduce((n, p) => n + (p.s || 1), 0) + (veto && veto.a !== null && !veto.muoto ? veto.s : 0);
 
 function asettelu() {
-  const sivu = W > H, ala = parseFloat(getComputedStyle($('safe')).paddingBottom) || 0, R = Math.min(W, H) * (sivu ? 0.19 : 0.17), n = 3;
-  const x0 = sivu ? W * 0.56 : 12, rw = Math.min(112, (W - x0 - 12 - (sivu ? 20 : 0) - 16) / n), rh = sivu ? 52 : 58;
-  const y0 = sivu ? 92 : H - ala - 3 * rh - 16 - 92;
-  const cx = sivu ? W * 0.3 : W / 2, cy = sivu ? H * 0.46 : Math.min(H * 0.33, y0 - 76 - R * 2.25); // the tail stays clear of the texts
-  const vx = sivu ? W * 0.5 : W - 28;
-  return { R, cx, cy, sivu, varit: VARIT.map((hue, i) => ({ hue, x: vx, y: Math.max(66, cy - 90) + i * 36 })), laatat: Object.keys(OSAT).map((k, i) => ({ k, x: (sivu ? x0 : (W - n * rw - 16) / 2) + (i % n) * (rw + 8), y: y0 + Math.floor(i / n) * (rh + 8), w: rw, h: rh })) };
+  const sivu = W > H, ala = parseFloat(getComputedStyle($('safe')).paddingBottom) || 0, n = sivu ? 4 : 5, rivit = Math.ceil(P.loydetyt.length / n);
+  const x0 = sivu ? W * 0.56 : 10, rw = (W - x0 - (sivu ? 32 : 10) - (n - 1) * 6) / n, rh = sivu ? 52 : 60;
+  const y0 = sivu ? 108 : H - ala - 86 - rivit * (rh + 6), teksti = sivu ? 62 : y0 - 64, mitat = sivu ? 18 : y0 - 28;
+  // The longest body with its tail fits between the top and the texts.
+  const yla = 62, pohja = sivu ? H - 14 : teksti - 26, R = Math.min(W * (sivu ? 0.11 : 0.235), (pohja - yla) / 4.5);
+  return { R, cx: sivu ? W * 0.27 : W / 2 - 12, cy: yla + R * 1.75 + Math.max(0, pohja - yla - R * 4.5) * 0.4, sivu, teksti, mitat, tx: sivu ? (x0 + W - 32) / 2 : W / 2, leveys: sivu ? W - x0 - 32 : W - 20,
+    varit: VARIT.map((hue, i) => ({ hue, x: sivu ? W * 0.5 : W - 26, y: yla + 14 + i * 38 })),
+    laatat: P.loydetyt.map((k, i) => ({ k, x: x0 + (i % n) * (rw + 6), y: y0 + Math.floor(i / n) * (rh + 6), w: rw, h: rh })) };
 }
 // The fingers are gone (the page was hidden, a button took over): a part in the air goes back where it was.
 function paastaIrti() {
   tatti = null;
-  if (veto && veto.kahva) P.keho = veto.ennen;
+  if (veto && veto.muoto) P.keho = veto.ennen;
   else if (veto && !veto.uusi) P.paikat.push({ k: veto.k, a: veto.alku, s: veto.s });
   veto = null; valittuPaikka = -1;
 }
 function avaaMuokkaus() {
   tallenna();
-  tila = 'muokkaus'; tatti = null; veto = null; valittu = P.loydetyt[P.loydetyt.length - 1];
-  document.body.classList.add('muokkaa'); valitseSivu(false); $('viesti').classList.add('hidden'); neuvo = avaaKohta = 0;
+  tila = 'muokkaus'; tatti = null; veto = null; valittuPaikka = -1; valittu = null; lahto = ominaisuudet(P.osat, P.keho);
+  document.body.classList.add('muokkaa'); $('viesti').classList.add('hidden'); neuvo = avaaKohta = 0;
   soi('valinta', 0.4);
 }
-function valitseSivu(k) { keholla = k; paastaIrti(); document.body.classList.toggle('keholla', k); $('osiin').classList.toggle('on', !k); $('kehoon').classList.toggle('on', k); }
-$('osiin').onclick = () => valitseSivu(false);
-$('kehoon').onclick = () => valitseSivu(true);
 function muutaKoko(n) {
   const p = !veto && P.paikat[valittuPaikka];
   if (!p || p.s + n < 1 || p.s + n > MAX_S) return;
@@ -36,102 +35,111 @@ function muutaKoko(n) {
 }
 $('isommaksi').onclick = () => muutaKoko(1);
 $('pienemmaksi').onclick = () => muutaKoko(-1);
+$('poista').onclick = () => { if (!veto && P.paikat[valittuPaikka]) { P.paikat.splice(valittuPaikka, 1); valittuPaikka = -1; soi('pop', 0.3, 0.7); } };
 $('valmis').onclick = () => {
   paastaIrti();
-  if (!P.paikat.some(p => ONKO_SUU(p.k))) { valitseSivu(false); muutos = 1; soi('virhe', 0.3); return; }
+  if (!P.paikat.some(p => ONKO_SUU(p.k))) { muutos = 1; soi('virhe', 0.3); return; }
   paivitaPelaaja(); tallenna(); P.suoja = 2; tila = 'peli'; document.body.classList.remove('muokkaa'); soi('kupla', 0.5);
 };
 // The creature faces up: its angle 0 is the top of the screen.
 const ruudulla = (A, a, m) => { const e = reuna(a, P.keho); return { x: A.cx - e.y * A.R * m, y: A.cy - e.x * A.R * m }; };
+const kohdassa = (A, p) => Math.atan2(-(p.x - A.cx) / 0.86, -(p.y - A.cy) / 1.12); // the angle on the body under a finger
+// A free spot for a part that is tapped on: its own best place first.
+function vapaaKohta(k) {
+  const vapaa = a => P.paikat.every(p => Math.abs(Math.abs(kulma(p.a)) - a) > 0.35);
+  return [OSAT[k].paikka, 0.7, 1.15, 1.6, 2.05, 2.5, 0, Math.PI].find(vapaa) ?? OSAT[k].paikka;
+}
 function muokkausAlas(e) {
   if (veto) return;
   const A = asettelu(), p = { x: e.clientX, y: e.clientY };
-  const vari = A.varit.find(v => et(v, p) < 18);
+  const vari = A.varit.find(v => et(v, p) < 19);
   if (vari) { P.hue = vari.hue; soi('valinta', 0.25); return; }
-  if (keholla) {
-    const k = kahvat(A).reduce((a, b) => et(a, p) < et(b, p) ? a : b);
-    if (et(k, p) < 44) veto = { id: e.pointerId, kahva: true, i: k.i, ennen: [...P.keho], matka: Math.hypot(k.x - A.cx, k.y - A.cy) / P.keho[k.i], ero: Math.hypot(k.x - A.cx, k.y - A.cy) - Math.hypot(p.x - A.cx, p.y - A.cy), a: null };
-    return;
-  }
-  const l = A.laatat.find(l => p.x > l.x && p.x < l.x + l.w && p.y > l.y && p.y < l.y + l.h);
-  if (l && P.loydetyt.includes(l.k)) {
+  const l = A.laatat.find(l => p.x > l.x - 3 && p.x < l.x + l.w + 3 && p.y > l.y - 3 && p.y < l.y + l.h + 3);
+  if (l) {
     valittu = l.k; valittuPaikka = -1; soi('valinta', 0.25);
     if (maaraNyt() >= PAIKKOJA[P.koot]) { muutos = 1; return; }
-    veto = { id: e.pointerId, k: l.k, s: 1, a: null, uusi: true, ...p };
+    veto = { id: e.pointerId, k: l.k, s: 1, a: null, uusi: true, ...p, x0: p.x, y0: p.y };
     return;
   }
-  let paras = 34, i = -1;
-  P.paikat.forEach((q, n) => { for (const o of levita([q])) { const d = et(ruudulla(A, o.a, 1 + OSAT[q.k].len * mitta(q.s) * 0.5), p); if (d < paras) { paras = d; i = n; } } });
-  if (i < 0) { valittuPaikka = -1; return; }
-  const [q] = P.paikat.splice(i, 1);
-  valittu = q.k; veto = { id: e.pointerId, k: q.k, s: q.s || 1, a: q.a, alku: q.a, ...p, x0: p.x, y0: p.y };
+  const a = kohdassa(A, p), r = ruudulla(A, a, 1), reunaan = Math.hypot(p.x - A.cx, p.y - A.cy) - Math.hypot(r.x - A.cx, r.y - A.cy);
+  let paras = 38, i = -1;
+  // On the body itself the finger means the body; a part is taken by what sticks out.
+  if (reunaan > -4) P.paikat.forEach((q, n) => { for (const o of levita([q])) { const d = et(ruudulla(A, o.a, 1 + OSAT[q.k].len * mitta(q.s) * 0.5), p); if (d < paras) { paras = d; i = n; } } });
+  if (i >= 0) {
+    const [q] = P.paikat.splice(i, 1);
+    valittu = q.k; veto = { id: e.pointerId, k: q.k, s: q.s || 1, a: q.a, alku: q.a, ...p, x0: p.x, y0: p.y };
+    return;
+  }
+  valittuPaikka = -1; valittu = null;
+  if (reunaan < 30) veto = { id: e.pointerId, muoto: true, a: null, kohta: Math.abs(a) / (Math.PI / 4), ux: Math.sin(-a), uy: -Math.cos(a), ennen: [...P.keho], ...p, x0: p.x, y0: p.y };
 }
 function muokkausSiirra(e) {
   if (!veto || veto.id !== e.pointerId) return;
-  const A = asettelu(), dx = e.clientX - A.cx, dy = e.clientY - A.cy;
-  if (veto.kahva) { P.keho[veto.i] = Math.max(KEHO_MIN, Math.min(KEHO_MAX, (Math.hypot(dx, dy) + veto.ero) / veto.matka)); return; }
+  const A = asettelu();
   veto.x = e.clientX; veto.y = e.clientY;
-  if (!veto.uusi && !veto.liikkui && Math.hypot(veto.x - veto.x0, veto.y - veto.y0) < 8) return; // a tap picks the part and moves nothing
+  if (veto.muoto) { // the edge under the finger follows it, and what is beside it comes along a little
+    const d = ((veto.x - veto.x0) * veto.ux + (veto.y - veto.y0) * veto.uy) / A.R;
+    P.keho = veto.ennen.map((n, i) => Math.max(KEHO_MIN, Math.min(KEHO_MAX, n + d * Math.max(0, 1 - Math.abs(veto.kohta - i) / 1.7))));
+    return;
+  }
+  if (!veto.liikkui && Math.hypot(veto.x - veto.x0, veto.y - veto.y0) < 8) return; // a tap moves nothing
   veto.liikkui = true;
-  veto.a = Math.hypot(dx, dy) < A.R * 2.2 ? Math.atan2(-dx / 0.86, -dy / 1.12) : null;
+  veto.a = Math.hypot(veto.x - A.cx, veto.y - A.cy) < A.R * 2.2 ? kohdassa(A, veto) : null;
 }
 function muokkausYlos(e) {
   if (!veto || veto.id !== e.pointerId) return;
   if (e.type === 'pointercancel') return paastaIrti();
-  if (veto.kahva) { veto = null; soi('pop', 0.3, 1.1); return; }
+  if (veto.muoto) { veto = null; soi('pop', 0.3, 1.1); return; }
+  if (veto.uusi && !veto.liikkui) veto.a = vapaaKohta(veto.k); // a tap in the tray puts the part on
   valittuPaikka = -1;
   if (veto.a !== null) { valittuPaikka = P.paikat.push({ k: veto.k, a: veto.a, s: veto.s }) - 1; soi('pop', 0.4, 1.3); }
   veto = null; muutos = 0;
 }
-// The handles on both sides; i is the place in keho they pull.
-function kahvat(A) {
-  const out = [];
-  for (let i = 0; i < 8; i++) out.push({ ...ruudulla(A, i * Math.PI / 4, 1), i: i > 4 ? 8 - i : i });
-  return out;
-}
 function piirraMuokkaus() {
-  const A = asettelu(), paikat = veto && veto.a !== null ? [...P.paikat, { k: veto.k, a: veto.a, s: veto.s }] : P.paikat, osat = levita(paikat), o = ominaisuudet(osat, P.keho), valittuna = !veto && P.paikat[valittuPaikka];
+  const A = asettelu(), paikat = veto && !veto.muoto && veto.a !== null ? [...P.paikat, { k: veto.k, a: veto.a, s: veto.s }] : P.paikat, osat = levita(paikat), o = ominaisuudet(osat, P.keho), valittuna = !veto && P.paikat[valittuPaikka];
   muutos = Math.max(0, muutos - 0.02);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const v = g.createRadialGradient(A.cx, A.cy, 10, A.cx, A.cy, Math.max(W, H) * 0.8);
   v.addColorStop(0, '#1d7f8c'); v.addColorStop(1, '#06222f'); g.fillStyle = v; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.strokeStyle = '#ffffff33'; g.lineWidth = 2; g.setLineDash([5, 7]); g.beginPath(); g.ellipse(A.cx, A.cy, A.R * 1.5, A.R * 1.75, 0, 0, 7); g.stroke(); g.setLineDash([]);
-  g.fillStyle = '#bdeff0'; g.font = '700 12px system-ui,sans-serif'; g.fillText('▲ eteenpäin', A.cx, A.cy - A.R * 1.75 - 12);
   g.save(); g.translate(A.cx, A.cy); g.rotate(-Math.PI / 2); g.scale(A.R, A.R); piirraOlio(g, { ...P, osat, katse: 0, auki: 0.4 + 0.3 * Math.sin(aika * 3), valahdys: 0 }, aika); g.restore();
-  if (keholla) for (const k of kahvat(A)) {
-    const kiinni = veto && veto.i === k.i;
-    g.fillStyle = kiinni ? '#fff' : '#ffd95e'; g.strokeStyle = '#3a2a00'; g.lineWidth = 2; g.beginPath(); g.arc(k.x, k.y, kiinni ? 13 : 10, 0, 7); g.fill(); g.stroke();
-  }
-  $('osanKoko').classList.toggle('hidden', !valittuna || keholla);
+  if (veto && veto.muoto) for (const a of [veto.kohta, -veto.kohta]) { const r = ruudulla(A, a * Math.PI / 4, 1); g.fillStyle = '#fff'; g.beginPath(); g.arc(r.x, r.y, 9, 0, 7); g.fill(); }
   if (valittuna) {
+    g.strokeStyle = '#ffd95e'; g.lineWidth = 3;
+    for (const q of levita([valittuna])) { const r = ruudulla(A, q.a, 1 + OSAT[q.k].len * mitta(q.s) * 0.4); g.beginPath(); g.arc(r.x, r.y, A.R * 0.3 * mitta(q.s), 0, 7); g.stroke(); }
+  }
+  // The places: one dot for each, filled when taken.
+  const paikkoja = PAIKKOJA[P.koot], kaytossa = maaraNyt(), px = A.sivu ? W * 0.5 + 14 : W - 14, varoitus = muutos > 0;
+  g.font = '700 13px system-ui,sans-serif'; g.textAlign = 'right'; g.fillStyle = varoitus ? '#ffb199' : '#fff'; g.fillText(varoitus ? 'Täynnä! Pienennä tai poista osa' : 'Paikkoja', px, 18); g.textAlign = 'center';
+  for (let i = 0; i < paikkoja; i++) { g.beginPath(); g.arc(px - 6 - (paikkoja - 1 - i) * 16, 37, 5.5, 0, 7); g.fillStyle = i < kaytossa ? (varoitus ? '#ff8a70' : '#ffd95e') : '#0006'; g.fill(); g.strokeStyle = '#ffffff88'; g.lineWidth = 1.5; g.stroke(); }
+  // One line of words, or the chosen part's buttons in its place.
+  const suuton = !osat.some(x => ONKO_SUU(x.k));
+  $('osanKoko').classList.toggle('hidden', !valittuna);
+  if (valittuna) {
+    $('osanKoko').style.cssText = `left:${A.tx}px;top:${A.teksti}px`;
     $('osanKokoNyt').textContent = ['', 'pieni', 'keskikoko', 'iso'][valittuna.s];
     $('isommaksi').disabled = valittuna.s >= MAX_S; $('pienemmaksi').disabled = valittuna.s <= 1;
-    g.strokeStyle = '#ffd95e'; g.lineWidth = 2.5;
-    for (const q of levita([valittuna])) { const r = ruudulla(A, q.a, 1 + OSAT[q.k].len * mitta(q.s) * 0.4); g.beginPath(); g.arc(r.x, r.y, 17 * mitta(q.s), 0, 7); g.stroke(); }
+  } else {
+    g.font = '700 14px system-ui,sans-serif'; g.fillStyle = suuton ? '#ffb199' : '#fff';
+    const rivit = suuton ? ['Tarvitset suun!'] : valittu ? [OSAT[valittu].nimi, OSAT[valittu].kuvaus] : veto && veto.muoto ? ['Pitkä on nopea.', 'Leveä kestää, mutta kääntyy hitaasti.'] : ['Vedä kehosta: muotoile.', 'Vedä osasta: siirrä. Napauta: muuta kokoa.'];
+    rivit.forEach((t, i) => g.fillText(t, A.tx, A.teksti + (i - (rivit.length - 1) / 2) * 19, A.leveys));
   }
-  const suuton = !osat.some(x => ONKO_SUU(x.k)), taynna = maaraNyt() >= PAIKKOJA[P.koot];
-  const y = A.sivu ? H - 22 : A.laatat[0].y - (keholla ? 22 : 62); // the longest tail needs the room, and that tab has no tray
-  g.font = '800 15px system-ui,sans-serif'; g.fillStyle = suuton || (taynna && muutos > 0) ? '#ffb199' : '#fff';
-  g.fillText(suuton ? 'Tarvitset suun!' : keholla ? 'Vedä keltaisista palloista' : `Paikkoja ${maaraNyt()}/${PAIKKOJA[P.koot]}` + (taynna ? (muutos > 0 ? ' · pienennä tai vedä osa pois' : ' · täynnä') : ''), A.cx, y);
-  const tx = A.sivu ? A.laatat[1].x + A.laatat[1].w / 2 : W / 2;
-  if (valittu || keholla) { g.font = '600 13px system-ui,sans-serif'; g.fillStyle = '#d5f6f5'; g.fillText(keholla ? 'Pitkä on nopea. Leveä kestää, mutta kääntyy hitaasti.' : valittuna ? 'Isompi on vahvempi, mutta vie enemmän paikkoja.' : OSAT[valittu].kuvaus, tx, A.sivu ? 76 : y + 22, W * (A.sivu ? 0.42 : 0.94)); }
-  const mitat = [['Vauhti', (o.vauhti - 4) / 4.2], ['Kääntyvyys', o.kaanto / 11], ['Hyökkäys', o.hyokkays / 9], ['Kestävyys', (o.kesto * (on('kuori') ? 1.4 : 1) - 0.4) / 1.7]];
-  mitat.forEach(([n, a], i) => {
-    const w = A.sivu ? 64 : 74, x = tx + (i - 1.5) * (w + 10) - w / 2, yy = A.sivu ? 36 : y + 40;
-    g.fillStyle = '#ffffff22'; g.fillRect(x, yy + 9, w, 5); g.fillStyle = '#ffd95e'; g.fillRect(x, yy + 9, w * Math.max(0.03, Math.min(1, a)), 5);
-    g.font = '600 11px system-ui,sans-serif'; g.fillStyle = '#d5f6f5'; g.fillText(n, x + w / 2, yy);
+  // What the creature can do; green or red shows what has changed since the editor opened.
+  const kuori = on('kuori') ? 1.4 : 1;
+  [['Vauhti', o => (o.vauhti - 3) / 7], ['Kääntyvyys', o => o.kaanto / 11], ['Hyökkäys', o => o.hyokkays / 9], ['Kestävyys', o => (o.kesto * kuori - 0.4) / 1.9]].forEach(([n, osuus], i) => {
+    const w = A.leveys / 4 - 10, x = A.tx + (i - 1.5) * (w + 10) - w / 2, r = q => w * Math.max(0.03, Math.min(1, osuus(q))), nyt = r(o), oli = r(lahto);
+    g.fillStyle = '#ffffff22'; g.fillRect(x, A.mitat + 9, w, 8); g.fillStyle = '#ffd95e'; g.fillRect(x, A.mitat + 9, Math.min(nyt, oli), 8);
+    if (Math.abs(nyt - oli) > 1) { g.fillStyle = nyt > oli ? '#8bf06a' : '#ff6b57'; g.fillRect(x + Math.min(nyt, oli), A.mitat + 9, Math.abs(nyt - oli), 8); }
+    g.font = '600 12px system-ui,sans-serif'; g.fillStyle = '#d5f6f5'; g.fillText(n, x + w / 2, A.mitat, w);
   });
   for (const v of A.varit) {
     g.fillStyle = `hsl(${v.hue} 72% 58%)`; g.beginPath(); g.arc(v.x, v.y, v.hue === P.hue ? 13 : 10, 0, 7); g.fill();
     if (v.hue === P.hue) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); }
   }
-  if (!keholla) for (const l of A.laatat) {
-    const on = P.loydetyt.includes(l.k);
-    g.fillStyle = on ? (valittu === l.k ? '#2a8f99' : '#17606d') : '#0d3643'; g.beginPath(); g.roundRect(l.x, l.y, l.w, l.h, 14); g.fill();
-    if (on) { g.save(); g.translate(l.x + l.w / 2 - 14, l.y + l.h * 0.36); g.scale(27, 27); g.translate(-1.05, 0); piirraOsa(g, { k: l.k, a: 0 }, aika, 50, 0.5); g.restore(); }
-    g.fillStyle = on ? '#fff' : '#5f8b95'; g.font = on ? '700 12px system-ui,sans-serif' : '900 24px system-ui,sans-serif';
-    g.fillText(on ? OSAT[l.k].nimi : '?', l.x + l.w / 2, on ? l.y + l.h - 11 : l.y + l.h / 2);
+  for (const l of A.laatat) {
+    g.fillStyle = kaytossa >= paikkoja ? '#124a56' : '#1c7380'; g.beginPath(); g.roundRect(l.x, l.y, l.w, l.h, 14); g.fill();
+    g.save(); g.translate(l.x + l.w / 2 - 11, l.y + l.h * 0.38); g.scale(32, 32); g.translate(-1.05, 0); piirraOsa(g, { k: l.k, a: 0 }, aika, 50, 0.5); g.restore();
+    g.fillStyle = '#fff'; g.font = '700 12px system-ui,sans-serif'; g.fillText(OSAT[l.k].nimi, l.x + l.w / 2, l.y + l.h - 11, l.w - 6);
   }
-  if (veto && !veto.kahva && veto.a === null) { g.save(); g.translate(veto.x, veto.y - 30); g.rotate(-Math.PI / 2); g.scale(A.R, A.R); g.translate(-1.05, 0); piirraOsa(g, { k: veto.k, a: 0, s: veto.s }, aika, P.hue, 0.5); g.restore(); }
+  if (veto && !veto.muoto && veto.a === null && veto.liikkui) { g.save(); g.translate(veto.x, veto.y - 30); g.rotate(-Math.PI / 2); g.scale(A.R, A.R); g.translate(-1.05, 0); piirraOsa(g, { k: veto.k, a: 0, s: veto.s }, aika, P.hue, 0.5); g.restore(); }
 }

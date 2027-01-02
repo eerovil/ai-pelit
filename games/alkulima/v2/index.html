@@ -25,12 +25,11 @@
   #valmis{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);min-width:190px}
   .muokkaa #valmis{display:block}
   .muokkaa #muokkaa,.muokkaa #hud{display:none}
-  #sivut,#osanKoko{display:none;position:fixed;gap:6px}
-  .muokkaa #sivut{display:flex;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px)}
-  #sivut button{font:800 15px system-ui,sans-serif;padding:9px 16px;border:0;border-radius:14px;background:#17606d;color:#fff;touch-action:manipulation}
-  #sivut button.on{background:#ffd95e;color:#3a2a00}
-  .muokkaa #osanKoko{display:flex;flex-direction:column;align-items:center;left:calc(env(safe-area-inset-left,0px) + 10px);top:22vh;width:66px;font:700 12px system-ui,sans-serif}
-  #osanKoko button{width:50px;height:46px;border:0;border-radius:14px;background:#ffd95e;color:#3a2a00;font:900 26px system-ui,sans-serif;padding:0;touch-action:manipulation}
+  #osanKoko{display:none;position:fixed;transform:translate(-50%,-50%);align-items:center;gap:8px;font:700 13px system-ui,sans-serif}
+  .muokkaa #osanKoko{display:flex}
+  #osanKokoNyt{width:66px;text-align:center}
+  #osanKoko button{min-width:56px;height:44px;border:0;border-radius:14px;background:#ffd95e;color:#3a2a00;font:900 26px/44px system-ui,sans-serif;padding:0;touch-action:manipulation}
+  #osanKoko #poista{font-size:15px;padding:0 14px;background:#ff9a7d}
   #osanKoko button:disabled{opacity:.35}
   #kortit{display:flex;flex-direction:column;gap:10px}
   #tarjous{background:#0009}
@@ -54,8 +53,6 @@
     #tarjous .kortti{max-width:690px}
     #kortit{flex-direction:row}
     .valinta{flex:1 1 0}
-    .muokkaa #sivut{flex-direction:column;right:auto;left:calc(env(safe-area-inset-left,0px) + 10px);top:50px}
-    .muokkaa #osanKoko{top:150px}
   }
 </style>
 </head>
@@ -66,8 +63,7 @@
 <button id="suihku" class="nappi hidden">Suihku</button>
 <div id="safe"></div>
 <button id="valmis" class="nappi">Valmis</button>
-<div id="sivut"><button id="osiin">Osat</button><button id="kehoon">Keho</button></div>
-<div id="osanKoko" class="hidden"><button id="isommaksi" aria-label="Isommaksi">+</button><span id="osanKokoNyt"></span><button id="pienemmaksi" aria-label="Pienemmäksi">−</button></div>
+<div id="osanKoko" class="hidden"><button id="pienemmaksi" aria-label="Pienemmäksi">−</button><span id="osanKokoNyt"></span><button id="isommaksi" aria-label="Isommaksi">+</button><button id="poista">Poista</button></div>
 <div id="tarjous" class="panel hidden"><div class="kortti"><h1>Valitse yksi</h1><div id="kortit"></div></div></div>
 <div id="viesti" class="hidden"><span></span></div>
 <div id="menu" class="panel"><div class="kortti">
