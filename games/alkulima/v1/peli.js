@@ -1,19 +1,20 @@
 'use strict';
-const $ = id => document.getElementById(id);
 const kangas = $('c'), g = kangas.getContext('2d');
 const S = window.AiPelitAanet;
-S && S.load(['nams', 'pop', 'kupla', 'kuplat', 'osuma', 'onnistui', 'valinta', 'litsahdus', 'virhe']);
+S && S.load(['nams', 'pop', 'kupla', 'kuplat', 'osuma', 'onnistui', 'valinta', 'litsahdus', 'virhe', 'suhahdus', 'loiskis', 'naksu']);
 const soi = (n, vol, rate) => { try { S && S.play(n, { vol, rate }); } catch (e) {} };
 
 // The numbers that set how hard it is.
-const NALKA = [30, 50, 70, 90];      // food for each size
-const PAIKKOJA = [3, 5, 6, 8];       // part places at each size
-const VIIMEINEN = 3;                 // the preview ends at this size
+const NALKA = [30, 55, 80, 110, 140];      // food for each size
+const PAIKKOJA = [3, 5, 6, 8, 9];    // part places at each size
+const VIIMEINEN = 4;                 // full at this size, the creature climbs onto land
+const VOIMA = { leuka: 0.9, piikki: 1.3, karsa: 0.55 };
 const KESTO = { pelaaja: 8, rauhaisa: 3, peto: 4 };
 const PETO_VAUHTI = 0.86, PETO_JAKSAA = 5, PETO_LEPAA = 4;
 
 let W = 360, H = 740, skaala = 2.2, dpr = 1, aika = 0, tila = 'alku';
 let P, oliot = [], ruoat = [], pilvet = [], hiput = [], kotelo = null, koteloAika = 3;
+let avaaKohta = 0, kaynyt = false; // the editor opens by itself a moment after growing; has this creature been on land
 let kam = { x: 0, y: 0, t: 0 }, tatti = null, pysahdys = 0, punainen = 0, osumaSuunta = 0, neuvo = 0, neuvottu = {};
 const satu = (a, b) => a + Math.random() * (b - a), yksi = l => l[Math.floor(Math.random() * l.length)];
 const et = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -27,29 +28,35 @@ function mitat() {
 addEventListener('resize', mitat); mitat();
 const nako = () => Math.hypot(W, H) / 2 / skaala * Math.pow(KASVU, kam.t); // from the middle to a corner, in the water
 
-// ---- creatures
+// ---- creatures. alku: the smallest size it lives at
 function luoOlio(x, y, t, paikat, lisa) {
   const osat = levita(paikat);
-  return Object.assign({ x, y, vx: 0, vy: 0, h: satu(0, 7), t, r: koko(t), osat, ...ominaisuudet(osat), hue: 190, vaihe: satu(0, 9),
-    auki: 0, valahdys: 0, suoja: 0, osui: new Map(), hp: 1, max: 1, wx: 0, wy: 0, jahti: 0, lepo: 0, suunta: satu(0, 7) }, lisa);
+  return Object.assign({ x, y, vx: 0, vy: 0, h: satu(0, 7), t, r: koko(t), osat, ...ominaisuudet(osat), hue: 190, muoto: 1, kuvio: 0, vaihe: satu(0, 9),
+    auki: 0, valahdys: 0, suoja: 0, osui: new Map(), hp: 1, max: 1, wx: 0, wy: 0, jahti: 0, lepo: 0, suihkuLepo: 0, sahkoLepo: 0, salama: 0, myrkkyAika: 0, suunta: satu(0, 7) }, lisa);
 }
 const LAJIT = [
-  { n: 'laiduntaja', alku: 0, paino: 5, hue: [212, 235], p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }] },
-  { n: 'karvapallo', alku: 0, paino: 3, hue: [165, 180], p: [{ k: 'siivila', a: 0 }, { k: 'karvat', a: 1.6 }] },
-  { n: 'piikkipallo', alku: 0, paino: 1.5, hue: [265, 290], p: [{ k: 'siivila', a: 0 }, { k: 'piikki', a: 0.95 }, { k: 'piikki', a: 1.9 }] },
-  { n: 'peto', alku: 0, paino: 1.6, hue: [345, 358], peto: true, p: [{ k: 'leuka', a: 0 }, { k: 'siima', a: 2.7 }] },
-  { n: 'myrkkyri', alku: 1, paino: 1.5, hue: [75, 95], p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }, { k: 'myrkky', a: 2.3 }] },
-  { n: 'keihas', alku: 1, paino: 1.2, hue: [315, 335], peto: true, p: [{ k: 'leuka', a: 0.5 }, { k: 'piikki', a: 0 }, { k: 'siima', a: Math.PI }] },
+  { n: 'laiduntaja', alku: 0, paino: 4, kuvio: 1, hue: [212, 235], p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }] },
+  { n: 'karvapallo', alku: 0, paino: 3, muoto: 0.94, hue: [165, 180], p: [{ k: 'siivila', a: 0 }, { k: 'karvat', a: 1.6 }] },
+  { n: 'piikkipallo', alku: 0, paino: 1.5, muoto: 0.92, kuvio: 1, hue: [265, 290], p: [{ k: 'siivila', a: 0 }, { k: 'piikki', a: 0.95 }, { k: 'piikki', a: 1.9 }] },
+  { n: 'peto', alku: 0, paino: 1.5, kuvio: 2, hue: [345, 358], peto: true, p: [{ k: 'leuka', a: 0 }, { k: 'siima', a: 2.7 }] },
+  { n: 'myrkkyri', alku: 1, paino: 1.4, kuvio: 1, hue: [75, 95], p: [{ k: 'siivila', a: 0 }, { k: 'siima', a: Math.PI }, { k: 'myrkky', a: 2.3 }] },
+  { n: 'suihkuri', alku: 1, paino: 1.4, hue: [188, 200], muoto: 0.9, p: [{ k: 'siivila', a: 0 }, { k: 'suihku', a: Math.PI }, { k: 'karvat', a: 2.4 }] },
+  { n: 'keihas', alku: 1, paino: 1, muoto: 1.15, kuvio: 2, hue: [315, 335], peto: true, p: [{ k: 'leuka', a: 0.5 }, { k: 'piikki', a: 0 }, { k: 'siima', a: Math.PI }] },
+  { n: 'ankerias', alku: 2, paino: 1.1, hue: [225, 240], muoto: 1.25, kuvio: 2, p: [{ k: 'siivila', a: 0 }, { k: 'sahko', a: 1.5 }, { k: 'siima', a: Math.PI }] },
+  { n: 'imija', alku: 2, paino: 0.9, hue: [300, 312], peto: true, muoto: 1.1, kuvio: 1, p: [{ k: 'karsa', a: 0 }, { k: 'siima', a: 2.8 }] },
+  { n: 'panssari', alku: 3, paino: 1, hue: [18, 26], muoto: 0.9, kuvio: 2, p: [{ k: 'siivila', a: 0 }, { k: 'piikki', a: 0.7 }, { k: 'piikki', a: 1.5 }, { k: 'piikki', a: 2.3 }, { k: 'siima', a: Math.PI }] },
+  { n: 'kuningaspeto', alku: 3, paino: 0.9, hue: [0, 8], peto: true, muoto: 1.08, kuvio: 2, p: [{ k: 'leuka', a: 0 }, { k: 'piikki', a: 1.2 }, { k: 'siima', a: 2.7 }, { k: 'siima', a: Math.PI }] },
 ];
 function uusiOlio(x, y, t) {
-  const sopii = LAJIT.filter(l => l.alku <= t);
+  const sopii = LAJIT.filter(l => l.alku <= Math.max(0, t));
   let s = Math.random() * sopii.reduce((n, l) => n + l.paino, 0);
   const l = sopii.find(l => (s -= l.paino) < 0) || sopii[0];
   const tt = t + satu(-0.1, 0.25), max = KESTO[l.peto ? 'peto' : 'rauhaisa'] * Math.pow(2, tt);
-  return luoOlio(x, y, tt, l.p, { hue: satu(...l.hue), vihainen: l.peto, peto: l.peto, hp: max, max });
+  return luoOlio(x, y, tt, l.p, { n: l.n, muoto: l.muoto || 1, kuvio: l.kuvio || 0, hue: satu(...l.hue), vihainen: l.peto, peto: l.peto, hp: max, max });
 }
+const VARIT = [36, 96, 176, 222, 285, 340];
 function uusiPelaaja(suu) {
-  P = luoOlio(0, 0, 0, [], { hue: 36, pelaaja: true, koot: 0, ruoka: 0, paikat: [{ k: suu, a: 0 }, { k: 'siima', a: Math.PI }], loydetyt: [suu, 'siima'] });
+  P = luoOlio(0, 0, 0, [], { hue: VARIT[0], pelaaja: true, koot: 0, ruoka: 0, tilasto: { leva: 0, liha: 0, kuoriutui: 0, aika: 0 }, paikat: [{ k: suu, a: 0 }, { k: 'siima', a: Math.PI }], loydetyt: [suu, 'siima'] });
   P.h = -Math.PI / 2;
   paivitaPelaaja(); P.hp = P.max;
 }
@@ -86,8 +93,8 @@ function uusiRuoka(x, y, t, liha) { ruoat.push({ x, y, t, liha, vx: 0, vy: 0, r:
 
 // ---- one step
 function askel(dt) {
-  aika += dt;
-  ohjaaPelaaja(dt);
+  aika += dt; P.tilasto.aika += dt;
+  ohjaaPelaaja();
   for (const o of oliot) if (!o.pelaaja) ajattele(o, dt);
   for (const o of oliot) liikuta(o, dt);
   tormaykset();
@@ -105,6 +112,8 @@ function askel(dt) {
   kam.t += (P.koot - kam.t) * Math.min(1, dt * 1.3);
   kotelonAskel(dt);
   tayta();
+  if ((talteen -= dt) <= 0) tallenna();
+  if (avaaKohta > 0 && (avaaKohta -= dt) <= 0) avaaMuokkaus();
 }
 function ohjaaPelaaja() {
   let x = 0, y = 0;
@@ -133,12 +142,13 @@ function ajattele(o, dt) {
   } else if (pako) { o.suunta = Math.atan2(o.y - pako.y, o.x - pako.x); voima = 0.8; } else {
     o.jahti = Math.max(0, o.jahti - dt); o.suunta += Math.sin(aika * 0.7 + o.vaihe * 5) * dt * 0.9;
   }
-  o.saalistaa = !!kohde;
+  if ((kohde || pako) && Math.random() < dt) syoksy(o);
   o.katse = kohde || pako ? kulma(Math.atan2((kohde || pako).y - o.y, (kohde || pako).x - o.x) - o.h) : 0;
   o.wx = Math.cos(o.suunta) * voima; o.wy = Math.sin(o.suunta) * voima;
 }
 function liikuta(o, dt) {
   o.valahdys = Math.max(0, o.valahdys - dt * 4); o.suoja -= dt; o.auki = Math.max(0, o.auki - dt * 4);
+  o.suihkuLepo -= dt; o.sahkoLepo -= dt; o.salama -= dt;
   if (o.kuollut) return;
   const m = Math.hypot(o.wx, o.wy);
   if (o.pelaaja) o.katse = m ? kulma(Math.atan2(o.wy, o.wx) - o.h) : 0;
@@ -149,9 +159,18 @@ function liikuta(o, dt) {
   o.vx += (Math.cos(o.h) * v - o.vx) * k; o.vy += (Math.sin(o.h) * v - o.vy) * k;
   o.x += o.vx * dt; o.y += o.vy * dt;
   if (o.osat.some(p => p.k === 'myrkky')) {
-    o.myrkkyAika = (o.myrkkyAika || 0) - dt;
+    o.myrkkyAika -= dt;
     if (o.myrkkyAika <= 0) { o.myrkkyAika = 0.5; pilvet.push({ x: o.x - Math.cos(o.h) * o.r * 1.2, y: o.y - Math.sin(o.h) * o.r * 1.2, r: o.r * 0.5, kasvu: o.r * 0.22, ika: 0, kuka: o, teho: 0.45 * Math.pow(2, o.t) }); }
   }
+}
+const SUIHKU_LEPO = 2.5, SAHKO_LEPO = 4;
+function syoksy(o) { // one push straight ahead; the drag in liikuta() ends it
+  if (o.kuollut || o.suihkuLepo > 0 || !o.osat.some(p => p.k === 'suihku')) return false;
+  o.suihkuLepo = SUIHKU_LEPO;
+  const v = 20 * koko(P.koot);
+  o.vx += Math.cos(o.h) * v; o.vy += Math.sin(o.h) * v;
+  if (et(o, P) < nako()) { soi('suhahdus', o.pelaaja ? 0.4 : 0.15, 1.3); roiske(o.x - Math.cos(o.h) * o.r, o.y - Math.sin(o.h) * o.r, 190, 8, o.r); }
+  return true;
 }
 function vahingoita(o, kuka, maara, avain) {
   if (o.suoja > 0 || o.kuollut || (o.osui.get(avain) || 0) > aika) return false;
@@ -178,18 +197,24 @@ function tormaykset() {
   }
 }
 function iske(a, b) {
+  if (a.sahkoLepo <= 0 && !(b.suoja > 0) && b.r > a.r * 0.5 && et(a, b) < (a.r + b.r) * 1.05 && a.osat.some(o => o.k === 'sahko')) {
+    a.sahkoLepo = SAHKO_LEPO; a.salama = 0.3; a.salamaan = b;
+    if (vahingoita(b, a, 1.8 * Math.pow(2, a.t), 'sahko') && et(a, P) < nako()) soi('naksu', 0.4, 1.4);
+  }
   for (let i = 0; i < a.osat.length; i++) {
     const o = a.osat[i];
-    if (o.k !== 'leuka' && o.k !== 'piikki') continue;
+    if (!(o.k in VOIMA)) continue;
     const k = karki(a, o);
     if (et(k, b) > b.r * 1.02) continue;
     if (o.k === 'leuka') {
       a.auki = 1;
       if (b.r < a.r * 0.62 && !(b.suoja > 0)) { b.hp = 0; b.nielty = a; return; }
     }
-    if (!vahingoita(b, a, (o.k === 'leuka' ? 0.9 : 1.3) * Math.pow(2, a.t), a.vaihe + ':' + i)) continue;
-    const n = Math.atan2(b.y - a.y, b.x - a.x), v = 5 * koko(P.koot);
-    b.vx += Math.cos(n) * v; b.vy += Math.sin(n) * v;
+    if (!vahingoita(b, a, VOIMA[o.k] * Math.pow(2, a.t), a.vaihe + ':' + i)) continue;
+    if (o.k === 'karsa') { a.auki = 1; if (a.pelaaja) syo(1.2, k.x, k.y, b.hue, true); else a.hp = Math.min(a.max, a.hp + a.max * 0.05); } else {
+      const n = Math.atan2(b.y - a.y, b.x - a.x), v = 5 * koko(P.koot);
+      b.vx += Math.cos(n) * v; b.vy += Math.sin(n) * v;
+    }
     roiske(k.x, k.y, b.hue, 5, a.r);
     if (a.pelaaja) { soi('litsahdus', 0.45, 1.1); pysahdys = 0.035; }
   }
@@ -201,12 +226,12 @@ function kuole(o) {
   roiske(o.x, o.y, o.hue, 14, o.r);
   if (o.pelaaja) {
     if (o.kuollut) return;
-    o.kuollut = 1.6; tatti = null; soi('pop', 0.6, 0.7); kerro('Tulit syödyksi! Kuoriudut uudelleen…', 2.2);
+    o.kuollut = 1.6; o.tilasto.kuoriutui++; avaaKohta = 0; tatti = null; soi('pop', 0.6, 0.7); kerro('Tulit syödyksi! Kuoriudut uudelleen…', 2.2);
     return;
   }
   oliot.splice(oliot.indexOf(o), 1);
   const lahella = et(o, P) < nako();
-  if (o.nielty) { if (o.nielty === P) syo(2, o.x, o.y, o.hue); return; }
+  if (o.nielty) { if (o.nielty === P) syo(2, o.x, o.y, o.hue, true); return; }
   if (lahella) soi('pop', 0.4);
   const n = o.r > P.r * 1.1 ? 6 : 4;
   for (let i = 0; i < n; i++) uusiRuoka(o.x + satu(-0.7, 0.7) * o.r, o.y + satu(-0.7, 0.7) * o.r, P.koot, true);
@@ -228,35 +253,35 @@ function syominen(dt) {
   for (const o of oliot) {
     if (o.kuollut || !samaMaailma(o)) continue;
     for (const s of o.osat) {
-      if (!ONKO_SUU(s.k)) continue;
+      if (s.k !== 'siivila' && s.k !== 'leuka') continue;
       const k = karki(o, s), liha = s.k === 'leuka';
       for (const r of ruoat) {
         const d = et(r, k);
         if (d > o.r * 1.1 + r.r) continue;
         if (r.liha !== liha) { if (o.pelaaja && d < o.r * 0.4 && !o.osat.some(x => ONKO_SUU(x.k) && (x.k === 'leuka') === r.liha)) neuvoKerran('vaara' + r.liha, r.liha ? 'Siivilä ei syö lihaa. Etsi vihreää levää.' : 'Leuat eivät syö levää. Etsi lihaa tai pure muita.'); continue; }
         if (o.pelaaja) { o.auki = Math.max(o.auki, 0.7); r.vx += (k.x - r.x) * 9 * dt; r.vy += (k.y - r.y) * 9 * dt; }
-        if (d < o.r * 0.34 + r.r) { r.syoty = true; o.auki = 1; if (o.pelaaja) syo(r.liha ? 1.5 : 1, r.x, r.y, r.liha ? 5 : 110); }
+        if (d < o.r * 0.34 + r.r) { r.syoty = true; o.auki = 1; if (o.pelaaja) syo(r.liha ? 1.5 : 1, r.x, r.y, r.liha ? 5 : 110, r.liha); }
       }
     }
   }
   ruoat = ruoat.filter(r => !r.syoty);
 }
-function syo(n, x, y, hue) {
+const KASVOIT = ['', 'Kasvoit! Syvyyden varjot ovat nyt kokoisiasi.', 'Kasvoit taas! Täällä joku antaa sähköiskuja.', 'Kasvoit! Nyt liikkeellä on kuningaspetoja.', 'Olet jo iso! Vielä vähän, ja pääset maalle.'];
+function syo(n, x, y, hue, liha) {
   soi('nams', 0.35, satu(0.95, 1.2)); roiske(x, y, hue, 4, P.r);
-  neuvottu.syo = true;
+  neuvottu.syo = true; P.tilasto[liha ? 'liha' : 'leva'] += n;
   P.hp = Math.min(P.max, P.hp + P.max * 0.05 * n);
   P.ruoka += n;
   if (P.ruoka < NALKA[P.koot]) return;
-  if (P.koot === VIIMEINEN) { if (!neuvottu.loppu) { neuvottu.loppu = true; tila = 'loppu'; $('loppu').classList.remove('hidden'); } return; }
+  if (P.koot === VIIMEINEN) { P.ruoka = NALKA[VIIMEINEN]; if (!kaynyt && !P.kuollut) maalle(); return; }
   P.koot++; P.ruoka = 0; P.hp = P.max; paivitaPelaaja(); P.hp = P.max; P.suoja = 3;
   soi('onnistui', 0.5); roiske(P.x, P.y, 50, 24, P.r);
-  kerro('Kasvoit! Varjot syvyydessä ovat nyt kokoisiasi.', 3.5);
-  setTimeout(() => { if (tila === 'peli') avaaMuokkaus(); }, 1500);
+  kerro(KASVOIT[P.koot], 3.5); avaaKohta = 1.5; koteloAika = Math.min(koteloAika, 5); tallenna();
 }
 
 // ---- shells with a new part inside
 function kotelonAskel(dt) {
-  const puuttuu = Object.keys(OSAT).filter(k => !P.loydetyt.includes(k));
+  const puuttuu = Object.keys(OSAT).filter(k => !P.loydetyt.includes(k) && (OSAT[k].alku || 0) <= P.koot);
   if (!kotelo) {
     if (!puuttuu.length || P.kuollut || (koteloAika -= dt) > 0) return;
     const p = renkaaseen(nako() * 0.95, nako() * 1.3);
@@ -268,7 +293,7 @@ function kotelonAskel(dt) {
   if (P.kuollut || et(kotelo, P) > P.r + r * 1.1) return;
   P.loydetyt.push(kotelo.k); soi('onnistui', 0.5, 1.2); roiske(kotelo.x, kotelo.y, 50, 18, r);
   kerro('Löysit osan: ' + OSAT[kotelo.k].nimi + '! Laita se paikalleen.', 4); $('muokkaa').classList.add('uusi');
-  kotelo = null; koteloAika = 22;
+  kotelo = null; koteloAika = 22; tallenna();
 }
 
 // ---- short texts
@@ -292,6 +317,7 @@ function piirra() {
       g.beginPath(); g.arc(px, py, l === 0 ? 14 + i % 5 * 7 : 1 + (i % 3) * (l * 0.6), 0, 7); g.fill();
     }
   }
+  piirraTausta(z);
   const nakyy = (o, r) => { const x = sx(o.x), y = sy(o.y), q = r * z; return x > -q && y > -q && x < W + q && y < H + q; };
   const olio = o => {
     if (o.kuollut || !nakyy(o, o.r * 2.4)) return;
@@ -300,6 +326,7 @@ function piirra() {
     g.globalAlpha = 1 - 0.7 * syva;
     piirraOlio(g, o, aika);
     g.restore();
+    if (o.salama > 0) piirraSalama(sx(o.x), sy(o.y), sx(o.salamaan.x), sy(o.salamaan.y));
     if (syva < 0.5 && !o.pelaaja && o.hp < o.max) palkki(sx(o.x), sy(o.y) - k * 1.35, Math.max(22, k * 1.2), o.hp / o.max);
     if (o.suoja > 0 && !syva) { g.strokeStyle = `rgba(200,250,255,${Math.min(0.7, o.suoja)})`; g.lineWidth = 3; g.beginPath(); g.arc(sx(o.x), sy(o.y), k * 1.6 + Math.sin(aika * 6) * 2, 0, 7); g.stroke(); }
   };
@@ -327,6 +354,25 @@ function piirra() {
     const d = Math.hypot(tatti.dx, tatti.dy), m = d > 46 ? 46 / d : 1;
     g.fillStyle = '#ffffff1c'; g.beginPath(); g.arc(tatti.x, tatti.y, 46, 0, 7); g.fill();
     g.fillStyle = '#ffffff4d'; g.beginPath(); g.arc(tatti.x + tatti.dx * m, tatti.y + tatti.dy * m, 20, 0, 7); g.fill();
+  }
+}
+function piirraSalama(x, y, x2, y2) {
+  g.strokeStyle = '#d5f7ff'; g.lineWidth = 3; g.lineJoin = 'round';
+  for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(x, y); for (let i = 1; i < 6; i++) g.lineTo(x + (x2 - x) * i / 6 + satu(-9, 9), y + (y2 - y) * i / 6 + satu(-9, 9)); g.lineTo(x2, y2); g.stroke(); }
+}
+// What grows in the background at each size: threads, rings, algae shells, weeds.
+function piirraTausta(z) {
+  const k = Math.round(kam.t), n = 7;
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const s = 0.5, l = W + 260, kk = H + 260;
+    const x = ((i * 431.7 + k * 97 - kam.x * z * s) % l + l) % l - 130, y = ((i * 283.1 + k * 53 - kam.y * z * s) % kk + kk) % kk - 130, q = 34 + (i * 37) % 40;
+    g.save(); g.translate(x, y); g.rotate(i * 1.3 + Math.sin(aika * 0.2 + i) * 0.1);
+    g.strokeStyle = g.fillStyle = `hsla(${[185, 170, 150, 125, 95][k]} 60% 65% / .13)`; g.lineWidth = 5; g.beginPath();
+    if (k === 0) { g.arc(0, 0, q, 0, 7); g.stroke(); } else if (k === 1) { for (let j = 0; j <= 12; j++) g.lineTo((j - 6) * q / 4, Math.sin(j * 0.9 + aika * 0.5) * 12); g.stroke(); } else if (k === 2) {
+      g.ellipse(0, 0, q * 1.4, q * 0.45, 0, 0, 7); for (let j = -3; j <= 3; j++) { g.moveTo(j * q * 0.33, -q * 0.34); g.lineTo(j * q * 0.33, q * 0.34); } g.stroke();
+    } else for (let j = -2; j <= 2; j++) { g.beginPath(); g.moveTo(j * 7, q); g.quadraticCurveTo(j * 22 + Math.sin(aika + j) * 6, 0, j * 30, -q * (k === 4 ? 1.9 : 1.2)); g.stroke(); }
+    g.restore();
   }
 }
 function palkki(x, y, l, osuus) { g.fillStyle = '#0007'; g.fillRect(x - l / 2, y, l, 4); g.fillStyle = '#ff7b6b'; g.fillRect(x - l / 2, y, l * Math.max(0, osuus), 4); }
@@ -360,6 +406,7 @@ addEventListener('pointermove', e => {
   const d = Math.hypot(tatti.dx, tatti.dy);
   if (d > 60) { const s = (d - 60) / d; tatti.x += tatti.dx * s; tatti.y += tatti.dy * s; tatti.dx -= tatti.dx * s; tatti.dy -= tatti.dy * s; }
 });
+addEventListener('blur', () => { tatti = null; });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (tila === 'muokkaus') return muokkausYlos(e); if (tatti && tatti.id === e.pointerId) tatti = null; });
 
 // ---- the frame
@@ -375,20 +422,27 @@ function kehys(nyt) {
       else if (neuvottu.ui && !neuvottu.syo) neuvoKerran('ruoka', P.loydetyt[0] === 'leuka' ? 'Syö punaista lihaa. Suun pitää osua.' : 'Syö vihreää levää. Suun pitää osua.');
     }
     $('kasvu').style.width = Math.min(100, P.ruoka / NALKA[P.koot] * 100) + '%';
+    $('suihku').classList.toggle('hidden', !P.osat.some(o => o.k === 'suihku')); $('suihku').classList.toggle('lepaa', P.suihkuLepo > 0);
     $('elama').style.width = Math.max(0, P.kuollut ? 0 : P.hp / P.max * 100) + '%';
   } else if (tila === 'alku') { aika += dt; kam.x += dt * 6; }
-  if (tila === 'muokkaus') { aika += dt; piirraMuokkaus(); } else piirra();
+  if (tila === 'muokkaus') { aika += dt; piirraMuokkaus(); } else if (tila === 'ranta') { aika += dt; piirraRanta(dt); } else piirra();
   requestAnimationFrame(kehys);
 }
-function aloita(suu) {
-  uusiPelaaja(suu); oliot = [P]; ruoat = []; pilvet = []; hiput = []; kam = { x: 0, y: 0, t: 0 }; kotelo = null; koteloAika = 8;
-  tayta(true); P.suoja = 4; tila = 'peli'; neuvottu = {}; neuvo = 0; aika = 0;
-  $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); $('muokkaa').classList.remove('hidden');
-  soi('kuplat', 0.5);
+function aloita(suu, vanha) {
+  uusiPelaaja(suu); if (vanha) palauta(vanha);
+  oliot = [P]; ruoat = []; pilvet = []; hiput = []; kam = { x: 0, y: 0, t: P.koot }; kotelo = null; koteloAika = 8; avaaKohta = 0; kaynyt = !!vanha && vanha.kaynyt;
+  tayta(true); P.suoja = 4; tila = 'peli'; neuvottu = vanha ? { ui: true, syo: true } : {}; neuvo = 0; aika = 0;
+  for (const k of ['menu', 'loppu', 'viesti']) $(k).classList.add('hidden');
+  for (const k of ['hud', 'muokkaa']) $(k).classList.remove('hidden');
+  soi('kuplat', 0.5); tallenna();
 }
 $('levansyoja').onclick = () => aloita('siivila');
 $('lihansyoja').onclick = () => aloita('leuka');
+$('jatkaPeli').onclick = () => aloita('siivila', lueTallennus());
+for (const k of ['uusi', 'uusiOlio']) $(k).onclick = () => naytaMenu(true);
 $('muokkaa').onclick = () => { if (tila === 'peli' && !P.kuollut) avaaMuokkaus(); };
-$('jatka').onclick = () => { $('loppu').classList.add('hidden'); tila = 'peli'; };
+$('suihku').addEventListener('pointerdown', e => { e.preventDefault(); if (tila === 'peli') syoksy(P); });
+$('jatka').onclick = () => { $('loppu').classList.add('hidden'); tila = 'peli'; P.suoja = 3; for (const k of ['hud', 'muokkaa']) $(k).classList.remove('hidden'); };
 uusiPelaaja('siivila'); oliot = [P]; P.kuollut = 1; tayta(true);
+naytaMenu(false);
 requestAnimationFrame(kehys);

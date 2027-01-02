@@ -97,7 +97,7 @@
   /* global BTN, W, H, buttons, button, home, jumpBtn, useBtn, btns, controls, layout, mode, L,
      G, S, laneX, laneW, hitY, skating, skatePads, vButton, phase, look, eye, lookPtr, painting, playing, racing, G3D, pipePush, beatSpot, knob, pads,
      matchFriends, turnFriends, trackFriends, winterFriends, padHome, stickHome, btnTop, safeB, race, world, me, game, onRoad, P, K, R,
-     p, net, land, state, Stage, SAFE_L, SAFE_R, SAFE_B, AiPelitRooms */
+     p, net, land, state, Stage, SAFE_L, SAFE_R, SAFE_B, AiPelitRooms, tila */
   function id(name) { return function () { return buttons().find(function (b) { return b.id === name || b.k === name; }); }; }
   function named(name) { return function () { return buttons()[name]; }; }
   function first() {
@@ -129,7 +129,8 @@
   function lookFinger() { return look; }
   var jump = { when: inPlay, sticks: stick, keys: { Space: function () { return jumpBtn(); } }, hint: 'WASD: liiku · Välilyönti tai klikkaus: hyppää' + mouse, look: { on: inPlay, mine: lookFinger } };
   var GAMES = {
-    alkulima: { sticks: stick, keys: { KeyE: { at: '#muokkaa, #valmis', click: true } }, hint: 'WASD: ui · E: muokkaa oliota' },
+    // In the editor the mouse drags the parts, so the click is the jet's only while swimming.
+    alkulima: { when: function () { return tila === 'peli'; }, sticks: stick, keys: { Space: '#suihku', KeyE: { at: '#muokkaa, #valmis', click: true } }, hint: 'WASD: ui · Välilyönti tai klikkaus: suihku · E: muokkaa oliota' },
     areena: { when: inMatch, sticks: [{ at: function () { return padHome(); } }], keys: { Space: id('sword'), KeyE: id('bow'), Shift: id('dash') }, hint: 'WASD: liiku · Välilyönti tai klikkaus: miekka · E: jousi · Vaihto: väistö' },
     crossi: {
       keys: { Left: '#taakse', Right: '#eteen', Up: '#kaasu', Down: '#jarru', Space: '#kaasu', KeyP: { at: '#tauko, #jatka', click: true },
