@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v6: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
+// Tähtipaja v7: the picture, on the WebGL canvas #g under the 2D canvas #c. It only reads the world.
 // A phone that cannot draw WebGL gets G3D.failed and a Finnish note.
 window.G3D = { failed: false, ready: false };
 
@@ -85,12 +85,6 @@ const STAR_F = `uniform samplerCube uN; uniform mat3 uM; uniform vec3 uColor; un
   float heat = smoothstep(0.25, 0.85, boil) * (0.35 + 0.65 * edge); vec3 deep = uColor * uColor * uColor;
   gl_FragColor = vec4(mix(mix(deep, uColor * uColor, 0.35), mix(uColor * uColor, uColor, heat) * 1.18, 0.15 + 0.85 * heat) * mix(vec3(1.0), vec3(0.5, 0.3, 0.2), spot), 1.0);` + END;
 const FLAT_V = 'varying vec2 vQ; varying vec3 vP, vE; void main() { vQ = position.xy; vP = (modelMatrix * vec4(position, 1.0)).xyz; vec4 p = modelViewMatrix * vec4(position, 1.0); vE = -(p.xyz * mat3(viewMatrix)); gl_Position = projectionMatrix * p; }';
-const DISK_F = `uniform samplerCube uN; uniform float uTime; varying vec2 vQ; varying vec3 vP, vE; void main() {
-  float d = length(vQ), a = atan(vQ.y, vQ.x), turn = a + uTime * 5.0 / (d * sqrt(d));
-  float streak = textureCube(uN, vec3(cos(turn), d * 1.7 - 5.0, sin(turn))).b, fine = textureCube(uN, vec3(cos(turn) * 0.3, d * 4.0 - 10.0, sin(turn) * 0.3)).a;
-  float body = smoothstep(1.5, 1.9, d) * smoothstep(5.0, 2.4, d) * (0.3 + streak * 0.8 + fine * 0.5), side = 1.0 + 0.55 * sin(a);
-  gl_FragColor = vec4(mix(vec3(1.0, 0.28, 0.06), vec3(1.6, 1.25, 0.95), smoothstep(3.8, 1.6, d)) * body * body * side * 0.62, 1.0);` + END;
-const HALO_F = `varying vec2 vQ; varying vec3 vP, vE; void main() { float d = length(vQ); gl_FragColor = vec4(vec3(1.0, 0.62, 0.34) * (smoothstep(1.02, 1.1, d) * smoothstep(1.75, 1.08, d) * 0.75 + smoothstep(1.03, 1.07, d) * smoothstep(1.16, 1.08, d)), 1.0);` + END;
 const RING_F = `uniform samplerCube uN; uniform vec3 uColor, uLp[3], uLc[3], uAt; uniform float uR, uDark; varying vec2 vQ; varying vec3 vP, vE; void main() {
   float d = length(vQ), band = textureCube(uN, vec3(d * 3.0 - 5.2, 0.4, 0.7)).a, gap = smoothstep(0.015, 0.035, abs(d - 1.95)), lit = uDark * 2.0;
   for (int i = 0; i < 3; i++) { vec3 L = normalize(uLp[i] - vP), o = vP - uAt; float t = dot(o, L), off = length(o - L * t); lit += uLc[i].g * (t < 0.0 ? smoothstep(uR * 0.94, uR * 1.03, off) : 1.0); }
@@ -122,7 +116,7 @@ window.THREE_LIB.then(T => {
   };
   const rough = oven(BAKE, 512), towns = oven(TOWNS, 512), cube = rough.cube, bake = () => { rough.bake(); towns.bake(); }; bake();
   window.AiPelitGrafiikka?.setup(T, rd, scene, { sky: false, clouds: 0, ground: 0, softShadows: false });
-  el.addEventListener('webglcontextrestored', () => setTimeout(bake));
+  el.addEventListener('webglcontextrestored', () => setTimeout(() => { bake(); lens.bake(); }));
 
   // ---- The sky (cosmos3d.js), dust, and dots for bodies too small to see ----
   const cosmos = makeCosmos(T, { scene, cam, add2 }), EYE = cosmos.eye; G3D.eye = EYE;
@@ -133,9 +127,9 @@ window.THREE_LIB.then(T => {
   G3D.sky = s => { V.set(s.x - EYE.x, s.y - EYE.y, s.z - EYE.z); const d = V.length() || 1e-12; V.transformDirection(cam.matrixWorldInverse); if (V.z > -1e-3) return null; V.applyMatrix4(cam.projectionMatrix); return [(V.x + 1) / 2 * W, (1 - V.y) / 2 * H, d]; };
 
   // ---- One look for each body ----
-  const BALL = new T.SphereGeometry(1, 56, 36), PLANE = new T.PlaneGeometry(3.6, 3.6), DISK = new T.RingGeometry(1.5, 5, 72, 1), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BEAM = new T.ConeGeometry(0.11, 1, 20, 1, true).rotateX(Math.PI).translate(0, 0.5, 0).scale(9, 14, 9), BLACK = new T.MeshBasicMaterial({ color: 0 });
+  const BALL = new T.SphereGeometry(1, 56, 36), RING = new T.RingGeometry(1.3, 2.35, 80, 1), BEAM = new T.ConeGeometry(0.11, 1, 20, 1, true).rotateX(Math.PI).translate(0, 0.5, 0).scale(9, 14, 9);
   const glowPic = document.createElement('canvas'); glowPic.width = glowPic.height = 128; { const x = glowPic.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [0.16, 0.62], [0.3, 0.25], [0.55, 0.07], [1, 0]].forEach(([o, a]) => g.addColorStop(o, 'rgba(255,255,255,' + a + ')')); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
-  const glowTex = new T.CanvasTexture(glowPic), uLp = { value: [0, 1, 2].map(() => new T.Vector3()) }, uLc = { value: [0, 1, 2].map(() => new T.Vector3()) }, uN = { value: cube.texture }, uDark = { value: 0 };
+  const glowTex = new T.CanvasTexture(glowPic), uLp = { value: [0, 1, 2].map(() => new T.Vector3()) }, uLc = { value: [0, 1, 2].map(() => new T.Vector3()) }, uN = { value: cube.texture }, uDark = { value: 0 }, lens = makeLens(T, { rd, scene, cam, uN });
   const vec = c => new T.Vector3(...c), TRAIL = 110, looks = new Map(); let shown = null;
   const shader = (fragmentShader, uniforms, more = {}, vertexShader = BALL_V) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, ...more });
   const sprite = () => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, ...add2 })); scene.add(s); return s; };
@@ -150,8 +144,7 @@ window.THREE_LIB.then(T => {
       for (const turn of [0, Math.PI]) { const m = part(BEAM, keep(shader(BEAM_F, {}, { ...add2, side: T.DoubleSide }))); m.rotation.z = turn; beams.add(m); }
       L.tick = (b, t) => { beams.rotation.set(0, t * 2.4, 0.7, 'YXZ'); L.glow.position.copy(root.position); L.glow.scale.setScalar(b.r * 9); L.glow.material.color.setRGB(0.3, 0.45, 0.8); };
     } else if (b.kind === 'hole') {
-      part(BALL, BLACK); const u = { uN, uTime: { value: 0 } }, disk = part(DISK, keep(shader(DISK_F, u, { ...add2, side: T.DoubleSide }, FLAT_V))), halo = part(PLANE, keep(shader(HALO_F, {}, add2, FLAT_V)));
-      disk.rotation.set(-Math.PI / 2 + 0.22, 0, 0); L.tick = (b, t) => { u.uTime.value = t; halo.quaternion.copy(cam.quaternion); };
+      L.glass = lens.glass(); root.add(L.glass); keep(L.glass.material);
     } else {
       const [a, c] = shades(b), pits = [0, 1, 2, 3, 4, 5].map(() => new T.Vector4()), heat = [0, 0, 0, 0, 0, 0], sun = new T.Vector3(), gas = b.kind === 'gas';
       const u = { uN, uTown: { value: towns.cube.texture }, uM, uLp, uLc, uDark, uA: { value: vec(a) }, uB: { value: vec(c) }, uSun: { value: sun }, uPit: { value: pits }, uHeat: { value: heat }, uGas: { value: +gas }, uIce: { value: b.kind === 'comet' ? 0.8 : 0 }, uWater: { value: 0 }, uT: { value: 0 }, uAir: { value: b.air || 0 }, uTime: { value: 0 }, uLife: { value: 0 }, uGlow: { value: 0 } };
@@ -258,14 +251,14 @@ window.THREE_LIB.then(T => {
     for (const body of w.bodies) {
       const b = under ? { ...body, r: skyR(body) } : body; let L = looks.get(b.id); if (!L) { looks.set(b.id, L = dress(b)); }
       L.root.position.set(b.x, b.y, b.z); L.root.scale.set(b.r, b.r * (b.flat || 1), b.r); if (L.ball) L.ball.rotation.set(0, turned(b), b.tilt, 'ZYX'); L.tick(b, b.kind === 'rock' || b.kind === 'gas' ? drift : clock, w); trail(w, b, L); L.root.visible = body !== under; if (under) { L.line.visible = false; if (body === under) continue; }
-      const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
+      const p = G3D.project(b.x, b.y, b.z), wide = p ? p[2] * b.r : 99, k = L.glass ? clamp(3 - wide, 0, 1) : clamp(2 - wide / 4, 0, 1);   // too small to see: a dot instead
       if (k > 0 && n < MAX) { V.copy(cam.position).sub(L.root.position).setLength(b.r * 1.3).add(L.root.position); at.set([V.x, V.y, V.z], n * 3); const c = colour(b), m = k * (little(b) ? 0.55 : 1.3); tint.set([c[0] * m, c[1] * m, c[2] * m, Math.max(wide * 2.2, w.bare ? 2 : little(b) ? 3.5 : massive(b) ? 7 : 5)], n * 4); n++; }
     }
     dots.geometry.setDrawRange(0, n); dots.geometry.attributes.position.needsUpdate = dots.geometry.attributes.tint.needsUpdate = true;
     const d = w.dust, dt4 = dust.geometry.attributes.tint.array; dust.geometry.attributes.position.array.set(d.at.subarray(0, d.n * 3));
     for (let i = 0; i < d.n; i++) { const k = d.life[i] === Infinity ? 1 : 1 - d.age[i] / d.life[i], h = d.heat[i], o = i * 4; if (h > 0) { dt4[o] = 1.6 * k; dt4[o + 1] = 0.95 * k * k; dt4[o + 2] = 0.5 * k * k * k; dt4[o + 3] = 0.16; } else if (h < 0) { dt4[o] = 0.16 * k; dt4[o + 1] = 0.3 * k; dt4[o + 2] = 0.42 * k; dt4[o + 3] = 0.35; } else { const b = i % 7 / 7; dt4[o] = 0.6 - b * 0.28; dt4[o + 1] = 0.5; dt4[o + 2] = 0.48 + b * 0.5; dt4[o + 3] = 1.15; } }
     dust.geometry.setDrawRange(0, d.n); dust.geometry.attributes.position.needsUpdate = dust.geometry.attributes.tint.needsUpdate = true;
-    flare(dt); rd.render(scene, cam); if (under) ground.draw(rd); tune(dt);
+    flare(dt); const glasses = []; for (const L of looks.values()) if (L.glass) glasses.push(L.glass); if (glasses.length) cosmos.sky.visible = !lens.draw(glasses, clock, cosmos.sky); rd.render(scene, cam); cosmos.sky.visible = true; if (under) ground.draw(rd); tune(dt);
   };
   G3D.ready = true;
 });

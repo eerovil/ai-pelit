@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v6: fingers, buttons, messages, sounds, saving and the main loop.
+// Tähtipaja v7: fingers, buttons, messages, sounds, saving and the main loop.
 const $ = id => document.getElementById(id), c = $('c'), cx = c.getContext('2d'), KEY = 'ai-pelit:tahtipaja:';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch (e) { return d; } };
 const store = (k, text) => { try { localStorage.setItem(KEY + k, text); } catch (e) { /* full or private: the game goes on unsaved */ } };
@@ -266,11 +266,11 @@ function overlay() {
   if (land && land.k < 1) return;   // no names in flight
   const used = [], floor = H - $('ala').offsetHeight * (W > H ? 0 : 1);
   for (const b of [...world.bodies].sort((a, b) => (b.id === picked) - (a.id === picked) || b.m - a.m)) {
-    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked;
-    if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < 45) cx.stroke(); }
-    if (used.length > 11 || r > 70 || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
+    if (land && !G3D.risen(b)) continue; const p = G3D.project(b.x, b.y, b.z); if (!p) continue; const r = p[2] * (land ? skyR(b) : b.r), me = !land && b.id === picked, hole = b.kind === 'hole';   // nothing is written over a hole seen near by
+    if (me) { cx.strokeStyle = '#ffd45e'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p[0], p[1], Math.max(r * 1.16 + 3, 13), 0, TAU); if (r < (hole ? 9 : 45)) cx.stroke(); }
+    if (used.length > 11 || r > (hole ? 14 : 70) || p[0] < 0 || p[0] > W || p[1] < 60 || p[1] > floor || b.kind === 'comet' && !me) continue;
     const up = !me && !massive(b) && byId(world, b.parent), q = up && !massive(up) && G3D.project(up.x, up.y, up.z); if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14) continue;   // a moon not told from its planet here
-    const x = p[0], y = p[1] + Math.max(r, me ? 13 : 4) + 14, w = b.name.length * 3.6 + 4;
+    const x = p[0], y = p[1] + Math.max(hole ? r * 2.6 : r, me ? 13 : 4) + 14, w = b.name.length * 3.6 + 4;
     if (used.some(u => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < 15)) continue;
     used.push([x, y, w]); if (land) text(b.name, x + 1, y + 1, 12, 'rgba(0,0,0,.6)'); text(b.name, x, y, 12, me ? '#ffd45e' : land ? '#fff' : 'rgba(214,226,250,.72)');
   }
