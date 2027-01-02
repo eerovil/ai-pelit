@@ -285,6 +285,19 @@ def test_b7_the_water_stands_still_in_the_editor(site, context):
     assert still
 
 
+def test_b8_a_thumb_held_through_being_eaten_steers_again(site, context):
+    page = open_game(site, context)
+    start(page)
+    page.mouse.move(100, 400); page.mouse.down(); page.mouse.move(150, 400)
+    page.evaluate("() => { P.hp = 0; askel(1 / 60); kuoriudu(); }")
+    assert page.evaluate("tatti") is None
+    page.mouse.move(155, 400); page.mouse.move(200, 400)
+    page.evaluate(STEPS, 1)
+    assert page.evaluate("P.wx") > 0.9
+    page.mouse.up(); page.mouse.move(100, 300)
+    assert page.evaluate("tatti") is None
+
+
 HIDDEN = ["document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))", "dispatchEvent(new Event('blur'))"]
 
 

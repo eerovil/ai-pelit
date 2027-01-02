@@ -451,6 +451,8 @@ kangas.addEventListener('pointerdown', e => {
 });
 addEventListener('pointermove', e => {
   if (tila === 'muokkaus') return muokkausSiirra(e);
+  // A thumb that stayed down through being eaten or a choice steers again without lifting.
+  if (!tatti && tila === 'peli' && !P.kuollut && e.buttons && e.target === kangas) tatti = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
   if (!tatti || tatti.id !== e.pointerId) return;
   tatti.dx = e.clientX - tatti.x; tatti.dy = e.clientY - tatti.y;
   // The stick comes along, so turning back is always a short move.
