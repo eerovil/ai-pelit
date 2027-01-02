@@ -821,10 +821,9 @@ function driver(g, o = {}) {
   const way = [], close = (pts, x, z) => pts.reduce((b, p, i) => Math.hypot(p[0] - x, p[1] - z) < Math.hypot(pts[b][0] - x, pts[b][1] - z) ? i : b, 0);
   const along = ({ pts, half }, i, to) => { const d = Math.sign(to - i), off = half > 3 ? half / 2 : 0; for (; i !== to; i += d) { const a = pts[i], b = pts[i + d], l = Math.hypot(b[0] - a[0], b[1] - a[1]); way.push([a[0] - (b[1] - a[1]) / l * off, a[1] + (b[0] - a[0]) / l * off]); } };
   const turn = (c, far = 6) => { const p = way[way.length - 1] || [c[0], c[1] - 1], t0 = Math.atan2(p[0] - c[0], p[1] - c[1]); for (let t = 0.3; t < far; t += 0.3) way.push([c[0] + Math.sin(t0 + t) * 4.3, c[1] + Math.cos(t0 + t) * 4.3, 0.7]); };
-  const [main, ...over] = Y.roads, end = (road, n) => close(road.pts, ...Y.circles[n]); let at = end(main, 1), top = end(main, 0);
-  turn(Y.circles[1], 6.3);
-  for (let k = over.length - 1; k >= 0; k--) { const c = Y.crossings[k], i = close(main.pts, c[0], c[1]), q = over[k], j = close(q.pts, c[0], c[1]), a = end(q, k * 2 + 2), b = end(q, k * 2 + 3); along(main, at, i); along(q, j, b - 4); turn(Y.circles[k * 2 + 3]); along(q, b - 5, a + 4); turn(Y.circles[k * 2 + 2]); along(q, a + 5, j); at = i; }
-  along(main, at, top + 4); turn(Y.circles[0]); along(main, top + 5, end(main, 1) - 4); turn(Y.circles[1]); along(main, end(main, 1) - 5, top);
+  const [main, ...over] = Y.roads, end = (road, n) => close(road.pts, ...Y.ends[n]); let at = end(main, 1), top = end(main, 0);
+  for (let k = over.length - 1; k >= 0; k--) { const c = Y.crossings[k], i = close(main.pts, c[0], c[1]), q = over[k], j = close(q.pts, c[0], c[1]), a = end(q, k * 2 + 2), b = end(q, k * 2 + 3); along(main, at, i); along(q, j, b - 4); turn(Y.ends[k * 2 + 3]); along(q, b - 5, a + 4); turn(Y.ends[k * 2 + 2]); along(q, a + 5, j); at = i; }
+  along(main, at, top + 4); turn(Y.ends[0]); along(main, top + 5, end(main, 1) - 4); turn(Y.ends[1]); along(main, end(main, 1) - 5, top);
   for (let k = 0, age = 0; k < way.length && !g.over; age++) { const [x, z, m = 1] = way[k]; if (Math.hypot(x - g.x, z - g.z) < (m < 1 ? 2.2 : 4) || age > 240) { k++; age = 0; if (k % 200 === 0) legs.push([Math.round(g.t), +share(g).toFixed(3)]); continue; } go(x, z, v * m); }
   legs.push([Math.round(g.t), +share(g).toFixed(3)]);
   // The rest: the nearest snow, with what lies ahead first.
@@ -844,7 +843,7 @@ def road_rules(page, body):
 def test_every_road_is_ten_times_as_long_as_at_first(open_game):
     """O3: Eero's words on the first try: "ainakin 10x jokainen". The first roads were this many metres between their turning places."""
     page = open_game()
-    out = rules(page, """return YARDS.slice(PIHAT).map(Y => { let l = 0; Y.path.forEach(([x, z], i) => { const q = Y.path[i - 1]; if (q && q[1] >= Y.circles[0][1] - 0.1 && z <= Y.circles[1][1] + 0.1) l += Math.hypot(x - q[0], z - q[1]); }); return [Y.name, l]; });""")
+    out = rules(page, """return YARDS.slice(PIHAT).map(Y => { let l = 0; Y.path.forEach(([x, z], i) => { const q = Y.path[i - 1]; if (q && q[1] >= Y.ends[0][1] - 0.1 && z <= Y.ends[1][1] + 0.1) l += Math.hypot(x - q[0], z - q[1]); }); return [Y.name, l]; });""")
     assert [n for n, _ in out] == ROADS
     assert all(l >= 10 * was for (_, l), was in zip(out, [61, 67, 83, 99, 76])), out
 
@@ -913,6 +912,16 @@ def test_the_village_road_has_one_lane_and_crossing_roads_are_ploughed_too(open_
       return { name: Y.name, lanes, over: Y.roads.length - 1, left: share(g) < enough(g.y) }; });""")
     assert out[0]["name"] == "Kylätie" and 0.9 < out[0]["lanes"] < 1.2 and all(o["lanes"] > 1.6 for o in out[1:]), out
     assert all(o["over"] >= 2 and o["left"] for o in out), out
+
+
+def test_roads_end_without_turning_circles_and_the_truck_still_gets_back(open_game):
+    """O7, Eero on the third try: "Poistetaan nuo kääntymisympyrät". It turns round or backs out at the end of any road."""
+    page = open_game()
+    out = road_rules(page, """return YARDS.slice(PIHAT).flatMap((Y, n) => Y.ends.map(([x, z], k) => { const { pts, half } = Y.roads[k >> 1], far = Y.ends[k ^ 1], l = Math.hypot(far[0] - x, far[1] - z), d = [(far[0] - x) / l, (far[1] - z) / l];
+      const g0 = newRound(PIHAT + n, AURA, 3); let wide = 0; for (let q = -12; q <= 12; q += CELL) if (kindAt(g0, x + d[0] * 2 - d[1] * q, z + d[1] * 2 + d[0] * q) >= PAVED) wide += CELL;
+      const back = aim => { const g = newRound(PIHAT + n, AURA, 3); Object.assign(g, { x, z, a: Math.atan2(-d[0], -d[1]), next: 1e9 }); for (let i = 0; i < 60 * 15; i++) { const [a, b] = aim(g); step(g, a, b); if ((g.x - x) * d[0] + (g.z - z) * d[1] > 15) return g.t; } return 99; };
+      return { name: Y.name, k, wide: wide / half / 2, out: back(() => d), turned: back(g => { const q = (g.x - x) * d[0] + (g.z - z) * d[1] + 8, a = x + d[0] * q - g.x, b = z + d[1] * q - g.z, r = Math.hypot(a, b); return g.t < 1.2 ? [d[1], -d[0]] : [a / r, b / r]; }) }; }));""")
+    assert len(out) > 30 and all(o["wide"] < 1.3 and o["out"] < 8 and o["turned"] < 10 for o in out), out
 
 
 @pytest.mark.parametrize("y", range(12, 17))

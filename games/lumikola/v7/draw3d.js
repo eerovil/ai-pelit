@@ -131,7 +131,7 @@ window.THREE_LIB.then(T => {
   }
   function road(G, Y, flat) {
     for (const b of Y.gates) flat(b, -0.021, '#8d8474');
-    for (const [x, z, r] of Y.circles.concat(Y.crossings)) { const m = new T.Mesh(new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#5b5f68' })); m.position.set(x, -0.012, z); m.receiveShadow = true; G.add(m); }
+    for (const [x, z, r] of Y.crossings) { const m = new T.Mesh(new T.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: '#5b5f68' })); m.position.set(x, -0.012, z); m.receiveShadow = true; G.add(m); }
     for (const { pts, half: h } of Y.roads) {
       const on = ([x, z]) => x >= 0 && z >= 0 && x <= Y.w && z <= Y.d, i0 = pts.findIndex(on), i1 = pts.length - [...pts].reverse().findIndex(on), mid = pts.slice(Math.max(0, i0 - 1), i1 + 1), clear = ([x, z]) => Y.crossings.every(c => Math.hypot(c[0] - x, c[1] - z) > c[2] + 1);
       G.add(band(mid, -h, h, -0.012, '#5b5f68')); for (const q of [h - 0.35, 0.23 - h]) G.add(band(mid, q, q + 0.12, 0, '#dfe3e8', clear));
@@ -167,7 +167,7 @@ window.THREE_LIB.then(T => {
     if (Y.path) {
       const at = (x, z) => { if (verge(Y, x, z) > 0.15 && !Y.gates.some(b => inBox(b, x, z))) poles.push([x, z, 1]); };
       beside(3, () => 0.25, (x, z) => { if (x > 0 && x < Y.w && z > 0 && z < Y.d) at(x, z); });
-      for (const [x, z, r] of Y.circles.concat(Y.crossings)) for (let a = 0; a < TAU; a += TAU / 15) at(x + Math.sin(a) * (r + 0.25), z + Math.cos(a) * (r + 0.25));
+      for (const [x, z, r] of Y.crossings) for (let a = 0; a < TAU; a += TAU / 15) at(x + Math.sin(a) * (r + 0.25), z + Math.cos(a) * (r + 0.25));
     } else for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0) {
       const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL;
       if (![[CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]].some(([a, c]) => kindAt(g, x + a, z + c) === PAVED) || poles.some(q => Math.hypot(q[0] - x, q[1] - z) < 2.2)) continue;

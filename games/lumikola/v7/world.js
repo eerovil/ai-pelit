@@ -77,24 +77,24 @@ const YARDS = [
 const PIHAT = YARDS.length;
 YARDS.push(
   { name: 'Kylätie', who: 'Kunta', news: 'Yksi kaista: aja suoraan. Auraa risteävätkin tiet!', w: 64, d: 780, depth: 0.15, par: 200, swing: 3, turn: 70, every: 26, kinds: ['aitta', 'paalit', 'talo', 'siilo'], half: 2.3, cross: [3, 4], rate: 1, traffic: 5 },
-  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 64, d: 840, depth: 0.15, par: 380, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'aitta', 'talo'], homes: true, half: 4, cross: [3, 2.3], rate: 1, traffic: 12 },
+  { name: 'Mummolan tie', who: 'Mummo', news: 'Älä tuki pihojen liittymiä! Nappi kääntää auran.', w: 64, d: 840, depth: 0.15, par: 380, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'aitta', 'talo'], homes: true, half: 4, cross: [3, 4], rate: 1, traffic: 12 },
   { name: 'Maantie', who: 'Tienhoitaja', news: 'Vilkas tie! Autot ajavat omaa kaistaansa, anna tilaa.', w: 64, d: 1000, depth: 0.19, par: 430, swing: 4.5, turn: 70, every: 34, kinds: ['paalit', 'kontti', 'aitta'], half: 4.2, cross: [3, 4], rate: 1, traffic: 3 },
-  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 64, d: 840, depth: 0.14, par: 420, swing: 12, turn: 58, every: 29, kinds: ['aitta', 'sukset'], half: 4, cross: [3, 2.3], rate: 1, gusts: 6, traffic: 14 },
+  { name: 'Tunturitie', who: 'Poromies', news: 'Mutkat ovat jyrkkiä, ja tuuli tuo lunta takaisin.', w: 64, d: 840, depth: 0.14, par: 420, swing: 12, turn: 58, every: 29, kinds: ['aitta', 'sukset'], half: 4, cross: [3, 4], rate: 1, gusts: 6, traffic: 14 },
   { name: 'Kirkonkylä', who: 'Kaupunki', news: 'Yövuoro: lunta sataa, autoja tulee ja liittymät ovat auki.', w: 64, d: 960, depth: 0.14, par: 510, swing: 2.5, turn: 60, every: 24, kinds: ['talo', 'talo', 'kuusi', 'aitta', 'talo'], homes: true, lamps: 24, half: 4.2, cross: [4, 4], rate: 1, falls: 0.03, night: true, traffic: 5 });
 const SIZE = { talo: [7, 4], aitta: [6, 4], paalit: [3, 3], siilo: [3, 3], kontti: [5, 2.4], sukset: [4, 0.75], kuusi: [2, 2], kirkko: [6, 5] };
 // roads: the road itself and then those that cross it, each with the points of its middle, which go off the map at both ends;
-// circles: places to turn at the ends of each, and the wider crossings.
+// ends: where the snow to plough stops on each, two a road, clean road beyond; crossings: a little wider.
 function lay(Y) {
-  const mid = Y.w / 2, turn = []; Y.start = [mid, Y.d - 9]; Y.circles = [[mid, 9, 6.5], [mid, Y.d - 9, 6.5]]; Y.gates = []; Y.solid = []; Y.crossings = [];
+  const mid = Y.w / 2, turn = []; Y.start = [mid, Y.d - 9]; Y.ends = [[mid, 9], [mid, Y.d - 9]]; Y.gates = []; Y.solid = []; Y.crossings = [];
   for (let z = 30; z < Y.d - 25; z += 10) turn.push([mid + Y.swing * Math.sin(z * TAU / Y.turn) * (0.8 + 0.2 * Math.sin(z * 0.023)), z]);
   Y.path = bend([[mid, -14], [mid, 9], ...turn, [mid, Y.d - 9], [mid, Y.d + 14]]); Y.roads = [{ pts: Y.path, half: Y.half }];
   const roadX = z => Y.path.reduce((m, p) => (Math.abs(p[1] - z) < Math.abs(m[1] - z) ? p : m))[0];
   for (let n = 1; n <= Y.cross[0]; n++) {   // where the road runs straight up the map: at the far side of a bend
     const z = (Math.round(Y.d * n / (Y.cross[0] + 1) / Y.turn) + 0.25) * Y.turn, x = roadX(z), half = Y.cross[1];
     Y.roads.push({ pts: bend([[-14, z + 3], [9, z + 3], [x - 8, z], [x + 8, z], [Y.w - 9, z - 3], [Y.w + 14, z - 3]]), half });
-    Y.circles.push([9, z + 3, 6.5], [Y.w - 9, z - 3, 6.5]); Y.crossings.push([x, z, Math.max(half, Y.half) + 1.5]);
+    Y.ends.push([9, z + 3], [Y.w - 9, z - 3]); Y.crossings.push([x, z, Math.max(half, Y.half) + 1.5]);
   }
-  Y.discs = Y.roads.flatMap(({ pts, half }, n) => { const at = Y.circles.slice(n * 2, n * 2 + 2).map(c => pts.findIndex(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1)); return pts.map((p, i) => [...p, half, i < at[0] === i < at[1]]); }).concat(Y.circles, Y.crossings);
+  Y.discs = Y.roads.flatMap(({ pts, half }, n) => { const at = Y.ends.slice(n * 2, n * 2 + 2).map(c => pts.findIndex(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1)); return pts.map((p, i) => [...p, half, i < at[0] === i < at[1]]); }).concat(Y.crossings);
   const quiet = (z, far) => Y.crossings.every(c => Math.abs(c[1] - z) > far);
   for (let z = Y.d - 30, n = 0; z > 18; z -= Y.every, n++) {
     const kind = Y.night && n === 2 ? 'kirkko' : Y.kinds[n % Y.kinds.length], [w, d] = SIZE[kind], c = roadX(z - d / 2), side = Y.half + 3 + n * 5 % 3;
@@ -490,7 +490,10 @@ function ride(g, Y) {
   g.riders = g.riders.filter((q, n) => {
     const way = q.dir * q.go, end = Y.roads[q.road].pts.length - 1, [x, z] = lane(Y, q, clamp(q.s + way * 2.5, 0, end));
     if (me.some(p => Math.hypot(p[0] - x, p[1] - z) < 2 + p[2])) { if (!q.wait) g.fx.push(['tuut']); if ((q.wait += STEP) > 3) { q.wait = 0; q.go = -q.go; } return true; }
-    q.wait = 0; if (at.some((p, m) => m < n && Math.hypot(p[0] - x, p[1] - z) < 3.6)) return true;   // gives way to the car that came first
+    // Never into another car; the one that came later backs off.
+    q.wait = 0; const by = at.findIndex((p, m) => m !== n && Math.hypot(p[0] - x, p[1] - z) < 3.6);
+    if (by >= 0) { if (by < n && (q.jam = (q.jam || 0) + STEP) > 1) { q.jam = 0; q.go = -q.go; } return true; }
+    q.jam = 0;
     q.s += way * 7 * STEP; return q.s >= 0 && q.s <= end && (q.road || Math.abs(at[n][1] - g.z) < 80);
   });
   solids(g);
