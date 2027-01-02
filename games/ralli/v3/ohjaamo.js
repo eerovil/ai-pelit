@@ -87,7 +87,7 @@ function buildCab() {
   glass.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); glass.setIndex([0, 1, 2, 0, 2, 3]);
   const pane = add(glass, new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0); pane.renderOrder = 2;
   const wipers = [-0.3, 0.36].map(x => { const g = new THREE.Group(); g.position.set(x, 0.955, -1.085); g.rotation.x = 0.9; car.add(g); bar([0, 0, 0], [0, 0.42, 0], 0.007, 0x0a0a0b, g); return g; });
-  return { lid, bay, mirrors, doors, skin: bendable(skin, [0, 0.965, -1.12]), scene, camera, car, sky, sun, wheel, hands, lay, screen: { canvas: dc, tex: dt, last: '' }, lever, glass: { canvas: gc, g: gc.getContext('2d'), tex: gt, drops: [], dirt: 0, crack: 0, clock: 0 }, wipers, pos: new THREE.Vector3(), t: 0, wipe: 0 };
+  return { lid, bay, mirrors, doors, skin: bendable(skin, [0, 0.965, -1.12], 0xffffff, 0x6d6a66), scene, camera, car, sky, sun, wheel, hands, lay, screen: { canvas: dc, tex: dt, last: '' }, lever, glass: { canvas: gc, g: gc.getContext('2d'), tex: gt, drops: [], dirt: 0, crack: 0, clock: 0 }, wipers, pos: new THREE.Vector3(), t: 0, wipe: 0 };
 }
 
 function cabFor(id) {
@@ -107,7 +107,7 @@ function cabFor(id) {
 
 // Rain on the glass: drops gather, and the wipers take them away.
 function drawGlass(c, dt) {
-  const C = V.cab, G = C.glass, g = G.g;
+  const C = V.cab, G = C.glass, g = G.g, hits = battered(c.dents), want = hits > 17 ? 2 : hits > 6 ? 1 : 0;
   if (G.id === 'yo') {
     C.t += dt; const turn = -Math.cos(C.t * 4.2), angle = turn * 1.2;
     C.wipers.forEach(w => { w.rotation.z = -angle; });
@@ -121,16 +121,15 @@ function drawGlass(c, dt) {
     g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.012)'; g.fillRect(0, 0, 384, 192);
     g.strokeStyle = 'rgba(0,0,0,.92)'; g.lineWidth = 16;
     for (const x of [112, 288]) { g.beginPath(); g.moveTo(x, 194); g.lineTo(x + Math.sin(angle) * 160, 194 - Math.cos(angle) * 160); g.stroke(); }
-    g.globalCompositeOperation = 'source-over'; G.tex.needsUpdate = true; if (G.crack) crack(G, G.crack);
+    g.globalCompositeOperation = 'source-over'; G.tex.needsUpdate = true; if (want) crack(G, want);   // wiped off with the drops, so drawn thinly again and again
     return;
   }
-  const want = c.damage > 75 ? 2 : c.damage > 40 ? 1 : 0;
   if (want > G.crack) { crack(G, want); G.tex.needsUpdate = true; }
 }
 function crack(G, much) {
   const g = G.g, roll = dice(77); G.crack = much;
-  for (const [x, y, len] of [[306, 60, 60], [60, 128, 80]].slice(0, much)) for (let i = 0; i < 9; i++) {
-    let a = i / 9 * 6.28 + roll() * 0.4, px = x, py = y; g.strokeStyle = 'rgba(235,242,250,.5)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(px, py);
+  for (const [x, y, len] of [[70, 120, 120], [270, 70, 110]].slice(0, much)) for (let i = 0; i < 9; i++) {
+    let a = i / 9 * 6.28 + roll() * 0.4, px = x, py = y; g.strokeStyle = `rgba(235,242,250,${G.id === 'yo' ? 0.12 : 0.7})`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(px, py);
     for (let k = 0; k < 4; k++) { a += (roll() - 0.5) * 0.7; px += Math.cos(a) * len / 4 * roll() * 1.7; py += Math.sin(a) * len / 4 * roll() * 1.7; g.lineTo(px, py); } g.stroke();
   }
 }

@@ -39,9 +39,9 @@ function tilt(stage, c, f) {
 // ---- Breaking up (#1172). Places are the car's own, as in auto.js: x right, z back ----
 // The loose parts: a hit within `reach` metres strains a part, in m/s, until it hangs and then comes off.
 const PARTS = [
-  { id: 'etupuskuri', x: 0, z: -2.15, reach: 1.7, hang: 4, off: 11 }, { id: 'takapuskuri', x: 0, z: 2.05, reach: 1.7, hang: 4, off: 11 },
-  { id: 'konepelti', x: 0, z: -1.5, reach: 1.7, hang: 7, off: 20 }, { id: 'siipi', x: 0, z: 1.7, reach: 1.5, hang: 6, off: 13 },
-  ...[-1, 1].flatMap(s => [{ id: 'ovi' + s, x: s * 0.88, z: 0, reach: 1.3, hang: 6, off: 14 }, { id: 'peili' + s, x: s * 0.96, z: -0.72, reach: 1.2, hang: 1.5, off: 4 }]),
+  { id: 'etupuskuri', x: 0, z: -2.15, reach: 1.7, hang: 3, off: 9 }, { id: 'takapuskuri', x: 0, z: 2.05, reach: 1.7, hang: 3, off: 9 },
+  { id: 'konepelti', x: 0, z: -1.5, reach: 1.7, hang: 4, off: 18 }, { id: 'siipi', x: 0, z: 1.7, reach: 1.5, hang: 4, off: 12 },
+  ...[-1, 1].flatMap(s => [{ id: 'ovi' + s, x: s * 0.88, z: 0, reach: 1.3, hang: 4, off: 12 }, { id: 'peili' + s, x: s * 0.96, z: -0.72, reach: 1.2, hang: 1.5, off: 4 }]),
 ];
 // 0 in its place, 1 hanging, 2 gone.
 const partState = (c, p) => { const v = c.strain[p.id] || 0; return v >= p.off ? 2 : v >= p.hang ? 1 : 0; };

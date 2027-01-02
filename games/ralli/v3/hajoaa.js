@@ -21,15 +21,35 @@ function fine(geometry, max) {
 function dentAt(dents, x, y, z) {
   const d = [0, 0, 0];
   for (const h of dents) {
-    const deep = Math.min(0.5, (h.v - 2) * 0.03), reach = 0.55 + deep * 1.3, far = Math.hypot(x - h.x, z - h.z); if (far >= reach) continue;
+    const deep = Math.min(0.75, 0.08 + (h.v - 2) * 0.045), reach = 0.6 + deep * 1.2, far = Math.hypot(x - h.x, z - h.z); if (far >= reach) continue;
     const crumple = 0.9 + noise(x * 5 + y * 3, z * 5 - y * 4) * 0.35, w = deep * smooth(reach, 0.1, far) * crumple * (y > 1.05 ? 0.3 : 1);
     d[0] += h.nx * w; d[1] += w * 0.3 * (y - 0.5); d[2] += h.nz * w;
   }
-  const much = Math.hypot(...d) / 0.55; return much > 1 ? d.map(v => v / much) : d;
+  const much = Math.hypot(...d) / 0.8; return much > 1 ? d.map(v => v / much) : d;
 }
 // Keeps a mesh's whole shape, and bends it from there each time. `off`: where the mesh's own zero is in the car.
-const bendable = (mesh, off = [0, 0, 0]) => ({ mesh, off, pos: mesh.geometry.attributes.position.array.slice(), nor: mesh.geometry.attributes.normal.array.slice() });
+// `tone`: the whole colour of a piece that loses its paint, `worn` what is under it. Glass turns white with cracks.
+const BARE = 0xa3a6a8, SHARDS = 0xc9d6dc;
+function bendable(mesh, off = [0, 0, 0], tone = null, worn = BARE) {
+  const { position: p, normal: n } = mesh.geometry.attributes;
+  if (tone !== null) { mesh.material.vertexColors = true; mesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3), 3)); }
+  return { mesh, off, tone, worn, pos: p.array.slice(), nor: n.array.slice() };
+}
+// How hard this stage's hits have been together, in m/s.
+const battered = dents => dents.reduce((sum, h) => sum + h.v - 2, 0);
+// The paint goes where the metal was pushed, and in scratches all over the car as the hits add up:
+// most hits are on the nose, which one does not see from behind.
+function wearPaint(shell, dents) {
+  const q = shell.mesh.geometry.attributes.color, t = new THREE.Color(), whole = new THREE.Color(shell.tone), worn = new THREE.Color(shell.worn), [ox, oy, oz] = shell.off, all = Math.min(1, battered(dents) / 28), glass = shell.worn === SHARDS;
+  for (let i = 0; i < q.count; i++) {
+    const j = i * 3, x = shell.pos[j] + ox, y = shell.pos[j + 1] + oy, z = shell.pos[j + 2] + oz, d = Math.hypot(...dentAt(dents, x, y, z));
+    const spot = glass ? noise(x * 9 + y * 7, z * 9 - y * 5) : noise(x * 4 + y * 3, z * 4 - y * 6);
+    t.copy(whole).lerp(worn, dents.length ? smooth(0.5, 0.9, spot * 0.55 + d * 2 + all * 0.6) * 0.9 : 0); q.setXYZ(i, t.r, t.g, t.b);
+  }
+  q.needsUpdate = true;
+}
 function bend(shell, dents) {
+  if (shell.tone !== null) wearPaint(shell, dents);
   const { position: p, normal: n } = shell.mesh.geometry.attributes, [ox, oy, oz] = shell.off, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   p.array.set(shell.pos); n.array.set(shell.nor);
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = dentAt(dents, x + ox, y + oy, z + oz); p.setXYZ(i, x + d[0], y + d[1], z + d[2]); }
@@ -44,7 +64,7 @@ function bend(shell, dents) {
 }
 
 // How each part hangs (radians round its hinge), how far it has rolled over when it lies on the ground, and how high.
-const HANG = { etupuskuri: [0, 0, -0.17], takapuskuri: [0, 0, -0.17], konepelti: [0.13, 0, 0], siipi: [0, 0, -0.2], 'ovi-1': [0, -0.3, 0], ovi1: [0, 0.3, 0], 'peili-1': [0, 0, 1], peili1: [0, 0, -1] };
+const HANG = { etupuskuri: [0, 0, -0.2], takapuskuri: [0, 0, -0.2], konepelti: [0.85, 0, 0], siipi: [0, 0, -0.38], 'ovi-1': [0, -0.65, 0], ovi1: [0, 0.65, 0], 'peili-1': [0, 0, 1], peili1: [0, 0, -1] };
 const LIE = { siipi: [0, 0.24], 'ovi-1': [Math.PI / 2, 0.03], ovi1: [-Math.PI / 2, 0.03], konepelti: [0, 0.03], pyora: [Math.PI / 2, 0.12] };
 
 // Shows on the car what has happened to it since the last picture.
@@ -60,7 +80,7 @@ function drawDamage(c, dt) {
   for (const id in A.under) A.under[id].visible = A.parts[id].parent !== A.body;
   A.wheels.forEach((q, i) => {
     const side = i % 2 ? 1 : -1;
-    if (i === c.lost) { if (q.roll.parent === q.post) throwOff(A, c, 'pyora', q.roll); } else { q.post.rotation.z = side * c.wheels[i] * 0.22; q.post.rotation.y += side * c.wheels[i] * (i < 2 ? 0.16 : 0.1); }
+    if (i === c.lost) { if (q.roll.parent === q.post) throwOff(A, c, 'pyora', q.roll); } else { q.post.rotation.z = side * c.wheels[i] * 0.36; q.post.rotation.y += side * c.wheels[i] * (i < 2 ? 0.16 : 0.1); }
   });
   for (const L of A.loose) if (!L.still) fly(L, dt);
   drawBits(A.bits, dt, c);
@@ -84,14 +104,14 @@ function fly(L, dt) {
 
 // ---- Bits of paint, glass and plastic that spray from a hit ----
 function makeBits() {
-  const n = 46, g = new THREE.BufferGeometry(), tones = ['#1d4fa3', '#17191c', '#b9c6cf', '#17191c', '#2a2d31'].map(t => new THREE.Color(t)), col = [];
+  const n = 90, g = new THREE.BufferGeometry(), tones = ['#1d4fa3', '#17191c', '#b9c6cf', '#17191c', '#2a2d31'].map(t => new THREE.Color(t)), col = [];
   for (let i = 0; i < n; i++) col.push(...tones[i % tones.length].toArray());
   g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const mesh = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.05, vertexColors: true })); mesh.frustumCulled = false; mesh.visible = false; V.scene.add(mesh);
+  const mesh = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.09, vertexColors: true })); mesh.frustumCulled = false; mesh.visible = false; V.scene.add(mesh);
   return { mesh, v: new Float32Array(n * 3), life: 0 };
 }
 function burst(A, c, hit) {
-  const sin = Math.sin(c.h), cos = Math.cos(c.h), p = A.bits.mesh.geometry.attributes.position, v = A.bits.v, fast = Math.min(7, hit.v * 0.4); A.bits.life = 1.6;
+  const sin = Math.sin(c.h), cos = Math.cos(c.h), p = A.bits.mesh.geometry.attributes.position, v = A.bits.v, fast = Math.min(7, hit.v * 0.4); A.bits.life = 1.6; A.bits.mesh.material.size = V.behind ? 0.08 : 0.035;
   for (let i = 0; i < p.count; i++) {
     p.setXYZ(i, c.x + cos * hit.x - sin * hit.z, c.y + 0.5 + Math.random() * 0.5, c.z + sin * hit.x + cos * hit.z);
     v.set([(Math.random() - 0.5) * fast * 1.6, 1 + Math.random() * fast * 0.8, (Math.random() - 0.5) * fast * 1.6], i * 3);

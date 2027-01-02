@@ -38,7 +38,7 @@ def test_c1_the_car_breaks_where_it_is_hit(car, where, place, parts):
     soft, hard = page.evaluate("""w => { const at = v => { fresh(0, true); hit(w, v); draw(2); return { pushed: pushed(), gone: gone(), hangs: PARTS.filter(p => partState(S.car, p) === 1).map(p => p.id) }; }; return [at(10), at(26)]; }""", where)
     assert soft["hangs"] and set(soft["hangs"]) <= set(parts) | set(soft["gone"]), soft
     assert hard["gone"] == parts, hard
-    assert 0.1 < soft["pushed"][place] < hard["pushed"][place] <= 0.56, (soft, hard)
+    assert 0.1 < soft["pushed"][place] < hard["pushed"][place] <= 0.81, (soft, hard)
     assert all(d < 0.02 for k, d in hard["pushed"].items() if k != place), hard
 
 
@@ -169,3 +169,18 @@ def test_the_service_mends_the_body_and_most_of_the_engine(car):
     """Dents in the sides never come back as a weak engine on the next stage."""
     r = car().evaluate("""() => [0, 90].map(engine => { R = { seed: 5, times: [], damage: 0 }; fresh(0, true); S.car.damage = 100; S.car.engine = engine; finish(); return R.damage; })""")
     assert r == [0, 30]
+
+
+def test_the_damage_shows_from_behind_and_from_the_seat(car):
+    """The owner's wish on the draft: the damage shows more. Most hits are on the nose, hidden from behind by the
+    car itself: the bonnet stands up over the roof, the nose smokes, and paint and glass are spoilt at the back too."""
+    r = car().evaluate("""() => {
+      const spoilt = () => { let n = 0, all = 0; for (const s of V.auto.shells) { if (s.tone === null || s === V.cab.skin) continue; const q = s.mesh.geometry.attributes.color, t = new THREE.Color(s.tone); for (let i = 0; i < q.count; i++) if (s.pos[i * 3 + 2] + s.off[2] > 0.5) { all++; if (Math.abs(q.getX(i) - t.r) > 0.05) n++; } } return n / all; };
+      const look = hits => { fresh(0, true); for (const v of hits) hit('nose', v); draw(60); const lid = new THREE.Box3().setFromObject(V.auto.parts.konepelti);
+        const r = { back: spoilt(), lid: lid.max.y - S.car.y, smoke: V.auto.dust.filter(d => d.smoke && d.life > 0).length }; setView(false); draw(5); r.crack = V.cab.glass.crack; return r; };
+      const seen = [[], [9], [14, 14]].map(look); hit('side', 20); S.car.damage = 40; R = { seed: 5, times: [], damage: 30 }; prepare(1); draw(5); return [...seen, { crack: V.cab.glass.crack, back: spoilt() }]; }""")
+    whole, one, two, mended = r
+    assert whole["back"] == whole["smoke"] == whole["crack"] == 0 and whole["lid"] < 1.1, r
+    assert one["lid"] > 1.5 and one["smoke"] > 2 and one["crack"] == 1, r      # the roof is at 1.45
+    assert two["back"] > 0.15 and two["smoke"] > 8 and two["crack"] == 2, r
+    assert mended == {"crack": 0, "back": 0}, r
