@@ -101,7 +101,7 @@ const verge = (Y, x, z) => Math.min(...Y.discs.map(q => Math.hypot(q[0] - x, q[1
 // What each yard hides under the snow, besides coins: the collection.
 const FINDS = [['🧤', 'Mummon lapanen'], ['🔑', 'Autotallin avain'], ['🛷', 'Kadonnut pulkka'], ['🛒', 'Ostoslista'], ['⚽', 'Välituntipallo'], ['🎁', 'Joululahja'],
   ['🧢', 'Kuskin lippis'], ['⚓', 'Pikkuankkuri'], ['🥽', 'Laskulasit'], ['🔔', 'Lehmänkello'], ['⌚', 'Taskukello'], ['🧸', 'Matkanalle'],
-  ['📯', 'Postitorvi'], ['🧦', 'Mummon villasukka'], ['🔩', 'Traktorin pultti'], ['🧭', 'Retkikompassi'], ['🏮', 'Vanha lyhty']];
+  ['📯', 'Postitorvi'], ['🧦', 'Mummon villasukka'], ['🔩', 'Traktorin pultti'], ['🧭', 'Kompassi'], ['🏮', 'Vanha lyhty']];
 const worth = (y, own) => (own ? 15 + y * 10 : 3 + y * 2);
 
 // ---- The cars' own snow, for the car brush ----

@@ -24,10 +24,10 @@ h1{margin:0;font-size:38px;font-weight:900;text-align:center;line-height:1.05;te
 #kauppa .col{flex:0 1 auto;min-height:0}
 #hylly{display:flex;flex-direction:column;gap:7px;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;padding:3px}
 #hylly button{flex:none;touch-action:pan-y}
-#loydot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
-#loydot div{background:rgba(24,52,88,.75);border-radius:12px;padding:6px 4px;text-align:center;min-height:66px;box-sizing:border-box}
+#loydot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#loydot div{background:rgba(24,52,88,.75);border-radius:12px;padding:6px 0;text-align:center;min-height:66px;box-sizing:border-box}
 #loydot div.on{background:#dbe9f6;color:#1c2f4a}
-#loydot b{display:block;font-size:26px;line-height:1.25}#loydot small{display:block;font-size:12px;font-weight:600;line-height:1.15}
+#loydot b{display:block;font-size:26px;line-height:1.25}#loydot small{display:block;font-size:11px;font-weight:600;line-height:1.15}
 #hylly button{display:flex;align-items:center;gap:10px;text-align:left;padding:4px 12px 4px 4px;min-height:66px}
 #hylly button.on{outline:3px solid #ffd23f}
 #hylly button.voi{background:#2f7d46}
@@ -77,6 +77,6 @@ body.land #hylly button{min-height:48px;padding:2px 12px 2px 3px}
 body.land #hylly img{width:63px;height:42px}
 body.land #valmis{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
 body.land #viesti{top:calc(env(safe-area-inset-top,0px) + 72px)}
-body.land #loydot{grid-template-columns:repeat(4,1fr)}
+body.land #loydot{grid-template-columns:repeat(6,minmax(0,1fr))}body.land #aarteet .col{max-width:480px}body.land #aarteet .head{flex:0 1 180px}
 body.land #sivut button{padding:4px}
 body.land #kauppa .col{max-height:100%}

@@ -170,7 +170,7 @@ def test_snow_is_never_made_or_lost(open_game):
     """A1, and A5: at every step nothing is inside a house, a car or a post."""
     page = open_game()
     out = rules(page, """return TOOLS.map((T, t) => {
-      const g = newRound(3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
+      const g = newRound(T.road ? 14 : 3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
       for (let n = 0; n < 5000; n++) {
         if (n % 70 === 0) a = Math.sin(n * 12.9 + t) * 43758.5 % 7;
         if (n % 200 === 0) g.side = (g.side + 2) % 3 - 1;
@@ -867,7 +867,7 @@ def test_an_open_driveway_pays_and_a_blocked_one_does_not(open_game):
       const cells_ = g.gates[0]; cells_.forEach(i => { g.h[i] += 0.1; }); step(g, 0, 0); const shut = !at() && g.shut[0], told = g.fx.filter(f => f[0] === 'tukko').length;
       const end = g => { for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED) g.h[i] = 0; measure(g); finish(g); return g.over.gates; };
       const o = unpack(JSON.parse(JSON.stringify(pack(g)))), less = end(o);
-      g.x = 21; g.z = 59; g.a = -Math.PI / 2; for (let i = 0; i < 200 && !at(); i++) step(g, -1, 0); const again = at(); 
+      g.x = 14; g.z = 59; g.a = Math.PI / 2; for (let i = 0; i < 200 && !at(); i++) step(g, 1, 0); const again = at(); 
       const mind = driver(newRound(13, AURA, 3)), not = driver(newRound(13, AURA, 3), { careful: false });
       return { was, shut, told, less, full, again, all: end(newRound(13, AURA, 3)), mind: mind.over.gates, not: not.over.gates, falls: (() => { const q = newRound(16, AURA, 3); q.fallen = YARDS[16].falls; fall(q, [0, 0, 30, 96], q.fallen); return q.gates.every((c, n) => open(q, n)); })() };""")
     assert out["was"] and out["shut"] and out["told"] == 1 and out["again"] and out["falls"], out

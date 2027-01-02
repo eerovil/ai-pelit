@@ -153,8 +153,9 @@ window.THREE_LIB.then(T => {
     // The deep snow round the yard.
     b4([-30, -30, 0, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([Y.w, -30, Y.w + 30, Y.d], -0.3, 0.3 + Y.depth, SNOW); b4([0, -30, Y.w, 0], -0.3, 0.3 + Y.depth, SNOW);
     for (const [kind, ...b] of Y.solid) BUILD[kind](k, b, Y);
-    for (let i = 0; i < (Y.path ? Y.d / 2.6 : 9); i++) { const s = 1.1 + (i * 7 % 5) * 0.18; spruce(k, -2.2 - (i * 5 % 4), 1 + i * 2.6, s); spruce(k, Y.w + 2.2 + (i * 3 % 4), 2 + i * 2.5, s * 1.05); }
-    for (let i = 0; i < 12; i++) spruce(k, -4 + i * (Y.w + 8) / 11, -5.5 - (i * 5 % 3), 1.5 + (i * 3 % 4) * 0.15);
+    const tree = (x, z, s) => { if (!Y.path || verge(Y, x, z) > 1.5 * s) spruce(k, x, z, s); };
+    for (let i = 0; i < (Y.path ? Y.d / 2.6 : 9); i++) { const s = 1.1 + (i * 7 % 5) * 0.18; tree(-2.2 - (i * 5 % 4), 1 + i * 2.6, s); tree(Y.w + 2.2 + (i * 3 % 4), 2 + i * 2.5, s * 1.05); }
+    for (let i = 0; i < 12; i++) tree(-4 + i * (Y.w + 8) / 11, -5.5 - (i * 5 % 3), 1.5 + (i * 3 % 4) * 0.15);
     // Orange plough markers along the edges tell where the yard is under the snow.
     const poles = [];
     for (let i = 0; i < g.h.length; i++) if (g.kind[i] === 0) {
