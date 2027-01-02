@@ -208,6 +208,14 @@ def test_the_game_says_what_every_house_does(site, context, size):   # M5, Eero:
     assert "Jos se sortuu, häviät" in page.locator("#viesti span").text_content()
 
 
+def test_a_second_workshop_makes_troops_twice_as_fast(site, context):   # M5: the build list promises it
+    page = open_game(site, context)
+    made = page.evaluate("""() => [1, 2].map(n => { const W = newWar(1); for (let i = 0; i < n; i++) addHouse(W, 0, 'paja', 10 + i * 8, 38, true);
+      W.sides[0].snow = 999; for (let i = 0; i < 4; i++) train(W, 0, 'heittaja'); for (let i = 0; i < 30 * 14.5; i++) step(W, 1 / 30);
+      return W.kids.filter(u => !u.side && u.kind === 'heittaja').length; })""")
+    assert made == [2, 4]
+
+
 def test_turning_the_phone_keeps_the_war(site, context):   # C2
     page = open_game(site, context)
     troops(page)

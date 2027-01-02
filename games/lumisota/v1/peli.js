@@ -20,7 +20,7 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 // ---- Texts ----
 const KID_NAMES = { keraaja: 'Kerääjä', heittaja: 'Heittäjä', kilpi: 'Kilpi', pulkkailija: 'Pulkka' };
 const HOUSE_NAMES = { linna: 'Lumilinna', paja: 'Pallopaja', kaakao: 'Kaakaokoju', maki: 'Pulkkamäki', ukko: 'Lumiukko' };
-const HOUSE_DOES = { linna: 'Täältä tulee kerääjiä, ja se heittää palloja. Jos se sortuu, häviät.', paja: 'Täältä tulee heittäjiä ja kilpiä.', kaakao: 'Joukkoon mahtuu 8 lisää. Lämmittää lähellä olevat kuntoon, ja lumen voi tuoda tänne.', maki: 'Täältä tulee pulkkailijoita.', ukko: 'Vartioi paikkaansa: heittää palloja naapureihin.' };
+const HOUSE_DOES = { linna: 'Täältä tulee kerääjiä, ja se heittää palloja. Jos se sortuu, häviät.', paja: 'Täältä tulee heittäjiä ja kilpiä. Kaksi pajaa tekee niitä kaksi kertaa nopeammin.', kaakao: 'Joukkoon mahtuu 8 lisää. Lämmittää lähellä olevat kuntoon, ja lumen voi tuoda tänne.', maki: 'Täältä tulee pulkkailijoita. Kaksi mäkeä tekee niitä kaksi kertaa nopeammin.', ukko: 'Vartioi paikkaansa: heittää palloja naapureihin.' };
 const about = kind => `${HOUSE_NAMES[kind]}: ${HOUSE_DOES[kind][0].toLowerCase()}${HOUSE_DOES[kind].slice(1)}`;
 const WHY = { lumi: 'Lunta on liian vähän.', jono: 'Jono on täynnä.', tiella: 'Tähän ei mahdu, jotain on edessä.', kaukana: 'Liian kaukana omista rakennuksista.', naapuri: 'Liian lähellä naapurin rakennusta.', reuna: 'Pihan reuna tulee vastaan.', talo: kind => `Rakenna ensin ${KIDS[kind].from === 'paja' ? 'pallopaja' : 'pulkkamäki'}.`, katto: kind => kind === 'keraaja' ? 'Kerääjiä ei mahdu enempää.' : 'Joukko on täynnä. Rakenna kaakaokoju.' };
 let msgEnd = 0;
