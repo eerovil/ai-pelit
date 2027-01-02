@@ -117,6 +117,8 @@ CASES = {
     "seittisankari": ([click("#free")], "playing()", [
         RIGHT, UP, ("Space", "webPtr !== null", "webPtr === null"), ("KeyE", "jumpFlash > 0 || jumpQ", None), ("KeyQ", "pullPtr !== null", "pullPtr === null")]),
     "skuutti": ([GO], "phase === 'ride'", [("Space", "crouch", "!crouch")]),
+    "tahtipaja": (["if (!G3D.ready || !sized) throw 0; landOn(world.bodies.find(b => b.name === 'Mars')); land.k = 1; window.yaw0 = land.yaw"], "land && land.alt !== null", [
+        ("KeyW", "going && Math.hypot(land.x, land.z) > 0.5", "!going"), ("ArrowUp", "going", "!going"), ("KeyD", "land.yaw < yaw0 - 0.05", "!fingers.size"), ("ArrowLeft", "land.yaw > yaw0 + 0.05", "!fingers.size"), ("Space", "land.air", None)]),
     "trampoliini": ([GO], "phase === 'air' || phase === 'mat'", [
         ("Space", "squat", "!squat"), ("KeyD", "held === -1", "held === 0"), ("KeyA", "held !== 0", "held === 0"), ("KeyW", "twistHeld", "!twistHeld")]),
     "uimahyppy": ([GO], "th && th.mine && th.phase === 'ready'", [("KeyA", "twistHeld", "!twistHeld"), ("Space", "ptr !== null", "ptr === null")]),
@@ -149,7 +151,7 @@ LABELS = {
     "lentokone": ["WASD", "R · F", "G", "V", "B", "P"], "lentopallo": ["A ←", "D →", "W ↑ · Väli"], "luontokuvaaja": ["Väli · E", "P"], "mohkale": ["Väli"], "myrskysaari": ["Väli"],
     "nelja-varia": ["A", "S", "D", "F"], "orava": ["WASD", "Väli"], "palikkamaa": ["WASD", "Väli"], "pallorata": [], "pesis": ["Väli"],
     "piano": ["D · 1", "F · 2", "J · 3", "K · 4"], "pomppukeppi": [], "pomppulento": [], "pulkkamaki": [], "raketti": [],
-    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
+    "seittisankari": ["Väli", "E", "Q"], "skuutti": [], "tahtipaja": ["W ↑", "Väli"], "trampoliini": ["A ←", "D →", "W ↑", "W ↑"], "uimahyppy": ["A ←", "D →"],
     "unohdetut": ["Väli"], "ralli": ["A D", "W S", "Väli", "P"], "vain-ylos": ["Väli"], "voimistelu": [], "vuoristorata": ["Väli · W ↑", "S ↓"],
     "yliaani": [], "yoajo": ["WASD", "L"],
 }

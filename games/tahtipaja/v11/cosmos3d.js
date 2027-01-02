@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v10: draws the sky and what is beyond it (cosmos.js) round the eye. Everything is put on a far shell round the camera, in its true
+// Tähtipaja v11: draws the sky and what is beyond it (cosmos.js) round the eye. Everything is put on a far shell round the camera, in its true
 // direction and with the brightness and width it has from there: so nothing is ever too far or too near for the card's numbers.
 // As far off as depth goes: that is 0 on a card that counts it backwards (see reversedDepthBuffer in draw3d.js), else 1.
 const SHELL = '\n#ifdef USE_REVERSED_DEPTH_BUFFER\n#define FARTHEST_Z 1e-7\n#else\n#define FARTHEST_Z 0.9999999\n#endif\nvec4 onto(vec3 way) { vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * way * 5e5, 1.0); p.z = p.w * FARTHEST_Z; return p; }';
@@ -71,7 +71,7 @@ function makeCosmos(T, { scene, cam, add2 }) {
         U.uL.value = light * faint(off) * (s.galaxy && s.galaxy !== GALAXIES[0] ? 1 : ramp(far + 1, 80, 1500)) * (m === sets[1] ? clamp(map.fly.t * 4, 0, 1) : 1); m.visible = U.uL.value > 0.01;
       }
       const from = d(GALAXIES[0]), close = GALAXIES.slice(1).filter(g => g.wide / d(g) * uF.value / pr > 40).sort((a, b) => d(a) / a.wide - d(b) / b.wide).slice(0, 2);
-      G.uG.value = light * ramp(near0 + 1, 3e4, 8e5); galaxies.geometry.setDrawRange(0, G.uG.value > 0 ? Infinity : 5);   // within a galaxy only the ones that the eye can see
+      G.uG.value = light * ramp(near0 + 1, 3e4, 8e5); galaxies.geometry.setDrawRange(0, G.uG.value > 0 ? Infinity : light > 0.4 ? 5 : 0);   // within a galaxy only the ones that the eye can see, and none by day
       G.uOwn.value = [0, ...others.map((o, i) => GALAXIES.indexOf(close[i]))];
       for (const g of close) if (!others.some(o => o.at === g)) put(others.find(o => !close.includes(o.at)), g);
       for (const [m, g, on] of [[own, GALAXIES[0], from < 6e6], ...others.map(o => [o, o.at, close.includes(o.at)])]) if (m.visible = on) { const U = m.material.uniforms, D = d(g); U.uAt.value.set(g.x - E.x, g.y - E.y, g.z - E.z); U.uK.value = light * (0.07 + 0.27 * ramp(D / g.wide, 0.3, 1.2)); }

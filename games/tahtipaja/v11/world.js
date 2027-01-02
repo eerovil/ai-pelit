@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v10: the world and its rules, without any drawing. Sizes, distances and pulls are true to each other (the
+// Tähtipaja v11: the world and its rules, without any drawing. Sizes, distances and pulls are true to each other (the
 // owner's wish): 40 units is the Earth's distance from the Sun, mass 2000 the Sun, 2 the Earth and 4 Jupiter (see PULL).
 const TAU = Math.PI * 2, G = 9, AU = 40, STEP = 0.01, MAX = 70, DUST = 2800, EDGE = 9000;
 const edgeOf = w => w.edge || EDGE;   // how far from its middle a world goes: farther round the black hole of a galaxy
