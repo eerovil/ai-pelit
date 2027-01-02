@@ -1,6 +1,6 @@
 {
   "title": "Lumikola",
-  "description": "Kolaa pihat puhtaaksi lumesta, tienaa rahaa ja osta parempia työvälineitä lapiosta jättilinkoon.",
+  "description": "Kolaa pihat ja auraa tiet puhtaiksi, tienaa rahaa ja osta parempia koneita lapiosta aura-autoon.",
   "category": "talvi",
   "versions": [
     {
@@ -44,6 +44,13 @@
       "note": "Lingon putkea käännetään tatista ajon aikana, ja ohutkin lumi näkyy: kivet eivät paista läpi.",
       "request": "Graafinen bugi (video: laatat näkyvät ohuen lumen läpi). Tehdään samalla niin että lumilingon suutinta voi säätää samalla kuin ajaa. Säätö voisi olla tatti, että on portaaton. Taaksepäin ei pysty kuitenkaan.",
       "issue": "eerovil/ai-pelit#1056"
+    },
+    {
+      "n": 7,
+      "date": "2027-01-02",
+      "note": "Viisi aurattavaa tietä ja niille oma kone, aura-auto, joka heittää lumen vauhdilla sivuun.",
+      "request": "Lumikola peliin tarviis lisää kontenttia. Oiskohan semmonen kiva että pitäisi aurata joku tie (tähän tarviis uudenlaisen koneen)",
+      "issue": "eerovil/ai-pelit#1177"
     }
   ]
 }

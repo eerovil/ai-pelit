@@ -1,4 +1,4 @@
-"""Lumikola v6 (#1056): clear yards of snow, earn money, buy better tools.
+"""Lumikola v7 (#1056, #1177): clear yards of snow, earn money, buy better tools.
 
 The rules (world.js is plain functions) are tested in the page on rounds of their own, the rest by
 playing with fingers. Case names (O1, A1...) are the acceptance cases on the issue."""
@@ -11,10 +11,11 @@ import pytest
 from conftest import ROOT, turn
 
 pytestmark = pytest.mark.alone
-URL = "games/lumikola/v6/"
+URL = "games/lumikola/v7/"
 KEY = "ai-pelit:lumikola:"
 SHOTS = os.environ.get("SHOTS")
-ALL = ["lapio", "kola", "levea", "linko", "traktori", "kuormaaja", "linkokone"]
+ALL = ["lapio", "kola", "levea", "linko", "traktori", "kuormaaja", "linkokone", "aura"]
+ROADS = ["Kylätie", "Mummolan tie", "Maantie", "Tunturitie", "Kirkonkylä"]
 BOT = r"""
 // The playing bot. It walks a distance field to the nearest snow, then to the nearest edge.
 function field(g, goal, r) {
@@ -169,7 +170,7 @@ def test_snow_is_never_made_or_lost(open_game):
     """A1, and A5: at every step nothing is inside a house, a car or a post."""
     page = open_game()
     out = rules(page, """return TOOLS.map((T, t) => {
-      const g = newRound(3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
+      const g = newRound(T.road ? 14 : 3, t, 5), before = allSnow(g); let inside = 0, a = 1, steps = 0, moved = 0;
       for (let n = 0; n < 5000; n++) {
         if (n % 70 === 0) a = Math.sin(n * 12.9 + t) * 43758.5 % 7;
         if (n % 200 === 0) g.side = (g.side + 2) % 3 - 1;
@@ -203,7 +204,7 @@ def test_every_yard_can_be_cleaned_with_the_first_tool(open_game):
     """A3: every bit of every yard is within the shovel's reach from a spot one can walk to; the bot
     also plays the first three to the end (the big ones take it 15 minutes or more)."""
     page = open_game()
-    out = rules(page, """return YARDS.map((Y, y) => {
+    out = rules(page, """return YARDS.slice(0, PIHAT).map((Y, y) => {
       const g = newRound(y, 0, 3); g.cars.forEach(q => { q.ph = 4; }); solids(g); const T = TOOLS[0], n = g.h.length, seen = new Uint8Array(n), hit = new Uint8Array(n), at = i => [(i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL];
       const fits = i => { const [x, z] = at(i), out = []; if (g.kind[i] === SOLID) return out; for (let a = 0; a < 16; a++) if (!push(g, 0, x, z, a * TAU / 16)) out.push(a * TAU / 16); return out; };
       const q = [cellAt(g, g.x, g.z)]; seen[q[0]] = 1;
@@ -236,7 +237,7 @@ def test_the_blower_throws_forward_too(open_game):
     assert front["ahead"] > 6 and abs(front["across"]) < 0.5, out
     assert right["across"] > 5 and left["across"] < -5 and abs(right["ahead"]) < 0.5, out
     assert front["paid"] > 0 and all(o["off"] < 0.001 for o in out), out
-    wall = rules(page, """return YARDS.map((Y, y) => { const g = newRound(y, 3, 3), before = allSnow(g); g.side = 0;
+    wall = rules(page, """return YARDS.slice(0, PIHAT).map((Y, y) => { const g = newRound(y, 3, 3), before = allSnow(g); g.side = 0;
       g.plough = TRUCK; g.roof = 3; g.fallen = 1e9; g.gusts = 9; g.cars.forEach(q => { q.ph = 4; }); solids(g);
       for (let i = 0; i < 1500; i++) step(g, 0, -1); return Math.abs(allSnow(g) - before) / before; });""")
     assert max(wall) < 0.001, wall
@@ -430,10 +431,10 @@ def test_finds_pay_once_and_fill_the_collection(open_game):
     page.wait_for_function("G3D.ready")
     assert page.evaluate("[money, game.found & 1, game.extra > 0]") == [money, 1, True]
     page.click("#aarteille")
-    assert page.locator("#loydot .on").count() == 1 and page.locator("#loydot div").count() == 12
+    assert page.locator("#loydot .on").count() == 1 and page.locator("#loydot div").count() == 17
     page.click("#aarteista")
     # Every yard hides three things on its paving, for any seed; again found, the own thing pays like a coin.
-    assert rules(page, """return YARDS.every((Y, y) => [1, 7, 500, 999].every(s => { const g = newRound(y, 0, s); return g.finds.length === 3 && g.finds.every(f => kindAt(g, ...f) === PAVED); }))
+    assert rules(page, """return YARDS.every((Y, y) => [1, 7, 500, 999].every(s => { const g = newRound(y, 0, s); return g.finds.length === (Y.path ? 10 : 3) && g.finds.every(f => kindAt(g, ...f) === PAVED); }))
       && FINDS.length === YARDS.length && worth(0, false) < worth(0, true);""")
     # None lies under a parked car, where there is no snow to clear.
     assert rules(page, """const bare = []; for (const y of [6, 10]) { const g = newRound(y, 0, 1); for (let s = 1; s < 1000; s++) { g.seed = s; hide(g); if (g.finds.length !== 3 || g.finds.some(f => g.h[cellAt(g, ...f)] < SEEN)) bare.push([y, s]); } }
@@ -459,11 +460,13 @@ def test_a_reload_keeps_the_hard_snow_the_cars_and_the_wind(open_game):
     assert all(o["same"] and o["broke"] and o["bad"][0] for o in out) and all(out[1]["bad"]) and out[1]["gusts"] == 1, out
 
 
-def test_the_yards_are_on_two_pages(open_game):
+def test_the_yards_are_on_two_pages_and_the_roads_on_a_third(open_game):
     """O6."""
     page = open_game(pihat=8, osattu=True)
     names = "() => [...document.querySelectorAll('#pihat button')].map(b => b.firstChild.data)"
     assert page.evaluate(names) == ["Huoltoasema", "Satama", "Hiihtokeskus", "Maatila", "Rautatieasema", "Lentokenttä"]
+    page.locator("#sivut button").nth(2).click()
+    assert page.evaluate(names) == ROADS
     page.locator("#sivut button").nth(0).click()
     assert page.evaluate(names)[0] == "Mummon polku"
     page.locator("#pihat button").nth(2).click()
@@ -591,7 +594,7 @@ def test_a_bank_is_shoved_only_away_from_the_paving(open_game):
 def test_every_yard_still_gets_done_in_time(open_game):
     """A26: with one of the big machines, the third star's time included."""
     page = open_game()
-    out = rules(page, "return YARDS.map((Y, y) => { for (const t of [5, 6, 4]) for (const s of [3, 4]) { const r = bot(newRound(y, t, s), Y.par); if (r.over && r.t <= Y.par) return 1; } return Y.name; });")
+    out = rules(page, "return YARDS.slice(0, PIHAT).map((Y, y) => { for (const t of [5, 6, 4]) for (const s of [3, 4]) { const r = bot(newRound(y, t, s), Y.par); if (r.over && r.t <= Y.par) return 1; } return Y.name; });")
     assert out == [1] * 12
 
 
@@ -802,3 +805,234 @@ def test_no_stone_shows_through_thin_snow(open_game, y, x, z, size):
             page.screenshot(path=f"{SHOTS}/thin-{y}-{size[0]}-{depth}.png")
     assert shares[0] > 0.9 and max(shares[d] for d in shares if d) < 0.02, shares
     assert page.errors == []
+
+
+DRIVER = r"""
+// A driver with a plan: up one lane, out and back along both arms of every crossing road, and down the other lane, turning
+// the blade at driveways on purpose; then the rest where it lies.
+function driver(g, o = {}) {
+  const Y = YARDS[g.y], v = o.v || 1, legs = []; let n = 0, stuck = 0, sx = 0, sz = 0;
+  const blade = () => { let side = -1; if (Y.gates && o.careful !== false) { const over = d => { const t = [Math.sin(g.a - d * Math.PI / 2), Math.cos(g.a - d * Math.PI / 2)], f = TOOLS[AURA].toss + Math.abs(g.v) * FLING, x = g.x + Math.sin(g.a) * 3.1, z = g.z + Math.cos(g.a) * 3.1; return [f - 1, f, f + 1].some(f => Y.gates.some(b => x + t[0] * f > b[0] - 1 && x + t[0] * f < b[2] + 1 && z + t[1] * f > b[1] - 1.2 && z + t[1] * f < b[3] + 1.2)); }; if (over(1) && !over(-1)) side = 1; } return side; };
+  const go = (x, z, m, throwTo) => { let dx = x - g.x, dz = z - g.z, l = Math.hypot(dx, dz) || 1; const off = Math.abs(wrap(Math.atan2(dx, dz) - g.a));
+    if (off > 2) { const b = g.a + 1.5 * (wrap(Math.atan2(dx, dz) - g.a) > 0 ? 1 : -1); dx = Math.sin(b); dz = Math.cos(b); l = 1; }   // never the reverse gear by chance
+    if (++n % 90 === 0) { stuck = Math.hypot(g.x - sx, g.z - sz) < 0.5 ? 70 : 0; sx = g.x; sz = g.z; }
+    if (stuck > 0) { stuck--; dx = -Math.sin(g.a + 0.3); dz = -Math.cos(g.a + 0.3); l = 1; }
+    g.side = throwTo === undefined ? blade() : throwTo; step(g, dx / l * m, dz / l * m); };
+  const way = [], close = (pts, x, z) => pts.reduce((b, p, i) => Math.hypot(p[0] - x, p[1] - z) < Math.hypot(pts[b][0] - x, pts[b][1] - z) ? i : b, 0);
+  const along = ({ pts, half }, i, to) => { const d = Math.sign(to - i), off = half > 3 ? half / 2 : 0; for (; i !== to; i += d) { const a = pts[i], b = pts[i + d], l = Math.hypot(b[0] - a[0], b[1] - a[1]); way.push([a[0] - (b[1] - a[1]) / l * off, a[1] + (b[0] - a[0]) / l * off]); } };
+  const turn = (c, far = 6) => { const p = way[way.length - 1] || [c[0], c[1] - 1], t0 = Math.atan2(p[0] - c[0], p[1] - c[1]); for (let t = 0.3; t < far; t += 0.3) way.push([c[0] + Math.sin(t0 + t) * 4.3, c[1] + Math.cos(t0 + t) * 4.3, 0.7]); };
+  const [main, ...over] = Y.roads, end = (road, n) => close(road.pts, ...Y.ends[n]); let at = end(main, 1), top = end(main, 0);
+  for (let k = over.length - 1; k >= 0; k--) { const c = Y.crossings[k], i = close(main.pts, c[0], c[1]), q = over[k], j = close(q.pts, c[0], c[1]), a = end(q, k * 2 + 2), b = end(q, k * 2 + 3); along(main, at, i); along(q, j, b - 4); turn(Y.ends[k * 2 + 3]); along(q, b - 5, a + 4); turn(Y.ends[k * 2 + 2]); along(q, a + 5, j); at = i; }
+  along(main, at, top + 4); turn(Y.ends[0]); along(main, top + 5, end(main, 1) - 4); turn(Y.ends[1]); along(main, end(main, 1) - 5, top);
+  for (let k = 0, age = 0; k < way.length && !g.over; age++) { const [x, z, m = 1] = way[k]; if (Math.hypot(x - g.x, z - g.z) < (m < 1 ? 2.2 : 4) || age > 240) { k++; age = 0; if (k % 200 === 0) legs.push([Math.round(g.t), +share(g).toFixed(3)]); continue; } go(x, z, v * m); }
+  legs.push([Math.round(g.t), +share(g).toFixed(3)]);
+  // The rest: the nearest snow, with what lies ahead first.
+  let goal = null, age = 0;
+  while (!g.over && g.t < (o.max || 400)) { if (!goal || g.h[cellAt(g, ...goal)] <= SEEN || ++age > 240) { age = 0; goal = null; let best = 1e9; for (let i = 0; i < g.h.length; i += 3) if (g.kind[i] === PAVED && g.h[i] > SEEN) { const x = (i % g.nx + 0.5) * CELL, z = (Math.floor(i / g.nx) + 0.5) * CELL, d = Math.hypot(x - g.x, z - g.z), c = d + Math.abs(wrap(Math.atan2(x - g.x, z - g.z) - g.a)) * 5 + (d < 3 ? 6 : 0) + ((i * 7919) % 97) / 50; if (c < best) { best = c; goal = [x, z]; } } if (!goal) break; }
+    // Throws where the road ends sooner.
+    const out = s => { const a = g.a + s * Math.PI / 2, f = TOOLS[AURA].toss + Math.abs(g.v) * FLING; return verge(Y, g.x + Math.sin(g.a) * 3 + Math.sin(a) * f, g.z + Math.cos(g.a) * 3 + Math.cos(a) * f); }; const b = blade(); go(...goal, v, b === 1 ? 1 : out(1) > out(-1) ? 1 : -1); }
+  return { t: Math.round(g.t), share: +share(g).toFixed(3), over: g.over, legs, open: g.gates.filter((q, n) => open(g, n)).length, paid: g.paid, slid: g.fx.filter(f => f[0] === 'valuu').length, toot: g.fx.filter(f => f[0] === 'tuut').length, high: +g.h.reduce((a, b) => Math.max(a, b), 0).toFixed(2) };
+}
+"""
+
+
+def road_rules(page, body):
+    return rules(page, DRIVER + body)
+
+
+def test_every_road_is_ten_times_as_long_as_at_first(open_game):
+    """O3: Eero's words on the first try: "ainakin 10x jokainen". The first roads were this many metres between their turning places."""
+    page = open_game()
+    out = rules(page, """return YARDS.slice(PIHAT).map(Y => { let l = 0; Y.path.forEach(([x, z], i) => { const q = Y.path[i - 1]; if (q && q[1] >= Y.ends[0][1] - 0.1 && z <= Y.ends[1][1] + 0.1) l += Math.hypot(x - q[0], z - q[1]); }); return [Y.name, l]; });""")
+    assert [n for n, _ in out] == ROADS
+    assert all(l >= 10 * was for (_, l), was in zip(out, [61, 67, 83, 99, 76])), out
+
+
+@pytest.mark.parametrize("y", range(12, 17))
+def test_every_road_is_done_in_time_and_speed_pays(open_game, y):
+    """O1, A1, A5, A7: a careful driver gets three stars, half the speed takes over half as long again, and the
+    round stays small enough to move to another phone (200 kB, siirto.js) and comes back as it was."""
+    page = open_game()
+    out = road_rules(page, """const y = %d, g = newRound(y, AURA, 3); let big = 0, off = 0, lost = 0; const at = step; let n = 0;
+      step = (g, ...q) => { at(g, ...q); if (++n %% 3000 === 0 && !g.over) { const t = JSON.stringify(pack(g)), o = unpack(JSON.parse(t)); big = Math.max(big, new TextEncoder().encode(t).length); if (!o) { lost++; return; }
+        off = Math.max(off, Math.abs(share(o) - share(g))); for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && Math.abs(o.h[i] - g.h[i]) > 0.002) lost++; if (o.shut.some((v, i) => v !== !open(g, i))) lost++; } };
+      const a = driver(g, { max: 600 }); step = at; const slow = y === 12 ? driver(newRound(y, AURA, 3), { v: 0.5, max: 600 }).t / a.t : 2;
+      return { n, big, off, lost, stars: a.over && a.over.stars, t: a.t, par: YARDS[y].par, base: a.over && a.over.base, slow };""" % y)
+    assert out["stars"] == 3 and out["par"] * 0.5 < out["t"] <= out["par"] * 0.8 and out["base"] > 600 and out["slow"] > 1.5, out
+    assert 0 < out["big"] < 190_000 and out["off"] < 0.002 and out["lost"] == 0, out
+
+
+def test_the_blade_throws_to_its_side_and_farther_with_speed(open_game):
+    """A1, A2."""
+    page = open_game()
+    out = road_rules(page, """return [[1, 1], [-1, 1], [-1, 0.4]].map(([side, m]) => { const g = newRound(12, AURA, 3), before = allSnow(g); g.side = side; let far = 0, n = 0, load = 0;
+      for (let i = 0; i < 120; i++) { g.land = null; step(g, 0, -m); load = Math.max(load, g.load); if (g.land && i > 60) { n++; far += g.land[0] - g.x; } }
+      return { far: far / n, load, off: Math.abs(allSnow(g) - before) / before, paid: g.paid }; });""")
+    left, right, slow = out
+    assert left["far"] < -4.5 and right["far"] > 4.5 and 2.5 < slow["far"] < right["far"] - 1, out
+    assert all(o["off"] < 0.001 and o["load"] == 0 for o in out) and right["paid"] >= 5, out
+
+
+def test_an_open_driveway_pays_and_a_blocked_one_does_not(open_game):
+    """A3: also opened again, and none at all when nobody minds them."""
+    page = open_game()
+    out = road_rules(page, """const g = newRound(13, AURA, 3), full = gatePay(13) * g.gates.length, at = () => open(g, 0); g.t = 1; step(g, 0, 0); const was = at();
+      const cells_ = g.gates[0]; cells_.forEach(i => { g.h[i] += 0.1; }); step(g, 0, 0); const shut = !at() && g.shut[0], told = g.fx.filter(f => f[0] === 'tukko').length;
+      const end = g => { for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED) g.h[i] = 0; measure(g); finish(g); return g.over.gates; };
+      const o = unpack(JSON.parse(JSON.stringify(pack(g)))), less = end(o);
+      const b = YARDS[13].gates[0], mid = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], by = YARDS[13].path.reduce((p, q) => Math.hypot(q[0] - mid[0], q[1] - mid[1]) < Math.hypot(p[0] - mid[0], p[1] - mid[1]) ? q : p), way = mid[0] > by[0] ? 1 : -1; g.riders = []; g.next = 1e9; g.x = by[0] - way * 3; g.z = mid[1]; g.a = way * Math.PI / 2; for (let i = 0; i < 200 && !at(); i++) step(g, way, 0); const again = at(); 
+      const mind = driver(newRound(13, AURA, 3)), not = driver(newRound(13, AURA, 3), { careful: false });
+      return { was, shut, told, less, full, n: g.gates.length, again, all: end(newRound(13, AURA, 3)), mind: mind.over.gates, not: not.over.gates, falls: (() => { const q = newRound(16, AURA, 3); q.fallen = YARDS[16].falls; fall(q, [0, 0, YARDS[16].w, YARDS[16].d], q.fallen); return q.gates.every((c, n) => open(q, n)); })() };""")
+    assert out["was"] and out["shut"] and out["told"] == 1 and out["again"] and out["falls"], out
+    assert out["full"] == out["all"] and out["less"] == out["all"] * (1 - 1 / out["n"]) and out["n"] >= 25, out
+    assert out["mind"] == out["full"] and out["not"] < out["mind"] / 2, out
+
+
+def test_a_car_stops_for_the_truck_and_gives_way(open_game):
+    """A2, A4: head on in its lane it stops, hoots once, backs away; otherwise it drives through."""
+    page = open_game()
+    out = road_rules(page, """const out = {}, Y = YARDS[14], run = (g, f, s) => { for (let i = 0; i < s * 60 && !f(g); i++) { step(g, 0, 0); const p = push(g, AURA, g.x, g.z, g.a); if (p && Math.hypot(...p) > 0.01) out.hit = 1; } };
+      const at = dir => lane(Y, { road: 0, s: 400, dir }), toots = g => g.fx.filter(f => f[0] === 'tuut').length, one = (x, z) => { const g = newRound(14, AURA, 3); Object.assign(g, { t: 1, next: 1e9, x, z, a: 0 }); g.riders = [{ look: 0, road: 0, s: 450, dir: -1, go: 1, wait: 0 }]; return g; };
+      const g = one(...at(-1)), q = g.riders[0]; run(g, toots, 20); const s = q.s; out.near = Math.hypot(...lane(Y, q).slice(0, 2).map((v, i) => v - [g.x, g.z][i]));
+      run(g, () => 0, 2); out.waits = q.s === s; run(g, g => !g.riders.length, 20); out.gone = !g.riders.length; out.hoots = toots(g);
+      const b = one(...at(1)); let past = 0; run(b, g => { if (g.riders[0] && g.riders[0].s < 395) past = 1; return !g.riders.length; }, 40); out.through = past && !toots(b);
+      const d = newRound(14, AURA, 5); let deep = 0, met = 0; for (let i = 0; i < 60 * 60 && !d.over; i++) { met = Math.max(met, d.riders.length); step(d, Math.sin(i / 300), Math.sin(i / 211)); const p = push(d, AURA, d.x, d.z, d.a); if (p) deep = Math.max(deep, Math.hypot(...p)); }
+      return { ...out, deep, met };""")
+    assert "hit" not in out and out["waits"] and out["gone"] and out["hoots"] == 1 and out["through"], out
+    assert out["near"] > 2 and out["met"] > 1 and out["deep"] < 0.2, out
+
+
+@pytest.mark.parametrize("y", range(12, 17))
+def test_a_crossing_car_struck_in_its_side_gets_away(open_game, y):
+    """A4: the truck is held straight on into a crossing car, wherever it meets it; neither is left standing."""
+    page = open_game()
+    out = road_rules(page, """const Y = YARDS[%d], c = Y.crossings[0], P = Y.roads[1].pts, far = p => Math.hypot(p[0] - c[0], p[1] - c[1]), mid = P.reduce((b, p, i) => far(p) < far(P[b]) ? i : b, 0), out = [];
+      for (let d = -9; d <= 9; d++) for (const dir of [1, -1]) { const g = newRound(%d, AURA, 3); Object.assign(g, { t: 1, next: 1e9, x: c[0], z: c[1] + 14, a: Math.PI }); g.riders = [{ look: 0, road: 1, s: mid - dir * 8 + d, dir, go: 1, wait: 0 }];
+        let t = 0; while (t < 15 && g.riders.length && g.z > c[1] - 15) { step(g, 0, -1); t += STEP; } out.push([d, dir, t]); }
+      return out;""" % (y, y))
+    assert len(out) == 38 and all(t < 10 for _, _, t in out), [q for q in out if q[2] >= 10]
+
+
+def test_the_village_road_has_one_lane_and_crossing_roads_are_ploughed_too(open_game):
+    """O4, O6, Eero on the second try: "Kylätie voisi olla yksi kaistainen", "risteäviä teitä mitä aurataan myös".
+    O9, on the fifth: "Max 2"."""
+    page = open_game()
+    out = road_rules(page, """return YARDS.slice(PIHAT).map((Y, n) => { const g = newRound(PIHAT + n, AURA, 3), main = (x, z) => Math.min(...Y.path.map(p => Math.hypot(p[0] - x, p[1] - z)));
+      // Across the road, away from the crossings; then all of it clean but the crossing roads.
+      const z = Y.crossings[0][1] + 30, lanes = Array.from({ length: g.nx }, (_, k) => kindAt(g, (k + 0.5) * CELL, z) === PAVED).filter(Boolean).length * CELL / TOOLS[AURA].w;
+      for (let i = 0; i < g.h.length; i++) if (g.kind[i] === PAVED && main((i % g.nx + 0.5) * CELL, (Math.floor(i / g.nx) + 0.5) * CELL) < 7) g.h[i] = 0; measure(g);
+      return { name: Y.name, lanes, over: Y.roads.length - 1, left: share(g) < enough(g.y) }; });""")
+    assert out[0]["name"] == "Kylätie" and 0.9 < out[0]["lanes"] < 1.2 and all(o["lanes"] > 1.6 for o in out[1:]), out
+    assert all(1 <= o["over"] <= 2 and o["left"] for o in out), out
+
+
+def test_roads_end_without_turning_circles_and_the_truck_still_gets_back(open_game):
+    """O7, Eero on the third try: "Poistetaan nuo kääntymisympyrät". It turns round or backs out at the end of any road."""
+    page = open_game()
+    out = road_rules(page, """return YARDS.slice(PIHAT).flatMap((Y, n) => Y.ends.map(([x, z], k) => { const { pts, half } = Y.roads[k >> 1], far = Y.ends[k ^ 1], l = Math.hypot(far[0] - x, far[1] - z), d = [(far[0] - x) / l, (far[1] - z) / l];
+      const g0 = newRound(PIHAT + n, AURA, 3); let wide = 0; for (let q = -12; q <= 12; q += CELL) if (kindAt(g0, x + d[0] * 2 - d[1] * q, z + d[1] * 2 + d[0] * q) >= PAVED) wide += CELL;
+      const back = aim => { const g = newRound(PIHAT + n, AURA, 3); Object.assign(g, { x, z, a: Math.atan2(-d[0], -d[1]), next: 1e9 }); for (let i = 0; i < 60 * 15; i++) { const [a, b] = aim(g); step(g, a, b); if ((g.x - x) * d[0] + (g.z - z) * d[1] > 15) return g.t; } return 99; };
+      return { name: Y.name, k, wide: wide / half / 2, out: back(() => d), turned: back(g => { const q = (g.x - x) * d[0] + (g.z - z) * d[1] + 8, a = x + d[0] * q - g.x, b = z + d[1] * q - g.z, r = Math.hypot(a, b); return g.t < 1.2 ? [d[1], -d[0]] : [a / r, b / r]; }) }; }));""")
+    assert len(out) == 30 and all(o["wide"] < 1.3 and o["out"] < 8 and o["turned"] < 10 for o in out), out
+
+
+def test_side_roads_are_long(open_game):
+    """O8, Eero on the fourth try: the side roads "vähän pidempiä"; they were 46 m from end to end, now twice that."""
+    page = open_game()
+    out = rules(page, """return YARDS.slice(PIHAT).flatMap(Y => Y.crossings.map((c, k) => { const [a, b] = Y.ends.slice(k * 2 + 2, k * 2 + 4); return Math.hypot(a[0] - b[0], a[1] - b[1]); }));""")
+    assert len(out) == 10 and min(out) > 92, out
+
+
+@pytest.mark.parametrize("y", range(12, 17))
+def test_there_is_traffic_on_every_road(open_game, y):
+    """O5, Eero: "Missä liikenne?" Cars come close enough to see, and no two are ever in the same place."""
+    page = open_game()
+    out = road_rules(page, """const g = newRound(%d, AURA, 3), Y = YARDS[g.y], S = step, seen = new Set(); let most = 0, clash = 0;
+      step = (g, ...q) => { S(g, ...q); most = Math.max(most, g.riders.length); const at = g.riders.map(q => lane(Y, q)); at.forEach(([x, z], n) => { if (Math.abs(x - g.x) < 12 && z - g.z > -30 && z - g.z < 8) seen.add(g.riders[n]); at.forEach((p, m) => { if (m < n && Math.hypot(p[0] - x, p[1] - z) < 1.8) clash++; }); }); };
+      driver(g, { max: 1 }); step = S; return { cars: seen.size, most, clash, t: g.t };""" % y)
+    assert out["cars"] >= 5 and 1 <= out["most"] <= 3 and out["clash"] == 0, out
+
+
+def test_roads_need_the_truck_and_the_yards_do_not_take_it(open_game):
+    """O2, A6: the shop, the locked roads, and the tool of the yards that stays in hand."""
+    page = open_game(raha=1300, pihat=2, valineet=["kola"], valine="kola", osattu=True)
+    page.locator("#sivut button").nth(2).click()
+    assert page.locator("#pihat button:disabled").count() == 5 and "aura-auto" in page.inner_text("#uutta")
+    page.click("#kauppaan")
+    page.locator("#hylly button").last.click()
+    assert page.evaluate("[money, tool, owned]") == [100, 1, ["lapio", "kola", "aura"]] and saved(page, "valine") == "kola"
+    page.locator("#hylly button").last.click()
+    assert page.is_visible("#menu") and page.locator("#pihat button:disabled").count() == 4
+    page.locator("#pihat button").nth(0).click()
+    assert page.inner_text("#aloita") == "Auraamaan!"
+    page.click("#aloita")
+    assert page.evaluate("[game.y, TOOLS[game.tool].id, swap(game, 0), isRoad(game.y)]") == [12, "aura", False, True]
+    assert page.is_hidden("#vaihda") and page.is_visible("#suutin")
+    page.evaluate("game.h.fill(0); measure(game)")
+    page.wait_for_selector("#end:not([hidden])")
+    assert page.inner_text("#end h1") == "Tie on valmis!" and page.inner_text("#seuraava") == "Seuraava: Mummolan tie"
+    assert page.evaluate("[open_, tool, isOpen(13), isOpen(14)]") == [2, 1, True, False] and saved(page, "tahdet") == {"13": 3}
+    page.click("#valikko")
+    page.locator("#sivut button").nth(0).click()
+    page.locator("#pihat button").nth(0).click()
+    page.click("#aloita")
+    assert page.evaluate("[game.y, game.tool, swap(game, AURA)]") == [0, 1, False]
+    page.click("#vaihda")
+    assert page.evaluate("game.tool") == 0 and page.errors == []
+
+
+def test_the_last_yard_and_the_last_road_lead_to_themselves(open_game):
+    page = open_game(pihat=12, valineet=["kola", "aura"], osattu=True, tahdet={str(i): 1 for i in range(1, 17)})
+    for y, name in ((11, "Lentokenttä"), (16, "Kirkonkylä")):
+        page.evaluate("y => { yard = y; play(true); game.h.fill(0); measure(game); game.plough = TRUCK; game.cars.forEach(q => { q.ph = 4; }); }", y)
+        page.wait_for_selector("#end:not([hidden])")
+        assert page.inner_text("#seuraava") == "Uusi lumi: " + name
+        page.click("#valikko")
+    assert page.errors == []
+
+
+def test_a_reload_on_a_road_goes_on_and_without_the_truck_it_is_dropped(open_game):
+    """A7, A9."""
+    page = open_game(raha=50, valineet=["kola", "aura"], valine="kola", osattu=True, tahdet={"13": 1})
+    page.evaluate("yard = 13; play(true); window.HOLD = 1")
+    page.evaluate("() => { for (let i = 0; i < 200; i++) step(game, 0, -1); game.gates[1].forEach(i => { game.h[i] = 0.3; }); game.text = []; game.side = 1; events_(); keep(); }")
+    was = page.evaluate("[game.y, game.paid, money, share(game), game.side, open(game, 0), open(game, 1)]")
+    page.reload()
+    page.wait_for_function("G3D.ready")
+    page.evaluate("window.HOLD = 1")
+    assert was[1] > 0 and page.evaluate("[game.y, game.paid, money, share(game), game.side, open(game, 0), open(game, 1)]") == pytest.approx(was, abs=0.01)
+    assert page.evaluate("() => { step(game, 0, 0); return game.fx.filter(f => f[0] === 'tukko').length; }") == 0, "the blocked driveway was told before the reload"
+    assert page.evaluate("unpack({ ...pack(game), tool: 1 })") is None and page.evaluate("yard") == 13
+    round_, money = saved(page, "kesken"), saved(page, "raha")
+    page = open_game(raha=money, valineet=["kola"], valine="kola", osattu=True, kesken=round_)
+    assert page.evaluate("[game, money, yard]") == [None, money, 0] and page.errors == []
+
+
+@pytest.mark.parametrize("size", [(360, 640), (360, 740), (740, 360)])
+def test_a_finger_drives_the_truck_and_another_turns_the_blade(open_game, size):
+    """O1, A1, A8."""
+    page = open_game(size, raha=0, valineet=["aura"], osattu=True, tahdet={"13": 1})
+    page.evaluate("yard = 13; play(true)")
+    finger(page, "pointerdown", size[0] * 0.3, size[1] * 0.8)
+    finger(page, "pointermove", size[0] * 0.3, size[1] * 0.8 - 60)
+    page.wait_for_function("game.v > 5 && game.land && game.land[0] > game.x + 3")
+    thumb(page, "pointerdown", 0, 0)
+    thumb(page, "pointerup", 0, 0)
+    page.wait_for_function("game.side === 1 && game.v > 5 && game.land && game.land[0] < game.x - 3 && stick")
+    page.wait_for_function("money > 0")
+    for side in (-1, 1):
+        page.keyboard.press("KeyQ")
+        page.wait_for_function("s => game.side === s", arg=side)
+    boxes = page.evaluate("['suutin', 'tauko', 'tila'].map(i => document.getElementById(i).getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom])")
+    assert all(b[0] >= 0 and b[1] >= 0 and b[2] <= size[0] and b[3] + (18 if i == 0 else 0) <= size[1] for i, b in enumerate(boxes)), boxes
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/road-{size[0]}x{size[1]}.png")
+    page.evaluate("letGo(); game.h.fill(0); measure(game)")
+    page.wait_for_selector("#end:not([hidden])")
+    fits = "() => [...document.querySelectorAll('button, h1, #lasku')].map(e => e.getBoundingClientRect()).filter(r => r.width && (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth)).length"
+    assert "Avoimet liittymät" in page.inner_text("#lasku") and page.evaluate(fits) == 0
+    page.click("#valikko")
+    page.locator("#sivut button").nth(2).click()
+    assert page.evaluate(fits) == 0
+    page.click("#aarteille")
+    assert page.evaluate(fits) == 0 and page.errors == []
