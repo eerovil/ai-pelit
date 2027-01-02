@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: what happens in the sky over one who has landed: rain, snow, storms, northern lights, shooting stars, things that hit
+// Tähtipaja v13: what happens in the sky over one who has landed: rain, snow, storms, northern lights, shooting stars, things that hit
 // the planet, and the clouds of a gas planet. It all runs in true seconds, whatever the pace of the sky, and stands when the time stands.
 // On land (ground.js): there (seconds on the ground), storm (0..1), boom (0..1, a flash), at (where from), shake, bolt [x, z, how bright], star (a shooting star).
 const SPELL = 90;

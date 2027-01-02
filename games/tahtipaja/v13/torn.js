@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: a black hole tears what comes too near. The gas is not moved step by step: each bit is on a path of its own (Kepler's),
+// Tähtipaja v13: a black hole tears what comes too near. The gas is not moved step by step: each bit is on a path of its own (Kepler's),
 // so where it is follows from the time alone, whatever the pace, and a save needs only how the star came in.
 // w.torn: [{ id (of the hole), t (when), at, v (the star's place and speed as seen from the hole), R (its size then), M (the pull of both: the two fell towards each other),
 // seed, like (the mass of a star of its colour), m, share (how much of it falls in) }].

@@ -55,6 +55,9 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
   cleared each frame. Vertex colours are linear: fill them from `new THREE.Color('#hex')`.
 - A surface made of noise (clouds, hills): work out its height and its slope in the vertex shader, not per pixel. Tähtipaja v12's
   clouds of Jupiter went from 39 to 52 frames a second on the Huawei, and looked softer (#1143).
+- A world with real momentum drifts: one star of a pair taken away sends the rest off for good. Decide what is too far to draw from
+  what the camera looks at, never from (0, 0, 0), and move the whole world back to the middle now and then. Tähtipaja v12 drew
+  nothing but names and sky after some hundred years (#1143).
 - A cheap phone is short of pixels, not of shapes: on a 2017 Huawei P8 lite, shadows and the pixel
   ratio decided the frame rate, a thousand instanced spruces hardly did. Measure the first seconds of
   play and step the pixel ratio down, then the shadows off (`tune()` in Hiihto v7).

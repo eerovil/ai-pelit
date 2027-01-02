@@ -1,5 +1,5 @@
 'use strict';
-// Tähtipaja v12: what each world looks like to one who stands on it, and how hard it pulls. Made from the body alone, so worlds of
+// Tähtipaja v13: what each world looks like to one who stands on it, and how hard it pulls. Made from the body alone, so worlds of
 // old saves get it too. a, b: the soil's dark and light colour (the globe has the same); air 0..1; low, top: the sky's colour by
 // the horizon and overhead; dusk: where the sun sets; fog: metres; thick: only a sun is seen through the air; mnt: how high the
 // mountains are; craters, dunes, ice: how much of each; fire: a volcano; g: what the pull is multiplied by to be the true one.

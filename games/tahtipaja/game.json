@@ -86,6 +86,13 @@
       "note": "Musta aukko repii tähden hehkuvaksi kaasuvirraksi, planeetoilla on säätä, revontulia ja tähdenlentoja, ja kaasujättien pilviin voi sukeltaa.",
       "request": "Black holes tear stars, weather and sky events, dive into gas giants",
       "issue": "eerovil/ai-pelit#1143"
+    },
+    {
+      "n": 13,
+      "date": "2027-01-02",
+      "note": "Tähdet ja planeetat eivät enää katoa näkyvistä, kun maailma on ajelehtinut kauas tai kun katsoo Capellan kaukaista tähtiparia.",
+      "request": "Joskus ei näy tähdet tai oikein mikään?",
+      "issue": "eerovil/ai-pelit#1143"
     }
   ]
 }
